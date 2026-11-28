@@ -8,6 +8,15 @@
 #   scripts/refresh_staging.sh
 set -e
 cd "$(dirname "$0")/.."
+# Staging sleeps when nobody uses it (Railway's Serverless, Nov 28): a visit wakes it before the shell reaches it, and
+# before the 15-minute backup link is made
+awake=""
+end=$(( $(date +%s) + 360 ))
+while [ "$(date +%s)" -lt "$end" ]; do
+  if curl -s -o /dev/null --max-time 10 -w "%{http_code}" https://staging.askdnd.ai/health | grep -q 200; then awake=1; break; fi
+  sleep 5
+done
+[ -n "$awake" ] || { echo "Staging didn't wake (no answer from https://staging.askdnd.ai/health in 6 minutes)." >&2; exit 1; }
 LINK=$(railway run --service askdnd-backup --environment production -- uv run python scripts/fetch_backup.py --link)
 case "$LINK" in https://*) ;; *) echo "No link to the newest backup." >&2; exit 1 ;; esac
 railway ssh --service askdnd-staging --environment staging -- python scripts/restore_db.py --into-staging --fresh --url "$LINK"
