@@ -53,6 +53,8 @@ def carry_over(db: Session) -> dict:
     """Carry today's open work over; returns what came, by kind. Does nothing the second time."""
     if db.scalar(select(FftEvent.id).where(FftEvent.kind == "carried_over")):
         return {}
+    if not any(db.scalar(select(m.id).limit(1)) for m in (Area, Feedback, Check)):
+        return {}  # (nothing to carry: a database built new stays empty, so a backup loads into it; the restore drill, Nov 28)
     done = {"areas": 0, "notes": 0, "issues": 0, "ideas": 0, "questions": 0, "checks": 0}
     item = db.scalar(select(FftItem).where(FftItem.standing.is_(True)))
     if item is None:
