@@ -45,7 +45,7 @@
   "test_sheets": "The test sheets",
   "how": {
     "game_night": [
-      "Play Battle, Sheet, Party and Table rolls on the local copy of beta as each player and the DM would on a game night (scripts/pull_beta.sh first if it's over a day old): a fight, a rest, a spell, an item, a level's worth of buttons.",
+      "A session's review, not the hourly task's (it needs a local server): play Battle, Sheet, Party and Table rolls on the local copy of beta as each player and the DM would on a game night (scripts/pull_beta.sh first if it's over a day old): a fight, a rest, a spell, an item, a level's worth of buttons.",
       "A laptop first (1280×800), then a phone (375) for the pages players use at the table.",
       "Each thing that slowed a player, confused them or broke: an issue under its feature (feedback.py note, then sort), with a picture.",
       "A run only reads and files: each fix goes through the usual work flow afterwards, never in the run (Brett, Nov 28: the hourly task may run read-only commands only)."
@@ -78,7 +78,7 @@
     "the_week": [
       "Skip it (review <run> skip) when no pull request merged since the last run (feedback.py pulls --all).",
       "Read the week's merged pull requests as one: fresh reviewers on the design system and the code (the code review on the week's combined diff).",
-      "Sweep every page: last week's main drawn with its own tests (a worktree at that commit, tests/browser/test_pictures.py with VISUAL_OUT; visual_compare.py --base would bring today's tests, which call code a week old doesn't have), today's the same, then scripts/visual_compare.py --only-compare on the two; and scripts/layout_sweep.py.",
+      "Sweep every page: last week's main drawn with its own tests (a worktree at that commit, tests/browser/test_pictures.py with VISUAL_OUT; visual_compare.py --base would bring today's tests, which call code a week old doesn't have), today's the same, then scripts/visual_compare.py --only-compare on the two; and scripts/layout_sweep.py. The hourly task can't make a worktree or start a server: it says so in missed, and a session runs the sweep.",
       "Check Help's About and FAQ, the DM guide and the tour against what changed; each mismatch an issue."
     ],
     "rethink_build": [

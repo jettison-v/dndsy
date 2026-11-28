@@ -499,7 +499,7 @@ def review(a) -> None:
     `review <key>`: that review's line.
     `review set <key> --cadence monthly --schedule on|off`. `review <run>`: one run as askdnd has it."""
     w = a.words
-    if not w or w[0] == "list" or (len(w) == 1 and not w[0].isdigit()):
+    if not w or w[0] == "list" or (len(w) == 1 and not w[0].isdigit() and w[0] not in ("next", "due", "ask", "set")):
         got = call(a.base, "/reviews")
         if w and w[0] != "list" and not any(r["key"] == w[0] for r in got["reviews"]):
             sys.exit(f"No review {w[0]}: feedback.py review list names them.")  # (a key shows its own line: issue 184)

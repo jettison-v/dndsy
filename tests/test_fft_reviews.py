@@ -474,3 +474,12 @@ def test_a_runs_result_goes_in_as_text(monkeypatch, capsys):
     fb.review(_args("7", "done", json='{"summary": "Nothing merged", "numbers": {"found": 0}}'))
     assert sent == [("/reviews/runs/7", {"do": "done", "result": {"summary": "Nothing merged", "numbers": {"found": 0}}})]
     assert "Run 7: done" in capsys.readouterr().out
+
+
+def test_the_hourly_tasks_commands_still_run(monkeypatch, capsys):
+    """The review of #571: `review next` and `review due` aren't review keys (the key check had caught them)."""
+    fb, sent = _cli(monkeypatch, {"/reviews/next": {"run": None, "why": "none asked"}, "/reviews/due": {"asked": []}})
+    fb.review(_args("next"))
+    fb.review(_args("due"))
+    assert [p for p, _ in sent] == ["/reviews/next", "/reviews/due"]
+    assert "Nothing to start: none asked." in capsys.readouterr().out
