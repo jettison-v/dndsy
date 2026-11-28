@@ -187,7 +187,7 @@ def wait(a) -> None:
     # this wait: issue 132, Nov 25, Brett's notes came every few minutes, each ending a wait, and his claude.ai comment
     # waited an afternoon)
     check = time.monotonic() + max(0.0, _next_look(_checked_at(), a.wake) - time.time()) if a.wake else None
-    due = "claude.ai is due a look: feedback.py sync list, then listen again (a quiet look, a few words to Brett)."
+    due = "claude.ai is due a look: feedback.py sync list, then listen again (a look that finds nothing: say nothing to Brett)."
     while time.monotonic() < until:
         if check is not None and time.monotonic() >= check:
             print(due)
@@ -495,14 +495,19 @@ def review(a) -> None:
     """Workshop's reviews (Roadmap item 46; app/fft/reviews.json). `review list`: each one's cadence, schedule and last run.
     `review next`: pick up the next asked run (it becomes Starting; none while another runs or Deploys is Paused).
     `review due`: the hourly task asks each scheduled review whose slot came. `review ask <key> [--input k=v …]`.
-    `review <run> on "what it's on"` · `wait <question>` · `done --file result.json` · `stop ["why"]` · `skip "why"`.
+    `review <run> on "what it's on"` · `wait <question>` · `done --json '{…}'` (or `--file`) · `stop ["why"]` · `skip "why"`.
+    `review <key>`: that review's line.
     `review set <key> --cadence monthly --schedule on|off`. `review <run>`: one run as askdnd has it."""
     w = a.words
-    if not w or w[0] == "list":
+    if not w or w[0] == "list" or (len(w) == 1 and not w[0].isdigit() and w[0] not in ("next", "due", "ask", "set")):
         got = call(a.base, "/reviews")
+        if w and w[0] != "list" and not any(r["key"] == w[0] for r in got["reviews"]):
+            sys.exit(f"No review {w[0]}: feedback.py review list names them.")  # (a key shows its own line: issue 184)
         print(("Deploys is Paused: no review starts until you choose another.\n" if got["paused"] else "")
               + (f"Running: {got['live']['title']} (run {got['live']['id']}, {got['live']['state']})\n" if got["live"] else ""), end="")
         for r in got["reviews"]:
+            if w and w[0] != "list" and r["key"] != w[0]:
+                continue
             last = r["last"]
             print(f"  {r['key']:<14} {r['title']:<26} {r['cadence']:<10} {'on ' + r['next'][:16] if r['next'] else ('scheduled' if r['scheduled'] else '-'):<20}"
                   + (f" last: run {last['id']} {last['state']}" if last else ""))
@@ -520,7 +525,7 @@ def review(a) -> None:
         for i, step in enumerate(run.get("how_to") or [], 1):
             print(f"  {i}. {step}")
         print("  Its findings as issues: issue new \"…\" --feature … --source review (where it came from: R10's slice 5).")
-        print(f"  Then: review {run['id']} on \"…\" as it goes; done --file result.json at the end.")
+        print(f"  Then: review {run['id']} on \"…\" as it goes; done --json '{{…}}' at the end. One plain command at a time; a run only reads and files.")
         return
     if w[0] == "due":
         got = call(a.base, "/reviews/due", {})
@@ -554,9 +559,9 @@ def review(a) -> None:
     if do == "wait":
         body["question"] = int(rest)
     elif do == "done":
-        if not a.file:
-            sys.exit("review <run> done --file result.json: its summary, covered, missed, findings and numbers.")
-        body["result"] = json.loads(Path(a.file).read_text())
+        if not (a.file or a.json):
+            sys.exit("review <run> done --json '{…}' (or --file result.json): its summary, covered, missed, findings and numbers.")
+        body["result"] = json.loads(a.json if a.json else Path(a.file).read_text())
     else:
         body["words"] = rest
     run = call(a.base, f"/reviews/runs/{run_id}", body)["run"]
@@ -990,6 +995,7 @@ def main() -> None:
     s.add_argument("words", nargs="*")
     s.add_argument("--input", action="append", default=[], help="ask: what Run… asks, k=v (lists comma-separated)")
     s.add_argument("--file", help="done: the result's JSON file")
+    s.add_argument("--json", help="done: the result as JSON text (no file to write: the hourly task only runs commands)")
     s.add_argument("--cadence", choices=["nightly", "weekly", "monthly", "phase", "on_demand", "off"])
     s.add_argument("--schedule", choices=["on", "off"])
     s = sub.add_parser("question", help="withdraw a question of yours that a later pick replaced")
