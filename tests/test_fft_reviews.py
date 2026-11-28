@@ -437,3 +437,40 @@ def test_go_over_the_day_is_nightly_at_eleven():
     at = datetime(2026, 11, 27, 22, 0, tzinfo=TABLE_TIME)
     assert reviews.slot_after("nightly", at) == datetime(2026, 11, 27, 23, 0, tzinfo=TABLE_TIME)
     assert reviews.slot_before("nightly", at) == datetime(2026, 11, 26, 23, 0, tzinfo=TABLE_TIME)
+
+
+# ------------------------------------------------------------------ the command line (scripts/feedback.py review)
+def _cli(monkeypatch, answers):
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("fb_reviews", Path(__file__).resolve().parent.parent / "scripts" / "feedback.py")
+    fb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fb)
+    sent = []
+    monkeypatch.setattr(fb, "call", lambda base, path, body=None, **k: sent.append((path, body)) or answers[path])
+    return fb, sent
+
+
+def _args(*words, **kw):
+    return type("A", (), {"words": list(words), "base": "", "input": [], "file": None, "json": None, "cadence": None, "schedule": None, **kw})()
+
+
+def test_a_reviews_key_shows_its_own_line(monkeypatch, capsys):
+    """Issue 184: `review the_day` crashed (it took the key for a run number); a key shows that review's line."""
+    rows = [{"key": k, "title": k.title(), "cadence": "nightly", "next": "", "scheduled": True, "last": None} for k in ("the_day", "the_week")]
+    fb, _ = _cli(monkeypatch, {"/reviews": {"paused": False, "live": None, "reviews": rows}})
+    fb.review(_args("the_day"))
+    out = capsys.readouterr().out
+    assert "the_day" in out and "the_week" not in out
+    with pytest.raises(SystemExit, match="No review nope"):
+        fb.review(_args("nope"))
+
+
+def test_a_runs_result_goes_in_as_text(monkeypatch, capsys):
+    """Brett, Nov 28: the hourly task stalled at prompts nobody was there to answer, and writing a result file would be
+    another; `done --json` hands the result in as text."""
+    fb, sent = _cli(monkeypatch, {"/reviews/runs/7": {"run": {"id": 7, "state": "done", "doing": ""}}})
+    fb.review(_args("7", "done", json='{"summary": "Nothing merged", "numbers": {"found": 0}}'))
+    assert sent == [("/reviews/runs/7", {"do": "done", "result": {"summary": "Nothing merged", "numbers": {"found": 0}}})]
+    assert "Run 7: done" in capsys.readouterr().out
