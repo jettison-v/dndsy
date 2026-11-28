@@ -187,7 +187,7 @@ def wait(a) -> None:
     # this wait: issue 132, Nov 25, Brett's notes came every few minutes, each ending a wait, and his claude.ai comment
     # waited an afternoon)
     check = time.monotonic() + max(0.0, _next_look(_checked_at(), a.wake) - time.time()) if a.wake else None
-    due = "claude.ai is due a look: feedback.py sync list, then listen again (a quiet look, a few words to Brett)."
+    due = "claude.ai is due a look: feedback.py sync list, then listen again (a look that finds nothing: say nothing to Brett)."
     while time.monotonic() < until:
         if check is not None and time.monotonic() >= check:
             print(due)
