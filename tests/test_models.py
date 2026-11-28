@@ -127,6 +127,46 @@ def test_migrations_go_down_and_up_and_match_models(db_engine):
         Base.metadata.create_all(db_engine)
 
 
+EMPTY = """
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect, text
+import os
+
+cfg = Config("alembic.ini")
+command.downgrade(cfg, "base")
+command.upgrade(cfg, "heads")
+engine = create_engine(os.environ["DATABASE_URL"])
+with engine.connect() as c:
+    full = [t for t in inspect(engine).get_table_names() if t != "alembic_version"
+            and c.execute(text(f'SELECT 1 FROM "{t}" LIMIT 1')).first()]
+print("FULL", full)
+command.downgrade(cfg, "base")
+"""
+
+
+def test_a_database_built_from_the_migrations_is_empty_so_a_backup_loads(db_engine):
+    """The restore drill (Nov 28): a backup loads only into empty tables (app/backup.py `load`), and both ways of
+    restoring build them with the migrations first (scripts/restore_db.py: `alembic upgrade head`, or --fresh at the
+    backup's version). The carry-over into Found, Fixed, Tried left a row in fft_items, fft_events and fft_listeners
+    on an empty database, so no backup could be restored. Nothing a migration does may leave a row in a new database."""
+    import os
+
+    url = db_engine.url.render_as_string(hide_password=False)
+    env = {"DATABASE_URL": url, "PATH": os.environ["PATH"]}
+    from app.db import Base
+    from tests.conftest import drop_everything
+
+    drop_everything(db_engine)
+    try:
+        run = subprocess.run([sys.executable, "-c", EMPTY], env=env, capture_output=True, text=True)
+        assert run.returncode == 0, run.stderr[-4000:]
+        assert "FULL []" in run.stdout, run.stdout
+    finally:
+        subprocess.run(["alembic", "downgrade", "base"], env=env, capture_output=True)
+        Base.metadata.create_all(db_engine)
+
+
 CARRY = """
 from alembic import command
 from alembic.config import Config
