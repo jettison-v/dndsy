@@ -10,5 +10,7 @@ set -e
 cd "$(dirname "$0")/.."
 LINK=$(railway run --service askdnd-backup --environment production -- uv run python scripts/fetch_backup.py --link)
 case "$LINK" in https://*) ;; *) echo "No link to the newest backup." >&2; exit 1 ;; esac
+# Staging sleeps when nobody uses it (Railway's Serverless, Nov 28): a visit wakes it before the shell reaches it
+for _ in $(seq 24); do curl -s -o /dev/null --max-time 10 -w "%{http_code}" https://staging.askdnd.ai/health | grep -q 200 && break; sleep 5; done
 railway ssh --service askdnd-staging --environment staging -- python scripts/restore_db.py --into-staging --fresh --url "$LINK"
 echo "Staging has prod's data from the newest nightly backup."
