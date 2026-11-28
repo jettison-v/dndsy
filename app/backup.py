@@ -15,7 +15,7 @@ import json
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Connection, MetaData, insert, inspect, text
+from sqlalchemy import Connection, MetaData, bindparam, insert, inspect, text
 
 import app.models  # noqa: F401  (registers every table)
 from app.db import Base
@@ -83,16 +83,31 @@ def load(conn: Connection, data: dict) -> dict[str, int]:
     for t in order:
         if conn.execute(t.select().limit(1)).first() is not None:
             raise ValueError(f"Table {t.name} isn't empty: restore into a fresh database.")
+    # A link to a table not loaded yet (two tables that point at each other, as feedback and checks do, or a row
+    # pointing at a later row of its own table) goes in empty, and is set once every row is in (the restore drill,
+    # Nov 28: feedback.check_id named a check not yet loaded)
+    loaded, later = set(), []
     for t in order:
         rows = data["tables"].get(t.name) or []
+        late = [fk.parent.name for fk in t.foreign_keys if fk.column.table.name not in loaded and fk.parent.nullable]
         if rows:
             cols = {c.name: c for c in t.columns}
-            conn.execute(insert(t), [{k: _back(v, cols.get(k)) for k, v in r.items() if k in cols} for r in rows])
+            values = [{k: _back(v, cols.get(k)) for k, v in r.items() if k in cols} for r in rows]
+            pk = [c.name for c in t.primary_key.columns]
+            if late and len(pk) == 1:
+                fill = [{"_pk": v[pk[0]], **{f"_v_{c}": v.get(c) for c in late}} for v in values if any(v.get(c) is not None for c in late)]
+                if fill:
+                    later.append((t, pk[0], late, fill))
+                values = [{**v, **{c: None for c in late if c in v}} for v in values]
+            conn.execute(insert(t), values)
+        loaded.add(t.name)
         counts[t.name] = len(rows)
         pk = list(t.primary_key.columns)
         if len(pk) == 1 and pk[0].autoincrement and rows and conn.dialect.name == "postgresql":
             conn.execute(text(f"select setval(pg_get_serial_sequence('{t.name}', '{pk[0].name}'), "  # noqa: S608
                               f"coalesce((select max({pk[0].name}) from {t.name}), 1))"))
+    for t, pk, late, fill in later:
+        conn.execute(t.update().where(t.c[pk] == bindparam("_pk")).values({c: bindparam(f"_v_{c}") for c in late}), fill)
     return counts
 
 

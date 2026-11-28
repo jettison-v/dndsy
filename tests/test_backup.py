@@ -32,6 +32,30 @@ def test_a_backup_restores_every_row(db):
     assert conn.execute(text("select nextval(pg_get_serial_sequence('entities', 'id'))")).scalar() > restored.id
 
 
+def test_two_tables_that_point_at_each_other_restore(db):
+    """The restore drill (Nov 28): an old note names its check and the check names its note (feedback.check_id and
+    checks.feedback_id), so whichever loads first points at a row not there yet; the load left every backup
+    unrestorable. A link to a table not loaded yet goes in empty and is set once every row is in."""
+    from app.models import Check, Feedback
+
+    note = Feedback(sender="Player", text="The window hides", status="done")
+    db.add(note)
+    db.flush()
+    check = Check(title="Open the window", feedback_id=note.id)
+    db.add(check)
+    db.flush()
+    note.check_id = check.id
+    db.flush()
+    conn = db.connection()
+    data = backup.from_bytes(backup.to_bytes(backup.dump(conn)))
+    for t in reversed(backup.tables()):
+        conn.execute(t.delete())
+    counts = backup.load(conn, data)
+    assert counts["feedback"] == 1 and counts["checks"] == 1
+    db.expire_all()
+    assert db.scalar(select(Feedback)).check_id == check.id and db.scalar(select(Check)).feedback_id == note.id
+
+
 def test_cleanup_only_touches_old_backups_in_v2():
     keys = ["v2/backups/askdnd-2026-08-01.json.gz", "v2/backups/askdnd-2026-10-18.json.gz",
             "pdfs/players-handbook.pdf", "backups/askdnd-2026-01-01.json.gz", "v2/backups/notes.txt"]
