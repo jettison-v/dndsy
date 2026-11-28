@@ -133,13 +133,20 @@ from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 import os
 
+from alembic.script import ScriptDirectory
+
 cfg = Config("alembic.ini")
 command.downgrade(cfg, "base")
-command.upgrade(cfg, "heads")
 engine = create_engine(os.environ["DATABASE_URL"])
-with engine.connect() as c:
-    full = [t for t in inspect(engine).get_table_names() if t != "alembic_version"
-            and c.execute(text(f'SELECT 1 FROM "{t}" LIMIT 1')).first()]
+full = []
+for rev in reversed([r.revision for r in ScriptDirectory.from_config(cfg).walk_revisions("base", "heads")]):
+    command.upgrade(cfg, rev)  # (each version a backup may have been made at: --fresh builds to the backup's own)
+    with engine.connect() as c:
+        full += [f"{rev}:{t}" for t in inspect(engine).get_table_names() if t != "alembic_version"
+                 and c.execute(text(f'SELECT 1 FROM "{t}" LIMIT 1')).first()]
+    if full:
+        break
+engine.dispose()
 print("FULL", full)
 command.downgrade(cfg, "base")
 """
@@ -149,7 +156,8 @@ def test_a_database_built_from_the_migrations_is_empty_so_a_backup_loads(db_engi
     """The restore drill (Nov 28): a backup loads only into empty tables (app/backup.py `load`), and both ways of
     restoring build them with the migrations first (scripts/restore_db.py: `alembic upgrade head`, or --fresh at the
     backup's version). The carry-over into Found, Fixed, Tried left a row in fft_items, fft_events and fft_listeners
-    on an empty database, so no backup could be restored. Nothing a migration does may leave a row in a new database."""
+    on an empty database, so no backup could be restored. Nothing a migration does may leave a row in a new database,
+    at any version."""
     import os
 
     url = db_engine.url.render_as_string(hide_password=False)
