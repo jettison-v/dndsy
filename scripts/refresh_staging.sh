@@ -11,7 +11,8 @@ cd "$(dirname "$0")/.."
 # Staging sleeps when nobody uses it (Railway's Serverless, Nov 28): a visit wakes it before the shell reaches it, and
 # before the 15-minute backup link is made
 awake=""
-for _ in $(seq 24); do
+end=$(( $(date +%s) + 360 ))
+while [ "$(date +%s)" -lt "$end" ]; do
   if curl -s -o /dev/null --max-time 10 -w "%{http_code}" https://staging.askdnd.ai/health | grep -q 200; then awake=1; break; fi
   sleep 5
 done
