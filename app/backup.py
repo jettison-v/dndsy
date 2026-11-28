@@ -89,16 +89,17 @@ def load(conn: Connection, data: dict) -> dict[str, int]:
     loaded, later = set(), []
     for t in order:
         rows = data["tables"].get(t.name) or []
-        late = [fk.parent.name for fk in t.foreign_keys if fk.column.table.name not in loaded and fk.parent.nullable]
+        late = [fk.parent.name for fk in t.foreign_keys if fk.column.table.name not in loaded and fk.parent.nullable
+                and (not rows or fk.parent.name in rows[0])]  # (a column the backup hasn't keeps its default)
         if rows:
             cols = {c.name: c for c in t.columns}
             values = [{k: _back(v, cols.get(k)) for k, v in r.items() if k in cols} for r in rows]
             pk = [c.name for c in t.primary_key.columns]
             if late and len(pk) == 1:
-                fill = [{"_pk": v[pk[0]], **{f"_v_{c}": v.get(c) for c in late}} for v in values if any(v.get(c) is not None for c in late)]
+                fill = [{"_pk": v[pk[0]], **{f"_v_{c}": v[c] for c in late}} for v in values if any(v.get(c) is not None for c in late)]
                 if fill:
                     later.append((t, pk[0], late, fill))
-                values = [{**v, **{c: None for c in late if c in v}} for v in values]
+                values = [{**v, **dict.fromkeys(late)} for v in values]
             conn.execute(insert(t), values)
         loaded.add(t.name)
         counts[t.name] = len(rows)
