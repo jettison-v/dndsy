@@ -5,6 +5,7 @@ out otherwise), once on main and once on the branch, with the same seeded data, 
 the two. The pictures show the party's saved sheets, so they stay on this computer (private/visual/), never on GitHub.
 """
 
+import json
 import os
 import re
 from datetime import datetime
@@ -12,8 +13,10 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
 
 from app.config import TABLE_TIME
+from tests.browser.test_creature_hp_pop import FIXTURES
 from tests.browser.test_layout import PAGES
 from tests.browser.test_roll_card import _pieces
 
@@ -33,7 +36,7 @@ def name(who: str, path: str, width: str) -> str:
 
 
 @pytest.mark.parametrize("who", list(PAGES))
-def test_pictures_of_every_main_page(people, server, browser_db, who):
+def test_pictures_of_every_main_page(people, server, browser_db, who, monkeypatch):
     OUT.mkdir(parents=True, exist_ok=True)
     person = people(who)
     person.allow("/map?v=")  # (no map picture in the test data)
@@ -54,6 +57,7 @@ def test_pictures_of_every_main_page(people, server, browser_db, who):
                             mask=[page.locator(MASK)], mask_color="#888")
     if who == "player":
         band(person, server, browser_db)
+        creature_note(person, server, browser_db, monkeypatch)
     if who == "admin":
         corrections_waiting(person, server, browser_db)
         book_panel(person, server)
@@ -82,6 +86,36 @@ def band(person, server, browser_db):
                             mask=[page.locator(MASK)], mask_color="#888")
     finally:
         _pieces(browser_db, server, was)
+
+
+def creature_note(person, server, browser_db, monkeypatch):
+    """A creature's −/+ open while its master's sheet can't be reached (issue 192): the note floating under the Hit points
+    tile. Cole's sheet and pieces are put back after."""
+    from tests.browser.test_creature_hp_pop import creature_out_of_reach
+
+    page = person.page
+    was = _pieces(browser_db, server, [])
+    try:
+        path = creature_out_of_reach(browser_db, monkeypatch)
+        for width_name, width in WIDTHS.items():
+            page.set_viewport_size({"width": width, "height": 800})
+            person.open(path)
+            page.locator("details.cr-hp-pop > summary").click()
+            page.locator("details.cr-hp-pop .unreached").wait_for()
+            page.add_style_tag(content=STILL)
+            page.evaluate(SAME)
+            page.screenshot(path=str(OUT / name("player", "creature-hp-out-of-reach", width_name)),
+                            mask=[page.locator(MASK)], mask_color="#888")
+    finally:
+        _pieces(browser_db, server, was)
+        engine = create_engine(browser_db[0])
+        with Session(engine) as db:
+            from app import characters
+            from tests.table_setup import char
+
+            characters.refresh(db, char(db, "Cole"), lambda _id: json.loads((FIXTURES / "cole.json").read_text())["data"])
+            db.commit()
+        engine.dispose()
 
 
 def corrections_waiting(person, server, browser_db):
