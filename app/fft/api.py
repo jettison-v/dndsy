@@ -1136,12 +1136,13 @@ def reviews_due(x_fft_key: str | None = Header(default=None), db: Session = Depe
 
 
 @router.post("/reviews/next")
-def reviews_next(x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)):
-    """Claude picks up the next run: it becomes Starting, or nothing (another runs, Deploys is Paused, none asked)."""
+def reviews_next(body=web.JsonBody, x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """Claude picks up the next run: it becomes Starting, or nothing (another runs, Deploys is Paused, none asked).
+    {"session": true} from a session: it may take a review that needs one (the hourly task can't; issue 186)."""
     from app.fft import reviews
 
     actor = keys.require(db, x_fft_key, "write")
-    run = rules.start_review(db, actor.name)
+    run = rules.start_review(db, actor.name, session=bool(isinstance(body, dict) and body.get("session") is True))
     db.commit()
     if run is None:
         why = "Deploys is Paused" if rules.frozen(db) else ("another review is running" if reviews.live_run(db) else "none asked")

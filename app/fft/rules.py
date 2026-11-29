@@ -1040,7 +1040,9 @@ def ship_item(db: Session, actor: str, item: FftItem, not_doing: bool = False, r
     _event(db, actor, "item_not_doing" if not_doing else "item_shipped", "item", item.id)
     # Its ideas follow it, so each idea's sender reads it on Notes you sent (R10's slice 5): built, or not to be built
     # after all, in words written for them (never the item's result, which is Brett's and Claude's)
-    for idea in db.scalars(select(FftIdea).where(FftIdea.item_id == item.id, FftIdea.state == "roadmap")):
+    # (one already shipped with it follows it to Not doing too, or its sender goes on reading it built: issue 180)
+    follow = ("roadmap", "shipped") if not_doing else ("roadmap",)
+    for idea in db.scalars(select(FftIdea).where(FftIdea.item_id == item.id, FftIdea.state.in_(follow))):
         idea.state = "declined" if not_doing else "shipped"
         if not_doing:
             idea.reason = "it won't be built after all"
@@ -2951,18 +2953,54 @@ def ask_review(db: Session, actor: str, key: str, inputs: dict | None = None, ho
     return run
 
 
-def start_review(db: Session, actor: str) -> FftReviewRun | None:
+REVIEW_STALE = timedelta(minutes=30)  # (Starting this long, or Running this long past its time limit: its session stopped)
+
+
+def reap_reviews(db: Session, actor: str) -> None:
+    """A run whose session stopped under it is stopped, so it never holds the others (issue 185: run 6 sat at Starting
+    and blocked every review). Starting moves on within minutes, and a running one stops itself at its time limit;
+    one waiting on Brett waits."""
+    from app.fft import reviews
+
+    t = now()
+    for run in db.scalars(select(FftReviewRun).where(FftReviewRun.state.in_(("starting", "running")))):
+        if run.started_at is None:
+            continue
+        limit = timedelta(minutes=int((reviews.review(run.review) or {}).get("limit") or 60))
+        if t - run.started_at > (REVIEW_STALE if run.state == "starting" else limit + REVIEW_STALE):
+            stop_review(db, actor, run, "Its session stopped before it finished" if run.state == "running" else "Its session stopped before it began")
+
+
+def _merged_since(db: Session, key: str, run: FftReviewRun) -> bool:
+    """Whether a pull request merged since this review's last finished run (or ever, before its first)."""
+    last = db.scalar(select(FftReviewRun.started_at).where(FftReviewRun.review == key, FftReviewRun.id != run.id,
+                                                           FftReviewRun.state == "done").order_by(FftReviewRun.id.desc()).limit(1))
+    q = select(FftPull.id).where(FftPull.state == "merged")
+    if last is not None:
+        q = q.where(FftPull.closed_at > last)
+    return db.scalar(q.limit(1)) is not None
+
+
+def start_review(db: Session, actor: str, session: bool = False) -> FftReviewRun | None:
     """The next run, if one may start: none while Deploys is Paused or while another runs; else the oldest asked one
-    becomes Starting. Claude calls it when it picks up reviews (`feedback.py review next`)."""
+    becomes Starting. Claude calls it when it picks up reviews (`feedback.py review next`; a session says so, and only a
+    session picks up a review that needs one, issue 186). A scheduled run with nothing merged since its review's last is
+    skipped, saying so (`skip_unchanged`, issue 187)."""
     from app.fft import reviews
 
     db.execute(func.pg_advisory_xact_lock(REVIEW_LOCK))  # (one pick-up at a time: the hourly task and a listening session may ask together)
+    reap_reviews(db, actor)
     if frozen(db) or reviews.live_run(db) is not None:
         return None
-    run = db.scalar(select(FftReviewRun).where(FftReviewRun.state == "asked").order_by(FftReviewRun.id).limit(1))
-    if run is not None:
+    for run in db.scalars(select(FftReviewRun).where(FftReviewRun.state == "asked").order_by(FftReviewRun.id)):
+        if run.how == "scheduled" and (reviews.review(run.review) or {}).get("skip_unchanged") and not _merged_since(db, run.review, run):
+            skip_review(db, actor, run, "Nothing merged since its last run")
+            continue
+        if reviews.needs_session(run.review) and not session:
+            continue  # (it waits for a session: the hourly task can't run it)
         _review_state(db, actor, run, "starting")
-    return run
+        return run
+    return None
 
 
 def review_on(db: Session, actor: str, run: FftReviewRun, on: str) -> None:
@@ -3033,6 +3071,8 @@ def set_review(db: Session, actor: str, key: str, cadence: str | None = None, sc
     if scheduled is not None:
         if scheduled and reviews.cadence(db, key) not in reviews.SLOTTED:
             raise RuleError("bad", "Only a nightly, weekly or monthly review has a schedule to turn on.")
+        if scheduled and not row.scheduled:
+            row.scheduled_at = now()  # (from now: a slot before it isn't caught up, issue 183)
         row.scheduled = scheduled
     db.flush()
     _event(db, actor, "review_set", "reviewset", row.id, review=key, cadence=row.cadence, scheduled=row.scheduled)

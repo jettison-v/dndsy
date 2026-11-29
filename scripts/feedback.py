@@ -513,7 +513,7 @@ def review(a) -> None:
                   + (f" last: run {last['id']} {last['state']}" if last else ""))
         return
     if w[0] == "next":
-        got = call(a.base, "/reviews/next", {})
+        got = call(a.base, "/reviews/next", {"session": a.session})  # (a session may pick up one that needs it: issue 186)
         run = got["run"]
         if run is None:
             print(f"Nothing to start: {got['why']}.")
@@ -998,6 +998,7 @@ def main() -> None:
     s.add_argument("--json", help="done: the result as JSON text (no file to write: the hourly task only runs commands)")
     s.add_argument("--cadence", choices=["nightly", "weekly", "monthly", "phase", "on_demand", "off"])
     s.add_argument("--schedule", choices=["on", "off"])
+    s.add_argument("--session", action="store_true", help="next: a session picks up (it can run a review that needs a local server or a page drawn); the hourly task leaves it off")
     s = sub.add_parser("question", help="withdraw a question of yours that a later pick replaced")
     s.add_argument("id", type=int)
     s.add_argument("do", choices=["withdraw"])

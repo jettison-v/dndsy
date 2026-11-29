@@ -636,3 +636,17 @@ def test_a_split_or_unjoined_issue_keeps_where_it_came_from_and_not_doing_ships_
     rules.ship_item(db, "claude", item, not_doing=True)
     with pytest.raises(rules.RuleError):
         rules.ship_item(db, "claude", item, result="Built after all")
+
+
+def test_a_shipped_item_marked_not_doing_takes_its_ideas_with_it(db):
+    """Issue 180: an item shipped, then marked Not doing, left its ideas reading built for whoever sent them."""
+    from app.fft.models import FftIdea
+
+    idea = FftIdea(title="Dice that glow")
+    db.add(idea)
+    db.flush()
+    item = rules.idea_to_roadmap(db, "claude", idea)
+    rules.ship_item(db, "claude", item, result="Built")
+    assert idea.state == "shipped"
+    rules.ship_item(db, "claude", item, not_doing=True, result="Taken out again")
+    assert idea.state == "declined" and idea.reason

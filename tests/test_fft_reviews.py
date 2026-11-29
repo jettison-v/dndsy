@@ -64,8 +64,8 @@ def test_slots_weekly_on_monday_morning_and_monthly_on_the_first():
 
 
 def test_a_scheduled_review_is_asked_once_for_its_latest_slot_within_seven_days(db):
-    rules.set_review(db, "claude", "the_week", scheduled=True)
     now = rules.now()
+    rules.set_review(db, "claude", "the_week", scheduled=True).scheduled_at = now - timedelta(days=30)  # (on well before its slot)
     assert reviews.due(db, now) == ["the_week"]
     rules.ask_review(db, "claude", "the_week", how="scheduled")
     assert reviews.due(db, now) == []  # (asked: not again for the same slot)
@@ -115,7 +115,7 @@ def test_one_at_a_time_and_never_while_deploys_is_paused(db):
 
 def test_waiting_on_brett_carries_on_once_he_answers(db):
     run = rules.ask_review(db, "claude", "dig_feature", DIG)
-    rules.start_review(db, "claude")
+    rules.start_review(db, "claude", session=True)  # (a session: it may take one that needs it)
     rules.review_on(db, "claude", run, "Elemental forms")
     q = rules.ask(db, "claude", about="review", about_id=run.id, text="Which should askdnd follow at this table?",
                   choices=[{"label": "The house rule", "detail": ""}, {"label": "D&D Beyond", "detail": ""}])
@@ -127,7 +127,7 @@ def test_waiting_on_brett_carries_on_once_he_answers(db):
 
 def test_done_keeps_one_page_and_the_same_numbers_every_run(db):
     run = rules.ask_review(db, "claude", "every_number")
-    rules.start_review(db, "claude")
+    rules.start_review(db, "claude", session=True)  # (a session: it may take one that needs it)
     with pytest.raises(rules.RuleError, match="summary"):
         rules.finish_review(db, "claude", run, {"numbers": RESULT["numbers"]})
     with pytest.raises(rules.RuleError, match="numbers"):
@@ -146,7 +146,7 @@ def test_stopped_and_skipped_say_why(db):
     rules.skip_review(db, "claude", a, "No merged change since the last run")
     assert a.state == "skipped" and a.why.startswith("No merged")
     b = rules.ask_review(db, "claude", "the_week")
-    rules.start_review(db, "claude")
+    rules.start_review(db, "claude", session=True)  # (a session: it may take one that needs it)
     rules.stop_review(db, "user:1", b, "Not tonight")
     assert b.state == "stopped" and b.why == "Not tonight"
     kinds = [e.kind for e in db.scalars(select(FftEvent).where(FftEvent.thing == "review").order_by(FftEvent.id))]
@@ -165,9 +165,9 @@ def test_the_api_runs_a_review_end_to_end(api, db):
     assert got.status_code == 200, got.text
     run_id = got.json()["run"]["id"]
     assert api.post("/api/fft/reviews/dig_feature/ask", headers=H, json={"inputs": {"feature": "nope"}}).status_code == 400
-    nxt = api.post("/api/fft/reviews/next", headers=H).json()
+    nxt = api.post("/api/fft/reviews/next", headers=H, json={"session": True}).json()
     assert nxt["run"]["id"] == run_id and nxt["run"]["state"] == "starting"
-    assert api.post("/api/fft/reviews/next", headers=H).json() == {"run": None, "why": "another review is running"}
+    assert api.post("/api/fft/reviews/next", headers=H, json={"session": True}).json() == {"run": None, "why": "another review is running"}
     assert api.post(f"/api/fft/reviews/runs/{run_id}", headers=H, json={"do": "on", "words": "Wild Shape forms"}).json()["run"]["state"] == "running"
     assert api.post(f"/api/fft/reviews/runs/{run_id}", headers=H, json={"do": "fly"}).status_code == 400
     done = api.post(f"/api/fft/reviews/runs/{run_id}", headers=H, json={"do": "done", "result": RESULT})
@@ -175,6 +175,8 @@ def test_the_api_runs_a_review_end_to_end(api, db):
     listed = api.get("/api/fft/reviews", headers=H).json()
     assert next(r for r in listed["reviews"] if r["key"] == "dig_feature")["last"]["state"] == "done"
     assert api.post("/api/fft/reviews/the_week/set", headers=H, json={"scheduled": True}).status_code == 200
+    assert api.post("/api/fft/reviews/due", headers=H).json()["asked"] == []  # (switched on after its slot: issue 183)
+    reviews.setting(db, "the_week").scheduled_at -= timedelta(days=8)  # (on since before it)
     assert api.post("/api/fft/reviews/due", headers=H).json()["asked"]
     assert db.scalar(select(FftReviewRun).where(FftReviewRun.review == "the_week")).how == "scheduled"
 
@@ -189,7 +191,7 @@ def test_a_word_where_a_word_is_asked(api):
 def test_a_run_that_ends_while_it_waits_withdraws_its_question(db):
     """Nothing superseded waits on Brett: Stop (or done) on a run waiting on him takes its question out of For you."""
     run = rules.ask_review(db, "claude", "dig_feature", DIG)
-    rules.start_review(db, "claude")
+    rules.start_review(db, "claude", session=True)  # (a session: it may take one that needs it)
     rules.review_on(db, "claude", run, "Elemental forms")
     q = rules.ask(db, "claude", about="review", about_id=run.id, text="Which should askdnd follow?")
     rules.review_waits(db, "claude", run, q)
@@ -201,7 +203,7 @@ def test_a_run_that_carried_on_past_its_question_withdraws_it_when_done(db):
     """Run 1's review: a run carries on with the rest while it waits (review_on moves it back to running); done from
     running took the question out of For you only when it ended straight from waiting."""
     run = rules.ask_review(db, "claude", "dig_feature", DIG)
-    rules.start_review(db, "claude")
+    rules.start_review(db, "claude", session=True)  # (a session: it may take one that needs it)
     rules.review_on(db, "claude", run, "Elemental forms")
     q = rules.ask(db, "claude", about="review", about_id=run.id, text="Which should askdnd follow?")
     rules.review_waits(db, "claude", run, q)
@@ -267,12 +269,12 @@ def test_run_polish_an_area_asks_two_steps(admin, db):
 
 def test_stop_and_the_one_page_result_and_the_panel(admin, db):
     run = rules.ask_review(db, "user:1", "dig_feature", DIG)
-    rules.start_review(db, "claude")
+    rules.start_review(db, "claude", session=True)  # (a session: it may take one that needs it)
     db.flush()
     assert admin.post(f"/manage/work/reviews/runs/{run.id}/stop", follow_redirects=False).status_code == 303
     assert run.state == "stopped"
     done = rules.ask_review(db, "claude", "dig_feature", DIG)
-    rules.start_review(db, "claude")
+    rules.start_review(db, "claude", session=True)  # (a session: it may take one that needs it)
     rules.finish_review(db, "claude", done, RESULT)
     db.flush()
     page = admin.get(f"/manage/work/reviews/runs/{done.id}").text
@@ -324,7 +326,7 @@ def test_due_needs_a_schedule_and_no_run_since_its_latest_slot(db):
     now = _pt(2026, 12, 3, 12, 0)  # (two days after the 1st's slot)
     slot = _pt(2026, 12, 1, 4, 0)
     assert reviews.due(db, now) == []  # (none scheduled)
-    rules.set_review(db, "claude", "every_number", scheduled=True)
+    rules.set_review(db, "claude", "every_number", scheduled=True).scheduled_at = slot - timedelta(days=30)  # (on well before)
     rules.set_review(db, "claude", "test_tests", scheduled=False)
     assert reviews.due(db, now) == ["every_number"]
     early = rules.ask_review(db, "claude", "every_number", how="scheduled")
@@ -336,7 +338,7 @@ def test_due_needs_a_schedule_and_no_run_since_its_latest_slot(db):
     since.created_at = slot  # (asked at its slot: done for that slot)
     db.flush()
     assert reviews.due(db, now) == []
-    rules.set_review(db, "claude", "test_tests", scheduled=True)
+    rules.set_review(db, "claude", "test_tests", scheduled=True).scheduled_at = slot - timedelta(days=30)
     assert "test_tests" in reviews.due(db, slot + reviews.CATCH_UP)  # (a week late to the second: still caught up)
     assert "test_tests" not in reviews.due(db, slot + reviews.CATCH_UP + timedelta(seconds=1))  # (later: skipped till the next)
 
@@ -353,7 +355,7 @@ def test_a_workspace_cadence_overrides_the_catalog(db):
 
 def _done(db, key, found, **more):
     run = rules.ask_review(db, "claude", key)
-    rules.start_review(db, "claude")
+    rules.start_review(db, "claude", session=True)  # (a session: it may take one that needs it)
     rules.finish_review(db, "claude", run, {"summary": "Checked.", "numbers": {"found": found, "fixed": more.get("fixed", 0),
                                                                               "picks": more.get("picks", 0), "open": more.get("open", 0)}})
     db.flush()
@@ -392,7 +394,7 @@ def test_the_live_run_is_the_oldest_that_holds_the_others(db):
     assert reviews.live_run(db) is None
     a = rules.ask_review(db, "claude", "every_number")
     assert reviews.live_run(db) is None  # (asked isn't live)
-    rules.start_review(db, "claude")
+    rules.start_review(db, "claude", session=True)  # (a session: it may take one that needs it)
     assert reviews.live_run(db) is a
 
 
@@ -407,7 +409,7 @@ def test_a_refused_run_is_a_corner_card_and_polish_needs_its_area(admin, db):
 
 def test_a_run_waiting_behind_its_own_live_one_can_be_stopped(admin, db):
     live = rules.ask_review(db, "user:1", "the_week")
-    rules.start_review(db, "claude")
+    rules.start_review(db, "claude", session=True)  # (a session: it may take one that needs it)
     behind = rules.ask_review(db, "claude", "the_week", how="scheduled")
     db.flush()
     panel = admin.get("/manage/work/reviews/the_week").text
@@ -422,7 +424,7 @@ def test_every_review_has_askdnds_playbook_and_next_prints_it(api, db):
     assert set(fills["how"]) == set(reviews.keys()) and all(len(v) >= 2 for v in fills["how"].values())
     rules.ask_review(db, "user:1", "every_number")
     db.flush()
-    run = api.post("/api/fft/reviews/next", headers=H).json()["run"]
+    run = api.post("/api/fft/reviews/next", headers=H, json={"session": True}).json()["run"]
     assert run["how_to"] == fills["how"]["every_number"]
 
 
@@ -453,7 +455,7 @@ def _cli(monkeypatch, answers):
 
 
 def _args(*words, **kw):
-    return type("A", (), {"words": list(words), "base": "", "input": [], "file": None, "json": None, "cadence": None, "schedule": None, **kw})()
+    return type("A", (), {"words": list(words), "base": "", "input": [], "file": None, "json": None, "cadence": None, "schedule": None, "session": False, **kw})()
 
 
 def test_a_reviews_key_shows_its_own_line(monkeypatch, capsys):
@@ -483,3 +485,67 @@ def test_the_hourly_tasks_commands_still_run(monkeypatch, capsys):
     fb.review(_args("due"))
     assert [p for p, _ in sent] == ["/reviews/next", "/reviews/due"]
     assert "Nothing to start: none asked." in capsys.readouterr().out
+
+
+def test_a_slot_from_before_its_schedule_was_switched_on_isnt_caught_up(db):
+    """Issue 183: Go over the day's schedule switched on at 1 AM caught up the 11 PM slot it was never on for."""
+    slot = _pt(2026, 12, 1, 23, 0)
+    row = rules.set_review(db, "claude", "the_day", scheduled=True)
+    row.scheduled_at = slot + timedelta(hours=2)  # (switched on after the slot)
+    assert "the_day" not in reviews.due(db, slot + timedelta(hours=3))
+    row.scheduled_at = slot - timedelta(hours=1)  # (on before it)
+    assert "the_day" in reviews.due(db, slot + timedelta(hours=3))
+    rules.set_review(db, "claude", "the_day", scheduled=False)
+    before = rules.now()
+    assert rules.set_review(db, "claude", "the_day", scheduled=True).scheduled_at >= before  # (switching it on says when)
+
+
+def test_a_run_whose_session_stopped_never_holds_the_others(db):
+    """Issue 185: run 6 sat at Starting, its session gone, and every review after it waited for good."""
+    stuck = rules.ask_review(db, "claude", "every_number")
+    assert rules.start_review(db, "claude") is stuck
+    nxt = rules.ask_review(db, "claude", "test_tests")
+    assert rules.start_review(db, "claude") is None  # (Starting, minutes ago: it holds the others)
+    stuck.started_at = rules.now() - rules.REVIEW_STALE - timedelta(minutes=1)
+    assert rules.start_review(db, "claude") is nxt and stuck.state == "stopped" and "stopped" in stuck.why
+    rules.review_on(db, "claude", nxt, "Mutation testing")
+    limit = timedelta(minutes=reviews.review("test_tests")["limit"])
+    nxt.started_at = rules.now() - limit - timedelta(minutes=5)  # (past its limit, within the grace: still running)
+    rules.ask_review(db, "claude", "every_number")
+    assert rules.start_review(db, "claude") is None and nxt.state == "running"
+    nxt.started_at = rules.now() - limit - rules.REVIEW_STALE - timedelta(minutes=1)
+    assert rules.start_review(db, "claude").review == "every_number" and nxt.state == "stopped"
+
+
+def test_a_review_that_needs_a_session_waits_for_one(db):
+    """Issue 186: Play a game night needs a local server: the hourly task leaves it for a session and starts the next."""
+    night = rules.ask_review(db, "claude", "game_night")
+    other = rules.ask_review(db, "claude", "every_number")
+    assert reviews.needs_session("game_night") and not reviews.needs_session("every_number")
+    assert rules.start_review(db, "claude") is other and night.state == "asked"  # (the hourly task)
+    rules.finish_review(db, "claude", other, RESULT)
+    assert rules.start_review(db, "claude") is None
+    assert rules.start_review(db, "claude", session=True) is night
+
+
+def test_a_scheduled_go_over_the_day_with_nothing_merged_skips_itself(db):
+    """Issue 187: skip_unchanged was in the catalog and nothing read it: a scheduled run with no pull request merged
+    since its review's last finished run is skipped and says why; one asked by hand always runs."""
+    from app.fft.models import FftPull
+
+    first = rules.ask_review(db, "claude", "the_day", how="scheduled")
+    db.add(FftPull(number=9001, title="A merged change", state="merged", closed_at=rules.now() - timedelta(days=2)))
+    db.flush()
+    assert rules.start_review(db, "claude") is first  # (its first: a merge ever counts)
+    first.started_at = rules.now() - timedelta(days=1)
+    rules.finish_review(db, "claude", first, RESULT)
+    quiet = rules.ask_review(db, "claude", "the_day", how="scheduled")
+    assert rules.start_review(db, "claude") is None and quiet.state == "skipped" and quiet.why
+    by_hand = rules.ask_review(db, "claude", "the_day")
+    assert rules.start_review(db, "claude") is by_hand
+    rules.finish_review(db, "claude", by_hand, RESULT)
+    by_hand.started_at = rules.now() - timedelta(hours=1)
+    db.add(FftPull(number=9002, title="Another", state="merged", closed_at=rules.now()))
+    db.flush()
+    busy = rules.ask_review(db, "claude", "the_day", how="scheduled")
+    assert rules.start_review(db, "claude") is busy
