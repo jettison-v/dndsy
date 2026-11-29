@@ -39,7 +39,7 @@
       {% set hp_title = k.hp.parts | map("join", ": ") | join("; ") %}
       {# − and + through the bridge (app/creature_hp.py), once D&D Beyond counts against the same maximum #}
       {%- set acts %}{% if can_change_hp and not k.hp.waits %}<details class="cr-hp-pop"><summary class="btn mini" aria-label="Damage or heal {{ k.name }}">−/+</summary>
-        {% if unreached and not k.own %}<p class="unreached">{{ unreached_says(c, "change its Hit Points") }}</p>{% else %}
+        {% if unreached and not k.own %}<div class="cr-hp-form cr-hp-note"><p class="unreached">{{ unreached_says(c, "change its Hit Points") }}</p></div>{% else %}
         <form class="cr-hp-form" hx-post="/characters/{{ c.id }}/creatures/{{ k.id }}/hp" hx-swap="none">
           <input type="number" name="amount" min="1" max="999" inputmode="numeric" aria-label="How many" placeholder="0" required>
           <button type="submit" class="btn small" name="to" value="damage">Damage</button><button type="submit" class="btn small" name="to" value="heal">Heal</button>

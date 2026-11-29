@@ -148,6 +148,22 @@ def test_its_damage_and_healing_go_to_d_and_d_beyond_as_its_sheet_sends_them(pla
     assert "Cole's Homunculus Servant" in player.get(f"/characters/{labs.id}/battle?creature={ZAP}").text
 
 
+def test_its_minus_plus_note_floats_so_a_tap_elsewhere_closes_it(player, db, labs, sheet):
+    """Issue 192: with the sheet out of reach, −/+ showed its note inside the Hit points tile (stretching the row) and,
+    not floating, it stayed open after a tap elsewhere or Escape (app.js closes a pop-up whose contents float). The note
+    sits in the same floating box as Damage and Heal."""
+    import re
+
+    sheet["classes"][0]["definition"]["name"] = "Artificer"  # (askdnd sets the rule's maximum: −/+ shows at once)
+    characters.refresh(db, labs)
+    labs.sheet_heard_at = None  # (the sheet can't be reached)
+    db.flush()
+    page = player.get(f"/characters/{labs.id}/battle?creature={ZAP}").text
+    pop = re.search(r'<details class="cr-hp-pop">(.*?)</details>', page, re.S).group(1)
+    box = re.sub(r"<summary.*?</summary>", "", pop, flags=re.S).strip()
+    assert box.startswith('<div class="cr-hp-form cr-hp-note">') and 'class="unreached"' in box and "<form" not in box
+
+
 def maxima(db, ch):
     from app.models import BridgeIntent
 
