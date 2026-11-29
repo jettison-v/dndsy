@@ -3760,6 +3760,11 @@ button.br-st { border: 0; font-family: inherit; cursor: pointer; }  /* the bridg
 .cr-hp-pop > summary::-webkit-details-marker { display: none; }
 .cr-hp-form { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; display: flex; gap: var(--sp-1); padding: var(--sp-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); }
 .cr-hp-form input { width: 5em; }
+.cr-hp-note { width: min(22rem, calc(100vw - 2 * var(--sp-4))); }  /* (the note floats like the box it stands for, so it closes on a tap elsewhere: issue 192) */
+/* (wider than − and + reach: it hangs from the Hit points tile's left edge, not the button's, so a phone keeps it on screen) */
+.nt:has(> .nt-lab > .cr-hp-pop > .cr-hp-note) { position: relative; }
+.cr-hp-pop:has(> .cr-hp-note) { position: static; }
+.cr-hp-note .unreached { margin: 0; }
 .cr-facts { gap: var(--sp-1) var(--sp-2); }
 .cr-facts .roll-chip { cursor: pointer; }
 .cr-text > summary { cursor: pointer; list-style: none; margin-top: 2px; }
