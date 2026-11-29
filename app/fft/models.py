@@ -549,6 +549,7 @@ class FftReview(_Stamped, Base):
     key: Mapped[str] = mapped_column(String(40))
     cadence: Mapped[str] = mapped_column(String(12), default="", server_default="")  # "" = the catalog's; nightly, weekly, monthly, phase, on_demand, off
     scheduled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # (switched on: no slot before it is caught up, issue 183)
 
 
 class FftReviewRun(_Stamped, Base):

@@ -360,7 +360,7 @@ def event_words(ev) -> str:
 
         title = (reviews.review(d.get("review", "")) or {}).get("title", d.get("review", "a review"))
         if ev.kind == "review_asked":
-            return f"{title} asked ({'its slot came' if d.get('how') == 'scheduled' else 'Run'}): run {ev.thing_id} waits for `feedback.py review next`"
+            return f"{title} asked ({'its slot came' if d.get('how') == 'scheduled' else 'Run'}): run {ev.thing_id} waits for `feedback.py review next --session`"
         if ev.kind == "review_set":
             return f"{title}: {reviews.CADENCE_WORDS.get(d.get('cadence') or '', 'its catalog cadence')}, schedule {'on' if d.get('scheduled') else 'off'}"
         return f"{title} (run {ev.thing_id}): {reviews.STATE_WORDS.get(d.get('to', ''), d.get('to', ''))}"

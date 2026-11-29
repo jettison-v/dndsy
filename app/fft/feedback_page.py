@@ -414,9 +414,11 @@ def issue_change(request: Request, issue_id: int, do: str = Form(...), words: st
     i = db.get(FftIssue, issue_id) or _missing()
     me = views.person(db, user)
     actor = f"user:{me['id']}"
-    if do == "feature":
+    if do == "feature":  # (Change…: its Feature and, picked there too, a fix or an improvement; issue 191)
         _act(lambda: rules.set_feature(db, actor, i, feature))
-        _said(request, f"Now in {taxonomy.path(i.feature)}: Claude sees it")
+        if kind:
+            _act(lambda: rules.set_kind(db, actor, i, kind))
+        _said(request, f"Now {'an improvement' if i.kind == 'improvement' else 'a fix'} in {taxonomy.path(i.feature)}: Claude sees it")
     elif do == "kind":
         _act(lambda: rules.set_kind(db, actor, i, kind))
         _said(request, "Now an improvement" if i.kind == "improvement" else "Now a fix")

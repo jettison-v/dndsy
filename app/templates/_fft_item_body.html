@@ -1,4 +1,4 @@
-{% from "_form_bits.html" import field %}
+{% from "_form_bits.html" import field, pick_chips %}
 {# One item, read and acted on (Brett, Nov 20, issue 44 and The Work Pages: one window for any single item, from any
    page): a check, a question or decision, a change to try on your Mac, a note, an issue, an idea or a Roadmap step.
    Drawn in the item window (app/fft/item_page.py, _fft_item.html); every form posts to its own route as before, and
@@ -122,6 +122,8 @@
   <h2 class="nt-h">{{ i.title }}</h2>
   <form method="post" action="/manage/feedback/issues/{{ i.id }}?tab={{ tab }}" class="composer fb-fold" id="fft-feature-{{ i.id }}" hidden><input type="hidden" name="do" value="feature">
     {% call field("Which Feature is this about?") %}<select name="feature" class="ls-select" required data-feature-pick>{% if not v.feature %}<option value="">Pick one</option>{% endif %}{% for a in taxonomy %}<optgroup label="{{ a.title }}">{% for f in a.features %}<option value="{{ f.key }}"{% if f.key == i.feature %} selected{% endif %}>{{ f.title }}</option>{% endfor %}</optgroup>{% endfor %}</select>{% endcall %}
+    {# (and whether it's a fix or an improvement, in the same window: the cramped It's an improvement button went, issue 191) #}
+    {% call field("Is it a fix or an improvement?", tag="div") %}{{ pick_chips("kind", (("fix", "A fix"), ("improvement", "An improvement")), i.kind, "Is it a fix or an improvement?", extra=" data-kind-pick") }}{% endcall %}
     <div class="row tight"><button class="btn primary small" type="submit">Save</button><button class="btn link small" type="button" data-cancel="fft-feature-{{ i.id }}">Cancel</button></div></form>
   {% call rd_section("Where it stands", tone=v.pill[1], attrs=' data-sec="stands"') %}
   {{ state_line(v.pill[0], v.pill[1], v.sentence) }}
@@ -132,7 +134,6 @@
     {% if i.state == "closed" %}
     <form method="post" action="/manage/feedback/issues/{{ i.id }}?tab={{ tab }}"><input type="hidden" name="do" value="reopen"><button class="btn small" type="submit" data-do="reopen">Reopen</button></form>
     {% else %}
-    <form method="post" action="/manage/feedback/issues/{{ i.id }}?tab={{ tab }}" data-stay><input type="hidden" name="do" value="kind"><input type="hidden" name="kind" value="{{ 'fix' if i.kind == 'improvement' else 'improvement' }}"><button class="btn small" type="submit" data-do="kind">{{ "It's a fix" if i.kind == "improvement" else "It's an improvement" }}</button></form>
     <button class="btn small" type="button" data-modal-url="/manage/feedback/same?issue={{ i.id }}" data-do="same">Same as…</button>
     <button class="btn small" type="button" data-modal-url="/manage/feedback/split?issue={{ i.id }}" data-do="split">Split…</button>
     <button class="btn small" type="button" data-modal-url="/manage/feedback/close?issue={{ i.id }}" data-do="close">Close with a reason…</button>

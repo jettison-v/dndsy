@@ -49,9 +49,11 @@ def test_an_issue_changes_kind_and_feedback_filters_by_it(db, admin):
     only = admin.get("/manage/feedback?tab=open&chip=improvement").text
     assert f'data-row="i{better.id}"' in only and f'data-row="i{fix.id}"' not in only
     win = admin.get(f"/manage/item/i{fix.id}").text
-    assert 'data-do="kind"' in win and 'data-kind-word="fix"' in win
-    admin.post(f"/manage/feedback/issues/{fix.id}", data={"do": "kind", "kind": "improvement"})
-    assert fix.kind == "improvement"
+    assert 'data-kind-pick' in win and 'data-kind-word="fix"' in win and 'data-do="kind"' not in win  # (in Change…: issue 191)
+    admin.post(f"/manage/feedback/issues/{fix.id}", data={"do": "feature", "feature": "feedback", "kind": "improvement"})
+    assert fix.kind == "improvement" and fix.feature == "feedback"  # (Change… sets both at once)
+    admin.post(f"/manage/feedback/issues/{fix.id}", data={"do": "feature", "feature": "testing"})
+    assert fix.kind == "improvement" and fix.feature == "testing"  # (no kind sent: it stays as it was)
     ev = db.scalar(select(FftEvent).where(FftEvent.kind == "issue_kind"))
     assert views.event_words(ev) == f"Issue {fix.id} is an improvement" and "to" not in ev.data
     assert admin.post(f"/manage/feedback/issues/{fix.id}", data={"do": "kind", "kind": "nonsense"}).status_code == 400

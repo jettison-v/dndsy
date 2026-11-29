@@ -113,6 +113,11 @@ def runs(db: Session, key: str | None = None, limit: int = 20) -> list[FftReview
     return list(db.scalars(q))
 
 
+def needs_session(key: str) -> bool:
+    """A review the hourly task can't run (a local server, a worktree, a page to draw): only a session picks it up (issue 186)."""
+    return bool((review(key) or {}).get("session"))
+
+
 def live_run(db: Session) -> FftReviewRun | None:
     """The run that holds the others (one at a time)."""
     return db.scalar(select(FftReviewRun).where(FftReviewRun.state.in_(LIVE)).order_by(FftReviewRun.id))
@@ -127,8 +132,8 @@ def due(db: Session, now: datetime) -> list[str]:
         if row is None or not row.scheduled:
             continue
         slot = slot_before(cadence(db, key), now)
-        if slot is None or now - slot > CATCH_UP:
-            continue
+        if slot is None or now - slot > CATCH_UP or (row.scheduled_at is not None and slot < row.scheduled_at):
+            continue  # (a slot from before its schedule was switched on isn't one it missed: issue 183)
         last = db.scalar(select(FftReviewRun.created_at).where(FftReviewRun.review == key).order_by(FftReviewRun.id.desc()).limit(1))
         if last is None or last < slot:
             out.append(key)
