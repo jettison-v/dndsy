@@ -496,7 +496,8 @@ def review(a) -> None:
     `review next`: pick up the next asked run (it becomes Starting; none while another runs or Deploys is Paused).
     `review due`: the hourly task asks each scheduled review whose slot came. `review ask <key> [--input k=v …]`.
     `review <run> on "what it's on"` · `wait <question>` · `done --json '{…}'` (or `--file`) · `stop ["why"]` · `skip "why"`.
-    `review <key>`: that review's line.
+    `review <key>`: that review's line. `review next --session` from a session: it may take a review that needs one
+    (a local server, a worktree, a page to draw); the hourly task's `review next` passes those by.
     `review set <key> --cadence monthly --schedule on|off`. `review <run>`: one run as askdnd has it."""
     w = a.words
     if not w or w[0] == "list" or (len(w) == 1 and not w[0].isdigit() and w[0] not in ("next", "due", "ask", "set")):

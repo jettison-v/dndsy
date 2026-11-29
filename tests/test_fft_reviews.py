@@ -506,14 +506,14 @@ def test_a_run_whose_session_stopped_never_holds_the_others(db):
     assert rules.start_review(db, "claude") is stuck
     nxt = rules.ask_review(db, "claude", "test_tests")
     assert rules.start_review(db, "claude") is None  # (Starting, minutes ago: it holds the others)
-    stuck.started_at = rules.now() - rules.REVIEW_STALE - timedelta(minutes=1)
+    _aged(db, stuck, rules.REVIEW_STALE + timedelta(minutes=1))
     assert rules.start_review(db, "claude") is nxt and stuck.state == "stopped" and "stopped" in stuck.why
     rules.review_on(db, "claude", nxt, "Mutation testing")
     limit = timedelta(minutes=reviews.review("test_tests")["limit"])
-    nxt.started_at = rules.now() - limit - timedelta(minutes=5)  # (past its limit, within the grace: still running)
+    _aged(db, nxt, limit + timedelta(minutes=5))  # (past its limit, within the grace: still running)
     rules.ask_review(db, "claude", "every_number")
     assert rules.start_review(db, "claude") is None and nxt.state == "running"
-    nxt.started_at = rules.now() - limit - rules.REVIEW_STALE - timedelta(minutes=1)
+    _aged(db, nxt, limit + rules.REVIEW_STALE + timedelta(minutes=1))
     assert rules.start_review(db, "claude").review == "every_number" and nxt.state == "stopped"
 
 
@@ -549,3 +549,39 @@ def test_a_scheduled_go_over_the_day_with_nothing_merged_skips_itself(db):
     db.flush()
     busy = rules.ask_review(db, "claude", "the_day", how="scheduled")
     assert rules.start_review(db, "claude") is busy
+
+
+def _aged(db, run, ago):
+    """As if everything this run did so far happened `ago`."""
+    run.started_at = rules.now() - ago
+    for ev in db.scalars(select(FftEvent).where(FftEvent.thing == "review", FftEvent.thing_id == run.id)):
+        ev.at = rules.now() - ago
+    db.flush()
+
+
+def test_a_run_back_from_waiting_on_brett_starts_its_time_again(db):
+    """The review of #574: a run that waited a night on Brett's answer, then carried on, was stopped as gone at the next
+    pick-up (its time was counted from when it first started), and its result was lost."""
+    run = rules.ask_review(db, "claude", "every_number")
+    rules.start_review(db, "claude")
+    rules.review_on(db, "claude", run, "Battle")
+    rules._review_state(db, "claude", run, "waiting")  # (its question in For you)
+    _aged(db, run, timedelta(days=1))
+    rules.review_on(db, "claude", run, "Battle, after his answer")  # (back to running, now)
+    rules.ask_review(db, "claude", "test_tests")
+    assert rules.start_review(db, "claude") is None and run.state == "running"  # (not reaped: it moved a moment ago)
+
+
+def test_nothing_to_start_says_a_review_waits_for_a_session(api, db):
+    rules.ask_review(db, "claude", "game_night")
+    got = api.post("/api/fft/reviews/next", headers=H, json={}).json()
+    assert got["run"] is None and "session" in got["why"]
+
+
+def test_a_new_cadence_counts_its_slots_from_the_change(db):
+    """The review of #574: weekly to nightly would have caught up last night's slot it was never on for."""
+    row = rules.set_review(db, "claude", "the_week", scheduled=True)
+    row.scheduled_at = rules.now() - timedelta(days=30)
+    before = rules.now()
+    rules.set_review(db, "claude", "the_week", cadence="nightly")
+    assert row.scheduled_at >= before

@@ -26,6 +26,7 @@ from app.fft.models import (
     FftPicture,
     FftPull,
     FftQuestion,
+    FftReviewRun,
     FftTry,
 )
 
@@ -1145,7 +1146,9 @@ def reviews_next(body=web.JsonBody, x_fft_key: str | None = Header(default=None)
     run = rules.start_review(db, actor.name, session=bool(isinstance(body, dict) and body.get("session") is True))
     db.commit()
     if run is None:
-        why = "Deploys is Paused" if rules.frozen(db) else ("another review is running" if reviews.live_run(db) else "none asked")
+        waiting = [r for r in db.scalars(select(FftReviewRun).where(FftReviewRun.state == "asked")) if reviews.needs_session(r.review)]
+        why = ("Deploys is Paused" if rules.frozen(db) else "another review is running" if reviews.live_run(db)
+               else f"run {waiting[0].id} waits for a session (review next --session)" if waiting else "none asked")
         return _ok({"run": None, "why": why})
     return _ok({"run": _run_view(run)})
 

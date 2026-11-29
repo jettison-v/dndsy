@@ -1,4 +1,4 @@
-{% from "_form_bits.html" import field %}
+{% from "_form_bits.html" import field, pick_chips %}
 {# One item, read and acted on (Brett, Nov 20, issue 44 and The Work Pages: one window for any single item, from any
    page): a check, a question or decision, a change to try on your Mac, a note, an issue, an idea or a Roadmap step.
    Drawn in the item window (app/fft/item_page.py, _fft_item.html); every form posts to its own route as before, and
@@ -123,7 +123,7 @@
   <form method="post" action="/manage/feedback/issues/{{ i.id }}?tab={{ tab }}" class="composer fb-fold" id="fft-feature-{{ i.id }}" hidden><input type="hidden" name="do" value="feature">
     {% call field("Which Feature is this about?") %}<select name="feature" class="ls-select" required data-feature-pick>{% if not v.feature %}<option value="">Pick one</option>{% endif %}{% for a in taxonomy %}<optgroup label="{{ a.title }}">{% for f in a.features %}<option value="{{ f.key }}"{% if f.key == i.feature %} selected{% endif %}>{{ f.title }}</option>{% endfor %}</optgroup>{% endfor %}</select>{% endcall %}
     {# (and whether it's a fix or an improvement, in the same window: the cramped It's an improvement button went, issue 191) #}
-    {% call field("Is it a fix or an improvement?") %}<span class="seg" role="radiogroup" aria-label="Is it a fix or an improvement?" data-kind-pick>{% for k, label in (("fix", "A fix"), ("improvement", "An improvement")) %}<label><input type="radio" name="kind" value="{{ k }}"{% if i.kind == k %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}</span>{% endcall %}
+    {% call field("Is it a fix or an improvement?", tag="div") %}{{ pick_chips("kind", (("fix", "A fix"), ("improvement", "An improvement")), i.kind, "Is it a fix or an improvement?", extra=" data-kind-pick") }}{% endcall %}
     <div class="row tight"><button class="btn primary small" type="submit">Save</button><button class="btn link small" type="button" data-cancel="fft-feature-{{ i.id }}">Cancel</button></div></form>
   {% call rd_section("Where it stands", tone=v.pill[1], attrs=' data-sec="stands"') %}
   {{ state_line(v.pill[0], v.pill[1], v.sentence) }}

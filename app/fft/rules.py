@@ -2964,10 +2964,13 @@ def reap_reviews(db: Session, actor: str) -> None:
 
     t = now()
     for run in db.scalars(select(FftReviewRun).where(FftReviewRun.state.in_(("starting", "running")))):
-        if run.started_at is None:
+        # (measured from when it last moved: one back from waiting on Brett starts its time again; the review of #574)
+        since = db.scalar(select(func.max(FftEvent.at)).where(FftEvent.thing == "review", FftEvent.thing_id == run.id,
+                                                              FftEvent.kind == "review_" + run.state)) or run.started_at
+        if since is None:
             continue
         limit = timedelta(minutes=int((reviews.review(run.review) or {}).get("limit") or 60))
-        if t - run.started_at > (REVIEW_STALE if run.state == "starting" else limit + REVIEW_STALE):
+        if t - since > (REVIEW_STALE if run.state == "starting" else limit + REVIEW_STALE):
             stop_review(db, actor, run, "Its session stopped before it finished" if run.state == "running" else "Its session stopped before it began")
 
 
@@ -3065,6 +3068,8 @@ def set_review(db: Session, actor: str, key: str, cadence: str | None = None, sc
     if cadence is not None:
         if cadence not in reviews.CADENCES:
             raise RuleError("bad", "Nightly, weekly, monthly, each phase, on demand, or not now.")
+        if cadence != row.cadence and row.scheduled:
+            row.scheduled_at = now()  # (a new cadence's slots count from now: none before it is caught up)
         row.cadence = cadence
         if cadence not in reviews.SLOTTED:
             row.scheduled = False  # (no slots, no schedule: switching back doesn't turn it on by itself)
