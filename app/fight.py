@@ -112,6 +112,17 @@ SWAPPED = 1.0  # seconds: reports this close can't be put in order by when they 
 _ended: dict[int, float] = {}  # per campaign, when the newest "no fight" taken reached askdnd
 _newest: dict[int, float] = {}  # per campaign, when the newest report taken reached askdnd (one server process: Procfile)
 _told: dict[tuple[int, str], int] = {}  # per campaign and VTT page, the newest report's number taken (issue 75)
+_newest_page: dict[int, str] = {}  # per campaign, the page whose report is the newest taken ("": an unnumbered one)
+PAGES_KEPT = 8  # (VTT pages remembered per campaign: a reload is a new page; the oldest are let go, so nobody can grow it)
+
+
+def _tell(campaign_id: int, page: str, n: int) -> None:
+    """This page's newest number, keeping only the campaign's last few pages."""
+    _told.pop((campaign_id, page), None)
+    _told[(campaign_id, page)] = n  # (re-inserted: the dict's order is most recently heard last)
+    mine = [k for k in _told if k[0] == campaign_id]
+    for k in mine[:-PAGES_KEPT]:
+        del _told[k]
 
 
 def _phase(f) -> str:
@@ -129,15 +140,15 @@ def heard(db: Session, campaign: Campaign, fight: dict | None, arrived: float | 
     got the lock later is dropped (issue 70, Nov 22: "waiting" undid Start Combat), except that Start Combat holds in
     every order (issue 73): "running" and "waiting" within SWAPPED, running wins."""
     lock(db, campaign)
+    page = page[:20]
     numbered = bool(page) and type(n) is int
     if numbered:
-        key = (campaign.id, page[:20])
+        key = (campaign.id, page)
         if n <= _told.get(key, 0):
             return False  # (sent before one already taken from this page)
-        _told[key] = n
     if arrived is not None:
         newest = _newest.get(campaign.id)
-        if newest is not None and not numbered:
+        if newest is not None:
             kept, said = _phase(campaign.fight), _phase(fight)
             # Sent together, they arrive in any order and are handled in any other (issue 73): which came first says
             # nothing then, so running beats waiting. "waiting" can't follow a running fight that soon: End Combat says
@@ -147,11 +158,16 @@ def heard(db: Session, campaign: Campaign, fight: dict | None, arrived: float | 
             if abs(arrived - newest) < SWAPPED and {kept, said} == {"waiting", "running"}:
                 if said == "waiting":
                     return False
-            elif arrived < newest:
-                return False
+            elif arrived < newest and not (numbered and _newest_page.get(campaign.id) == page):
+                return False  # (arrived earlier, finished later: dropped, unless the newest taken is this page's own, which its
+                # number has already put in order; across pages, End Combat and Start Combat still hold as above; the review of #582)
+        if newest is None or arrived >= newest:
+            _newest_page[campaign.id] = page if numbered else ""
         _newest[campaign.id] = arrived if newest is None else max(arrived, newest)
         if not _phase(fight):
             _ended[campaign.id] = arrived
+    if numbered:
+        _tell(campaign.id, page, n)
     if (campaign.fight or {}).get("source") == "askdnd":
         return False
     # A token is its D&D Beyond id's own character, before a test copy sharing its sheet (the bridge never works on one;

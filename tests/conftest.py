@@ -214,6 +214,7 @@ def _fresh_context():
     fight._ended.clear()
     fight._newest.clear()  # (when each campaign's newest fight report arrived: one test's never outdates the next's)
     fight._told.clear()  # (each VTT page's newest report number: issue 75)
+    fight._newest_page.clear()
     tokens = [(var, var.set(default)) for var, default in context_values()]
     # and an empty adds cache: an answer kept from an earlier test (or, in mutation testing, from the clean run before
     # each planted bug) would be given back without the code running (Nov 15: 30 bugs went unnoticed that way)

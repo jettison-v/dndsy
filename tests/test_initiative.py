@@ -311,6 +311,30 @@ def test_numbered_fight_reports_keep_their_page_order_whatever_order_they_arrive
     assert r.json()["changed"] is False  # (the same number again from that page: not newer)
 
 
+def test_across_pages_end_combat_and_start_combat_still_hold_for_numbered_reports(db, table):
+    """The review of #582: page numbers order one page's reports only. The DM's page and a player's page both report:
+    a player's turn sent before End Combat never brings the fight back, a player's "waiting" never undoes the DM's Start
+    Combat, and a mix with an older extension's unnumbered report keeps the same rules."""
+    turn, waiting = heard(cole_ini=17.5, waiting=False, active="t-cole"), heard(cole_ini=17.5)
+    assert fight.heard(db, table, turn, arrived=1.0, page="dm", n=1) is True
+    assert fight.heard(db, table, None, arrived=3.0, page="dm", n=2) is True and not table.fight  # (End Combat)
+    assert fight.heard(db, table, turn, arrived=2.0, page="player", n=7) is False and not table.fight  # (sent before it)
+    assert fight.heard(db, table, waiting, arrived=10.0, page="dm", n=3) is True and table.fight["waiting"]
+    started = heard(cole_ini=17.5, waiting=False, active="t-cole")
+    assert fight.heard(db, table, started, arrived=10.5, page="dm", n=4) is True and not table.fight.get("waiting")
+    assert fight.heard(db, table, waiting, arrived=10.4, page="player", n=8) is False  # (Start Combat holds across pages)
+    assert fight.heard(db, table, waiting, arrived=10.45) is False and not table.fight.get("waiting")  # (and unnumbered)
+
+
+def test_only_a_campaigns_last_few_pages_are_remembered(db, table):
+    """The review of #582: every reload is a new page, and any table member could send new page ids; askdnd keeps the
+    last few pages per campaign, so the record never grows without end."""
+    for i in range(fight.PAGES_KEPT + 5):
+        fight.heard(db, table, heard(cole_ini=10 + i, waiting=False, active="t-cole"), arrived=float(i), page=f"p{i}", n=1)
+    assert sum(1 for k in fight._told if k[0] == table.id) == fight.PAGES_KEPT
+    assert (table.id, f"p{fight.PAGES_KEPT + 4}") in fight._told and (table.id, "p0") not in fight._told
+
+
 def test_the_bridge_orders_fight_reports_by_when_each_reached_askdnd(player, db, table, monkeypatch):
     """Issue 70: the order is when the request reached the server, not when a worker got the fight's lock."""
     came, began = [], []
