@@ -1429,6 +1429,13 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // one left open held every live change for good)
   document.addEventListener('click', e => { floatingOpen().forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') floatingOpen().forEach(d => { d.open = false; }); });
+  // (and as a finger touches down anywhere else: an iPhone sends no click for a tap on plain page space, so a pop-up
+  // stayed open there and held every live redraw; issue 182. Every pop-up a press elsewhere closes, in one place)
+  document.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return;  // (a mouse's click comes, and closes them as before)
+    document.querySelectorAll('details.act-more[open], details.conc-pop[open], details.cond-pill[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
+    floatingOpen().forEach(d => { if (!d.contains(e.target)) d.open = false; });
+  });
   // A field that saves as you type (a note in a side panel): the box holding it isn't swapped while you're in it
   const typingIn = box => { const a = document.activeElement; return !!(a && box.contains(a) && a.closest('form[hx-trigger*="input"]')); };
   function keepState(box, view = true) {  // what the person had in a box (the page's main, a side panel); returns what puts it back

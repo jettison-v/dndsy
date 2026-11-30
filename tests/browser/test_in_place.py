@@ -174,3 +174,25 @@ def test_a_pop_up_left_open_closes_on_a_click_elsewhere_and_the_change_comes_in(
     page.locator("main h1, main h2").first.click()  # (a tap elsewhere)
     page.wait_for_function("!document.getElementById('test-pop')", timeout=8000)  # (closed, and the change came in)
     assert player.errors == []
+
+
+def test_a_touch_on_plain_page_space_closes_a_pop_up_even_with_no_click(people, server):
+    """Issue 182: an iPhone sends no click for a tap on plain page space, so a pop-up (Dismiss…, a ⋯, + Condition) stayed
+    open there and held every live redraw. A touch going down elsewhere closes it; one inside it doesn't. (iOS's own
+    tap is tried on the Mac Mini's iPhone check; here the touch comes with no click after it, as on an iPhone.)"""
+    from tests.browser.test_table import battle
+
+    player = people("player")
+    page = battle(player, server)
+    page.evaluate("""() => { const d = document.createElement('details'); d.id = 'test-pop'; d.style.position = 'relative';
+      d.innerHTML = '<summary>Dismiss…</summary><div style="position:absolute"><button type="button" id="test-in">Dismiss</button></div>';
+      document.querySelector('main').prepend(d); d.open = true; }""")
+    touch = """sel => document.querySelector(sel).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))"""
+    page.evaluate(touch, "#test-in")  # (inside it: stays open)
+    assert page.evaluate("document.getElementById('test-pop').open")
+    page.evaluate(touch, "main h1, main h2")  # (plain page space, and no click follows)
+    assert not page.evaluate("document.getElementById('test-pop').open")
+    page.evaluate("document.getElementById('test-pop').open = true")
+    page.evaluate("""sel => document.querySelector(sel).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }))""", "main h1, main h2")
+    assert page.evaluate("document.getElementById('test-pop').open")  # (a mouse's press waits for its click, as before)
+    assert player.errors == []
