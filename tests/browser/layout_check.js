@@ -211,10 +211,14 @@ ask => {
   // at its natural one-line width would fit in the row. Typically parts sized as equal shares (flex: 1) when their
   // words differ in length. Each part's natural width is measured on a copy laid out beside it, out of the row.
   const inlineLike = el => /^inline/.test(getComputedStyle(el).display);
+  const floatsOut = (el, part) => {  // (words in a menu that opens over the page, inside the row's part, aren't in the row: the Live pill's menu, the weekly phone sweep, Nov 30)
+    for (let e = el; e && e !== part; e = e.parentElement) if (['absolute', 'fixed'].includes(getComputedStyle(e).position)) return true;
+    return false;
+  };
   const brokenLine = part => {  // (words in one line box of this part, on two lines; a stacked name and sub-line is fine)
     const groups = new Map(), walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      if (!n.textContent.trim() || !shown(n.parentElement)) continue;
+      if (!n.textContent.trim() || !shown(n.parentElement) || floatsOut(n.parentElement, part)) continue;
       let box = n.parentElement;
       while (box !== part && inlineLike(box)) box = box.parentElement;
       const range = document.createRange(); range.selectNodeContents(n);

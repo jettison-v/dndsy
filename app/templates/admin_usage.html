@@ -46,7 +46,7 @@
       <tr data-ls-row data-views="{{ 'openai' if r.source in openai else 'claude' }} all" data-sort-default="{{ loop.index }}">
         <td class="note">{{ r.created_at | clock(date=True) }}</td>
         <td>{% if row.href %}<a href="{{ row.href }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}</td>
-        <td class="note">{% set what = {"entity": "A description", "conversation": "Add session's check", "notes": "A draft from notes", "transcript": "A draft from a recording", "account": "A draft from a written account", "picture": "Pictures drawn (OpenAI, estimated)", "narration": "A recap read aloud (OpenAI)"}.get(r.source, r.source.replace("_", " ")) %}{{ what[:1] | upper }}{{ what[1:] }}{% if r.status == "error" %} · {{ state_tag("failed") }}{% elif r.status == "running" %} · {{ state_tag("running") }}{% endif %}</td>
+        <td class="note dt-wrap">{% set what = {"entity": "A description", "conversation": "Add session's check", "notes": "A draft from notes", "transcript": "A draft from a recording", "account": "A draft from a written account", "picture": "Pictures drawn (OpenAI, estimated)", "narration": "A recap read aloud (OpenAI)"}.get(r.source, r.source.replace("_", " ")) %}{{ what[:1] | upper }}{{ what[1:] }}{% if r.status == "error" %} · {{ state_tag("failed") }}{% elif r.status == "running" %} · {{ state_tag("running") }}{% endif %}</td>
         <td class="note num" data-label="Tokens">{% if r.input_tokens or r.output_tokens %}{{ "{:,}".format(r.input_tokens) }} / {{ "{:,}".format(r.output_tokens) }}{% else %}—{% endif %}</td>
         <td class="num" data-label="Cost">{{ r.cost_usd | money }}</td>
       </tr>

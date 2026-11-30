@@ -171,6 +171,10 @@ window) are where things break. The rules:
   lines (`.btn` is `nowrap`); the row around them wraps instead.
 - **Text stays in its box.** Menus, panels, cards and buttons hold their text; long words (a web address) break
   (`overflow-wrap` on `body`), and names that must stay on one line end in "…".
+- **A fixed width follows the type it holds** (the weekly phone sweep, Nov 30): Backstage's table columns (`dt-w1`…`dt-w5`)
+  and search boxes are sized for its dense laptop type; at 900px and below, where Backstage keeps Table mode's larger
+  type, they grow by a quarter (app.css › Backstage on a tablet), so a button, a date or a box's hint fits whole. A
+  cell of a few words that could still run out of room is `dt-wrap`: it wraps, never cut.
 - **Decide what gives way, in order, for anything that shares a row.** Write it next to the component's CSS.
 - **Boxes you type in are at least 16px on a phone or any touch screen** (Nov 8). Safari on an iPhone or iPad zooms the
   whole page in when you tap a smaller one and leaves it zoomed. One rule in app.css sets the floor for every field,
