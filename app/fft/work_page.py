@@ -294,9 +294,11 @@ def board(db: Session) -> dict:
             stuck = kind == "roadmap" and it.section == "now" and reason == "queue" and order[a.id] > 0 and last is not None and (now_ - last).days >= WEEK
             cols["ready"].append(_card(**base, why=why + (" · waiting a week behind other work" if stuck else ""), stuck=stuck, stage=reason, n=order[a.id]))
         elif turn == "claude":
-            why = ("Held below the line" if a.held or (it is not None and it.held) else "In your open round: nothing merges there" if rules.in_open_round(db, a)
-                   else f"Your step: {it.next_step}" if it is not None and it.next_whose == "brett" else "Waits its turn")
-            cols["waiting"].append(_card(**base, why=why))
+            held = a.held or (it is not None and it.held)
+            step = not held and not rules.in_open_round(db, a) and it is not None and it.next_whose == "brett"
+            why = ("Held below the line" if held else "In your open round: nothing merges there" if rules.in_open_round(db, a)
+                   else f"Your step: {it.next_step}" if step else "Waits its turn")
+            cols["waiting"].append(_card(**base, why=why, brett=step))  # (brett: its gate is yours, for a phone's glance)
         yours = yours_waits(db, a)
         if yours:  # (what waits on Brett from this plan, beside whatever else it's doing: the try of what shipped)
             cols["yours"].append(_card(**base | {"key": f"a{a.id}-yours"}, why=yours))
@@ -312,7 +314,8 @@ def board(db: Session) -> dict:
             mine = x.next_whose != "brett" and not x.held
             (cols["ready"] if mine else cols["waiting"]).append(_card(
                 "roadmap", f"i{x.id}", x.title, "Roadmap build", f"/manage/roadmap/{x.id}",
-                "Next to plan: Claude makes its plan when it claims it" if mine else ("Held below the line" if x.held else f"Your step: {x.next_step}")))
+                "Next to plan: Claude makes its plan when it claims it" if mine else ("Held below the line" if x.held else f"Your step: {x.next_step}"),
+                brett=not mine and not x.held))
     stray = [a for a in db.scalars(select(FftArea).where(FftArea.archived.is_(False), FftArea.lock_owner != "").order_by(FftArea.id))
              if a.id not in shown and a.lock_until and a.lock_until > now_]
     stray += [db.get(FftArea, a_id) for a_id in ready if a_id not in shown]
@@ -322,7 +325,7 @@ def board(db: Session) -> dict:
     for it in db.scalars(select(FftItem).where(FftItem.standing.is_(False), FftItem.section.in_(("now", "next"))).order_by(rules.item_rank(), FftItem.place, FftItem.id)):
         sc = rules.latest_scope(db, it)
         if sc is not None and sc.agreed_at is None:  # (its scope written, your OK not given yet: the first gate)
-            cols["waiting"].append(_card("roadmap", f"i{it.id}", it.title, "Roadmap item", f"/manage/roadmap/{it.id}", f"Your OK on its scope (version {sc.version})"))
+            cols["waiting"].append(_card("roadmap", f"i{it.id}", it.title, "Roadmap item", f"/manage/roadmap/{it.id}", f"Your OK on its scope (version {sc.version})", brett=True))
     for p in open_pulls:  # (Upkeep: a pull request with nothing behind it is a card of its own)
         if p.id in placed or not rules.pull_upkeep(p):
             continue
@@ -332,6 +335,26 @@ def board(db: Session) -> dict:
     cols["ready"].sort(key=lambda c: c.get("n", 10_000))
     return {"cols": [(k, label, who, cols[k]) for k, label, who in COLUMNS],
             "stuck": sum(1 for cards in cols.values() for c in cards if c["stuck"])}
+
+
+GLANCE_EMPTY = {"now": "Claude isn't building or shipping anything right now.", "yours": "Nothing waits on you.",
+               "live": "Nothing went live today yet."}
+
+
+def glance(db: Session, b: dict) -> dict:
+    """Development on a phone (Roadmap item 49, Brett's pick N4 on docs/mockups/workshop-phone/): what Claude is on (the
+    Board's Building and Shipping), what waits on you (Yours to try, and a gate that's yours: your step, your OK on a
+    scope), and what went live today (the table's day). The Board's own cards; its tabs stay on a laptop."""
+    from app import config
+
+    cols = {k: cards for k, _, _, cards in b["cols"]}
+    today = config.table_today()
+    live = [p for p in db.scalars(select(FftPull).where(FftPull.live_at.is_not(None)).order_by(FftPull.live_at.desc()).limit(40))
+            if p.live_at.astimezone(config.TABLE_TIME).date() == today]
+    return {"now": cols["building"] + cols["shipping"],
+            "yours": cols["yours"] + [c for c in cols["waiting"] if c.get("brett")],
+            "live": [{"title": p.title or f"Pull request #{p.number}", "pr": p.number, "href": f"https://github.com/{REPO}/pull/{p.number}"} for p in live],
+            "empty": GLANCE_EMPTY}
 
 
 def done(db: Session) -> list[dict]:
@@ -492,6 +515,7 @@ def page(request: Request, tab: str = "board", open: str = "", history: int = 0,
         ctx["handoffs"], ctx["handoff_views"] = handoffs.rows(db), handoffs.AREAS
     elif tab == "board":
         ctx["board"], ctx["board_empty"] = board(db), BOARD_EMPTY
+        ctx["glance"] = glance(db, ctx["board"])  # (a phone's Development: Roadmap item 49)
     if tab == "queue":
         ctx["done"] = done(db)  # (finished plans: Your order's finished rows, behind Show finished)
     if tab == "queue":  # (Your order in the Board's words: each plan's column, kind and whether it's stuck; step 36, Nov 24)

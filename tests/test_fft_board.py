@@ -363,3 +363,28 @@ def test_the_listener_hears_brett_past_a_page_of_its_own_events(db):
     db.flush()
     got = [e for e in rules.unread(db, li, peek=True, actor="claude") if rules.heard(e, "claude")]
     assert [e.actor for e in got] == ["user:1"]
+
+
+def test_a_phones_glance_is_now_waits_on_you_and_live_today(db, admin):
+    """Roadmap item 49 (Brett's pick N4): on a phone Development is a glance: Now (Building and Shipping), Waits on you
+    (Yours to try, and a gate that's yours: your OK on a scope, your step), Live today (the table's day). A gate that
+    isn't yours (held, your round) and a pull request live yesterday stay out."""
+    from app.fft.models import FftPull
+
+    building = _issue(db, "Being built")
+    rules.lock_area(db, OWNER, db.get(FftArea, building.area_id))
+    _issue(db, "Held back", feature="hp")
+    held = db.get(FftArea, _issue(db, "Also held", feature="hp").area_id)
+    held.held = True
+    item = rules.new_item(db, "claude", "Waits on your OK", section="now")
+    rules.write_scope(db, "claude", item, what="A thing", inside=["One part"])
+    db.add(FftPull(number=8801, title="Shipped this afternoon", state="merged", closed_at=rules.now(), live_at=rules.now()))
+    db.add(FftPull(number=8802, title="Shipped two days ago", state="merged", closed_at=rules.now() - timedelta(days=2), live_at=rules.now() - timedelta(days=2)))
+    db.flush()
+    g = work_page.glance(db, work_page.board(db))
+    assert [c["key"] for c in g["now"]] == [f"a{building.area_id}"]
+    assert f"i{item.id}" in [c["key"] for c in g["yours"]] and f"a{held.id}" not in [c["key"] for c in g["yours"]]
+    assert [p["pr"] for p in g["live"]] == [8801]
+    page = admin.get("/manage/work").text
+    assert 'data-glance-group="now"' in page and 'data-glance-group="yours"' in page and "#8801" in page
+    assert "data-glance" not in admin.get("/manage/work?tab=queue").text  # (only the Board's tab: the others are a laptop's)

@@ -90,3 +90,19 @@ def test_a_question_is_answered_in_its_card_on_a_phone(people, server, browser_d
         assert not admin.errors, admin.errors
     finally:
         engine.dispose()
+
+
+def test_development_on_a_phone_is_a_glance(people, server):
+    """Step 5 (Brett's pick N4): on a phone Development's Board tab is a glance, Now, Waits on you and Live today, with no
+    intro, tabs or Board; a laptop has its tabs and Board and no glance."""
+    admin = people("admin")
+    admin.page.set_viewport_size({"width": 375, "height": 800})
+    page = admin.open("/manage/work")
+    for group in ("now", "yours", "live"):
+        assert _shown(page, f'[data-glance-group="{group}"]')
+    assert not _shown(page, ".tabbar") and not _shown(page, "[data-board]") and not _shown(page, "main .subtitle")
+    assert page.evaluate("document.scrollingElement.scrollWidth") <= 375
+    admin.page.set_viewport_size({"width": 1280, "height": 800})
+    page = admin.open("/manage/work")
+    assert not _shown(page, "[data-glance]") and _shown(page, ".tabbar") and _shown(page, "[data-board]")
+    assert not admin.errors, admin.errors

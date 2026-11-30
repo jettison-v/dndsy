@@ -5,7 +5,7 @@
 {% from "_lists.html" import empty_state, count_pill, grip, search_box, show_more, view_switch %}
 {% from "_admin_bits.html" import needs_line %}
 {% from "_fft_bits.html" import hands_list %}
-{% from "_board.html" import board as work_board, kind_tag %}
+{% from "_board.html" import board as work_board, kind_tag, card as board_card %}
 {% block title %}Development · Backstage · askdnd{% endblock %}
 {% block head %}{% if tab == "queue" %}<script src="{{ static('vendor/sortablejs-1.15.2/Sortable.min.js') }}" defer></script>{% endif %}{% endblock %}
 {% block content %}
@@ -84,6 +84,17 @@
   </nav>
 
   {% if tab == "board" %}
+  {# On a phone, Development at a glance (Roadmap item 49, Brett's pick N4): Now, Waits on you, Live today, each the
+     Board's own cards; the tabs, the Board and the page's intro stay on a laptop (app/fft/work_page.py `glance`). #}
+  <section class="dev-glance" data-glance aria-label="Development at a glance">
+    {% for key, label in (("now", "Now"), ("yours", "Waits on you")) %}
+    <div class="dev-group" data-glance-group="{{ key }}"><h2 class="plabel">{{ label }} {{ count_pill(glance[key] | length) }}</h2>
+      {% for c in glance[key] %}{{ board_card(c, lane_said) }}{% else %}{{ empty_state(glance.empty[key]) }}{% endfor %}</div>
+    {% endfor %}
+    <div class="dev-group" data-glance-group="live"><h2 class="plabel">Live today {{ count_pill(glance.live | length) }}</h2>
+      {% if glance.live %}<ul class="dev-live">{% for p in glance.live %}<li><a href="{{ p.href }}" target="_blank" rel="noopener"><span aria-hidden="true">✓</span> {{ p.title }}</a> <span class="dt-id">#{{ p.pr }}</span></li>{% endfor %}</ul>
+      {% else %}{{ empty_state(glance.empty.live) }}{% endif %}</div>
+  </section>
   <p class="note fft-foryou-sum" data-summary>{% for key, label, who, cards in board.cols %}<b>{{ cards | length }}</b> {{ label | lower }}{{ " · " if not loop.last }}{% endfor %}{% if board.stuck %} · <span class="bd-stuck-sum">{{ board.stuck }} stuck</span>{% endif %}</p>
   {{ work_board(board.cols, lane_said, board_empty) }}
 
