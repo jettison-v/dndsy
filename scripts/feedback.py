@@ -765,9 +765,10 @@ def sync(a) -> None:
     "picks": {"picks": [...], "notes", "at"}}). `sync out <doc> [--file out.json]`: what askdnd has, for the page's
     own store on claude.ai (its "askdnd" collection, doc "comments"; and answers/verdict when askdnd's picks are newer)."""
     if a.do == "list":
-        docs = call(a.base, "/docs/check")["docs"]
+        docs = call(a.base, "/docs/check" + ("?every=true" if getattr(a, "every", False) else ""))["docs"]
         for d in docs:
-            print(f"{d['doc']}  {d['link']}" + (f"  (question {d['open_question']} open)" if d["open_question"] else ""))
+            print(f"{d['doc']}  {d['link']}  {'comments and picks' if d.get('in_play', True) else 'comments only'}"
+                  + (f"  (question {d['open_question']} open)" if d["open_question"] else "") + (f"  read {d['read_at'][:16]}" if d.get("read_at") else "  never read"))
         if not docs:
             print("Nothing to check on claude.ai.")
             _looked()
@@ -786,7 +787,9 @@ def sync(a) -> None:
         else:
             print(text)
         return
-    data = json.loads(Path(a.file).read_text()) if a.file else {}
+    if not a.file:
+        sys.exit("sync in needs --file: what you read on claude.ai (an empty list of comments when there were none)")
+    data = json.loads(Path(a.file).read_text())
     got = call(a.base, "/docs/in", {"doc": a.doc, "comments": data.get("comments", []), "picks": data.get("picks")})
     print(f"Brought in {got['comments']} comment{'s' if got['comments'] != 1 else ''} from claude.ai; picks: {got['picks']}")
 
@@ -1130,6 +1133,7 @@ def main() -> None:
     s.add_argument("do", choices=["list", "in", "out"])
     s.add_argument("doc", nargs="?")
     s.add_argument("--file")
+    s.add_argument("--every", action="store_true", help="list: every page with a claude.ai link (the nightly look at the decided ones)")
     s = sub.add_parser("chat", help="what Brett says in chat: chat | chat said (the hook) | chat file <id> item <n>|issue <n>|chat")
     s.add_argument("do", nargs="?", choices=[None, "said", "file"])
     s.add_argument("id", nargs="?")
