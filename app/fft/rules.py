@@ -2892,22 +2892,64 @@ def doc_out(db: Session, doc: str) -> dict:
             "picks": {"picks": last.picks, "notes": notes, "at": last.answered_at.isoformat()} if last is not None and last.answered_at else None}
 
 
-def docs_to_check(db: Session, days: int = 7) -> list[dict]:
-    """The mockups Claude checks on claude.ai when it checks in: those with a claude.ai link and an open question, or
-    asked about, answered or sent in the last `days` days (so a late change on either side still merges)."""
+IN_PLAY_DAYS = 14  # (Roadmap item 50, scope v5: a page is in play this long after its question, its last version or a comment of Brett's)
+CLAUDE_AI_READS = "fft_claude_ai_reads"  # (a ToolSetting: {doc: when its comments and picks were last read on claude.ai})
+READ_LATE = timedelta(minutes=30)  # (a page in play unread this long is a gap: 90 minutes in the quiet hours)
+READ_LATE_QUIET = timedelta(minutes=90)
+
+
+def docs_to_check(db: Session, every: bool = False) -> list[dict]:
+    """The pages Claude reads on claude.ai (Roadmap item 50, scope v5): those in play (a question about it open, asked or
+    answered, a version sent, or a comment of Brett's brought in, in the last IN_PLAY_DAYS days), each with when it was
+    last read; `every`: each page with a claude.ai link, for the nightly look at the decided ones' comments."""
     from app.fft.host import documents
 
-    since = now() - timedelta(days=days)
+    since = now() - timedelta(days=IN_PLAY_DAYS)
     recent = set(db.scalars(select(FftQuestion.doc_path).where(FftQuestion.doc_path != "",
                                                               or_(FftQuestion.answered_at.is_(None), FftQuestion.answered_at >= since,
                                                                   FftQuestion.created_at >= since))))
     recent |= set(db.scalars(select(FftSentDoc.source).where(FftSentDoc.sent_at >= since)))
+    recent |= set(db.scalars(select(FftDocComment.doc).where(FftDocComment.ext_id != "", FftDocComment.created_at >= since)))
+    reads = doc_reads(db)
     out = []
     for e in documents.library():
-        if e["source"] in recent and e.get("link"):
+        if e.get("link") and (every or e["source"] in recent):
             q = doc_question(db, e["source"], open_only=True)
-            out.append({"doc": e["source"], "title": e["title"], "link": e["link"], "open_question": q.id if q else None})
+            at = reads.get(e["source"])
+            out.append({"doc": e["source"], "title": e["title"], "link": e["link"], "open_question": q.id if q else None,
+                        "in_play": e["source"] in recent, "read_at": at.isoformat() if at else None})
     return out
+
+
+def doc_reads(db: Session) -> dict[str, datetime]:
+    from app.fft.host import ToolSetting
+
+    row = db.get(ToolSetting, CLAUDE_AI_READS)
+    try:
+        return {k: datetime.fromisoformat(v) for k, v in (json.loads(row.value) if row and row.value else {}).items()}
+    except (ValueError, TypeError, AttributeError):
+        return {}
+
+
+def doc_read(db: Session, doc: str) -> None:
+    """This page's comments and picks were just read on claude.ai (its sync in): the proof the sweep reached it."""
+    from app.fft.host import ToolSetting
+
+    reads = {k: v.isoformat() for k, v in doc_reads(db).items()}
+    reads[doc] = now().isoformat()
+    row = db.get(ToolSetting, CLAUDE_AI_READS) or ToolSetting(key=CLAUDE_AI_READS)
+    row.value = json.dumps(reads)
+    db.add(row)
+
+
+def docs_unread(db: Session) -> list[dict]:
+    """Pages in play not read lately (30 minutes; 90 in the quiet hours): a gap in Claude's hands, so a page the sweep
+    skipped shows at once (scope v5)."""
+    from app.fft import quiet
+
+    late = READ_LATE_QUIET if quiet.quiet(now()) else READ_LATE
+    t = now()
+    return [d for d in docs_to_check(db) if not d["read_at"] or t - datetime.fromisoformat(d["read_at"]) > late]
 
 
 # ------------------------------------------------------------------ what Brett says in chat (item 42, his pick 2A)

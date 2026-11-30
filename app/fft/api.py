@@ -1024,9 +1024,10 @@ def page_send(body=web.JsonBody, x_fft_key: str | None = Header(default=None), d
 
 
 @router.get("/docs/check")
-def docs_check(x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)):
+def docs_check(every: bool = False, x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """The pages to read on claude.ai: those in play (Roadmap item 50), or with `every` each page with a link."""
     keys.require(db, x_fft_key, "read")
-    return _ok({"docs": rules.docs_to_check(db)})
+    return _ok({"docs": rules.docs_to_check(db, every=every)})
 
 
 @router.get("/docs/out")
@@ -1051,6 +1052,7 @@ def docs_in(body=web.JsonBody, x_fft_key: str | None = Header(default=None), db:
     if documents.find(documents.doc_id(doc)) is None:
         raise HTTPException(400, "That page isn't in Documents.")
     raw = body.get("comments") if isinstance(body.get("comments"), list) else []
+    rules.doc_read(db, doc)  # (proof the sweep reached this page: Roadmap item 50)
     added = rules.comments_in(db, actor.name, doc, [c for c in raw[:200] if isinstance(c, dict)])
     from app.fft import handoffs
 
