@@ -120,8 +120,8 @@ def _framing(request: Request, db: Session, o: pictures.Owner, new: bool = False
     Upload or a drawn one, and Frame it on a picture already there."""
     pic = pictures.find(db, o)
     shown = _shown(db, o)
-    if pic is None or not pic.file_key or not shown:
-        return _done(o, "Picture saved")
+    if pic is None or not pic.file_key or not shown or o.book:
+        return _done(o, "Cover saved" if o.book else "Picture saved")  # (a book's cover is shown whole, never framed: issues 196, 271)
     x, y = o.centering
     f = pic.frame or {"x": x, "y": y, "zoom": 1.0}
     from app.entity_pages import SHAPES
