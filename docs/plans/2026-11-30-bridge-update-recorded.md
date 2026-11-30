@@ -44,7 +44,7 @@ paths came from D&D Beyond's own sheet code (its `putCharacterLifeHpBonus`, `put
 
 ## For the extension (WRITES)
 
-Four new requests join the bridge's allowed list, in `extension/askdnd-bridge/ddb-page.js` and `app/ddb_fields.py`
+Four new requests join the bridge's allowed list (extension 0.14.0: 0.13.0 is the numbered fight reports), in `extension/askdnd-bridge/ddb-page.js` and `app/ddb_fields.py`
 together: `PUT /character/v5/life/hp/bonus`, `PUT /character/v5/feat/choice`, `POST /character/v5/custom/item` and
 `DELETE /character/v5/custom/item`. Only for the character the batch names, as every write; a feat choice only for the
 Weapon Mastery feat.

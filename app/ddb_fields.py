@@ -53,7 +53,7 @@ WRITES = {("PUT", HP_PATH), ("PUT", f"{CS}/life/death-saves"), ("PUT", f"{CS}/ch
           # out after a Long Rest; a spell learned or unlearned at a new level (Warlock, Sorcerer, Bard). Unused until
           # their slices, each request tried on a test sheet first)
           ("POST", f"{CS}/creature"), ("DELETE", f"{CS}/creature"), ("POST", f"{CS}/spell"), ("DELETE", f"{CS}/spell"),
-          # (0.13.0, Roadmap item 19, recorded on the Mini Nov 30, docs/plans/2026-11-30-bridge-update-recorded.md: the
+          # (0.14.0, Roadmap item 19, recorded on the Mini Nov 30, docs/plans/2026-11-30-bridge-update-recorded.md: the
           # Hit Point maximum's bonus (Aid), a weapon mastery (the Weapon Mastery feat's choice, that feat only), a
           # custom item given and taken back)
           ("PUT", f"{CS}/life/hp/bonus"), ("PUT", f"{CS}/feat/choice"), ("POST", f"{CS}/custom/item"), ("DELETE", f"{CS}/custom/item")}
@@ -337,11 +337,11 @@ def name(data: dict | None, field: str) -> str:
         row = next((i for i in data.get("inventory") or [] if str((i.get("definition") or {}).get("id")) == arg), {})
         return (row.get("definition") or {}).get("name") or "an item"
     if kind == "familiar_add":
-        return "familiar forms on Extras"
+        return "familiar forms on Extras"  # ("D&D Beyond's familiar forms on Extras changed…")
     if kind == "mastery":
         return "weapon mastery"
     if kind == "customitem":
-        return arg or "a custom item"  # ("D&D Beyond's familiar forms on Extras changed…")
+        return arg or "a custom item"
     if kind == "wildshape":
         c = next((c for c in data.get("creatures") or [] if isinstance(c, dict) and str((c.get("definition") or {}).get("id")) == arg), None)
         return f"Wild Shape form {((c or {}).get('definition') or {}).get('name') or arg}"
@@ -517,8 +517,10 @@ def write(ddb_id: int, field: str, v, data: dict | None = None, extra: dict | No
     if kind == "mastery":  # one of the Weapon Mastery feat's choices, under its key as it is now (it changes each time it's set)
         if not v:
             raise ValueError("A weapon mastery is changed to another weapon, never to none")
-        row = pick(data, ["choices", "feat", {"prefix": ["id", arg]}]) or {}
-        return req("PUT", "feat/choice", id=WEAPON_MASTERY, type=MASTERY_CHOICE, choiceKey=row.get("id") or arg, choiceValue=int(v))
+        row = pick(data, ["choices", "feat", {"prefix": ["id", arg]}])
+        if not row:
+            raise ValueError(f"No weapon mastery {arg} on the sheet to change")
+        return req("PUT", "feat/choice", id=WEAPON_MASTERY, type=MASTERY_CHOICE, choiceKey=row.get("id"), choiceValue=int(v))
     if kind == "customitem":  # a custom item given, or taken back, as Manage Inventory's Custom sends it (Nov 30, Vi's seat)
         if v:
             return req("POST", "custom/item", name=arg, description=extra.get("description") or "", quantity=1, cost=None, weight=None, notes=None)

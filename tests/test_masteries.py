@@ -55,6 +55,8 @@ def test_a_mastery_changed_goes_as_the_feats_choice_and_undo_puts_it_back(player
     assert db.scalars(select(BridgeIntent).order_by(BridgeIntent.id)).all()[-1].data == {"field": "mastery:3-261841", "value": SAP}
     forged = dict(j["undo"], back=str(CLEAVE))
     assert player.post(j["undoUrl"], data=forged).status_code == 409
+    gone = dict(j["undo"], slot="3-9")  # (a mastery no longer there: refused even with a good seal's other fields)
+    assert player.post(j["undoUrl"], data=gone).status_code == 409
 
 
 def test_a_mastery_never_chosen_can_be_chosen_and_none_is_had_twice(player, db, sheet):
@@ -92,5 +94,6 @@ def test_sheet_and_the_long_rest_window_open_it(player, db, sheet):
 
 def test_a_character_without_masteries_has_none_of_it(player, db, sheet):
     cole = char(db, "Cole")
-    assert player.get(f"/characters/{cole.id}/weapon-masteries").status_code == 404
+    w = player.get(f"/characters/{cole.id}/weapon-masteries")  # (a page's old button: words, never a blank window)
+    assert w.status_code == 200 and "kept another way on D&amp;D Beyond" in w.text and "data-use-go" not in w.text
     assert "data-masteries" not in player.get(f"/characters/{cole.id}").text

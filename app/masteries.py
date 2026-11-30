@@ -4,14 +4,15 @@ changed at a time, after a Long Rest by the 2024 rules (said, never enforced: th
 
 D&D Beyond keeps each mastery as one of the Weapon Mastery feat's choices (recorded on the Mini, Nov 30:
 docs/plans/2026-11-30-bridge-update-recorded.md); the change goes through the bridge as `mastery:<choice key>`
-(app/ddb_fields.py, `PUT feat/choice`, extension 0.13.0), with Undo on the corner card. A slot D&D Beyond never filled
+(app/ddb_fields.py, `PUT feat/choice`, extension 0.14.0), with Undo on the corner card. A slot D&D Beyond never filled
 can be filled; none is ever emptied (D&D Beyond can't). The window is a Use window (app.js "using an item"), opened
 from Sheet › Actions and from the Long Rest window."""
 
 import copy
+from html import escape
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -97,8 +98,9 @@ def masteries_window(request: Request, character_id: int, db: Session = Depends(
     ch, _ = _guard(db, request, character_id)
     raw = _now(db, ch)
     have = slots(raw)
-    if not have:
-        raise HTTPException(404)
+    if not have:  # (masteries D&D Beyond keeps another way than the Weapon Mastery feat's choices: said, not a blank window)
+        return HTMLResponse(f'<button type="button" class="rp-x" aria-label="Close">×</button><div class="rw-title">Weapon masteries</div>'
+                            f'<p class="use-said">{escape(ch.name)}\'s weapon masteries are kept another way on D&amp;D Beyond: change them there.</p>')
     chosen = {s["value"] for s in have if s["value"]}
     return templates.TemplateResponse(request, "_mastery_window.html", {
         "c": ch, "slots": have, "options": [o for o in options(raw) if o["id"] not in chosen],
@@ -144,6 +146,12 @@ def undo_change(request: Request, character_id: int, slot: str = Form(...), back
     if not web.sealed({"slot": slot, "back": back, "label": label}, f"mastery-undo:{ch.id}", sig) or not back.isdigit():
         raise HTTPException(409, "That Undo isn't one askdnd gave.")
     ddb_bridge.reach(ch)
-    said = _send(db, ch, _now(db, ch), slot, int(back), label)
+    raw = _now(db, ch)
+    have = {s["key"]: s for s in slots(raw)}
+    if slot not in have:
+        raise HTTPException(409, "That mastery isn't on D&D Beyond any more.")
+    if any(k != slot and s["value"] == int(back) for k, s in have.items()):
+        raise HTTPException(409, f"{ch.name} has that weapon's mastery in another place now.")
+    said = _send(db, ch, raw, slot, int(back), label)
     db.commit()
     return JSONResponse({"text": f"{ch.name}: {said}, on its way to D&D Beyond", "deliver": web.deliver_now(ch)})

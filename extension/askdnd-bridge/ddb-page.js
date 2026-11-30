@@ -36,7 +36,7 @@
     'PUT /character/v5/creature/status', 'PUT /character/v5/creature',
     // (also 0.11.0, for what's next on the roadmap: adding and removing a creature, learning and unlearning a spell)
     'POST /character/v5/creature', 'DELETE /character/v5/creature', 'POST /character/v5/spell', 'DELETE /character/v5/spell',
-    // (0.13.0, Roadmap item 19: the Hit Point maximum's bonus (Aid), a weapon mastery (the Weapon Mastery feat's choice
+    // (0.14.0, Roadmap item 19: the Hit Point maximum's bonus (Aid), a weapon mastery (the Weapon Mastery feat's choice
     // only, below), a custom item given and taken back)
     'PUT /character/v5/life/hp/bonus', 'PUT /character/v5/feat/choice', 'POST /character/v5/custom/item', 'DELETE /character/v5/custom/item']);
   // The only character values askdnd may set: a creature's Armor Class, maximum and what it is (D&D Beyond's CREATURE_AC,

@@ -47,3 +47,13 @@ def test_a_hide_roll_still_rolls_and_says_to_mark_invisible_on_the_sheet(player,
     assert r.status_code == 200 and "Mark Invisible on D&D Beyond: the sheet can't be reached" in r.json()["death"]["text"]
     db.refresh(unreached)
     assert hiding.hidden(unreached) == 20
+
+
+def test_change_a_mastery_says_so_where_it_starts(player, db, unreached, sheet):
+    """Roadmap item 19 (review of PR 603): Change a mastery's window says the sheet can't be reached, with no button."""
+    from tests.test_masteries import masteries
+    cole = masteries(db, sheet)
+    db.get(Campaign, cole.campaign_id).vtt_pieces = ["sync"]
+    db.flush()
+    w = player.get(f"/characters/{cole.id}/weapon-masteries").text
+    assert "can&#39;t be reached" in w and "data-use-go" not in w

@@ -50,7 +50,7 @@
   <div id="t-actions">
     {# Weapon masteries and Change a mastery (app/masteries.py; Brett's pick 2 on docs/mockups/choices-in-askdnd/) #}
     {% set wm = weapon_masteries(s) %}{% if wm %}<div class="row tight mt-1" data-masteries><span class="ls-label">Weapon masteries</span>{% for m in wm %}<span class="tag">{{ m.weapon }} · {{ m.property }}</span>{% endfor %}
-      {% if can_play %}<button type="button" class="btn small" data-change-mastery data-needs-bridge="0.13" data-use-url="/characters/{{ c.id }}/weapon-masteries">Change a mastery</button>{% endif %}</div>{% endif %}
+      {% if can_play %}<button type="button" class="btn small" data-change-mastery data-needs-bridge="0.14" data-use-url="/characters/{{ c.id }}/weapon-masteries">Change a mastery</button>{% endif %}</div>{% endif %}
     {% for cost, title in [("Action", "Actions"), ("Bonus action", "Bonus actions"), ("Reaction", "Reactions"), ("Other", "Other")] %}
     {% set list = options | selectattr("cost", "equalto", cost) | list %}
     {% if list %}<h3 class="divider k-{{ {"Action": "action", "Bonus action": "bonus", "Reaction": "reaction"}.get(cost, "other") }}">{{ title }}{{ count_pill(list | length) }}</h3>

@@ -867,6 +867,8 @@ def test_a_weapon_mastery_is_the_weapon_mastery_feats_choice_under_its_key_as_it
     assert (op["method"], op["path"]) in ddb_fields.WRITES and op["path"].endswith("/feat/choice")
     assert op["body"] == {"characterId": 7, "id": 1789212, "type": 3, "choiceKey": "3-261841-128040534", "choiceValue": 4496688}
     assert ddb_fields.write(7, "mastery:3-261842", 4496701, MASTERY_SHEET)["body"]["choiceKey"] == "3-261842"
+    with pytest.raises(ValueError):  # (a mastery no longer on the sheet: never written by its short key)
+        ddb_fields.write(7, "mastery:3-777", 4496701, MASTERY_SHEET)
     with pytest.raises(ValueError):  # (D&D Beyond doesn't clear one: a slot always holds a weapon once chosen)
         ddb_fields.write(7, "mastery:3-261841", None, MASTERY_SHEET)
     shown = copy.deepcopy(MASTERY_SHEET)
