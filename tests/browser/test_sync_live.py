@@ -1,6 +1,6 @@
 """Backstage › Sync follows the work as it moves (issue 195, Brett: "The states do not update dynamically and wait
 until the page is refreshed"): a change for D&D Beyond that goes live while the page is open shows Done without a
-reload, and the search typed in it stays."""
+reload, while the search box still has focus: its words and focus stay, so typing goes on (the review of #586)."""
 
 import json
 
@@ -18,7 +18,6 @@ def test_the_sync_page_shows_a_change_moving_on_without_a_reload(people, server,
     row = f'tr[data-modal-url="/manage/sync/c{change}"]'
     page.locator(row).wait_for()
     page.locator("[data-ls-search]").first.fill("potion")
-    page.evaluate("document.activeElement.blur()")  # (moved on from the box: a redraw waits while you're typing, as on every page)
     page.evaluate("window.__same = document.body")  # (the same page throughout: never a reload)
     page.wait_for_function("window.askdndLive && window.askdndLive.up")  # (its live connection open, to hear the change)
     with engine.begin() as conn:
@@ -28,4 +27,5 @@ def test_the_sync_page_shows_a_change_moving_on_without_a_reload(people, server,
     page.wait_for_function(f"""() => {{ const r = document.querySelector('{row}'); return r && r.querySelector('[data-state="done"]'); }}""")
     assert page.evaluate("window.__same === document.body"), "the page reloaded"
     assert page.locator("[data-ls-search]").first.input_value() == "potion"
+    assert page.evaluate("document.activeElement.matches('[data-ls-search]')"), "the search box lost its focus"  # (typing goes on)
     assert not admin.errors, admin.errors

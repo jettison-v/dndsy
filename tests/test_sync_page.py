@@ -221,6 +221,28 @@ def test_the_page_hears_each_move_of_a_job_or_a_change(db, cole, monkeypatch):
     change.label = "Drank a Potion of Greater Healing"
     db.flush()
     assert not heard()  # (its words alone: nothing moved)
+    # (taken by a worker, put back by a deploy, reaped when its worker went silent: each a word, exactly one)
+    db.execute(text("UPDATE jobs SET state = 'queued', run_at = now() - interval '1 minute' WHERE id = :id"), {"id": job_id})
+    taken = jobs.claim(db, jobs.KINDS[sheet_reads.KIND].queue)
+    assert taken and heard() == [(realtime.EVERYONE, "sync")]
+    assert jobs.put_back(db, taken["id"], taken["attempts"]) and heard() == [(realtime.EVERYONE, "sync")]
+    assert not jobs.put_back(db, taken["id"], taken["attempts"]) and not heard()  # (fenced out: no word)
+    taken = jobs.claim(db, jobs.KINDS[sheet_reads.KIND].queue)
+    heard()
+    db.execute(text("UPDATE jobs SET heartbeat_at = now() - interval '1 hour' WHERE id = :id"), {"id": taken["id"]})
+    assert jobs.reap(db) == 1 and heard() == [(realtime.EVERYONE, "sync")]
+    assert jobs.reap(db) == 0 and not heard()
+
+
+def test_claudes_listener_wakes_only_for_its_own_word():
+    """The review of #586: Sync's word goes to every page, but Claude's inbox (held open on "fft") mustn't wake for it."""
+    import threading
+
+    from app import realtime
+
+    for word, wakes in (("sync", False), ("fft", True)):
+        threading.Timer(0.2, realtime.deliver, (realtime.EVERYONE, '{"type": "%s"}' % word)).start()
+        assert realtime.heard(realtime.EVERYONE, 1.0, kinds=("fft",)) is wakes, word
 
 
 def test_the_sync_page_is_marked_for_its_live_redraws(admin):
