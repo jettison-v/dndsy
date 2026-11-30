@@ -25,6 +25,7 @@ from app.fft.models import (
     FftItem,
     FftNote,
     FftNoteIssue,
+    FftPull,
     FftQuestion,
     FftReviewRun,
     FftStep,
@@ -57,9 +58,12 @@ def _not_in_round(db: Session, letter: str, n: int, into: str) -> None:
     things = [db.get(FftCheck if letter == "c" else FftIssue, n)]
     if into:
         things.append(db.get(FftIssue, _thing(into)[1]))
+    whole = rules.holding_round(db).area_id is None
     for x in things:
-        area = db.get(FftArea, x.area_id) if x is not None and x.area_id else None
-        if area is not None and rules.in_open_round(db, area):
+        if x is None:
+            continue
+        area = db.get(FftArea, x.area_id) if x.area_id else None
+        if (area is None and whole) or (area is not None and rules.in_open_round(db, area)):  # (no area: a round over all holds it, rules.may_merge)
             raise rules.RuleError("bad", "It's in Brett's open round: leave it till the round ends.")
 
 
@@ -101,10 +105,12 @@ def change(db: Session, actor: str, run: FftReviewRun, kind: str, ref: str, why:
         if (db.scalar(select(FftCheckIssue.check_id).where(FftCheckIssue.issue_id == issue.id).limit(1)) is not None
                 or db.scalar(select(FftTryIssue.try_id).where(FftTryIssue.issue_id == issue.id).limit(1)) is not None):
             raise rules.RuleError("bad", "It has a check or a try of its own: propose instead (Undo couldn't put that back exactly).")
+        if issue.pr or db.scalar(select(FftPull.id).where(FftPull.branch.startswith(f"i{issue.id}-")).limit(1)) is not None:
+            raise rules.RuleError("bad", "Its fix has a pull request: propose instead (joined, its fix would reach no one).")
         undo = {"state": issue.state, "notes": [x.id for x in db.scalars(select(FftNote).where(FftNote.issue_id == issue.id))],
                 "links": [x.note_id for x in db.scalars(select(FftNoteIssue).where(FftNoteIssue.issue_id == issue.id))],
                 "had": [x.note_id for x in db.scalars(select(FftNoteIssue).where(FftNoteIssue.issue_id == target.id))],
-                "from_player": target.from_player}
+                "made_player": bool(issue.from_player and not target.from_player)}  # (only what this join flipped, as rules.join_issue keeps it)
         rules.close(db, actor, issue, "same", f"Same as I{target.id}", same_as=target)
     else:
         st = db.get(FftStep, n) if letter == "s" else None
@@ -124,6 +130,8 @@ def propose(db: Session, actor: str, run: FftReviewRun, kind: str, ref: str, why
         issue = db.get(FftIssue, n) if letter == "i" else None
         if issue is None or issue.state != "ready":
             raise rules.RuleError("bad", "Close proposes an issue whose fix is live, Brett's to try.")
+        if issue.confirm_by:
+            raise rules.RuleError("bad", "A player is still to confirm it (R5): leave it to them.")
         saw = issue.state
     else:
         it = db.get(FftItem, n) if letter == "r" else None
@@ -134,6 +142,11 @@ def propose(db: Session, actor: str, run: FftReviewRun, kind: str, ref: str, why
         raise rules.RuleError("bad", "Say why.")
     if any(p["act"] == kind and p["ref"] == ref.lower() for p in proposals(db)):
         raise rules.RuleError("stale", "It's proposed already.")
+    let_go_ids = {e.data.get("of") for e in db.scalars(select(FftEvent).where(FftEvent.kind == "tidy_proposal_let_go"))
+                  if not (e.data or {}).get("moved_on")}
+    if any((e.data or {}).get("act") == kind and e.data.get("ref") == ref.lower() and e.data.get("saw") == saw
+           for e in db.scalars(select(FftEvent).where(FftEvent.kind == "tidy_proposal", FftEvent.id.in_(let_go_ids or {0})))):
+        raise rules.RuleError("stale", "Brett said Not now to it, and it hasn't changed since.")
     return rules._event(db, actor, "tidy_proposal", "review", run.id, act=kind, ref=ref.lower(), why=why.strip()[:300], section=section, saw=saw)
 
 
@@ -166,38 +179,52 @@ def undo(db: Session, actor: str, ev: FftEvent) -> None:
         raise rules.RuleError("stale", "It's been undone already.")
     d, (_, n) = ev.data, _thing(ev.data["ref"])
     moved = rules.RuleError("stale", f"{d['ref'].upper()} has moved on since: Undo would undo more than Tidy up did.")
+
+    def later(thing: str, thing_id: int, step: int | None = None) -> bool:  # (anything done to it after Tidy up's change)
+        evs = db.scalars(select(FftEvent).where(FftEvent.thing == thing, FftEvent.thing_id == thing_id, FftEvent.id > ev.id))
+        return any(step is None or (e.data or {}).get("step") == step for e in evs)
+
     if d["act"] == "retire":
         c = db.get(FftCheck, n)
-        if c is None or not c.retired:
+        if c is None or not c.retired or later("check", n):
             raise moved
         rules.restore(db, actor, c, "Undone from Tidy up")
     elif d["act"] == "withdraw":
         q = db.get(FftQuestion, n)
-        if q is None or q.answered_at is None or not (q.answer_text or "").startswith("Withdrawn:"):
+        if q is None or q.answered_at is None or not (q.answer_text or "").startswith("Withdrawn:") or later("question", n):
             raise moved
         q.answer_text, q.answered_at, q.answered_by = "", None, None
+        rules._event(db, actor, "question_reopened", "question", q.id, by="tidy_undone")  # (its history and Handoffs see it open again)
     elif d["act"] == "join":
         issue = db.get(FftIssue, n)
         _, into = _thing(d.get("into") or "")
         target = db.get(FftIssue, into)
-        if issue is None or target is None or issue.state != "closed" or issue.same_as_id != target.id:
-            raise moved
         u = d.get("undo", {})
-        for note in db.scalars(select(FftNote).where(FftNote.id.in_(u.get("notes") or [0]), FftNote.issue_id == target.id)):
-            note.issue_id = issue.id
         had = set(u.get("had") or [])
+        if (issue is None or target is None or issue.state != "closed" or issue.same_as_id != target.id or target.state == "closed"
+                or later("issue", n)):
+            raise moved
+        notes = list(db.scalars(select(FftNote).where(FftNote.id.in_(u.get("notes") or [0]))))
+        if any(x.issue_id != target.id for x in notes) or any(
+                nid not in had and db.get(FftNoteIssue, (nid, target.id)) is None and db.get(FftNote, nid).issue_id != target.id
+                for nid in u.get("links") or []):  # (its notes went on elsewhere since: they'd come back to nothing)
+            raise moved
+        for note in notes:
+            note.issue_id = issue.id
         for nid in u.get("links") or []:
             link = db.get(FftNoteIssue, (nid, target.id))
             if link is not None and nid not in had:  # (only the links the join made)
                 db.delete(link)
             if db.get(FftNoteIssue, (nid, issue.id)) is None:
                 db.add(FftNoteIssue(note_id=nid, issue_id=issue.id))
-        target.from_player = bool(u.get("from_player"))
+        db.flush()
+        if u.get("made_player") and db.scalar(select(FftNote.id).where(FftNote.issue_id == target.id, FftNote.role != "admin").limit(1)) is None:
+            target.from_player = False  # (only what the join flipped, and only while no player's note is left on it)
         issue.same_as_id, issue.close_reason, issue.close_words = None, "", ""
         rules._set_issue(db, actor, issue, u.get("state") or "to_fix", "issue_tidy_undone")
     else:
         st = db.get(FftStep, n)
-        if st is None or st.done_at is None:
+        if st is None or st.done_at is None or later("item", st.item_id, step=st.id):
             raise moved
         rules.tick_step(db, actor, st, False)
     rules._event(db, actor, "tidy_undone", "review", ev.thing_id, of=ev.id)
@@ -229,9 +256,9 @@ def do(db: Session, actor: str, ids: list[int]) -> tuple[int, int]:
         _, num = _thing(p["ref"])
         if p["act"] == "close":
             issue = db.get(FftIssue, num)
-            ok = issue is not None and issue.state == p.get("saw")
+            ok = issue is not None and issue.state == p.get("saw") and not issue.confirm_by
             if ok:
-                rules.close(db, actor, issue, "works", "Closed from Tidy up's proposal: " + p["why"])
+                rules.close(db, actor, issue, "works", "Works now")  # (its senders read these words; the why stays on the proposal)
         else:
             it = db.get(FftItem, num)
             ok = it is not None and not it.standing and it.section == p.get("saw")

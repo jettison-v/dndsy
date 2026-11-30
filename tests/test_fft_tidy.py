@@ -3,7 +3,7 @@ safe itself, each change kept with exactly what puts it back (Undo, Undo all), a
 (closing an issue, moving a Roadmap item), as one ticked list in For you."""
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.fft import rules, tidy
 from app.fft.models import FftArea, FftEvent, FftNote, FftNoteIssue, FftStep
@@ -221,3 +221,98 @@ def test_nothing_in_bretts_open_round_moves_under_him(db):
     with pytest.raises(rules.RuleError):
         tidy.change(db, "claude", run, "retire", f"c{check.id}", "Replaced by New")
     assert not check.retired
+
+
+def test_undoing_a_join_refuses_once_its_notes_went_on(db):
+    """The review of #590: Undo of a join whose target was joined on since would bring the issue back with no notes."""
+    run = _run(db)
+    first, older, newer = (rules.new_issue(db, "claude", w) for w in ("First", "Older", "Newer"))
+    note = FftNote(text="Seen", kind="problem", role="player", first_name="Player", issue_id=newer.id, state="filed")
+    newer.from_player = True
+    db.add(note)
+    db.flush()
+    ev = tidy.change(db, "claude", run, "join", f"i{newer.id}", "Same", into=f"i{older.id}")
+    assert older.from_player and note.issue_id == older.id
+    rules.close(db, "user:1", older, "same", "Same", same_as=first)  # (Brett joined the older one on, since)
+    with pytest.raises(rules.RuleError):
+        tidy.undo(db, "user:1", ev)
+    assert newer.state == "closed" and note.issue_id == first.id
+
+
+def test_undoing_a_join_keeps_a_players_mark_another_note_brought(db):
+    run = _run(db)
+    older, newer = rules.new_issue(db, "claude", "Older"), rules.new_issue(db, "claude", "Newer")
+    newer.from_player = True
+    mine = FftNote(text="Seen", kind="problem", role="player", first_name="Player", issue_id=newer.id, state="filed")
+    db.add(mine)
+    db.flush()
+    ev = tidy.change(db, "claude", run, "join", f"i{newer.id}", "Same", into=f"i{older.id}")
+    db.add(FftNote(text="Me too", kind="problem", role="player", first_name="Other", issue_id=older.id, state="filed"))
+    db.flush()
+    tidy.undo(db, "user:1", ev)
+    assert older.from_player and mine.issue_id == newer.id  # (a player's note is still on the older one)
+
+
+def test_undo_refuses_when_someone_changed_it_after(db):
+    run = _run(db)
+    issue = rules.new_issue(db, "claude", "Two checks")
+    c = rules.write_check(db, "claude", title="Old", steps=["Look."], expect="It shows.", issue_ids=[issue.id])
+    rules.write_check(db, "claude", title="New", steps=["Look."], expect="It shows.", issue_ids=[issue.id])
+    db.flush()
+    ev = tidy.change(db, "claude", run, "retire", f"c{c.id}", "Replaced by New")
+    rules.restore(db, "user:1", c, "Not yet")
+    rules.retire(db, "claude", c, "For another reason")  # (retired again, by someone else)
+    with pytest.raises(rules.RuleError):
+        tidy.undo(db, "user:1", ev)
+    assert c.retired
+
+
+def test_undoing_a_withdrawal_reopens_the_question_in_its_history(db):
+    run = _run(db)
+    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path="docs/mockups/tidy-up/index.html")
+    db.flush()
+    ev = tidy.change(db, "claude", run, "withdraw", f"q{q.id}", "Picked on the page")
+    tidy.undo(db, "user:1", ev)
+    assert q.answered_at is None
+    assert db.scalar(select(FftEvent).where(FftEvent.kind == "question_reopened", FftEvent.thing_id == q.id)) is not None
+
+
+def test_it_refuses_a_join_with_a_pull_request_and_a_close_a_player_confirms(db, player):
+    run = _run(db)
+    older, newer = rules.new_issue(db, "claude", "Older"), rules.new_issue(db, "claude", "Newer")
+    newer.pr = "https://github.com/o/r/pull/600"
+    live = rules.new_issue(db, "claude", "Live")
+    live.state, live.confirm_by = "ready", db.scalar(text("SELECT id FROM users LIMIT 1"))
+    assert live.confirm_by
+    db.flush()
+    with pytest.raises(rules.RuleError):
+        tidy.change(db, "claude", run, "join", f"i{newer.id}", "Same", into=f"i{older.id}")
+    with pytest.raises(rules.RuleError):
+        tidy.propose(db, "claude", run, "close", f"i{live.id}", "Live")
+
+
+def test_not_now_holds_till_it_changes_and_proposals_count_in_for_you(db, admin):
+    run = _run(db)
+    issue = rules.new_issue(db, "claude", "Live")
+    issue.state = "ready"
+    db.flush()
+    p = tidy.propose(db, "claude", run, "close", f"i{issue.id}", "Live")
+    db.flush()
+    assert admin.get("/manage/for-you/count").json()["n"] >= 1
+    before = admin.get("/manage/for-you/count").json()["n"]
+    tidy.let_go(db, "user:1", [p.id])
+    db.flush()
+    assert admin.get("/manage/for-you/count").json()["n"] == before - 1
+    with pytest.raises(rules.RuleError):
+        tidy.propose(db, "claude", run, "close", f"i{issue.id}", "Still live")  # (he said Not now; nothing changed)
+
+
+def test_a_round_over_every_area_holds_what_has_no_area(db):
+    run = _run(db)
+    issue = rules.new_issue(db, "claude", "No area")
+    c = rules.write_check(db, "claude", title="Old", steps=["Look."], expect="It shows.", issue_ids=[issue.id])
+    rules.write_check(db, "claude", title="New", steps=["Look."], expect="It shows.", issue_ids=[issue.id])
+    rules.open_round(db, "user:1", None)
+    db.flush()
+    with pytest.raises(rules.RuleError):
+        tidy.change(db, "claude", run, "retire", f"c{c.id}", "Replaced")
