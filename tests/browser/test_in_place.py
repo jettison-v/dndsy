@@ -178,8 +178,9 @@ def test_a_pop_up_left_open_closes_on_a_click_elsewhere_and_the_change_comes_in(
 
 def test_a_touch_on_plain_page_space_closes_a_pop_up_even_with_no_click(people, server):
     """Issue 182: an iPhone sends no click for a tap on plain page space, so a pop-up (Dismiss…, a ⋯, + Condition) stayed
-    open there and held every live redraw. A touch going down elsewhere closes it; one inside it doesn't. (iOS's own
-    tap is tried on the Mac Mini's iPhone check; here the touch comes with no click after it, as on an iPhone.)"""
+    open there and held every live redraw. A tap elsewhere closes it; a tap inside it, a swipe to scroll the page (to
+    reach the rest of a long menu) and a mouse's press (its click does it) don't. (iOS's own tap is tried on the Mac
+    Mini's iPhone check; here the touch comes with no click after it, as on an iPhone.)"""
     from tests.browser.test_table import battle
 
     player = people("player")
@@ -187,12 +188,16 @@ def test_a_touch_on_plain_page_space_closes_a_pop_up_even_with_no_click(people, 
     page.evaluate("""() => { const d = document.createElement('details'); d.id = 'test-pop'; d.style.position = 'relative';
       d.innerHTML = '<summary>Dismiss…</summary><div style="position:absolute"><button type="button" id="test-in">Dismiss</button></div>';
       document.querySelector('main').prepend(d); d.open = true; }""")
-    touch = """sel => document.querySelector(sel).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))"""
-    page.evaluate(touch, "#test-in")  # (inside it: stays open)
-    assert page.evaluate("document.getElementById('test-pop').open")
-    page.evaluate(touch, "main h1, main h2")  # (plain page space, and no click follows)
-    assert not page.evaluate("document.getElementById('test-pop').open")
-    page.evaluate("document.getElementById('test-pop').open = true")
-    page.evaluate("""sel => document.querySelector(sel).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }))""", "main h1, main h2")
-    assert page.evaluate("document.getElementById('test-pop').open")  # (a mouse's press waits for its click, as before)
+    press = """([sel, kind, move]) => { const el = document.querySelector(sel), r = el.getBoundingClientRect(), x = r.left + 5, y = r.top + 5;
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: kind, clientX: x, clientY: y }));
+      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: kind, clientX: x, clientY: y + move })); }"""
+    is_open = "document.getElementById('test-pop').open"
+    page.evaluate(press, ["#test-in", "touch", 0])  # (a tap inside it: stays open)
+    assert page.evaluate(is_open)
+    page.evaluate(press, ["main h1, main h2", "touch", 40])  # (a swipe on the page, to scroll: stays open)
+    assert page.evaluate(is_open)
+    page.evaluate(press, ["main h1, main h2", "mouse", 0])  # (a mouse's press: its click closes it, as before)
+    assert page.evaluate(is_open)
+    page.evaluate(press, ["main h1, main h2", "touch", 0])  # (a tap on plain page space, and no click follows: closes)
+    assert not page.evaluate(is_open)
     assert player.errors == []
