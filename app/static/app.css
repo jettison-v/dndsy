@@ -225,7 +225,7 @@ body.no-bridge:not(.bridge-elsewhere) .conn-band .cb-tx.cb-bridge { display: blo
   .live-say.live-ask { display: none; }
 }
 @container bar (max-width: 1100px) { .live-ago:has(.lw-short) .lw-long { display: none; } .lw-short { display: inline; } }  /* step 3 of the collapse order: just what to do, never a bare "Live" */
-.menu.live-menu { width: 360px; max-width: calc(100vw - 24px); padding: 0; }
+.menu.live-menu { width: 360px; max-width: calc(100vw - 24px); padding: 0; max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; }  /* (a long list of sheets scrolls inside it, never past the window: issue 264) */
 .live-menu:empty { display: none; }
 .live-pop { padding: 14px 16px; display: grid; gap: 12px; font-size: var(--fs-sm); }
 /* The list (Brett, 2026-11-02, docs/mockups/live-window/ Option B): every sheet two lines, its name and then how it's
