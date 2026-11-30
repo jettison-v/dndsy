@@ -181,3 +181,43 @@ def test_retrying_a_change_tells_the_extension_to_make_it(db, cole):
     assert sync_page.act(db, f"c{stuck.id}", "retry", "Brett")
     said = [k for _, k, _ in db.info.get("announce", [])]
     assert "deliver" in said and "character" in said
+
+
+def test_the_page_hears_each_move_of_a_job_or_a_change(db, cole, monkeypatch):
+    """Issue 195 (Brett: "The states do not update dynamically and wait until the page is refreshed"): a job asked for,
+    taken, done or failed, and a change for D&D Beyond asked for or moving on, each tell every open page "sync" once it
+    commits, and the Sync page (data-sync-page) shows its new copy in place (app.js)."""
+    from app import realtime
+
+    sent = []
+    monkeypatch.setattr(realtime, "publish", lambda c, k, **d: sent.append((c, k)))
+
+    def heard() -> list:  # (what's waiting for the commit, and what a commit inside sent)
+        out = [(c, k) for c, k, _ in db.info.get("announce", []) if k == "sync"] + [x for x in sent if x[1] == "sync"]
+        db.info.pop("announce", None)
+        sent.clear()
+        return out
+
+    heard()
+    job_id, _ = jobs.enqueue(db, sheet_reads.KIND, {"character_id": cole.id}, f"ddb:char:{cole.id}:live")
+    assert heard() == [(realtime.EVERYONE, "sync")]  # (asked for)
+    db.execute(text("UPDATE jobs SET state = 'running', attempts = 1 WHERE id = :id"), {"id": job_id})
+    assert jobs.fail(db, job_id, 1, "D&D Beyond didn't answer") == "queued"
+    assert heard()  # (failed, back in line)
+    db.execute(text("UPDATE jobs SET state = 'running', attempts = 2 WHERE id = :id"), {"id": job_id})
+    assert jobs.finish(db, job_id, 2) and heard()  # (done)
+    assert not jobs.finish(db, job_id, 2) and not heard()  # (a finish fenced out moves nothing: no word)
+    change = BridgeIntent(character_id=cole.id, kind="hp", label="Drank a Potion of Healing", state="waiting", data={})
+    db.add(change)
+    db.flush()
+    assert heard()  # (a change for D&D Beyond asked for)
+    change.state = "live"
+    db.flush()
+    assert heard()  # (and moving on)
+    change.label = "Drank a Potion of Greater Healing"
+    db.flush()
+    assert not heard()  # (its words alone: nothing moved)
+
+
+def test_the_sync_page_is_marked_for_its_live_redraws(admin):
+    assert "data-sync-page" in admin.get("/manage/sync").text

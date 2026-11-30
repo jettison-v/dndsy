@@ -180,6 +180,9 @@ def _character_changes(db: Session, flush_context, instances) -> None:
         fields = CAMPAIGN_SEES.get(type(obj).__name__)
         if fields and changed(obj, fields):
             announce(db, obj.id, "game")
+    for obj in list(db.new) + list(db.dirty):  # a change for D&D Beyond asked for or moving on: Backstage › Sync (issue 195)
+        if type(obj).__name__ == "BridgeIntent" and (obj in db.new or changed(obj, ("state", "error"))):
+            announce(db, EVERYONE, "sync")
     for obj in list(db.new) + list(db.dirty):
         fields = TABLE_SEES.get(type(obj).__name__)
         if not fields or not changed(obj, fields):

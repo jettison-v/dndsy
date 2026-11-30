@@ -1598,7 +1598,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // Mode, a page opening), or the connection came back ("resync": anything may have changed): a page showing them
   // shows the new copy; the Live pill on any other page catches up. A burst ("Refresh
   // everyone") is taken once.
-  let liveTick = null, liveIds = new Set();
+  let liveTick = null, liveIds = new Set(), syncTick = null;
   document.addEventListener('askdnd:live', e => {
     const t = e.detail.type;
     if (t === 'game') { showInPlace(); return; }
@@ -1609,6 +1609,10 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (document.querySelector('[data-fft-page], [data-fft-yours]') && !drafting) showInPlace();
       const slot = document.getElementById('check-card');
       if (slot && window.htmx && !slot.contains(document.activeElement)) htmx.ajax('GET', '/manage/testing/card?at=' + encodeURIComponent(location.pathname), { target: slot, swap: 'innerHTML' });
+      return;
+    }
+    if (t === 'sync') {  // (a job or a change for D&D Beyond moved on: Backstage › Sync shows its new copy, its search and place kept; issue 195)
+      if (document.querySelector('[data-sync-page]')) { clearTimeout(syncTick); syncTick = setTimeout(() => showInPlace(), 400); }
       return;
     }
     if (t === 'table') { if (/^(\/c\/[^/]+)?\/table$/.test(location.pathname)) showInPlace(); return; }  // (askdnd's table: a place, a token, a scene)
