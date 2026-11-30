@@ -116,7 +116,7 @@
           {% set fld_name %}What's missing or wrong{% if held or commented %} (beyond your comments){% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="3" maxlength="8000"{% if not held and not commented %} required{% endif %}></textarea>{% endcall %}
           <div class="row tight"><button class="btn primary small" type="submit" data-do="send-changes">Send to Claude</button><button class="btn link small" type="button" data-cancel="rm-changes-{{ it.id }}">Cancel</button></div>
         </form>
-        <p class="note">Comment on a line, or answer a question, before either: they go with your answer.</p>
+        <p class="note">A comment on a line or an answer to a question reaches Claude as you send it.</p>
       </div>
       {% elif can and latest.changes_at and not latest.agreed_at %}
       <p class="rm-turn" data-changes-asked>{{ state_word("Claude's", "claude") }} <span>You asked for changes: Claude answers each comment here and writes version {{ latest.version + 1 }}.</span></p>
@@ -128,7 +128,7 @@
       {% if open %}
       <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer rm-general" data-general><input type="hidden" name="do" value="comment">
         {% set fld_name %}{% if waits %}A comment on the whole scope, or something to add{% elif not latest %}Something to add, or how you'd like it scoped{% else %}Something to add to this item{% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="3" required maxlength="8000"></textarea>{% endcall %}
-        <div class="row tight"><button class="btn small" type="submit" data-do="comment">{{ "Add comment" if waits else "Add" }}</button><span class="note">{{ "It goes to Claude with your answer to the scope." if waits else "It reaches Claude now." }}</span></div>
+        <div class="row tight"><button class="btn small" type="submit" data-do="comment">{{ "Add comment" if waits else "Add" }}</button><span class="note">{{ "It reaches Claude as you send it." if waits else "It reaches Claude now." }}</span></div>
       </form>{% endif %}
       {% for a in adds %}
       <article class="rm-add panel{{ ' held' if a.held }}" data-addition="{{ a.id }}"{% if a.held %} data-held{% endif %}>
