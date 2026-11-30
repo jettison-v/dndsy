@@ -500,6 +500,8 @@ def may_merge(db: Session, issue: FftIssue) -> tuple[bool, str]:
         held = r is not None and r.area_id is None
     if held and not stops_round(db, issue):  # (only its own area: a lighter round, Brett's pick Nov 19)
         return False, "Brett's round is testing this area: it merges when the round ends (only an issue that stops his round may)."
+    if issue.area_id and mini_owed(db.get(FftArea, issue.area_id)):  # (issue 199: the bridge and the extension)
+        return False, "Claude's Mac Mini run is owed first (feedback.py mini --area <id> \"what it showed\")."
     return True, ""
 
 
@@ -548,13 +550,35 @@ def set_lane(db: Session, actor: str, area: FftArea, lane: str, why: str = "", a
         raise RuleError("bad", "Ship, Look or Careful.")
     was = area.lane or ""
     if was and LANES.index(lane) < LANES.index(was) and not admin:
-        raise RuleError("bad", f"It's {LANE_SAID[was]}: only Brett moves a plan down a lane.")
+        raise RuleError("bad", f"It's {LANE_SAID[was]}: only an admin moves a plan down a lane.")
     if lane != "careful" and lane_of(area) == "careful" and area.careful_until and area.careful_until > now():
         raise RuleError("bad", f"An incident keeps it Careful until {area.careful_until:%b %-d}.")
     if lane == was:
         return
     area.lane, area.lane_by, area.lane_why = lane, actor[:80], why.strip()[:300]
     _event(db, actor, "area_lane", "area", area.id, area_id=area.id, **{"from": was, "to": lane, "why": area.lane_why})
+
+
+def mini_owed(area: FftArea) -> bool:
+    """Is Claude's Mac Mini run owed before this plan's pull request merges (issue 199)? Asked, and not run since."""
+    return area.mini_wanted_at is not None and (area.mini_ran_at is None or area.mini_ran_at < area.mini_wanted_at)
+
+
+def want_mini(db: Session, actor: str, area: FftArea, why: str) -> None:
+    """A pull request touches a lane rule that asks for the Mac Mini run (the bridge, the extension): it's owed again,
+    whatever ran before, so a later change is tried too."""
+    area.mini_wanted_at, area.mini_why = now(), why.strip()[:300]
+    _event(db, actor, "area_mini_wanted", "area", area.id, area_id=area.id, why=area.mini_why)
+
+
+def mini_ran(db: Session, actor: str, area: FftArea, words: str) -> None:
+    """Claude ran the Mac Mini's test seats on this plan's change (docs/live-test-plan.md's Part 1): what it showed."""
+    if area.mini_wanted_at is None:
+        raise RuleError("bad", "No Mac Mini run is owed on this plan.")
+    if not words.strip():
+        raise RuleError("bad", "Say what the run showed.")
+    area.mini_ran_at = now()
+    _event(db, actor, "area_mini_ran", "area", area.id, area_id=area.id, words=words.strip()[:300])
 
 
 def incident(db: Session, actor: str, area: FftArea, why: str = "") -> None:
