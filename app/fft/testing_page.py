@@ -20,7 +20,7 @@ from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app import config, web
@@ -171,7 +171,27 @@ def context(db: Session, c: FftCheck, issues: list[FftIssue]) -> dict:
         state = ("live" if p.live_at else "merged" if p.state == "merged" else "closed" if p.state == "closed" else "open") if p is not None else ""
         prs.append({"n": n, "url": link if link.startswith("https://") else "", "state": state})
     return {"roadmap": list(items.values()), "plans": plans,
-            "issues": [{"key": f"i{i.id}", "title": i.title, "state": i.state} for i in issues], "prs": prs}
+            "issues": [{"key": f"i{i.id}", "title": i.title, "state": i.state} for i in issues], "prs": prs,
+            "docs": _context_docs(db, c, issues, [x for x in items.values() if not db.get(FftItem, int(x["key"][1:])).standing])}
+
+
+def _context_docs(db: Session, c: FftCheck, issues: list[FftIssue], items: list[dict]) -> list[dict]:
+    """The documents a check relates to (issue 265, Brett, Nov 30: "include a link to a document when relevant"): the
+    mockup a question about it or its fixes was asked on, a page its own words name, and the pages its Roadmap item
+    points to (a build's, not the standing Fixes and polish), each opening in Documents."""
+    from app.fft import roadmap_page
+    from app.fft.host import documents
+
+    paths = list(db.scalars(select(FftQuestion.doc_path).where(FftQuestion.doc_path != "", or_(
+        (FftQuestion.about == "check") & (FftQuestion.about_id == c.id),
+        (FftQuestion.about == "issue") & FftQuestion.about_id.in_([i.id for i in issues] or [0])))))
+    v = db.scalar(select(FftCheckVersion).where(FftCheckVersion.check_id == c.id).order_by(FftCheckVersion.version.desc()).limit(1))
+    words = [*paths, *((v.why or "", v.expect or "", *(v.steps or [])) if v is not None else ())]
+    out = {d["id"]: d for d in documents.linked(*words)}
+    for x in items:
+        for d in roadmap_page.pages(db, db.get(FftItem, int(x["key"][1:]))):
+            out.setdefault(d["id"], d)
+    return list(out.values())
 
 
 def history(db: Session, c: FftCheck) -> list[dict]:

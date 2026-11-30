@@ -171,6 +171,11 @@ def test_a_checks_window_links_back_to_the_work(admin, db):
     db.add(FftPull(number=600, branch="i1-tabs", state="merged"))
     db.flush()
     assert 'data-pr-state="merged"' in admin.get(f"/manage/item/c{c.id}").text
+    rules.ask(db, "claude", about="issue", about_id=issue.id, text="Which way?", doc_path="docs/mockups/tidy-up/index.html")
+    db.flush()
+    ctx = admin.get(f"/manage/item/c{c.id}").text
+    ctx = ctx[ctx.index("data-check-context"):ctx.index("data-card-says")]
+    assert 'data-context="doc-' in ctx and "/manage/documents/" in ctx  # (issue 265: the mockup its fix was asked on)
     lone = _check(db, title="Alone", why="")
     assert "data-context-none" in admin.get(f"/manage/item/c{lone.id}").text
 
