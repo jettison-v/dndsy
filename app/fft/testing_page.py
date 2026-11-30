@@ -14,6 +14,7 @@ trying what Claude built.
 
 Every change goes through app/fft/rules.py."""
 
+import re
 from datetime import datetime, timedelta
 from urllib.parse import quote, urlencode
 
@@ -555,7 +556,8 @@ def usage_limits(request: Request, week: int = Form(...), keep: int = Form(...),
         return denied
     me = views.person(db, user)
     try:
-        day = int(game_day) if game_day.lstrip("-").isdigit() else None  # ("": the table's usual night; -1: none)
+        day = int(game_day) if re.fullmatch(r"-?[0-9]{1,2}", game_day.strip()) else None  # ("": the table's usual night; -1: none;
+        # "--1" or anything else no number: the usual night, never a 500, issue 188)
         rules.set_usage_limits(db, f"user:{me['id']}", week, keep, day, extra, window)
     except rules.RuleError as e:
         request.session["toast"] = web.notice(e.words, "warn")

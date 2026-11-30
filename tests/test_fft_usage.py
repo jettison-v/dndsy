@@ -155,6 +155,10 @@ def test_the_usage_pill_shows_the_week_and_his_limits_set_from_its_menu(admin, d
     r = admin.post("/manage/for-you/usage", data={"week": "80", "keep": "10", "game_day": "4", "extra": "0", "window": "stop", "here": "/manage/work"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/manage/work"
     assert rules.usage_limits(db)["week"] == 80
+    for odd in ("--1", "4x", "１"):  # (issue 188: passed the old digit check, then int() raised: a 500)
+        r = admin.post("/manage/for-you/usage", data={"week": "75", "keep": "10", "game_day": odd, "extra": "0", "window": "stop"}, follow_redirects=False)
+        assert r.status_code == 303, odd
+    assert rules.usage_limits(db)["week"] == 75 and rules.usage_limits(db)["game_day"] is None  # (no number: the table's usual night)
 
 
 def test_an_items_page_says_what_it_used_and_what_one_its_size_usually_takes(admin, db):

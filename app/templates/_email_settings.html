@@ -4,7 +4,7 @@
 {% set w_rows %}<div class="email-settings">
   {% for c, role, on in rows %}
   <div class="email-row">
-    <span><b>{{ c.name }}</b> <small class="note">{{ "you're its DM: on unless you turn it off" if role == "dm" else "yours to turn on" }}</small></span>
+    <span><b>{{ c.name }}</b> <small class="note">{{ "its Inbox, once a day: on unless you turn it off, as its DM" if role == "dm" else "its Inbox, once a day: off until you turn it on" }}</small></span>
     <button class="switch" type="button" role="switch" aria-checked="{{ 'true' if on else 'false' }}" aria-label="Inbox digest for {{ c.name }}"
             hx-post="/email/inbox" hx-vals='{{ {"campaign": c.id, "on": "" if on else "1"} | tojson }}' hx-target="closest .email-settings" hx-swap="outerHTML"></button>
   </div>
@@ -20,7 +20,7 @@
 {% set w_intro %}<p class="note">What askdnd may email you: counts and a link, never what was written.{% if rows %} The <b>Inbox digest</b> comes once a day at {{ "%d" % (hour % 12 or 12) }} {{ "PM" if hour >= 12 else "AM" }} (the table's time), only when something new reached a campaign's Inbox.{% endif %}</p>
 {% if not sending %}<p class="note">askdnd isn't sending email here (no Resend key: your own computer, or staging).</p>{% endif %}
 {% endset %}
-{% call window("Your picture", "Email", body_class="") %}
+{% call window("", "Email", body_class="") %}{# (no kind line: "Your picture", the menu it opens from, read as a heading for nothing; issue 194) #}
 {{ w_intro }}
 {{ w_rows }}
 {% endcall %}
