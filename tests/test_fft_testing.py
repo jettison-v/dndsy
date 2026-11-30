@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.fft import rules, testing_page
-from app.fft.models import FftArea, FftCheck, FftEvent, FftIdea, FftIssue, FftItem, FftNote, FftRound, FftTry
+from app.fft.models import FftArea, FftCheck, FftEvent, FftIdea, FftIssue, FftItem, FftNote, FftPull, FftRound, FftTry
 from app.importer import import_bundle
 from tests.table_setup import BUNDLE
 
@@ -154,6 +154,25 @@ def test_a_check_reads_as_the_card_will_show_it(admin, db):
     assert f'data-fft-check="{c.id}"' in page and 'class="walk"' in page and "One line." in page
     assert "The ⋯ menu won&#39;t close" in page or "The ⋯ menu won't close" in page
     assert 'data-do="try-it"' in page and 'data-do="passed"' in page and 'data-do="wrong"' in page and 'data-history' in page
+
+
+def test_a_checks_window_links_back_to_the_work(admin, db):
+    """Issue 262 (Brett, Nov 30: "the check should link to the solution"): its Roadmap item, its plan, the fix it tries
+    with where it stands, and that fix's pull request, each a link."""
+    area = _area(db, title="Battle's tabs")
+    issue = rules.new_issue(db, "claude", "Tabs jump", area_id=area.id)
+    issue.pr = "https://github.com/o/r/pull/600"
+    c = _check(db, area=area, issue=issue, why="The tab bar moved on a press.")
+    page = admin.get(f"/manage/item/c{c.id}").text
+    ctx = page[page.index("data-check-context"):page.index("data-card-says")]
+    for key in (f"r{area.item_id}", f"a{area.id}", f"i{issue.id}"):
+        assert f'data-context="{key}"' in ctx and f'data-panel-url="/manage/item/{key}"' in ctx, key
+    assert 'data-context="pr600"' in ctx and "The tab bar moved on a press." in ctx and "data-pr-state" not in ctx  # (no record of it yet: no state claimed)
+    db.add(FftPull(number=600, branch="i1-tabs", state="merged"))
+    db.flush()
+    assert 'data-pr-state="merged"' in admin.get(f"/manage/item/c{c.id}").text
+    lone = _check(db, title="Alone", why="")
+    assert "data-context-none" in admin.get(f"/manage/item/c{lone.id}").text
 
 
 # ------------------------------------------------------------------ a round (screens 2, 4, 5)

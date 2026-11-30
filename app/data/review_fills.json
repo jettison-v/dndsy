@@ -110,7 +110,7 @@
     "tidy_up": [
       "List what's open: feedback.py issues, checks, questions, roadmap, and each item's steps. Touch nothing in Brett's open round.",
       "Every change goes through feedback.py tidy <run> change <kind> <ref> \"why, with its evidence\" (never the ordinary commands: only tidy keeps what Undo needs). Each refuses what Undo couldn't put back exactly; propose that instead.",
-      "retire c<id>: a check a newer check replaced (name it), never one a question is about nor an open fix's only check.",
+      "retire c<id>: a check a newer check replaced (name it), or one left behind when its plan's Roadmap item went to Not doing (say which; a shipped item's checks still wait on Brett's try). Never one a question is about nor an open fix's only check.",
       "withdraw q<id>: a question about a mockup that Brett decided elsewhere (a pick, a chat line); say where.",
       "join i<newer> --into i<older>: an issue still to fix, with no check or try of its own, about the same thing as an older open one; say why.",
       "tick s<id>: a step of Claude's that a merged pull request did; name the pull request.",
