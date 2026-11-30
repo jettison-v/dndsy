@@ -1179,7 +1179,7 @@ def _comments_rail(request: Request, db: Session, doc: str, user_id: int | None)
                                                        | (FftDocComment.origin == "claude.ai"))
                            .order_by(FftDocComment.sent_at.is_(None), FftDocComment.n)))
     held = sum(1 for c in rows if c.sent_at is None and c.user_id == user_id)  # (his own waiting: Send now shows while there are any)
-    return templates.TemplateResponse(request, "_doc_comments.html", {"doc": doc, "comments": rows, "open": asked is not None, "held": held,
+    return templates.TemplateResponse(request, "_doc_comments.html", {"doc": doc, "comments": rows, "open": True, "asked": asked is not None, "held": held,
                                                                       "pins": [{"n": c.n, "x": c.x, "y": c.y, "page": c.page, "held": c.sent_at is None, "near": c.near if c.origin == "claude.ai" else ""}
                                                                                for c in rows]})
 
@@ -1195,7 +1195,8 @@ def comments_rail(request: Request, doc: str = "", db: Session = Depends(get_db)
 
 @router.post("/manage/testing/comments")
 def comment_add(request: Request, body=web.JsonBody, db: Session = Depends(get_db)):
-    """A comment pinned where he clicked: only while the mockup's question is open, since it goes with his picks."""
+    """A comment pinned where he clicked, on any mockup: held for his picks while its question is open, else sent to
+    Claude at once (issue 266)."""
     user, denied = _admin(request)
     if denied:
         return denied
@@ -1203,16 +1204,17 @@ def comment_add(request: Request, body=web.JsonBody, db: Session = Depends(get_d
     doc, words = str(body.get("doc", ""))[:300], str(body.get("words", "")).strip()[:2000]
     if not words:
         raise HTTPException(400, "Write your comment first.")
-    if _doc_question(db, doc, open_only=True) is None:
-        raise HTTPException(409, "This mockup has no open question: a comment goes with your picks, and they're in.")
+    from app.fft.host import documents
+
+    if documents.find(documents.doc_id(doc)) is None:
+        raise HTTPException(400, "That page isn't in Documents.")
     try:
         x, y = min(max(float(body.get("x", 0)), 0.0), 1.0), max(float(body.get("y", 0)), 0.0)
     except (TypeError, ValueError):
         raise HTTPException(400, "Where on the page?") from None
     me = views.person(db, user)
-    n = (db.scalar(select(func.max(FftDocComment.n)).where(FftDocComment.doc == doc)) or 0) + 1
-    db.add(FftDocComment(doc=doc, page=str(body.get("page", ""))[:300], n=n, x=x, y=min(y, 100000.0), near=str(body.get("near", "")).strip()[:200],
-                         words=words, user_id=me["id"]))
+    rules.comment_add(db, f"user:{me['id']}", doc, me["id"], page=str(body.get("page", "")), x=x, y=min(y, 100000.0),
+                      near=str(body.get("near", "")), words=words)
     db.commit()
     return _comments_rail(request, db, doc, me["id"])
 
