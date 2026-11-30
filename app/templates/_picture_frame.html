@@ -4,9 +4,9 @@
    person's head off; only a place's picture is wide). app.js "Frame it" moves it. #}
 <div class="peek-body pw" data-picture-window>
   <div class="pw-frame" data-pw-frame data-x="{{ f.x }}" data-y="{{ f.y }}" data-zoom="{{ f.zoom }}">
-    <p>{% if new %}<b>Last step: frame it.</b> {% endif %}Drag the picture so what matters sits in the {{ 'cover' if shape == 'cover' else 'square' }}, and zoom in if you like. Every place shows the part around its middle.</p>
+    <p>{% if new %}<b>Last step: frame it.</b> {% endif %}Drag the picture so what matters sits in the square, and zoom in if you like. Every place shows the part around the square's middle.</p>
     <div class="pw-frame-row">
-      <div class="pw-stage" data-pw-stage data-shape="{{ 'cover' if shape == 'cover' else 'square' }}" tabindex="0" aria-label="The frame: drag the picture, or use the arrow keys"><img src="{{ shown.full }}" alt="{{ o.name }}" draggable="false" data-pw-img></div>
+      <div class="pw-stage" data-pw-stage tabindex="0" aria-label="The square: drag the picture, or use the arrow keys"><img src="{{ shown.full }}" alt="{{ o.name }}" draggable="false" data-pw-img></div>
       <div class="pw-frame-side">
         <label class="field">Zoom<input type="range" min="1" max="{{ most }}" step="0.05" value="{{ f.zoom }}" data-pw-zoom></label>
         <div class="pw-previews">

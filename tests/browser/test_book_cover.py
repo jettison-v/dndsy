@@ -25,27 +25,27 @@ def test_a_books_cover_has_ddbs_shape_and_shows_a_picture_whole(people, server):
     assert not admin.errors, admin.errors
 
 
-def test_framing_a_cover_uses_the_covers_shape_and_fills_it(people, server, tmp_path):
-    """Issue 271 (Brett: "The preview page should be passed the correct aspect ratio based on what category of images
-    is being uploaded"): framing a rule book's cover draws the cover's 250 × 327 frame and preview, the picture filling
-    the frame with nothing cut short inside it; a square stays square."""
+def test_a_cover_is_never_framed_and_its_window_shows_it_whole(people, server, tmp_path):
+    """Issue 271 (Brett: "The preview page should be passed the correct aspect ratio … You can see they are cut off"):
+    a cover is shown whole on Rule books (issue 196), so it skips the square framing step; its Picture window shows it
+    whole, in the cover's shape."""
     from tests.test_pictures import png
 
     pic = tmp_path / "cover.png"
-    pic.write_bytes(png(600, 800))
+    pic.write_bytes(png(900, 600))  # (a wide picture: a square cut would lose its sides)
     admin = people("admin")
     page = admin.open("/manage/books")
     page.locator('tr[data-book-key="mm-2024"]').click()
     page.locator('[data-do="book-cover"]').click()
     page.locator("[data-pw-file]").set_input_files(str(pic))
-    page.locator(".pw-form button[type=submit]").first.click()
-    stage = page.locator('[data-pw-stage][data-shape="cover"]')
-    stage.wait_for()
-    page.wait_for_function("(() => { const i = document.querySelector('[data-pw-stage] img'); return i && i.complete && i.naturalWidth && i.style.width; })()")
-    got = stage.evaluate("""s => { const i = s.querySelector('img'), a = s.getBoundingClientRect();
-      return {ratio: a.width / a.height, covers: i.offsetLeft <= 0 && i.offsetTop <= 0
-        && i.offsetLeft + i.offsetWidth >= s.clientWidth - 1 && i.offsetTop + i.offsetHeight >= s.clientHeight - 1}; }""")  # (inside its border)
-    assert abs(got["ratio"] - DDB) < 0.01 and got["covers"], got
-    band = page.locator('[data-pw-band][data-shape="cover"]').bounding_box()
-    assert abs(band["width"] / band["height"] - DDB) < 0.01, band
+    with page.expect_navigation():
+        page.locator(".pw-form button[type=submit]").first.click()  # (saved at once: no framing step)
+    page.locator('tr[data-book-key="mm-2024"]').click()
+    page.locator('[data-do="book-cover"]').click()
+    shown = page.locator(".pw-now .pw-cover")
+    shown.wait_for()
+    box = shown.bounding_box()
+    assert abs(box["width"] / box["height"] - DDB) < 0.01, box
+    assert shown.evaluate("i => getComputedStyle(i).objectFit") == "contain"  # (whole, never cropped)
+    assert page.locator("[data-pw-stage]").count() == 0
     assert not admin.errors, admin.errors

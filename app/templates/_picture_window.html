@@ -61,8 +61,8 @@
 
   {% if shown %}<form hx-post="/pictures/remove" hx-swap="none" class="pw-now" hx-confirm="Remove its picture?">
     <input type="hidden" name="for" value="{{ o.ref }}">
-    <img src="{{ shown.thumb }}" alt="Its picture now" referrerpolicy="no-referrer"><span class="note">Its picture now{% if pic and pic.source == "drawn" %}, drawn from a description{% elif pic and pic.source == "ddb" %}, from D&amp;D Beyond{% endif %}</span>
-    {% if pic and pic.file_key %}<button class="btn small" type="button" hx-get="/pictures/frame?for={{ o.ref }}" hx-swap="none">Frame it</button>{% endif %}
+    {% if o.book %}<img class="pw-cover" src="{{ shown.full }}" alt="Its cover now" data-shape="cover">{# (whole, in the cover's own shape, as Rule books shows it: issue 271) #}{% else %}<img src="{{ shown.thumb }}" alt="Its picture now" referrerpolicy="no-referrer">{% endif %}<span class="note">Its picture now{% if pic and pic.source == "drawn" %}, drawn from a description{% elif pic and pic.source == "ddb" %}, from D&amp;D Beyond{% endif %}</span>
+    {% if pic and pic.file_key and not o.book %}<button class="btn small" type="button" hx-get="/pictures/frame?for={{ o.ref }}" hx-swap="none">Frame it</button>{% endif %}
     <button class="btn link small danger" type="submit">Remove picture</button>
   </form>{% endif %}
 {% endcall %}

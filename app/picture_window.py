@@ -120,13 +120,13 @@ def _framing(request: Request, db: Session, o: pictures.Owner, new: bool = False
     Upload or a drawn one, and Frame it on a picture already there."""
     pic = pictures.find(db, o)
     shown = _shown(db, o)
-    if pic is None or not pic.file_key or not shown:
-        return _done(o, "Picture saved")
+    if pic is None or not pic.file_key or not shown or o.book:
+        return _done(o, "Cover saved" if o.book else "Picture saved")  # (a book's cover is shown whole, never framed: issues 196, 271)
     x, y = o.centering
     f = pic.frame or {"x": x, "y": y, "zoom": 1.0}
     from app.entity_pages import SHAPES
 
-    shape = SHAPES.get(o.entity.kind, "banner") if o.entity is not None else "cover" if o.frame == "cover" else "square"  # (a creature's is square; a book's, its cover: issue 271)
+    shape = SHAPES.get(o.entity.kind, "banner") if o.entity is not None else "square"  # (a creature's is square)
     out = templates.TemplateResponse(request, "_picture_frame.html", {"o": o, "shown": shown, "f": f, "new": new, "most": pictures.ZOOM_MAX,
                                                                        "shape": shape})
     out.headers["HX-Retarget"], out.headers["HX-Reswap"] = "[data-picture-window]", "outerHTML"
