@@ -152,7 +152,7 @@ def _questions(db, now, since, read) -> list[dict]:
     for q in qs:
         ev = answers.get(q.id) if q.answered_at else None
         seen = bool(ev and ev <= read)
-        done = gone.get(q.id) or (q.answered_at if seen else None)
+        done = (gone.get(q.id) if q.answered_at else None) or (q.answered_at if seen else None)  # (a withdrawal undone: open again)
         whose = "" if done else "you" if not q.answered_at else "claude"
         out.append(_row(f"q{q.id}", "roadmap" if q.about in ("document", "area") else "feedback", q.created_at,
                         f"Q{q.id}: {q.text[:90]}", [("asked", True), ("your answer", bool(q.answered_at)), ("read by Claude", seen)], whose, now,

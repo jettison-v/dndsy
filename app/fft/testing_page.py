@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from app import config, web
 from app.db import get_db
-from app.fft import host, rules, sending, steps, views
+from app.fft import host, rules, sending, steps, tidy, views
 from app.fft.host import is_admin
 from app.fft.models import (
     FftArea,
@@ -314,6 +314,16 @@ def for_you_page(request: Request, open: str = "", db: Session = Depends(get_db)
     return _render(request, db, user, "foryou", open)
 
 
+def your_turn(db: Session, device: str) -> dict:
+    """For you's summary with Tidy up's proposals counted in (Roadmap item 53: they wait at its top, his to do):
+    Backstage's badge, the menu's count and Overview's card read this."""
+    return with_tidy(summary(for_you(db, device)), len(tidy.proposals(db)))
+
+
+def with_tidy(s: dict, n: int) -> dict:
+    return s | {"n": s["n"] + n, "line": " · ".join(x for x in (f"{n} proposed by Tidy up", s["line"]) if x)} if n else s
+
+
 @router.get("/manage/for-you/count")
 def for_you_count(request: Request, seen: int = 0, db: Session = Depends(get_db)):
     """For you's count, for Backstage's badge on every page an admin opens (fetched after the page shows, and again
@@ -327,7 +337,7 @@ def for_you_count(request: Request, seen: int = 0, db: Session = Depends(get_db)
         if row is not None and (row.last_seen_at is None or rules.now() - row.last_seen_at > timedelta(minutes=1)):
             row.last_seen_at = rules.now()
             db.commit()
-    return JSONResponse({"n": summary(for_you(db, device_of(request)))["n"]}, headers={"Cache-Control": "no-store"})
+    return JSONResponse({"n": your_turn(db, device_of(request))["n"]}, headers={"Cache-Control": "no-store"})
 
 
 def _key(open: str) -> str:
@@ -383,10 +393,12 @@ def _render(request: Request, db: Session, user: dict, show: str, open: str):
     flight = rules.in_flight(db)  # (the heads-up before ▶ Start round: a lighter round, item 3)
     whole = rules.round_areas(db)
     db.commit()
+    proposed = tidy.proposals(db)
     return templates.TemplateResponse(request, "fft_testing.html", {
         "round_flight": any(g["area_ids"] & whole or None in g["area_ids"] for g in flight),
         "flight_areas": set().union(*[g["area_ids"] for g in flight]) if flight else set(),
-        "show": show, "sections": SECTIONS, "act": ACT, "groups": groups, "pick": pick, "summary": summary(groups), "from_": show,
+        "tidy": proposed,  # (what Tidy up proposes: one ticked list, Roadmap item 53)
+        "show": show, "sections": SECTIONS, "act": ACT, "groups": groups, "pick": pick, "summary": with_tidy(summary(groups), len(proposed)), "from_": show,
         "round_n": len(round_checks), "round_open": request.session.get(ROUND), "device": device, "device_said": DEVICE_SAID, "check_words": views.CHECK_WORD,
         "need_said": dict(NEEDS), "need_device": NEED_DEVICE, "need_counts": need_counts(groups),
         "device_need": device if device in NEED_DEVICE else "", "several_needs": len({g.get("need") for g in groups if g["section"] == "try"}) > 1,
@@ -533,6 +545,29 @@ def area_change(request: Request, area_id: int, do: str = Form(...), title: str 
     db.commit()
     request.session["toast"] = said
     return RedirectResponse(home, status_code=303)
+
+
+@router.post("/manage/for-you/tidy")
+def tidy_proposals(request: Request, do: str = Form(...), ids: list[int] = Form(default=[]), shown: list[int] = Form(default=[]),
+                   db: Session = Depends(get_db)):
+    """Do these (each ticked proposal of Tidy up's carried out) or Not now (they leave For you, nothing changed)."""
+    user, denied = _admin(request)
+    if denied:
+        return denied
+    actor = f"user:{views.person(db, user)['id']}"
+    try:
+        if do == "do":
+            n, stale = tidy.do(db, actor, [i for i in ids if i in shown])
+            said = f"Done: {n}" + (f"; {stale} had moved on since, left as they are" if stale else "")
+        else:
+            tidy.let_go(db, actor, shown)  # (only what he saw: a proposal that came since stays)
+            said = "Let go: nothing changed"
+    except rules.RuleError as e:
+        request.session["toast"] = web.notice(e.words, "warn")
+        return RedirectResponse("/manage/for-you", status_code=303)
+    db.commit()
+    request.session["toast"] = web.notice(said)
+    return RedirectResponse("/manage/for-you", status_code=303)
 
 
 @router.post("/manage/for-you/mode")

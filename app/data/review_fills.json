@@ -106,6 +106,16 @@
       "The Roadmap: items gone stale, scopes waiting, whether the order still matches what matters.",
       "Reviews that found nothing three runs in a row: suggest running them less often.",
       "Drawn as a page with picks for Brett, asked in For you."
+    ],
+    "tidy_up": [
+      "List what's open: feedback.py issues, checks, questions, roadmap, and each item's steps. Touch nothing in Brett's open round.",
+      "Every change goes through feedback.py tidy <run> change <kind> <ref> \"why, with its evidence\" (never the ordinary commands: only tidy keeps what Undo needs). Each refuses what Undo couldn't put back exactly; propose that instead.",
+      "retire c<id>: a check a newer check replaced (name it), never one a question is about nor an open fix's only check.",
+      "withdraw q<id>: a question about a mockup that Brett decided elsewhere (a pick, a chat line); say where.",
+      "join i<newer> --into i<older>: an issue still to fix, with no check or try of its own, about the same thing as an older open one; say why.",
+      "tick s<id>: a step of Claude's that a merged pull request did; name the pull request.",
+      "What only Brett may do, propose: feedback.py tidy <run> propose close i<id> \"why\" (an issue whose fix is live, Brett's to try, its check passed) or propose move r<id> \"why\" --section later (an item untouched 30 days).",
+      "Done: review <run> done --file with numbers found = changes + proposals, fixed = changes, picks = proposals, and a summary naming each."
     ]
   }
 }

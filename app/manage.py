@@ -275,7 +275,7 @@ def counts(request: Request, db: Session = Depends(get_db)):
 
     user = current_user(request)
     # (Feedback: notes waiting for your approval; For you: everything that's your turn)
-    mine = {"feedback": fft_views.to_approve(db), "for-you": testing_page.summary(testing_page.for_you(db, testing_page.device_of(request)))["n"]} if is_admin(user) else {}
+    mine = {"feedback": fft_views.to_approve(db), "for-you": testing_page.your_turn(db, testing_page.device_of(request))["n"]} if is_admin(user) else {}
     if not user or not can_moderate(user) or web.campaign(db) is None:
         return JSONResponse(mine, headers={"Cache-Control": "no-store"})
     return JSONResponse({"needs": len(needs(db, user)), "inbox": waiting_count(db), **mine}, headers={"Cache-Control": "no-store"})
@@ -370,7 +370,7 @@ def _for_you_state(db: Session, request: Request) -> tuple[str, str]:
     OV1 C on docs/mockups/backstage-round-1/, Nov 25: what needs you amber where it sits)."""
     from app.fft import testing_page
 
-    s = testing_page.summary(testing_page.for_you(db, testing_page.device_of(request)))
+    s = testing_page.your_turn(db, testing_page.device_of(request))
     return (f"{s["n"]} waiting on you: {s["line"]}", "warn") if s["n"] else ("Nothing waiting on you", "ok")
 
 

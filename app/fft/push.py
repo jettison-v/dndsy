@@ -32,7 +32,8 @@ SERVICES = ("web.push.apple.com", "fcm.googleapis.com", ".push.services.mozilla.
 WORDS = {"check": ("a check to try", "checks to try"), "local": ("a local try", "local tries"), "question": ("a question", "questions"),
          "decision": ("a decision", "decisions"), "ask": ("a question", "questions"), "merge": ("a fix to OK", "fixes to OK"),
          "note": ("a note to approve", "notes to approve"), "idea": ("an idea to place", "ideas to place"),
-         "roadmap": ("a Roadmap step", "Roadmap steps"), "scope": ("a scope to OK", "scopes to OK")}
+         "roadmap": ("a Roadmap step", "Roadmap steps"), "scope": ("a scope to OK", "scopes to OK"),
+         "tidy": ("a Tidy up proposal", "Tidy up proposals")}
 
 
 def enabled() -> bool:
@@ -96,9 +97,10 @@ def _save(db: Session, keys: list[str]) -> None:
 
 def rows(db: Session) -> list[dict]:
     """For you's rows as the phone shows them: (key, kind), in its order."""
-    from app.fft import testing_page
+    from app.fft import testing_page, tidy
 
-    return [r for g in testing_page.for_you(db, DEVICE) for r in g["rows"]]
+    return ([{"key": f"t{p['id']}", "kind": "tidy"} for p in tidy.proposals(db)]  # (Tidy up's list, at For you's top)
+            + [r for g in testing_page.for_you(db, DEVICE) for r in g["rows"]])
 
 
 def sig(row: dict) -> str:

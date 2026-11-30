@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app import web
 from app.db import get_db
-from app.fft import host, lanes, rules, taxonomy, testing_page, views
+from app.fft import host, lanes, rules, taxonomy, testing_page, tidy, views
 from app.fft.host import ToolSetting
 from app.fft.models import FftArea, FftCheck, FftEvent, FftIssue, FftItem, FftPull, FftQuestion, FftReviewRun
 from app.templating import templates
@@ -955,4 +955,33 @@ def review_result(request: Request, run_id: int, db: Session = Depends(get_db)):
     return templates.TemplateResponse(request, "_fft_review_result.html", {
         "run": run, "r": reviews.review(run.review), "title": run_title(run), "said": said, "when": _when_words,
         "over_time": reviews.numbers_over_time(db, run.review), "asker": _who(db, run.asked_by, {}),
-        "took": round(((run.ended_at or rules.now()) - (run.started_at or run.created_at)).total_seconds() / 60) if run.started_at else None})
+        "took": round(((run.ended_at or rules.now()) - (run.started_at or run.created_at)).total_seconds() / 60) if run.started_at else None,
+        **({"tidy": {"changes": tidy.changes(db, run), "proposals": tidy.proposals(db, run)}} if run.review == tidy.KEY else {})})
+
+
+@router.post("/manage/work/reviews/runs/{run_id:int}/undo")
+def review_undo(request: Request, run_id: int, change: int = Form(0), db: Session = Depends(get_db)):
+    """Undo one of Tidy up's changes, or all of a run's (change 0): each put back as it was (Roadmap item 53)."""
+    user, denied = testing_page._admin(request)
+    if denied:
+        return denied
+    run = db.get(FftReviewRun, run_id)
+    if run is None or run.review != tidy.KEY:
+        return HTMLResponse("There's no such run.", status_code=404)
+    actor = f"user:{views.person(db, user)['id']}"
+    try:
+        if change:
+            ev = db.get(FftEvent, change)
+            if ev is None or ev.thing_id != run.id:
+                return HTMLResponse("There's no such change.", status_code=404)
+            tidy.undo(db, actor, ev)
+            said = "Undone: it's back as it was"
+        else:
+            n, kept = tidy.undo_all(db, actor, run)
+            said = f"Undone: {n} back as they were" + (f"; {len(kept)} moved on since, left as they are" if kept else "")
+    except rules.RuleError as e:
+        request.session["toast"] = web.notice(e.words, "warn")
+        return RedirectResponse("/manage/work?tab=scheduled", status_code=303)
+    db.commit()
+    request.session["toast"] = web.notice(said)
+    return RedirectResponse("/manage/work?tab=scheduled", status_code=303)

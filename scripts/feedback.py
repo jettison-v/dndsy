@@ -519,6 +519,14 @@ def mini(a) -> None:
     print(call(a.base, "/areas", {"do": "mini_ran", "area_id": _area_id(a, a.area), "words": " ".join(a.words)}))
 
 
+def tidy(a) -> None:
+    """Tidy up's changes and proposals during its run (Roadmap item 53): `tidy <run> change retire c142 "why"`,
+    `… change join i203 "why" --into i195`, `… propose close i112 "why"`, `… propose move r10 "why" --section later`.
+    Each change is kept with what undoes it, on the run's result window."""
+    body = {"do": a.do, "kind": a.kind, "ref": a.ref, "why": " ".join(a.why), "into": a.into or "", "section": a.section or ""}
+    print(call(a.base, f"/reviews/runs/{a.run}/tidy", body))
+
+
 def incident(a) -> None:
     """It broke at the table: only that Product Area is Careful for 30 days (add a line to docs/DECISIONS.md too)."""
     print(call(a.base, "/areas", {"do": "incident", "area_id": _area_id(a, a.area), "why": " ".join(a.words)}))
@@ -1066,6 +1074,14 @@ def main() -> None:
     s = sub.add_parser("mini", help="Claude ran the Mac Mini's test seats on a plan's change: what it showed (its pull request may merge)")
     s.add_argument("--area", required=True, help="the plan's batch: its id or a Product Area's key")
     s.add_argument("words", nargs="+")
+    s = sub.add_parser("tidy", help="Tidy up's change or proposal during its run (Roadmap item 53)")
+    s.add_argument("run", type=int)
+    s.add_argument("do", choices=["change", "propose"])
+    s.add_argument("kind", choices=["retire", "withdraw", "join", "tick", "close", "move"])
+    s.add_argument("ref", help="its mark: c142, q48, i203, s139, r10")
+    s.add_argument("why", nargs="+")
+    s.add_argument("--into", help="join: the older issue, i195")
+    s.add_argument("--section", choices=["now", "next", "later", "paused"], help="move: where to")
     s = sub.add_parser("incident", help="it broke at the table: that Product Area is Careful for 30 days")
     s.add_argument("area")
     s.add_argument("words", nargs="*")
@@ -1143,7 +1159,7 @@ def main() -> None:
         a.next = a.step if a.next == "next" else None
     {"inbox": inbox, "wait": wait, "next": next_, "gaps": gaps, "notes": notes, "note": note, "issues": issues, "issue": issue, "checks": checks,
      "check": check, "ask": ask, "question": question, "questions": questions, "features": features, "areas": areas, "area": area, "item": item, "deploy": deploy, "live": live,
-     "lane": lane, "mini": mini, "incident": incident, "freeze": freeze, "job": job, "sort": sort, "roadmap": roadmap, "ideas": ideas, "available": available, "local": local, "pulls": pulls, "claim": claim, "usage": usage, "page": page, "sync": sync, "chat": chat, "review": review}[a.cmd](a)
+     "lane": lane, "mini": mini, "tidy": tidy, "incident": incident, "freeze": freeze, "job": job, "sort": sort, "roadmap": roadmap, "ideas": ideas, "available": available, "local": local, "pulls": pulls, "claim": claim, "usage": usage, "page": page, "sync": sync, "chat": chat, "review": review}[a.cmd](a)
 
 
 if __name__ == "__main__":
