@@ -47,7 +47,9 @@ def test_the_cover_is_uploaded_never_drawn_and_shown_in_place_of_the_drawn_one(a
     assert "Upload" in window and "Describe it" not in window  # (its publisher's art: never drawn)
     assert admin.post("/pictures/draw", data={"for": "book:mm-2024", "words": "a cover"}).status_code == 404
     r = admin.post("/pictures/upload", data={"for": "book:mm-2024"}, files={"file": ("c.png", png(600, 800), "image/png")}, headers=HX)
-    assert r.status_code == 200
+    assert r.status_code == 204  # (no framing step: a cover is shown whole; issue 271)
+    window = admin.get("/pictures?for=book:mm-2024").text
+    assert 'class="pw-cover"' in window and "/pictures/frame" not in window  # (its cover whole, in its own shape; nothing to frame)
     pic = db.scalar(select(EntityPicture).where(EntityPicture.book == "mm-2024"))
     assert pic is not None and pic.file_key.startswith("tool/")  # (the tool's own file: no campaign's)
     assert admin.get("/manage/books/mm-2024/cover").status_code == 200

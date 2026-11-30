@@ -4292,6 +4292,7 @@ body[data-feedback] .brand { -webkit-touch-callout: none; user-select: none; }  
 .pw-band { width: 100%; max-width: 360px; aspect-ratio: 360 / 206; object-fit: cover; border-radius: var(--r-md); border: 1px solid var(--line); display: block; }
 /* Each preview in the shape it's shown in (staging feedback 32): its page's by kind (entity_pages.SHAPES), the side panel's band */
 .pw-band[data-shape=portrait] { aspect-ratio: 3 / 4; max-width: 180px; }
+.pw-now img.pw-cover { width: 92px; height: auto; aspect-ratio: 250 / 327; object-fit: contain; background: var(--surface-2); border-radius: var(--r-md); }  /* (a book's cover whole, in D&D Beyond's shape: issue 271) */
 .pw-band[data-shape=square], .pw-band[data-shape=item], .pw-band[data-shape=emblem] { aspect-ratio: 1; max-width: 200px; }
 .pw-band[data-shape=banner] { aspect-ratio: 16 / 5; }
 .pw-previews { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-start; }
