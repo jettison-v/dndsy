@@ -4,7 +4,7 @@
 {% set w_rows %}<div class="email-settings">
   {% for c, role, on in rows %}
   <div class="email-row">
-    <span><b>{{ c.name }}</b> <small class="note">{{ "its Inbox, once a day: on unless you turn it off, as its DM" if role == "dm" else "its Inbox, once a day: off until you turn it on" }}</small></span>
+    <span><b>{{ c.name }}</b> <small class="note">{{ "the daily Inbox email: on unless you turn it off, as its DM" if role == "dm" else "the daily Inbox email: off until you turn it on" }}</small></span>
     <button class="switch" type="button" role="switch" aria-checked="{{ 'true' if on else 'false' }}" aria-label="Inbox digest for {{ c.name }}"
             hx-post="/email/inbox" hx-vals='{{ {"campaign": c.id, "on": "" if on else "1"} | tojson }}' hx-target="closest .email-settings" hx-swap="outerHTML"></button>
   </div>
