@@ -587,7 +587,10 @@ def test_a_run_waiting_on_brett_holds_the_others_two_hours_at_most(db):
     _aged(db, run, timedelta(hours=3))
     nxt = rules.start_review(db, "claude")
     assert nxt is not None and nxt.review == "test_tests" and run.state == "waiting"
-    assert reviews.live_run(db) == run  # (Scheduled still shows it waiting on you)
+    from app.fft import work_page
+
+    shown = {x["r"]["key"]: x["run"] for b in work_page.review_rows(db) for x in b["rows"]}
+    assert shown["every_number"] == run and shown["test_tests"] == nxt  # (Scheduled shows both: it waiting on you, the next running)
     rules.answer(db, "user:1", q, choice=0)
     assert run.state == "asked"  # (answered while another runs: it waits its turn again, never two at once)
 

@@ -784,7 +784,8 @@ def review_rows(db: Session) -> list[dict]:
     how often, when it's next, its last finished run and its live one."""
     from app.fft import reviews
 
-    live = reviews.live_run(db)
+    lives = {r.review: r for r in db.scalars(select(FftReviewRun).where(FftReviewRun.state.in_(reviews.LIVE)).order_by(FftReviewRun.id.desc()))}
+    # (each review's own run under way: one waiting on Brett past two hours and another running both show; issue 245)
     asked = {r.review: r for r in db.scalars(select(FftReviewRun).where(FftReviewRun.state == "asked"))}
     out = []
     for b in reviews.buckets():
@@ -801,9 +802,10 @@ def review_rows(db: Session) -> list[dict]:
                 next_words = {"phase": "When a phase ends", "on_demand": "When you run it", "off": "Not now"}[how]
             last = db.scalar(select(FftReviewRun).where(FftReviewRun.review == r["key"], FftReviewRun.state.in_(reviews.ENDED))
                              .order_by(FftReviewRun.id.desc()).limit(1))
-            now_run = live if live is not None and live.review == r["key"] else asked.get(r["key"])
+            live = lives.get(r["key"])
+            now_run = live or asked.get(r["key"])
             says = run_words(db, now_run) if now_run else ""
-            behind = asked.get(r["key"]) if now_run is live and live is not None else None
+            behind = asked.get(r["key"]) if live is not None else None
             if behind is not None:  # (another of its own runs waits after this one: said, and Stop on its panel; the review of #535)
                 says += f" · run {behind.id} waits after it"
             rows.append({"r": r, "cadence": reviews.CADENCE_WORDS[how], "slotted": how in reviews.SLOTTED, "next": next_words, "last": last, "run": now_run,
@@ -819,7 +821,7 @@ def run_words(db: Session, run) -> str:
     if run.state == "asked":
         if rules.frozen(db):
             return "Waits: Deploys is Paused, so it starts once you choose another"
-        live = reviews.live_run(db)
+        live = reviews.holding_run(db)
         return f"Waits its turn after {reviews.review(live.review)['title']}" if live is not None else "Starts within minutes while Claude listens, else within the hour"
     if run.state == "waiting":
         q = db.get(FftQuestion, run.question_id) if run.question_id else None
