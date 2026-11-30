@@ -1920,6 +1920,20 @@ button.rm-box { cursor: pointer; }
 .dtable tr.ls-grouphead { display: table-row; padding: 0; letter-spacing: 0; text-transform: none; }
 .dtable tr.dt-cut td { height: 24px; background: transparent; color: var(--muted); font-size: var(--fs-xs); text-align: center; border-top: 2px dashed var(--line-strong); border-bottom: 2px dashed var(--line-strong); }
 @media (max-width: 900px) { .table-scroll > .dtable { min-width: 760px; } }  /* (in its .table-scroll, as every table: a phone scrolls a wide one inside its frame, never the page) */
+/* Backstage on a tablet (the weekly phone sweep, Nov 30): its fixed columns and search boxes are sized for its dense
+   laptop type; from 900px down a Backstage page keeps Table mode's larger type (see Modes above), so they grow by the
+   same step, a quarter, and a button or a date fits its column whole. Tablets only: a phone's tables are cards (640px
+   down), and this rule's weight would otherwise beat theirs */
+@media (min-width: 641px) and (max-width: 900px) {
+  body:has(main.manage-page) .dtable .dt-w1 { width: 70px; }
+  body:has(main.manage-page) .dtable .dt-w2 { width: 100px; }
+  body:has(main.manage-page) .dtable .dt-w3 { width: 150px; }
+  body:has(main.manage-page) .dtable .dt-w4 { width: 200px; }
+  body:has(main.manage-page) .dtable .dt-w5 { width: 250px; }
+  body:has(main.manage-page) :is(.table-scroll > .dtable.dt-wide, .tbx:is([data-table="queue"], [data-table="checks"], [data-table="roadmap"]) .table-scroll > .dtable) { min-width: 1000px; }
+  body:has(main.manage-page) .tbx-search { width: 16rem; }
+  body:has(main.manage-page) .ls-toolbar > .ls-search { flex-basis: 19rem; }
+}
 /* Backstage › Global › Overview: a card per admin page */
 .ov-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--sp-3); }
 .ov-card { display: grid; gap: var(--sp-1); align-content: start; padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); color: var(--text); text-decoration: none; }
