@@ -111,7 +111,8 @@ def enqueue(db: Session, kind: str, payload: dict | None = None, dedup_key: str 
         {"kind": kind, "queue": k.queue, "payload": _json(payload or {}), "dedup": dedup_key, "campaign": campaign_id,
          "label": label[:200], "by": by[:200], "priority": priority, "run_at": run_at, "max": k.max_attempts, "again": k.again_if_asked}).one()
     db.execute(text("SELECT pg_notify('askdnd_jobs', :queue)"), {"queue": k.queue})
-    _moved(db)
+    if row.created:  # (asked again while waiting or running: nothing new on Sync, and reads are asked often; the review of #586)
+        _moved(db)
     return row.id, bool(row.created)
 
 
@@ -288,15 +289,19 @@ def retry(db: Session, job_id: int, by: str) -> bool:
         db.execute(text(f"UPDATE jobs SET state = 'queued', {_FRESH}, run_at = now(), priority = GREATEST(priority, 10), "  # noqa: S608 (constants)
                         f"finished_at = NULL, error = '', {pressed} WHERE id = :id"), {"id": job_id, "by": by[:200], "maxes": _maxes()})
     db.execute(text("SELECT pg_notify('askdnd_jobs', (SELECT queue FROM jobs WHERE id = :id))"), {"id": target})
+    _moved(db)
     return True
 
 
 def cancel(db: Session, job_id: int, by: str) -> bool:
     """A waiting job won't run (the Sync page's Cancel, Brett's pick SQ4); who pressed it goes in its story. False
     when it's already running or finished."""
-    return bool(db.execute(text("UPDATE jobs SET state = 'cancelled', finished_at = now(), "
+    done = bool(db.execute(text("UPDATE jobs SET state = 'cancelled', finished_at = now(), "
                                 "story = story || jsonb_build_array(jsonb_build_object('at', now(), 'did', 'cancel', 'by', CAST(:by AS text))) "
                                 "WHERE id = :id AND state = 'queued'"), {"id": job_id, "by": by[:200]}).rowcount)
+    if done:
+        _moved(db)
+    return done
 
 
 def counts(db: Session) -> dict[str, int]:

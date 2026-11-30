@@ -201,6 +201,10 @@ def test_the_page_hears_each_move_of_a_job_or_a_change(db, cole, monkeypatch):
     heard()
     job_id, _ = jobs.enqueue(db, sheet_reads.KIND, {"character_id": cole.id}, f"ddb:char:{cole.id}:live")
     assert heard() == [(realtime.EVERYONE, "sync")]  # (asked for)
+    jobs.enqueue(db, sheet_reads.KIND, {"character_id": cole.id}, f"ddb:char:{cole.id}:live", priority=5)
+    assert not heard()  # (asked again while waiting: nothing new to show, and reads are asked often)
+    assert jobs.cancel(db, job_id, "Brett") and heard()  # (Cancel)
+    assert jobs.retry(db, job_id, "Brett") and heard()  # (Retry)
     db.execute(text("UPDATE jobs SET state = 'running', attempts = 1 WHERE id = :id"), {"id": job_id})
     assert jobs.fail(db, job_id, 1, "D&D Beyond didn't answer") == "queued"
     assert heard()  # (failed, back in line)
