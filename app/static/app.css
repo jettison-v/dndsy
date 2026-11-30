@@ -889,7 +889,7 @@ details.tale-roll .session-body { display: flex; flex-direction: column; gap: va
 .stat.attention small { color: var(--red); }
 @media (max-width: 900px) { .stats { grid-template-columns: 1fr; } }
 .table-scroll { overflow-x: auto; }  /* every wide table sits in one: it scrolls inside its own frame, never the page (DESIGN.md › Narrow screens) */
-.peek-body .table-scroll { min-height: min-content; }  /* (in a window a table keeps its full height and the window scrolls as one: a scroll frame in its grid could shrink to a few rows; issue 267) */
+.peek-body .table-scroll { min-height: min-content; height: max-content; }  /* (in a window a table keeps its full height and the window scrolls as one: a scroll frame in its grid could shrink to a few rows, issue 267; and its row in the grid is as tall as the table, so nothing under it is drawn over it, issue 273: min-height alone left the row short) */
 .usage-calls { width: 100%; margin-top: var(--sp-3); }
 .usage-calls .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
