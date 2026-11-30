@@ -34,11 +34,11 @@ def api(db, monkeypatch):
 H = {"X-Fft-Key": CLAUDE}
 
 
-def test_the_catalog_is_eleven_reviews_in_six_buckets_as_picked():  # (ten picked Nov 25, Go over the day added Nov 27)
+def test_the_catalog_is_twelve_reviews_in_six_buckets_as_picked():  # (ten picked Nov 25, Go over the day Nov 27, Tidy up Nov 30)
     cat = reviews.catalog()
     assert [b["key"] for b in cat["buckets"]] == ["experience", "correctness", "code", "trust", "running", "how"]
-    assert len(cat["reviews"]) == 11
-    assert len(set(reviews.keys())) == 11
+    assert len(cat["reviews"]) == 12
+    assert len(set(reviews.keys())) == 12
     for r in cat["reviews"]:
         assert r["bucket"] in {b["key"] for b in cat["buckets"]}
         assert r["cadence"] in reviews.CADENCES
@@ -225,7 +225,7 @@ def test_a_cadence_with_no_slots_turns_its_schedule_off(db):
 
 def test_scheduled_lists_each_review_by_bucket_with_how_often_and_next(admin, db):
     sched = admin.get("/manage/work?tab=scheduled").text
-    assert sched.count("data-review=") == 11 and sched.count('data-bucket="') == 6
+    assert sched.count("data-review=") == 12 and sched.count('data-bucket="') == 6
     assert "data-jobs" in sched  # (the jobs stay, under the reviews)
     assert 'data-review="dig_feature"' in sched
     rules.set_review(db, "claude", "the_week", scheduled=True)
