@@ -177,3 +177,18 @@ def test_for_you_on_a_phone_offers_pushes_once_askdnd_is_on_its_home_screen(peop
     page.wait_for_function("document.querySelector('[data-push]').dataset.state === 'home'")
     assert _shown(page, '[data-push] [data-push-say="home"]') and not _shown(page, "[data-push-on]")
     assert not admin.errors, admin.errors
+
+
+def test_dm_tools_is_backstage_on_a_phone_and_a_tables_search_fills_its_row(people, server):
+    """Step 7: DM Tools (/dm) is a Backstage page though its address isn't /manage: on a phone no Table rolls cover its
+    item builder; and a table's search fills its row on a phone, its hint whole."""
+    dm = people("dm")
+    dm.page.set_viewport_size({"width": 375, "height": 800})
+    page = dm.open("/c/main/dm")
+    assert page.evaluate("document.body.hasAttribute('data-backstage')") and not _shown(page, "#table-rolls")
+    admin = people("admin")
+    admin.page.set_viewport_size({"width": 375, "height": 800})
+    page = admin.open("/manage/accounts")
+    box = page.locator(".tbx-head .ls-search, .tbx-head .tbx-search").first
+    assert box.bounding_box()["width"] > 375 * 0.8  # (its row, not 13rem)
+    assert not dm.errors and not admin.errors, (dm.errors, admin.errors)
