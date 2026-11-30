@@ -2242,5 +2242,16 @@
   "line": "Lane rules in askdnd, and moving a plan down with a warning",
   "source": "docs/mockups/lane-rules/index.html",
   "link": "https://claude.ai/artifact/XXMDbzLPA8qZUaEBNHNZna"
+ },
+ {
+  "title": "Tidy Up",
+  "kind": "design",
+  "status": "Waiting on you",
+  "state": "waiting",
+  "date": "Nov 30",
+  "what": "Roadmap item 53: the nightly Tidy up review on Development › Scheduled, its result window listing each change with Undo and Undo all, and its proposals (closing issues, moving Roadmap items) as one list in For you. Three picks.",
+  "line": "A nightly cleanup, every change undoable",
+  "source": "docs/mockups/tidy-up/index.html",
+  "link": "https://claude.ai/artifact/HTDQ2czEpfqPaXXCWBY3VN"
  }
 ]
