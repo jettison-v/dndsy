@@ -25,3 +25,21 @@ def test_on_a_phone_the_live_window_says_where_your_sheet_connects(people, serve
         line.wait_for(state="attached")
         assert line.evaluate("el => el.checkVisibility()") is shown, f"the phone's line at {width}px"
     assert not player.errors, player.errors
+
+
+def test_a_long_list_of_sheets_scrolls_inside_the_live_window(people, server, browser_db):
+    """Issue 264 (Brett: "The dropdown extends past the bottom of the screen."): with more sheets than fit, the Live
+    window stops at the window's bottom and its list scrolls inside it."""
+    engine = create_engine(browser_db[0])
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE campaigns SET vtt_pieces = CAST(:p AS json)"), {"p": json.dumps(["sync"])})
+    engine.dispose()
+    dm = people("dm")
+    dm.page.set_viewport_size({"width": 1280, "height": 360})  # (a short window: the list can't fit)
+    page = dm.open("/c/main/party")
+    page.locator("#live-pill").click()
+    menu = page.locator("#live-menu")
+    page.locator("#live-menu .live-list").wait_for()
+    got = menu.evaluate("m => { const r = m.getBoundingClientRect(); return {bottom: r.bottom, h: innerHeight, scrolls: m.scrollHeight > m.clientHeight, y: getComputedStyle(m).overflowY}; }")
+    assert got["bottom"] <= got["h"] and got["y"] == "auto", got  # (never past the window's bottom)
+    assert not dm.errors, dm.errors
