@@ -92,8 +92,7 @@
       {% for c in glance[key] %}{{ board_card(c, lane_said) }}{% else %}{{ empty_state(glance.empty[key]) }}{% endfor %}</div>
     {% endfor %}
     <div class="dev-group" data-glance-group="live"><h2 class="plabel">Live today {{ count_pill(glance.live | length) }}</h2>
-      {% if glance.live %}<ul class="dev-live">{% for p in glance.live %}<li><a href="{{ p.href }}" target="_blank" rel="noopener"><span aria-hidden="true">✓</span> {{ p.title }}</a> <span class="dt-id">#{{ p.pr }}</span></li>{% endfor %}</ul>
-      {% else %}{{ empty_state(glance.empty.live) }}{% endif %}</div>
+      {% for c in glance.live %}{{ board_card(c, lane_said) }}{% else %}{{ empty_state(glance.empty.live) }}{% endfor %}</div>
   </section>
   <p class="note fft-foryou-sum" data-summary>{% for key, label, who, cards in board.cols %}<b>{{ cards | length }}</b> {{ label | lower }}{{ " · " if not loop.last }}{% endfor %}{% if board.stuck %} · <span class="bd-stuck-sum">{{ board.stuck }} stuck</span>{% endif %}</p>
   {{ work_board(board.cols, lane_said, board_empty) }}

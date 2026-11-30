@@ -1701,9 +1701,6 @@ h2.econ-title::before { content: var(--k-glyph); font-size: .9em; margin-right: 
   .dev-glance { display: grid; gap: var(--sp-5); margin-top: var(--sp-4); }
   .dev-group { display: grid; gap: var(--sp-2); }
   .dev-group > .plabel { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
-  .dev-live { list-style: none; margin: 0; padding: var(--sp-3) var(--sp-4); display: grid; gap: var(--sp-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); }
-  .dev-live a { color: var(--text-strong); text-decoration: none; }
-  .dev-live a > span { color: var(--green); }
 }
 .bd-card { display: grid; gap: 3px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid var(--kind-upkeep); color: var(--text); text-decoration: none; min-width: 0; }
 .bd-card:hover, .bd-card:focus-visible { border-color: var(--line-strong); background: var(--surface-3); }

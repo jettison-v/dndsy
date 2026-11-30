@@ -299,6 +299,13 @@ def board(db: Session) -> dict:
             why = ("Held below the line" if held else "In your open round: nothing merges there" if rules.in_open_round(db, a)
                    else f"Your step: {it.next_step}" if step else "Waits its turn")
             cols["waiting"].append(_card(**base, why=why, brett=step))  # (brett: its gate is yours, for a phone's glance)
+        elif turn == "done" and it is not None and not it.standing and it.section in ("now", "next", "later") and it.next_whose == "brett":
+            # (a build whose next step is yours, its plan otherwise idle: it waits on you, so it shows; the review of #576 found it
+            # drawn nowhere)
+            sc = rules.latest_scope(db, it)
+            held = a.held or it.held
+            if sc is not None and sc.agreed_at is not None:
+                cols["waiting"].append(_card(**base, why="Held below the line" if held else f"Your step: {it.next_step}", brett=not held and not rules.in_open_round(db, a)))
         yours = yours_waits(db, a)
         if yours:  # (what waits on Brett from this plan, beside whatever else it's doing: the try of what shipped)
             cols["yours"].append(_card(**base | {"key": f"a{a.id}-yours"}, why=yours))
@@ -348,13 +355,33 @@ def glance(db: Session, b: dict) -> dict:
     from app import config
 
     cols = {k: cards for k, _, _, cards in b["cols"]}
-    today = config.table_today()
-    live = [p for p in db.scalars(select(FftPull).where(FftPull.live_at.is_not(None)).order_by(FftPull.live_at.desc()).limit(40))
-            if p.live_at.astimezone(config.TABLE_TIME).date() == today]
-    return {"now": cols["building"] + cols["shipping"],
-            "yours": cols["yours"] + [c for c in cols["waiting"] if c.get("brett")],
-            "live": [{"title": p.title or f"Pull request #{p.number}", "pr": p.number, "href": f"https://github.com/{REPO}/pull/{p.number}"} for p in live],
+    start = datetime.combine(config.table_today(), datetime.min.time(), tzinfo=config.TABLE_TIME)  # (the table's day, not the server's)
+    live = db.scalars(select(FftPull).where(FftPull.live_at >= start).order_by(FftPull.live_at.desc()))
+    yours, seen = [], set()
+    for c in cols["yours"] + [c for c in cols["waiting"] if c.get("brett")]:  # (a plan once, its try first: the review of #576)
+        base = c["key"].removesuffix("-yours")
+        if base not in seen:
+            seen.add(base)
+            yours.append(c)
+    return {"now": cols["building"] + cols["shipping"], "yours": yours,
+            "live": [_card(_pull_kind(db, p), f"p{p.number}", p.title or f"Pull request #{p.number}", "Live " + _clock(p.live_at), f"https://github.com/{REPO}/pull/{p.number}",
+                           f"Pull request #{p.number}", pr=p.number) for p in live],
             "empty": GLANCE_EMPTY}
+
+
+def _pull_kind(db: Session, p: FftPull) -> str:
+    """A pull request's kind, as its card on the Board: Upkeep with nothing behind it, else its plan's build or Product Area."""
+    if rules.pull_upkeep(p):
+        return "upkeep"
+    a = db.get(FftArea, p.area_id) if p.area_id else None
+    it = db.get(FftItem, a.item_id if a is not None else p.item_id) if (a is not None and a.item_id) or p.item_id else None
+    return "roadmap" if it is not None and not it.standing else "feedback"
+
+
+def _clock(t: datetime) -> str:
+    from app import config
+
+    return t.astimezone(config.TABLE_TIME).strftime("%-I:%M %p")
 
 
 def done(db: Session) -> list[dict]:
