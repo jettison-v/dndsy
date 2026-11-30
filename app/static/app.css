@@ -4874,6 +4874,7 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
 .fft-deploys-pill[data-tone="usage-over"] { box-shadow: inset 0 0 0 1px var(--red); }
 .fft-deploys-pill[data-tone="usage-old"] { color: var(--muted); }
 .fft-usage-menu { padding: var(--sp-3); gap: var(--sp-2); }
+.fft-deploys-menu.fft-usage-menu { width: 400px; }  /* (a form with named fields: wider than Deploys' list, so Game night's choice shows whole; issue 193) */
 .fft-usage-menu > p { margin: 0; }
 .fft-usage-now { color: var(--text-strong); font-weight: 600; }
 .fft-usage-form { display: grid; gap: var(--sp-2); margin: var(--sp-1) 0 0; padding-top: var(--sp-2); border-top: 1px solid var(--line); }
