@@ -32,6 +32,7 @@ from app.fft.models import (
     FftCheck,
     FftCheckIssue,
     FftCheckVersion,
+    FftCheckWait,
     FftDocComment,
     FftEvent,
     FftIdea,
@@ -40,6 +41,7 @@ from app.fft.models import (
     FftLine,
     FftLocalTry,
     FftNote,
+    FftPull,
     FftQuestion,
     FftTry,
     FftTryIssue,
@@ -140,14 +142,36 @@ def sentence(st: dict, issues: list[FftIssue], device: str, mine: list[str]) -> 
 
 
 def why_line(db: Session, c: FftCheck, v: FftCheckVersion | None) -> str:
-    """Why it's here, in words: what was found (its issues' titles) and what changed."""
-    found = [i.title for i in db.scalars(select(FftIssue).join(FftCheckIssue, FftCheckIssue.issue_id == FftIssue.id).where(FftCheckIssue.check_id == c.id))]
-    bits = []
-    if found:
-        bits.append(", ".join(found[:4]) + ("…" if len(found) > 4 else "") + ".")
-    if v is not None and v.why:
-        bits.append(v.why)
-    return " ".join(bits)
+    """Why it's here, in words: what changed (its issues are links of their own, `tries`)."""
+    return v.why if v is not None and v.why else ""
+
+
+def context(db: Session, c: FftCheck, issues: list[FftIssue]) -> dict:
+    """What a check is for, each a way back to the work (issue 262, Brett, Nov 30: "the check should have the correct,
+    appropriate context"): the Roadmap items and plans it belongs to (its own plan and its issues'), the issues whose
+    fix it tries with where each stands, and the pull requests holding the work, open, merged or live."""
+    area_ids = list(dict.fromkeys([a for a in [c.area_id, *[i.area_id for i in issues]] if a]))
+    plans, items = [], {}
+    for a in (db.get(FftArea, x) for x in area_ids):
+        if a is None:
+            continue
+        plans.append({"key": f"a{a.id}", "title": a.title})
+        it = db.get(FftItem, a.item_id) if a.item_id else None
+        if it is not None:
+            items.setdefault(it.id, {"key": f"r{it.id}", "title": it.title, "section": it.section})
+    links = [i.pr for i in issues if i.pr] + list(db.scalars(select(FftCheckWait.pr).where(FftCheckWait.check_id == c.id)))
+    prs, seen = [], set()
+    for link in links:
+        m = re.search(r"/pull/(\d+)(?:$|[/#?])", link or "")
+        if not m or int(m.group(1)) in seen:
+            continue
+        n = int(m.group(1))
+        seen.add(n)
+        p = db.scalar(select(FftPull).where(FftPull.number == n))
+        state = ("live" if p.live_at else "merged" if p.state == "merged" else "closed" if p.state == "closed" else "open") if p is not None else ""
+        prs.append({"n": n, "url": link if link.startswith("https://") else "", "state": state})
+    return {"roadmap": list(items.values()), "plans": plans,
+            "issues": [{"key": f"i{i.id}", "title": i.title, "state": i.state} for i in issues], "prs": prs}
 
 
 def history(db: Session, c: FftCheck) -> list[dict]:
@@ -428,7 +452,7 @@ def _picked(db: Session, pick: str, device: str) -> dict | None:
     kind, ident = pick[:1], int(pick[1:]) if pick[1:].isdigit() else 0
     if kind == "c" and (c := db.get(FftCheck, ident)):
         cv = check_view(db, c, device)
-        return {"kind": "check", **cv, "why": why_line(db, c, cv["v"]), "history": history(db, c), "page": page_of(db, c),
+        return {"kind": "check", **cv, "why": why_line(db, c, cv["v"]), "context": context(db, c, cv["issues"]), "history": history(db, c), "page": page_of(db, c),
                 "last_failed": _last_failed(db, c, device)}
     if kind == "q" and (q := db.get(FftQuestion, ident)):
         return {"kind": "question", "q": q, "about": _about(db, q), "doc": views.doc_of(q.doc_path)}

@@ -2,8 +2,8 @@
 through what's still open and tidies what's done, replaced or forgotten.
 
 What it changes itself, each through `change` so it's kept with exactly what puts it back (an event, `tidy_change`,
-on the run), and only where Undo can put it back exactly (the review of #590): a check something newer replaced is
-retired (never one a question is about, nor an open fix's last), a mockup's question decided elsewhere withdrawn, an
+on the run), and only where Undo can put it back exactly (the review of #590): a check something newer replaced (or one
+stranded when its plan's Roadmap item went to Not doing) is retired (never one a question is about, nor an open fix's last), a mockup's question decided elsewhere withdrawn, an
 issue still to fix about the same thing as an older one joined into it (no check and no try of its own), a step of
 Claude's that a merged pull request did ticked. Each says why. `undo` puts one back only while it's still as the change
 left it (else it says what moved on); nothing is ever deleted.
