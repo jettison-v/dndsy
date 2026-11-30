@@ -988,7 +988,8 @@ table.list td a:hover { color: var(--text-strong); text-decoration: underline; }
   /* (and none of Table rolls' room kept: its padding and the corner cards' floor are the bottom bar's; the review of Nov 27) */
   body[data-backstage].at-table:is(.rolls-open, .rolls-closed) { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
   body[data-backstage].at-table:is(.rolls-open, .rolls-closed) .cards { --cards-floor: calc(var(--bottom-nav-h) + 10px + env(safe-area-inset-bottom, 0px)); }
-  .backstage-nav > a { position: relative; }
+  .backstage-nav { grid-auto-columns: minmax(max-content, 1fr); }  /* (each label its own width first: Development in bold never runs into Roadmap) */
+  .backstage-nav > a { position: relative; padding-inline: 4px; }
   .backstage-nav .for-you-badge { position: absolute; top: 4px; right: calc(50% - 34px); }
   .bn-char .cond-dots { position: absolute; top: 4px; left: calc(50% + 8px); }
   .bn-char > span:not(.char-av, .cond-dots) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
@@ -1693,6 +1694,14 @@ h2.econ-title::before { content: var(--k-glyph); font-size: .9em; margin-right: 
 .bd-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-1); padding: 0 var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
 .bd-label { font-weight: 600; color: var(--text); }
 .bd-who { flex-basis: 100%; color: var(--faint); font-size: var(--fs-xs); }  /* (its own line under the name: a narrow column never squeezes it beside it) */
+.dev-glance { display: none; }  /* (a phone's: below) */
+@media (max-width: 640px) {  /* Development at a glance on a phone (Roadmap item 49, Brett's pick N4): Now, Waits on you, Live today,
+     the Board's own cards; its intro, tabs and Board stay on a laptop */
+  main[data-fft-page="work"]:has(.dev-glance) :is(.subtitle, .tabbar, [data-summary], .bd-scroll) { display: none; }
+  .dev-glance { display: grid; gap: var(--sp-5); margin-top: var(--sp-4); }
+  .dev-group { display: grid; gap: var(--sp-2); }
+  .dev-group > .plabel { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
+}
 .bd-card { display: grid; gap: 3px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid var(--kind-upkeep); color: var(--text); text-decoration: none; min-width: 0; }
 .bd-card:hover, .bd-card:focus-visible { border-color: var(--line-strong); background: var(--surface-3); }
 .bd-card[data-kind="feedback"] { border-left-color: var(--kind-feedback); }

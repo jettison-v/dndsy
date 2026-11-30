@@ -363,3 +363,48 @@ def test_the_listener_hears_brett_past_a_page_of_its_own_events(db):
     db.flush()
     got = [e for e in rules.unread(db, li, peek=True, actor="claude") if rules.heard(e, "claude")]
     assert [e.actor for e in got] == ["user:1"]
+
+
+def test_a_phones_glance_is_now_waits_on_you_and_live_today(db, admin):
+    """Roadmap item 49 (Brett's pick N4): on a phone Development is a glance: Now (Building and Shipping), Waits on you
+    (Yours to try, and a gate that's yours: your OK on a scope, your step, a build's included once it has its plan), and
+    Live today (the table's day). A held plan, and a pull request live just before the table's midnight, stay out; a plan
+    shows once (the review of #576)."""
+    from datetime import datetime
+
+    from app import config
+    from app.fft.models import FftPull
+
+    building = _issue(db, "Being built")
+    rules.lock_area(db, OWNER, db.get(FftArea, building.area_id))
+    scope_item = rules.new_item(db, "claude", "Waits on your OK", section="now")
+    rules.write_scope(db, "claude", scope_item, what="A thing", inside=["One part"])
+    build = rules.new_item(db, "claude", "A build at your step", section="now")  # (agreed, its plan made, its next step yours)
+    rules.write_scope(db, "claude", build, what="Another", inside=["Its part"])
+    rules.agree_scope(db, "user:1", build)
+    plan = rules.new_area(db, "claude", build, "Its plan")
+    rules.add_step(db, "claude", build, "Try it on your phone", whose="brett")
+    held_build = rules.new_item(db, "claude", "Held, at your step", section="now")
+    rules.write_scope(db, "claude", held_build, what="Held", inside=["x"])
+    rules.agree_scope(db, "user:1", held_build)
+    held_plan = rules.new_area(db, "claude", held_build, "Held plan")
+    rules.add_step(db, "claude", held_build, "Your step", whose="brett")
+    held_plan.held = True
+    tried = _issue(db, "A fix for you to try")  # (its check to try: Yours to try)
+    check = rules.write_check(db, "claude", title="t", steps=["s"], expect="e", issue_ids=[tried.id], area_id=tried.area_id)
+    rules.preflight(db, "claude", check, True)
+    rules.fix_ready(db, "claude", tried, "https://github.com/jettison-v/dndsy/pull/432")
+    rules.fix_live(db, "askdnd", tried, "4" * 40)
+    midnight = datetime.combine(config.table_today(), datetime.min.time(), tzinfo=config.TABLE_TIME)
+    db.add(FftPull(number=8801, title="Shipped this afternoon", state="merged", closed_at=rules.now(), live_at=rules.now()))
+    db.add(FftPull(number=8802, title="Shipped last night", state="merged", closed_at=midnight - timedelta(minutes=30), live_at=midnight - timedelta(minutes=30)))
+    db.flush()
+    g = work_page.glance(db, work_page.board(db))
+    yours = [c["key"] for c in g["yours"]]
+    assert [c["key"] for c in g["now"]] == [f"a{building.area_id}"]
+    assert f"i{scope_item.id}" in yours and f"a{plan.id}" in yours and f"a{tried.area_id}-yours" in yours
+    assert f"a{held_plan.id}" not in yours and len(yours) == len({k.removesuffix("-yours") for k in yours})  # (held out; each plan once)
+    assert [c["pr"] for c in g["live"]] == [8801]  # (last night's, in the table's time, isn't today's)
+    page = admin.get("/manage/work").text
+    assert 'data-glance-group="now"' in page and 'data-glance-group="yours"' in page and 'data-card="p8801"' in page
+    assert "data-glance" not in admin.get("/manage/work?tab=queue").text  # (only the Board's tab: the others are a laptop's)
