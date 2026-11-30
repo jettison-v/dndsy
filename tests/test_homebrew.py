@@ -77,7 +77,7 @@ def test_the_form_says_what_is_wrong_and_keeps_what_was_typed(dm, db, sheet):
     import re as _re  # (issue 143: each error under its own box, in the field piece, never one card at the top)
     errs = _re.findall(r'<(?:label|div) class="fld has-error"[^>]*>.*?<span class="fld-err"[^>]*>([^<]*)</span>', r.text, _re.S)
     assert "Give it a name." in errs and any(e.startswith("Write its dice") for e in errs) and "A number from 1 to 50." in errs
-    assert 'class="card bad"' not in r.text and 'data-hb-piece="charges" data-hb-kind="Charges" data-open' in r.text  # (its error in sight)
+    assert 'data-form-errors' not in r.text and 'data-hb-piece="charges" data-hb-kind="Charges" data-open' in r.text  # (its error in sight)
     assert "Its needle points" in r.text and db.scalar(select(CampaignContent)) is None
     assert 'value="lots"' in r.text and 'name="charges" value="99"' in r.text  # (what was typed stays, mistakes too: the item builder, Nov 16)
     save = {**FORM, "roll0_dice": "2d6 force", "roll0_dc": ""}

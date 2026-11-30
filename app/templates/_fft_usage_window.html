@@ -1,0 +1,17 @@
+{# Usage limits (Roadmap item 34), in a window as every form is (issue 252: it was a four-field form inside a 400px menu).
+   Opened from the Usage pill beside Deploys; app/fft/testing_page.py `usage_window`, saved by `usage_limits`. #}
+{% from "_window.html" import window %}
+{% from "_form_bits.html" import field %}
+{% set w_kind %}Usage{% endset %}{% set w_title %}Claude's limits{% endset %}
+{% set w_foot %}<button class="btn primary" type="submit" data-do="usage-limits">Save limits</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
+{% set w_form %}method="post" action="/manage/for-you/usage"{% endset %}
+{% call window(w_kind, w_title, foot=w_foot, form=w_form, size="small") %}
+  <input type="hidden" name="here" value="{{ back }}">
+          {% call field("Stop at", help="% of the week", key="week", size="num") %}<input type="number" name="week" min="1" max="100" required value="{{ lim.week }}" inputmode="numeric">{% endcall %}
+          {% call field("Keep for game night", help="% of the week, until that night", key="keep") %}<input type="number" name="keep" min="0" max="50" required value="{{ lim.keep }}" inputmode="numeric" aria-label="Percent kept">
+            <select name="game_day" aria-label="Game night"><option value=""{% if not lim.game_day_said %} selected{% endif %}>The usual night{% if lim.game_day is not none and lim.game_day >= 0 and not lim.game_day_said %} ({{ u.days[lim.game_day] }}){% endif %}</option>{% for d in u.days %}<option value="{{ loop.index0 }}"{% if lim.game_day_said and lim.game_day == loop.index0 %} selected{% endif %}>{{ d }}</option>{% endfor %}<option value="-1"{% if lim.game_day == -1 %} selected{% endif %}>No game night</option></select>{% endcall %}
+          {% call field("Extra usage", help="up to this many dollars; 0 for never", key="extra", size="num") %}<input type="number" name="extra" min="0" max="1000" step="1" value="{{ '%g' | format(lim.extra) }}" inputmode="decimal">{% endcall %}
+          {% call field("When the 5-hour window is nearly full", key="window", tag="fieldset") %}
+            <label class="radio"><input type="radio" name="window" value="pause"{% if lim.window == "pause" %} checked{% endif %}> Pause until it resets, then go on</label>
+            <label class="radio"><input type="radio" name="window" value="stop"{% if lim.window == "stop" %} checked{% endif %}> Stop and wait for you</label>{% endcall %}
+{% endcall %}
