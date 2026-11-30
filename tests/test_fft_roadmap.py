@@ -447,3 +447,23 @@ def test_an_issue_says_where_it_came_from(db, admin, api):
     page = admin.get("/manage/feedback?tab=open&chip=review").text
     assert f'data-row="i{review.id}"' in page and f'data-row="i{plain.id}"' not in page
     assert "from a review" in admin.get(f"/manage/item/i{review.id}").text
+
+
+def test_an_item_moves_between_sections_from_the_list_and_shows_its_number(db, admin):
+    """Issue 201 (Brett: moving between Now, Next and Later took four steps and a reload; his pick A on Order and
+    Sections): a row's section menu moves it and comes back to the list; a drag into another section moves it and saves
+    the order in one go. Issue 202: an item's page says its number."""
+    a = rules.new_idea(db, "claude", "Found, Fixed, Tried", section="now")
+    b = rules.new_idea(db, "claude", "The component library", section="next")
+    db.flush()
+    page = admin.get("/manage/roadmap").text
+    assert 'data-move-to="later"' in page and 'data-sort-group="roadmap"' in page
+    r = admin.post(f"/manage/roadmap/{b.id}", data={"do": "move", "section": "later", "back": "/manage/roadmap"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/manage/roadmap" and b.section == "later"
+    r = admin.post(f"/manage/roadmap/{b.id}", data={"do": "move", "section": "now"}, follow_redirects=False)
+    assert r.headers["location"] == f"/manage/roadmap/{b.id}"  # (from its own page: back there, as before)
+    r = admin.post("/manage/testing/order", data={"column": "items", "section": "next", "moved": str(a.id), "keys": [str(a.id)]})
+    assert r.status_code == 200 and a.section == "next"  # (dropped into Next)
+    assert admin.post("/manage/testing/order", data={"column": "items", "section": "nowhere", "moved": str(a.id), "keys": [str(a.id)]}).status_code == 400
+    assert a.section == "next"
+    assert 'data-item-mark' in admin.get(f"/manage/roadmap/{a.id}").text and f"R{a.id}" in admin.get(f"/manage/roadmap/{a.id}").text

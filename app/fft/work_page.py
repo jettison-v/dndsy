@@ -162,10 +162,21 @@ def queue(db: Session) -> dict:
                     continue  # (a build's plan of its own, under its row; done, in History)
                 sub = plan_row(db, a, pick, frozen) | {"kind_key": "a", "key": f"a{a.id}", "sub": True}
                 (held if (a.held or x.held) else rows).append(sub)
-    for n, r in enumerate(r for r in rows if not r.get("sub")):
+    # (a plan waiting only on Brett, his try or his answer, leaves Your order: it's in For you, and Your order is the list he
+    # sequences Claude's work by. It stays in the page, hidden, so a drag keeps its place; it shows again in that place the
+    # moment its turn is Claude's, a try that fails. Issue 200, Brett's pick A on Order and Sections, Nov 30.)
+    for r in rows:
+        r["his"] = r["turn"] == "brett"
+    for r in rows:
+        if r["kind_key"] == "i":
+            subs = [s for s in rows if s.get("sub") and s["a"].item_id == r["it"].id]
+            r["his"] = r["his"] and all(s["his"] for s in subs)
+    for n, r in enumerate(r for r in rows if not r.get("sub") and not r["his"]):
         r["n"] = n + 1
     nxt = pick.item.title if pick.item is not None and pick.area is None else (pick.area.title if pick.area is not None else "")
-    return {"rows": rows, "held": held, "pick": pick, "above": len(rows), "next": nxt,
+    subs_of = {r["a"].item_id for r in rows if r.get("sub")}
+    his = [r for r in rows if r["his"] and (r["kind_key"] == "a" or r["it"].id not in subs_of)]  # (each plan once: a build by its plans)
+    return {"rows": rows, "held": held, "pick": pick, "above": sum(1 for r in rows if not r["his"]), "next": nxt, "his": len(his),
             "yours": sum(1 for r in rows if r["turn"] == "brett")}
 
 

@@ -395,3 +395,27 @@ def test_a_build_with_every_step_done_is_claudes_to_ship(db, admin):
     rules.ship_item(db, "claude", item, result="Checks say their goal\nAll 24 rewritten")
     db.flush()
     assert not [g for g in views.gaps(db) if g["kind"] == "steps_done"]  # (shipped: History)
+
+
+def test_your_order_holds_only_what_is_left_for_claude(db, admin):
+    """Issue 200 (Brett: plans waiting only on his try "remain on the list … clouding my ability to order what is next";
+    his pick A on Order and Sections): a plan whose turn is Brett's is out of sight in Your order, kept in its place for
+    a drag, counted with a link to For you; it shows again in that place once Claude has work in it."""
+    _, battle, party = _plans(db)
+    rules.new_issue(db, "claude", "The Count wraps", area_id=battle.id)
+    fixed = rules.new_issue(db, "claude", "Party's names cut off", area_id=party.id)
+    _check(db, party, fixed)
+    rules.start_fixing(db, "claude", fixed)
+    rules.fix_live(db, "claude", fixed, "abc1234")  # (live: only Brett's try left)
+    db.flush()
+    q = work_page.queue(db)
+    his = {r["a"].id: r["his"] for r in q["rows"] if r["kind_key"] == "a"}
+    assert his == {battle.id: False, party.id: True} and q["his"] == 1
+    page = admin.get("/manage/work?tab=queue").text
+    row = re.search(rf'<tr[^>]*data-area="{party.id}"[^>]*>', page).group(0)  # (out of sight, still in its place for a drag)
+    assert "data-his" in row and "data-his-line" in page and "/manage/for-you" in page
+    assert page.index(f'data-area="{battle.id}"') < page.index(f'data-area="{party.id}"')
+    rules.new_issue(db, "claude", "Party's colours", area_id=party.id)  # (Claude has work in it again: back in its place)
+    db.flush()
+    assert not any(r["his"] for r in work_page.queue(db)["rows"])
+    assert "data-his" not in re.search(rf'<tr[^>]*data-area="{battle.id}"[^>]*>', page).group(0)

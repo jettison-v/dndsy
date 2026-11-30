@@ -1931,7 +1931,14 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       list._sortable = Sortable.create(list, {
         draggable: list.dataset.sortItem || '.move', animation: 150, delay: 180, delayOnTouchOnly: true, ghostClass: 'drag-ghost',
         ...(list.dataset.sortHandle ? { handle: list.dataset.sortHandle } : {}),
-        onEnd: () => {
+        ...(list.dataset.sortGroup ? { group: list.dataset.sortGroup } : {}),  // (rows dragged between lists of one group: the Roadmap's sections, issue 201)
+        onEnd: evt => {
+          if (evt.to !== evt.from && evt.to._sortable) {  // (dropped in another list: that one saves, saying where it went)
+            const to = evt.to, body = new URLSearchParams({ column: to.dataset.sortColumn, section: to.dataset.section || '', moved: evt.item.dataset.key || '' });
+            [...to.children].filter(el => el.matches(to.dataset.sortItem || '.move')).forEach(m => { if (m.dataset.key) body.append('keys', m.dataset.key); });
+            fetch(to.dataset.sortUrl, { method: 'POST', body }).then(r => { if (!r.ok) toast("Couldn't move it", null, 'error'); });
+            return;
+          }
           // (a row's own rows, data-under its key, follow it: a Roadmap build's plans under it in Development's queue)
           [...list.querySelectorAll(':scope > [data-under]')].reverse().forEach(sub => {
             const top = list.querySelector(`:scope > [data-key="${CSS.escape(sub.dataset.under)}"]`);

@@ -465,7 +465,8 @@ def _last_failed(db: Session, c: FftCheck, device: str) -> FftTry | None:
 
 
 @router.post("/manage/testing/order")
-def order(request: Request, column: str = Form(...), keys: list[str] = Form(default=[]), db: Session = Depends(get_db)):
+def order(request: Request, column: str = Form(...), keys: list[str] = Form(default=[]), section: str = Form(""), moved: str = Form(""),
+          db: Session = Depends(get_db)):
     """Drag and drop on Work: the items' order, or one item's areas' (Brett's one order, R15)."""
     user, denied = _admin(request)
     if denied:
@@ -475,6 +476,14 @@ def order(request: Request, column: str = Form(...), keys: list[str] = Form(defa
     if column == "queue":  # (Development's one queue: batches "a<id>" and builds "i<id>", issue 62)
         rules.order_queue(db, actor, keys)
     elif column == "items":
+        if section and moved.isdigit():  # (a Roadmap item dropped into another section: moved there, then ordered; issue 201)
+            it = db.get(FftItem, int(moved))
+            if it is None or it.standing:
+                raise HTTPException(404)
+            try:
+                rules.move_item(db, actor, it, section)
+            except rules.RuleError as e:
+                raise HTTPException(400, e.words) from e
         rules.order_items(db, actor, ids)
     elif column.startswith("item-") and column[5:].isdigit() and (it := db.get(FftItem, int(column[5:]))):
         rules.order_areas(db, actor, it, ids)

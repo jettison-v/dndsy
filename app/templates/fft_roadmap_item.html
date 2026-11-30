@@ -13,7 +13,7 @@
    the tab bar, the scope and the comments side by side; an item with no scope offers Scope it. #}
 <main class="page manage-page rm-item" data-fft-page="roadmap-item" data-item="{{ it.id }}">
   {% include "_manage_head.html" %}
-  <div class="title-row"><h1><a href="/manage/roadmap" class="crumb">Roadmap ›</a> {{ it.title }}</h1>
+  <div class="title-row"><h1><a href="/manage/roadmap" class="crumb">Roadmap ›</a> <span class="dt-id" data-item-mark>{{ mark("r" ~ it.id) }}</span> {{ it.title }}</h1>{# (its number, as everywhere else: issue 202) #}
     {% if it.section not in ("shipped", "not_doing") %}
     <button class="btn title-action" type="button" data-modal-url="/manage/roadmap/{{ it.id }}/discuss" data-do="discuss">Discuss with Claude ↗</button>
     {% call more_menu("More for " ~ it.title) %}
