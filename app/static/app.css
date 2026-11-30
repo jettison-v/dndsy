@@ -4998,3 +4998,6 @@ main.dm-guide [role=tabpanel] > .section { max-width: calc(75ch + 2 * var(--sp-5
 .book-camps li:last-child { border-bottom: 0; }
 .book-camps li > :last-child { margin-left: auto; }
 
+/* Your order holds only what's left for Claude (issue 200): a plan waiting only on Brett stays in the page, out of sight,
+   so a drag keeps its place; it shows again in that place once Claude has work in it */
+.tbx[data-table="queue"] tr[data-his] { display: none; }
