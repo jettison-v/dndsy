@@ -82,21 +82,29 @@ class _Ear:
     """A listener that isn't a page, waiting on a worker thread (Claude's inbox held open: app/fft/api.py `inbox_wait`):
     it hears what a page in the campaign would, through the same `deliver`."""
 
-    def __init__(self) -> None:
+    def __init__(self, kinds: tuple[str, ...] = ()) -> None:
         self.loop = self  # (deliver hands a page's message to its loop: here, straight to this ear)
         self.said = threading.Event()
+        self.kinds = kinds
 
     def call_soon_threadsafe(self, fn, msg) -> None:
         fn(msg)
 
     def offer(self, msg: str) -> None:
+        if self.kinds:
+            try:
+                if json.loads(msg).get("type") not in self.kinds:
+                    return
+            except (ValueError, AttributeError):
+                return
         self.said.set()
 
 
-def heard(campaign_id: int, seconds: float) -> bool:
+def heard(campaign_id: int, seconds: float, kinds: tuple[str, ...] = ()) -> bool:
     """Wait (on a worker thread, never the event loop) until something is said to this campaign's pages (EVERYONE:
-    any), or `seconds` pass; True if it was."""
-    ear = _Ear()
+    any), or `seconds` pass; True if it was. `kinds`: only these words wake it (Claude's inbox hears "fft", never Sync's
+    every job moving: the review of #586)."""
+    ear = _Ear(kinds)
     with _lock:
         _pages.setdefault(campaign_id, set()).add(ear)
     try:
@@ -180,6 +188,11 @@ def _character_changes(db: Session, flush_context, instances) -> None:
         fields = CAMPAIGN_SEES.get(type(obj).__name__)
         if fields and changed(obj, fields):
             announce(db, obj.id, "game")
+    for obj in list(db.new) + list(db.dirty):  # a change for D&D Beyond asked for or moving on: Backstage › Sync (issue 195)
+        name = type(obj).__name__  # (a change asked for, its state or error, or its batch's tries: Sync's Tries column)
+        if (name == "BridgeIntent" and (obj in db.new or changed(obj, ("state", "error")))) or (
+                name == "BridgeBatch" and obj in db.dirty and changed(obj, ("attempts",))):
+            announce(db, EVERYONE, "sync")
     for obj in list(db.new) + list(db.dirty):
         fields = TABLE_SEES.get(type(obj).__name__)
         if not fields or not changed(obj, fields):

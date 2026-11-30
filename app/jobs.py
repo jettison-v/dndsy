@@ -84,6 +84,15 @@ def version() -> str:
     return (os.getenv("RAILWAY_GIT_COMMIT_SHA") or "")[:40]
 
 
+def _moved(db: Session) -> None:
+    """A job moved on (asked, taken, done, failed, back in line): open pages hear "sync" once this commits, and
+    Backstage › Sync shows its new copy in place (issue 195: it caught up only on a reload). The message says only
+    that something moved; the page asks for what it shows."""
+    from app import realtime
+
+    realtime.announce(db, realtime.EVERYONE, "sync")
+
+
 def enqueue(db: Session, kind: str, payload: dict | None = None, dedup_key: str | None = None, *, priority: int = 0,
             campaign_id: int | None = None, label: str = "", by: str = "", run_at: datetime | None = None) -> tuple[int, bool]:
     """Add a job (in the caller's transaction): (its id, whether it was new). One already waiting or running with the
@@ -102,6 +111,8 @@ def enqueue(db: Session, kind: str, payload: dict | None = None, dedup_key: str 
         {"kind": kind, "queue": k.queue, "payload": _json(payload or {}), "dedup": dedup_key, "campaign": campaign_id,
          "label": label[:200], "by": by[:200], "priority": priority, "run_at": run_at, "max": k.max_attempts, "again": k.again_if_asked}).one()
     db.execute(text("SELECT pg_notify('askdnd_jobs', :queue)"), {"queue": k.queue})
+    if row.created:  # (asked again while waiting or running: nothing new on Sync, and reads are asked often; the review of #586)
+        _moved(db)
     return row.id, bool(row.created)
 
 
@@ -118,6 +129,8 @@ def claim(db: Session, queue: str, worker: str | None = None) -> dict | None:
         "  ORDER BY priority DESC, run_at, id FOR UPDATE SKIP LOCKED LIMIT 1) "
         "RETURNING id, kind, payload, attempts, campaign_id"),
         {"me": worker or me(), "version": version(), "queue": queue, "known": known}).one_or_none()
+    if row is not None:
+        _moved(db)
     db.commit()
     return dict(row._mapping) if row else None
 
@@ -157,6 +170,8 @@ def finish(db: Session, job_id: int, attempts: int, result: dict | None = None) 
                     "maxes": _maxes()}).one_or_none()
     if n is not None and n.state == "queued":
         db.execute(text("SELECT pg_notify('askdnd_jobs', :queue)"), {"queue": n.queue})
+    if n is not None:
+        _moved(db)
     db.commit()
     return n is not None
 
@@ -179,6 +194,7 @@ def fail(db: Session, job_id: int, attempts: int, error: str, retry: bool = True
                     "run_at = now() + make_interval(secs => :wait) WHERE id = :id AND state = 'running' AND attempts = :n"),
                {"state": "queued" if again else "failed", "error": error[:2000], "again": again, "wait": wait, "id": job_id, "n": attempts,
                 "ended": "again" if again else "failed"})
+    _moved(db)
     if not again and _rerun_waiting(db, job_id):  # (failed for good, but asked again meanwhile: the newer request runs)
         db.commit()
         return "queued"
@@ -204,6 +220,8 @@ def put_back(db: Session, job_id: int, attempts: int) -> bool:
     n = db.execute(text(f"UPDATE jobs SET {_TRIED}, state = 'queued', max_attempts = max_attempts + 1, claimed_by = '', started_at = NULL "  # noqa: S608 (_TRIED is a constant)
                         "WHERE id = :id AND state = 'running' AND attempts = :n"),
                    {"id": job_id, "n": attempts, "ended": "stopped", "error": "The worker stopped (a deploy): back in line, not counted"}).rowcount
+    if n:
+        _moved(db)
     db.commit()
     return bool(n)
 
@@ -229,6 +247,8 @@ def reap(db: Session, now: datetime | None = None) -> int:
         if not again:
             _rerun_waiting(db, r.id, later=0 if silent else k.timeout.total_seconds())
         n += 1
+    if n:
+        _moved(db)
     db.commit()
     return n
 
@@ -269,15 +289,19 @@ def retry(db: Session, job_id: int, by: str) -> bool:
         db.execute(text(f"UPDATE jobs SET state = 'queued', {_FRESH}, run_at = now(), priority = GREATEST(priority, 10), "  # noqa: S608 (constants)
                         f"finished_at = NULL, error = '', {pressed} WHERE id = :id"), {"id": job_id, "by": by[:200], "maxes": _maxes()})
     db.execute(text("SELECT pg_notify('askdnd_jobs', (SELECT queue FROM jobs WHERE id = :id))"), {"id": target})
+    _moved(db)
     return True
 
 
 def cancel(db: Session, job_id: int, by: str) -> bool:
     """A waiting job won't run (the Sync page's Cancel, Brett's pick SQ4); who pressed it goes in its story. False
     when it's already running or finished."""
-    return bool(db.execute(text("UPDATE jobs SET state = 'cancelled', finished_at = now(), "
+    done = bool(db.execute(text("UPDATE jobs SET state = 'cancelled', finished_at = now(), "
                                 "story = story || jsonb_build_array(jsonb_build_object('at', now(), 'did', 'cancel', 'by', CAST(:by AS text))) "
                                 "WHERE id = :id AND state = 'queued'"), {"id": job_id, "by": by[:200]}).rowcount)
+    if done:
+        _moved(db)
+    return done
 
 
 def counts(db: Session) -> dict[str, int]:

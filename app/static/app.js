@@ -1412,8 +1412,8 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     // (on askdnd's table a side panel stays open through a fight, so the map keeps moving beside it)
     const table = /^(\/c\/[^/]+)?\/table$/.test(location.pathname);
     return !!(document.querySelector((table ? '' : '.peek.open, ') + '.roll-win, .tour-card, dialog[open], details.conc-pop[open], details.cond-pill[open], details.act-more[open], #tmap.dragging') ||
-              poppedOpen() || (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))));
-  }
+              poppedOpen() || (a && !a.matches('[data-list] [data-ls-search]') && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))));
+  }  // (a list's search box doesn't hold a redraw: keepState puts its words, caret and focus back; issue 195, Sync)
   // A pop-up menu you opened (a <details> whose contents float over the page: Dismiss… on a familiar, a table's ⋯, + Add):
   // a redraw waits until it's closed, never closing it under your press (issue 76: the live test's Dismiss button went
   // as the familiar coming back redrew Battle). A fold that opens in place isn't one.
@@ -1451,6 +1451,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const field = form && ('form[' + (form.getAttribute('hx-post') ? 'hx-post="' + form.getAttribute('hx-post') : 'action="' + form.getAttribute('action')) + '"] [name="' + a.name + '"]');
     const tabs = view ? [...box.querySelectorAll('[role=tab][data-tab][aria-selected=true]')].map(t => t.dataset.tab) : [];
     const searches = [...box.querySelectorAll('[data-list]')].map(r => [r.dataset.list, (r.querySelector('[data-ls-search]') || {}).value || '']).filter(([, q]) => q);
+    const sought = a && box.contains(a) && a.matches('[data-list] [data-ls-search]') ? [a.closest('[data-list]').dataset.list, a.selectionStart, a.selectionEnd] : null;
     // A pop-up you opened (a condition's pill, + Condition, Concentration) stays open in the new copy, if it's still
     // there (Nov 9: your own change landing on D&D Beyond closed the Exhaustion pill you had just opened)
     const POPS = 'details.cond-pill, details.conc-pop', pops = [...box.querySelectorAll(POPS)];
@@ -1476,7 +1477,10 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       queueMicrotask(() => searches.forEach(([key, q]) => {  // after the lists have set themselves up
         const input = box.querySelector('[data-list="' + key + '"] [data-ls-search]');
         if (input) { input.value = q; input.dispatchEvent(new Event('input', { bubbles: true })); }
-      }));
+      }) || (sought && (() => {  // (the search box you were typing in: focus and caret back, so typing goes on)
+        const input = box.querySelector('[data-list="' + sought[0] + '"] [data-ls-search]');
+        if (input) { input.focus({ preventScroll: true }); try { input.setSelectionRange(sought[1], sought[2]); } catch (e) { /* (a search box takes it; any other keeps its end) */ } }
+      })()));
     };
   }
   // The change mark (Brett, 2026-10-28): a number that changed while the page showed its new copy glows for a moment with
@@ -1612,7 +1616,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // Mode, a page opening), or the connection came back ("resync": anything may have changed): a page showing them
   // shows the new copy; the Live pill on any other page catches up. A burst ("Refresh
   // everyone") is taken once.
-  let liveTick = null, liveIds = new Set();
+  let liveTick = null, liveIds = new Set(), syncTick = null;
   document.addEventListener('askdnd:live', e => {
     const t = e.detail.type;
     if (t === 'game') { showInPlace(); return; }
@@ -1623,6 +1627,10 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (document.querySelector('[data-fft-page], [data-fft-yours]') && !drafting) showInPlace();
       const slot = document.getElementById('check-card');
       if (slot && window.htmx && !slot.contains(document.activeElement)) htmx.ajax('GET', '/manage/testing/card?at=' + encodeURIComponent(location.pathname), { target: slot, swap: 'innerHTML' });
+      return;
+    }
+    if (t === 'sync') {  // (a job or a change for D&D Beyond moved on: Backstage › Sync shows its new copy, its search and place kept; issue 195)
+      if (document.querySelector('[data-sync-page]')) { clearTimeout(syncTick); syncTick = setTimeout(() => showInPlace(), 400); }
       return;
     }
     if (t === 'table') { if (/^(\/c\/[^/]+)?\/table$/.test(location.pathname)) showInPlace(); return; }  // (askdnd's table: a place, a token, a scene)

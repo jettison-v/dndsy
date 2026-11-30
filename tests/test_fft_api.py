@@ -446,7 +446,7 @@ def test_the_inbox_held_open_never_reads_as_slow_however_often_others_news_wakes
 
     monkeypatch.setattr(rules, "SETTLE", timedelta(0))
     monkeypatch.setattr(timing, "SLOW", 0.3)
-    monkeypatch.setattr(realtime, "heard", lambda who, seconds: True)  # (woken at once, every time, by news not its own)
+    monkeypatch.setattr(realtime, "heard", lambda who, seconds, kinds=(): True)  # (woken at once, every time, by news not its own)
     reported = []
     monkeypatch.setattr(timing, "_report", lambda *a: reported.append(a))
     _settle(db)

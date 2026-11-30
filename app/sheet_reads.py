@@ -73,7 +73,8 @@ def request_read(db: Session, ch, *, min_age: timedelta, priority: int = PAGE, b
     job_id, new = jobs.enqueue(db, KIND, {"character_id": ch.id}, f"ddb:char:{ch.id}", priority=priority,
                                campaign_id=ch.campaign_id, label=label(ch), by=by)
     if not new and priority >= PRESS:  # (a press on one trying again after a failure: it's asked afresh, now)
-        db.execute(text("UPDATE jobs SET error = '' WHERE id = :id AND state = 'queued'"), {"id": job_id})
+        if db.execute(text("UPDATE jobs SET error = '' WHERE id = :id AND state = 'queued' AND error <> ''"), {"id": job_id}).rowcount:
+            jobs._moved(db)  # (out of Trouble on Sync: issue 195)
     return job_id
 
 
