@@ -427,7 +427,7 @@ def plan(intents: list[dict], n: dict, every: bool = False) -> tuple[dict, list[
             touched.append(f)
         elif kind == "set":  # an absolute value: on or off, a level, where an item is, or back as it was
             f = d["field"]
-            if get(f) is None and not f.startswith(("item:", "creature_max:", "creature_type:", "creature_name:")):  # (none set yet)
+            if get(f) is None and not f.startswith(("item:", "creature_max:", "creature_type:", "creature_name:")) and not (f.startswith("mastery:") and f[8:] in ddb_fields.masteries(n["raw"])):  # (none set yet; a mastery never chosen, while it's there)
                 no(it, f"{ddb_fields.name(n['raw'], f)} isn't on D&D Beyond any more.")
                 continue
             vals[f] = d["value"]
@@ -1909,6 +1909,10 @@ CONNECTIONS = [
     ("A familiar: here or not, what it is, its name, a new form", ("creature_active", "creature_type", "creature_name", "familiar_add"), ("familiar",), "yes"),
     ("Wild Shape's known forms: one learned, one let go", ("wildshape",), ("wild-shape-forms",), "yes"),
     ("Spells learned: a cantrip swapped, a spell learned or copied into a spellbook", ("learn",), ("learn-spells",), "yes"),
+    # (extension 0.14.0, Roadmap item 19: each gets its live run with the piece that uses it)
+    ("The Hit Point maximum's bonus (Aid)", ("hpbonus",), (), "yes"),
+    ("Weapon masteries changed after a Long Rest", ("mastery",), (), "yes"),
+    ("A homebrew item given from DM Tools (a custom item)", ("customitem",), (), "yes"),
 ]
 
 

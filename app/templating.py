@@ -411,6 +411,15 @@ def _unreached_says(c, what: str):
 
 
 templates.env.globals["unreached_says"] = _unreached_says
+
+
+def _weapon_masteries(summary):
+    from app import masteries
+
+    return masteries.shown(summary)
+
+
+templates.env.globals["weapon_masteries"] = _weapon_masteries  # (Sheet › Actions: the masteries and Change a mastery, app/masteries.py)
 templates.env.globals["hide_label"] = "Hide (Stealth)"  # (app/hiding.py LABEL: the roll that starts Hidden)
 templates.env.globals["SRD_ATTRIBUTION"] = rules_data.ATTRIBUTION  # Help › About; the SRD's license asks for it word for word
 # Conditions' look on Battle, Party and the menu bar (app/conditions.py, _cond_icons.html)

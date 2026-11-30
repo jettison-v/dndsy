@@ -7,7 +7,7 @@
    {"key": "death", "title": "Death saves", "map": ["Death saves"]},
    {"key": "use", "title": "Actions and the Use window", "map": ["The Use window", "Every Battle's rows are ready the same way", "Battle against the rules text"]},
    {"key": "cast", "title": "Casting and spell slots", "map": ["Live state"]},
-   {"key": "change", "title": "Changing spells and forms", "map": ["Changing spells and forms"]},
+   {"key": "change", "title": "Changing spells and forms", "map": ["Changing spells and forms", "Weapon masteries"]},
    {"key": "components", "title": "Spell components", "map": ["Spell components"]},
    {"key": "items", "title": "Items and charges", "map": ["Using an item"]},
    {"key": "hide", "title": "Hide and Ready", "map": ["Hide and Ready on Battle"]},

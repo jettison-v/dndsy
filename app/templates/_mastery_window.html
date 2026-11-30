@@ -1,0 +1,20 @@
+{# Change a mastery, inside the roll window (app.js "using an item"; app/masteries.py; Brett's pick 2 on
+   docs/mockups/choices-in-askdnd/): the count the classes give, each mastery as a choice, the weapon to take its place,
+   one button, Undo on the corner card. #}
+<button type="button" class="rp-x" aria-label="Close">×</button>
+<div class="rw-title">Weapon masteries</div>
+<p class="use-cost">{{ rule }}</p>
+{% if reachable %}
+<fieldset class="ff-pick ff-kinds" data-mastery-slots><legend class="rw-label">Change</legend>
+  {% for s in slots %}<label class="ff-kind"><input type="radio" name="slot" value="{{ s.key }}"{% if loop.first %} checked{% endif %}> {% if s.value %}{{ s.weapon }} <span class="note">{{ s.property }}</span>{% else %}<span class="note">Not chosen yet</span>{% endif %}</label>{% endfor %}
+</fieldset>
+<div class="rw-row"><label class="rw-label" for="mastery-weapon">For</label>
+  <select class="rw-slot" id="mastery-weapon" name="weapon" data-mastery-weapon><option value="" selected disabled>Pick a weapon</option>{% for o in options %}<option value="{{ o.id }}">{{ o.weapon }} · {{ o.property }}</option>{% endfor %}</select></div>
+<div class="rw-row use-foot">
+  <button type="button" class="btn primary small" data-use-go data-to="change">Make it on D&amp;D Beyond</button>
+  <button type="button" class="btn link small" data-use-close>Cancel</button>
+</div>
+<p class="use-said" role="alert" hidden></p>
+{% else %}
+<p class="use-said">{{ unreached_says(c, "change a mastery") }}</p>
+{% endif %}
