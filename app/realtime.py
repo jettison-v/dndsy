@@ -189,9 +189,9 @@ def _character_changes(db: Session, flush_context, instances) -> None:
         if fields and changed(obj, fields):
             announce(db, obj.id, "game")
     for obj in list(db.new) + list(db.dirty):  # a change for D&D Beyond asked for or moving on: Backstage › Sync (issue 195)
-        if type(obj).__name__ == "BridgeIntent" and (obj in db.new or changed(obj, ("state", "error"))):
-            announce(db, EVERYONE, "sync")
-        elif type(obj).__name__ == "BridgeBatch" and obj in db.dirty and changed(obj, ("attempts",)):  # (its Tries column)
+        name = type(obj).__name__  # (a change asked for, its state or error, or its batch's tries: Sync's Tries column)
+        if (name == "BridgeIntent" and (obj in db.new or changed(obj, ("state", "error")))) or (
+                name == "BridgeBatch" and obj in db.dirty and changed(obj, ("attempts",))):
             announce(db, EVERYONE, "sync")
     for obj in list(db.new) + list(db.dirty):
         fields = TABLE_SEES.get(type(obj).__name__)
