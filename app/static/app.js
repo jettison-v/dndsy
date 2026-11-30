@@ -556,28 +556,32 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   document.addEventListener('htmx:afterSettle', e => { if (e.target.querySelector) ticksShow(e.target); });
   // On a phone, the round's card walks its steps one at a time (Roadmap item 49): the step you're on is the first not
   // ticked; Next step ticks it and Back takes the last tick off, kept as the ticks are
+  // (the last step stays on show once it's ticked: Next stops there, and Back goes to the step before the one you're
+  // on, whatever was ticked elsewhere; the review of #575)
+  const stepOn = ticks => { const at = ticks.findIndex(t => !t.checked); return at < 0 ? ticks.length - 1 : at; };
   const stepAt = cc => {
     const list = cc.querySelector('[data-ticks]');
     if (!list) return;
-    const ticks = [...list.querySelectorAll('[data-tick]')], at = ticks.findIndex(t => !t.checked);
+    const ticks = [...list.querySelectorAll('[data-tick]')], at = stepOn(ticks);
     ticks.forEach((t, i) => t.closest('li').classList.toggle('at', i === at));
     const n = cc.querySelector('[data-cc-at]');
-    if (n) n.textContent = String(at < 0 ? ticks.length : at + 1);
+    if (n) n.textContent = String(at + 1);
     const next = cc.querySelector('[data-cc-next]'), back = cc.querySelector('[data-cc-back]');
-    if (next) next.disabled = at < 0;
-    if (back) back.disabled = at === 0;
+    if (next) next.disabled = at >= ticks.length - 1;
+    if (back) back.disabled = at <= 0;
   };
-  const stepsShow = root => root.querySelectorAll('[data-check-card]').forEach(stepAt);
+  const stepsShow = root => root.querySelectorAll('.check-card').forEach(stepAt);
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-check-card] [data-cc-next], [data-check-card] [data-cc-back]');
+    const b = e.target.closest('.check-card [data-cc-next], .check-card [data-cc-back]');
     if (!b) return;
-    const cc = b.closest('[data-check-card]'), ticks = [...cc.querySelectorAll('[data-ticks] [data-tick]')];
-    const t = b.matches('[data-cc-next]') ? ticks.find(x => !x.checked) : ticks.filter(x => x.checked).pop();
-    if (!t) return;
-    t.checked = !t.checked;
+    const ticks = [...b.closest('.check-card').querySelectorAll('[data-ticks] [data-tick]')], at = stepOn(ticks);
+    const forward = b.matches('[data-cc-next]'), t = forward ? ticks[at] : ticks[at - 1];
+    if (!t || (forward && at >= ticks.length - 1)) return;
+    if (!forward) ticks.slice(at - 1).forEach(x => { x.checked = false; });  // (back to the step before: it and those after untick)
+    else t.checked = true;
     t.dispatchEvent(new Event('change', { bubbles: true }));  // (kept as a tick is)
   });
-  document.addEventListener('change', e => { const cc = e.target.closest && e.target.closest('[data-check-card]'); if (cc && e.target.matches('[data-tick]')) stepAt(cc); });
+  document.addEventListener('change', e => { const cc = e.target.closest && e.target.closest('.check-card'); if (cc && e.target.matches('[data-tick]')) stepAt(cc); });
   stepsShow(document);
   document.addEventListener('htmx:afterSwap', e => { if (e.target.querySelector) { ticksShow(e.target); stepsShow(e.target); } });  // (on the swap: no moment showing every step)
 

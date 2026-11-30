@@ -20,7 +20,7 @@
     {{ walkthrough({"id": c.id, "steps": steps}) }}
     {# On a phone, one step at a time (Roadmap item 49, Brett's pick on docs/mockups/workshop-phone/): the step you're on
        is the first not ticked; Next step ticks it, Back takes the last tick off, and See the page folds the card. #}
-    {% if steps | length > 1 and not sample %}<div class="cc-stepper" data-cc-stepper><span class="note">Step <b data-cc-at>1</b> of {{ steps | length }}</span>
+    {% if steps | length > 1 %}<div class="cc-stepper" data-cc-stepper><span class="note">Step <b data-cc-at>1</b> of {{ steps | length }}</span>
       <span class="row tight"><button type="button" class="btn small" data-cc-back>Back</button><button type="button" class="btn small primary" data-cc-next>Next step</button></span></div>{% endif %}
     {% if v and v.expect %}<div class="cc-exp"><b>You should see</b>{{ v.expect }}</div>{% endif %}
     {% if not sample %}<button type="button" class="btn small cc-see" data-cc-fold>See the page</button>{% endif %}
