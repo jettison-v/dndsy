@@ -407,6 +407,8 @@ def test_a_phones_glance_is_now_waits_on_you_and_live_today(db, admin):
     assert [c["pr"] for c in g["live"]] == [8801]  # (last night's, in the table's time, isn't today's)
     page = admin.get("/manage/work").text
     assert 'data-glance-group="now"' in page and 'data-glance-group="yours"' in page and 'data-card="p8801"' in page
+    card = page[page.index('data-card="p8801"'):]
+    assert 'data-clock="when"' in card[:card.index("</article>") if "</article>" in card else 600]  # (issue 257: the page's own clock, never the server's)
     assert "data-glance" not in admin.get("/manage/work?tab=queue").text  # (only the Board's tab: the others are a laptop's)
 
 

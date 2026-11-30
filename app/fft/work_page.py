@@ -375,8 +375,8 @@ def glance(db: Session, b: dict) -> dict:
             seen.add(base)
             yours.append(c)
     return {"now": cols["building"] + cols["shipping"], "yours": yours,
-            "live": [_card(_pull_kind(db, p), f"p{p.number}", p.title or f"Pull request #{p.number}", "Live " + _clock(p.live_at), f"https://github.com/{REPO}/pull/{p.number}",
-                           f"Pull request #{p.number}", pr=p.number) for p in live],
+            "live": [_card(_pull_kind(db, p), f"p{p.number}", p.title or f"Pull request #{p.number}", "Live", f"https://github.com/{REPO}/pull/{p.number}",
+                           f"Pull request #{p.number}", pr=p.number, live_at=p.live_at) for p in live],
             "empty": GLANCE_EMPTY}
 
 
@@ -387,12 +387,6 @@ def _pull_kind(db: Session, p: FftPull) -> str:
     a = db.get(FftArea, p.area_id) if p.area_id else None
     items = [db.get(FftItem, x) for x in (p.item_id, a.item_id if a is not None else None) if x]  # (its own Roadmap item first: issue 206)
     return "roadmap" if any(it is not None and not it.standing for it in items) else "feedback"
-
-
-def _clock(t: datetime) -> str:
-    from app import config
-
-    return t.astimezone(config.TABLE_TIME).strftime("%-I:%M %p")
 
 
 def done(db: Session) -> list[dict]:
