@@ -56,8 +56,8 @@ def clean(rule: dict) -> dict:
     if lane not in RAISES:
         raise RuleError("A rule raises a plan to Look or Careful.")
     raw = rule.get("match", [])
-    match = [m.strip() if kind == "files" else m for m in (raw.splitlines() if isinstance(raw, str) else raw)]
-    match = [m[:120] for m in match if m.strip()]
+    match = [str(m).strip()[:120] for m in (raw.splitlines() if isinstance(raw, str) else raw)]
+    match = [m for m in match if m]
     if not match:
         raise RuleError("Say which files (one a line) or, for a database change, which words.")
     if len(match) > MOST:
@@ -82,8 +82,9 @@ def save(db, actor: str, rule: dict, key: str = "", why: str = "") -> dict:
     else:
         if len(now) >= MOST:
             raise RuleError(f"At most {MOST} rules.")
-        base, n = new["key"], 2
-        while any(r["key"] == new["key"] for r in now):
+        taken = {r["key"] for r in now} | _keys_with_history(db) | {"new"}  # ("new" is Add a rule's window; a removed
+        base, n = new["key"], 2                                             # rule's key keeps its own history)
+        while new["key"] in taken:
             new["key"], n = f"{base}-{n}", n + 1
         old = None
         now = [*now, new]
@@ -93,6 +94,14 @@ def save(db, actor: str, rule: dict, key: str = "", why: str = "") -> dict:
     fft._event(db, actor, "lane_rule", "tool", 0, key=new["key"], name=new["name"], did="changed" if old else "added",
                was=_said(old) if old else "", now=_said(new), why=why.strip()[:300])
     return new
+
+
+def _keys_with_history(db) -> set[str]:
+    from sqlalchemy import select
+
+    from app.fft.models import FftEvent
+
+    return {k for k in db.scalars(select(FftEvent.data["key"].astext).where(FftEvent.kind == "lane_rule")) if k}
 
 
 def remove(db, actor: str, key: str, why: str = "") -> None:
@@ -140,7 +149,7 @@ def hits(files: list[str], read=None, rules: list[dict] | None = None) -> list[t
             for f in files:
                 if f.startswith("migrations/versions/") and f.endswith(".py"):
                     text = _upgrade(read(f) or "")
-                    said = [m for m in r["match"] if m in text]
+                    said = [m for m in r["match"] if _says(text, m)]
                     if said:
                         got.append(f"{f.rsplit('/', 1)[-1]} ({said[0].strip()})")
         if got:
@@ -167,6 +176,12 @@ def mini(found: list[tuple[dict, list[str]]]) -> list[str]:
 def higher(a: str, b: str) -> bool:
     """Is lane a above lane b?"""
     return ORDER.index(a) > ORDER.index(b)
+
+
+def _says(text: str, words: str) -> bool:
+    """Do these words stand in the text as words (UPDATE, not inside UPDATED_AT; op.drop_column, not op.drop_columns)?"""
+    w = words.strip()
+    return bool(w) and re.search(r"(?<![A-Za-z0-9_])" + re.escape(w) + r"(?![A-Za-z0-9_])", text) is not None
 
 
 def _upgrade(text: str) -> str:

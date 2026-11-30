@@ -121,11 +121,60 @@ def test_how_we_work_lists_the_rules_and_an_admin_edits_one(db, admin):
 
 
 def test_a_standing_rule_only_admins_change_the_lane_rules(db, dm, player):
-    """A standing rule (Brett, Nov 16: Development is admins'): the DM and a player neither see nor change the rules."""
-    for who in (dm, player):
-        assert "data-lane-rule" not in who.get("/manage/work/lane-rules/bridge").text
-        who.post("/manage/work/lane-rules", data={"key": "bridge", "do": "remove"})
+    """A standing rule (Brett, Nov 16: Development is admins'): signed out, the DM and a player neither see nor change
+    the rules, with a body that would pass (the review of #583: an empty one is refused anyway)."""
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        nobody = TestClient(app)
+        good = {"key": "bridge", "name": "The bridge", "kind": "files", "lane": "careful", "match": "app/ddb_bridge.py", "on": "1"}
+        for who in (nobody, dm, player):
+            assert "data-lane-rule" not in who.get("/manage/work/lane-rules/bridge").text
+            who.post("/manage/work/lane-rules", data=good)
+            who.post("/manage/work/lane-rules", data={**good, "key": "", "name": "Another"})
+            who.post("/manage/work/lane-rules", data={"key": "bridge", "do": "remove"})
+    finally:
+        app.dependency_overrides.pop(get_db, None)
     assert lanes.stored(db) == lanes.defaults()
+
+
+def test_a_rule_never_takes_add_a_rules_key_or_a_removed_rules(db):
+    """The review of #583: a rule named New had the key "new" (Add a rule's window), and a removed rule's key came back
+    on a new one, with its history."""
+    assert lanes.save(db, "user:1", {"name": "New", "kind": "files", "lane": "look", "match": ["a/*"]})["key"] != "new"
+    old = lanes.save(db, "user:1", {"name": "Dice", "kind": "files", "lane": "look", "match": ["app/dice.py"]})
+    lanes.remove(db, "user:1", old["key"])
+    assert lanes.save(db, "user:1", {"name": "Dice", "kind": "files", "lane": "look", "match": ["app/dice.py"]})["key"] != old["key"]
+
+
+def test_a_database_rules_words_match_as_words(db):
+    """The review of #583: "UPDATE" (its trailing space gone in an edit) mustn't match inside UPDATED_AT."""
+    rule = [{"key": "m", "name": "Data", "kind": "migration", "lane": "careful", "mini": False, "on": True, "match": ["UPDATE"]}]
+    f = "migrations/versions/2027_01_09-abc_x.py"
+    assert lanes.pick([f], read=lambda _: "def upgrade():\n    op.execute('CREATE INDEX ON x (UPDATED_AT)')\n", rules=rule)[0] == "ship"
+    assert lanes.pick([f], read=lambda _: "def upgrade():\n    op.execute('UPDATE x SET y = 1')\n", rules=rule)[0] == "careful"
+
+
+def test_a_mini_run_is_owed_before_a_bridge_change_merges(db):
+    """Issue 199 (Brett's pick 3A, and the review of #583: the run was only words): a plan whose pull request touches
+    the bridge holds until Claude records the Mac Mini run; a later change owes it again."""
+    from app.fft.models import FftPull
+
+    a = _plan(db, "look")
+    issue = rules.new_issue(db, "claude", "Rolls reach the Game Log", area_id=a.id)
+    rules.want_mini(db, "claude", a, "The bridge and the extension: app/gamelog.py")
+    pull = FftPull(number=900, title="The bridge", branch=f"a{a.id}-bridge", state="open", tests="passed", merge_state="clean", area_id=a.id)
+    db.add(pull)
+    db.flush()
+    assert rules.mini_owed(a) and views._held_back(db, pull)
+    assert any(g["kind"] == "mini_owed" for g in views.gaps(db))
+    assert not rules.may_merge(db, issue)[0]
+    with pytest.raises(rules.RuleError):
+        rules.mini_ran(db, "claude", a, "  ")
+    rules.mini_ran(db, "claude", a, "Part 1 passed on the four seats")
+    db.flush()
+    assert not rules.mini_owed(a) and not any(g["kind"] == "mini_owed" for g in views.gaps(db))
+    rules.want_mini(db, "claude", a, "extension/askdnd-bridge/vtt.js")
+    assert rules.mini_owed(a)
 
 
 def test_moving_a_plan_down_warns_what_it_skips_and_keeps_the_reason(db, admin):
@@ -134,6 +183,9 @@ def test_moving_a_plan_down_warns_what_it_skips_and_keeps_the_reason(db, admin):
     assert f'data-modal-url="/manage/work/{a.id}/lane-down?to=look"' in queue  # (down: the warning first)
     win = admin.get(f"/manage/work/{a.id}/lane-down?to=look").text
     assert "data-lane-warning" in win and "without your local try" in win and "app/ddb_bridge.py" in win
+    rules.set_available(db, "user:1", True)
+    assert "still waits for your try" in admin.get(f"/manage/work/{a.id}/lane-down?to=look").text  # (After my local try: it doesn't skip it)
+    rules.set_available(db, "user:1", False)
     assert admin.get(f"/manage/work/{a.id}/lane-down?to=careful").status_code == 400  # (not a move down)
     admin.post(f"/manage/testing/areas/{a.id}", data={"do": "lane", "lane": "look", "why": "Tried on the Mini", "back": "/manage/work?tab=queue"})
     db.refresh(a)

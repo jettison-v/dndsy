@@ -424,6 +424,10 @@ def event_words(ev) -> str:
     if ev.kind == "area_lane":
         said = rules.LANE_SAID
         return f"Lane: {said.get(d.get('from') or '', d.get('from')) or 'none'} → {said.get(d.get('to') or '', d.get('to'))}"
+    if ev.kind == "area_mini_wanted":
+        return "Claude's Mac Mini run is owed before it merges"
+    if ev.kind == "area_mini_ran":
+        return "Claude ran the Mac Mini's test seats"
     if ev.kind == "lane_rule":  # (issue 199: the lane rules kept in askdnd, changed on How we work)
         did = d.get("did", "changed")
         return f"Lane rule {d.get('name', '')} {did}" + (f": {d['now']}" if d.get("now") else "") + (f" (was {d['was']})" if did == "changed" and d.get("was") else "")
@@ -518,6 +522,10 @@ def gaps(db: Session) -> list[dict]:
         if p.unclaimed:
             out.append({"kind": "pull_unclaimed", "thing": "pull", "id": p.id, "title": f"#{p.number} {p.title}",
                         "says": f"Pull request #{p.number} was opened for work nobody claimed: claim its plan (feedback.py claim --area <id>), so it's on the record as yours."})
+        owed = [a for a in ([db.get(FftArea, p.area_id)] if p.area_id else []) if a is not None and rules.mini_owed(a)]
+        if owed and p.tests == "passed":  # (issue 199: green, and waiting only on Claude's Mac Mini run)
+            out.append({"kind": "mini_owed", "thing": "pull", "id": p.id, "title": f"#{p.number} {p.title}", "since": owed[0].mini_wanted_at,
+                        "says": f"Pull request #{p.number} needs Claude's Mac Mini run before it merges ({owed[0].mini_why}): run Part 1 of docs/live-test-plan.md on the Mini, then feedback.py mini --area {owed[0].id} \"what it showed\"."})
         if p.tests == "passed" and p.merge_state == "clean" and not p.auto_merge and not frozen and not _held_back(db, p):
             out.append({"kind": "pull_waiting", "thing": "pull", "id": p.id, "title": f"#{p.number} {p.title}",
                         "says": f"Pull request #{p.number} passed and can merge, but isn't set to: merge it, or turn auto-merge on (GitHub turns it off after a failed try)."})
@@ -550,7 +558,8 @@ GAP_WORDS = {"chat_unfiled": "something you said in chat, not filed yet", "no_ch
              "pull_red": "a pull request whose tests failed", "pull_conflicts": "a pull request that conflicts with main",
              "pull_behind": "a pull request waiting to merge, behind main",
              "version_unplaced": "askdnd.ai runs a version no pull request explains",
-             "pull_unclaimed": "a pull request for work nobody claimed", "pull_waiting": "a pull request that passed and isn't merging"}  # (each kind of gap, as Development says it)
+             "pull_unclaimed": "a pull request for work nobody claimed", "pull_waiting": "a pull request that passed and isn't merging",
+             "mini_owed": "a pull request waiting on Claude's Mac Mini run"}  # (each kind of gap, as Development says it)
 UNPLACED_AFTER = timedelta(minutes=15)  # (GitHub reports a merge within a minute; a deploy takes about ten)
 GAP_GRACE = timedelta(minutes=15)  # (Brett, Nov 19, issue 39: what just happened isn't late yet; 15 minutes, his pick 1A, issue 21)
 
@@ -606,7 +615,7 @@ def _held_back(db: Session, p: FftPull) -> bool:
 
     def held(a: FftArea) -> bool:
         waiting_try = db.scalar(select(FftLocalTry.id).where(FftLocalTry.area_id == a.id, FftLocalTry.answer == "").limit(1)) is not None
-        return rules.lane_of(a) == "careful" or rules.in_open_round(db, a) or waiting_try  # (or his local try first: After my local try)
+        return rules.lane_of(a) == "careful" or rules.in_open_round(db, a) or waiting_try or rules.mini_owed(a)  # (or his local try first: After my local try; or the Mac Mini run, issue 199)
 
     return any(held(a) for a in plans if a is not None)
 

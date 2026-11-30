@@ -327,6 +327,21 @@ def _lane_rules(a, lanes) -> list[dict]:
         return lanes.defaults()
 
 
+def _want_mini(a, lanes, area_id: int, files: list[str], read, kept: list[dict]) -> None:
+    """A change touching a rule that asks for the Mac Mini run (the bridge, the extension): owed on its plan before its
+    pull request merges, whatever its lane already was (issue 199, the review of #583)."""
+    found = lanes.hits(files, read, kept)
+    names = lanes.mini(found)
+    if not names:
+        return
+    what = "; ".join(f"{r['name']}: {', '.join(got[:3])}" for r, got in found if r.get("mini"))
+    try:
+        call(a.base, "/areas", {"do": "mini_wanted", "area_id": area_id, "why": what})
+        print(f"  Mac Mini run owed before it merges ({what}): run Part 1 of docs/live-test-plan.md, then feedback.py mini --area {area_id} \"what it showed\"")
+    except SystemExit as e:
+        print(f"  Mac Mini run needed before it merges ({what}), but askdnd couldn't keep it: {e}")
+
+
 def lane_from_pr(a, area_id: int, pr: str) -> None:
     """The plan's lane from the files its pull request touches (app/fft/lanes.py), only ever up."""
     import subprocess
@@ -342,7 +357,10 @@ def lane_from_pr(a, area_id: int, pr: str) -> None:
     parts = {}
     for chunk in diff.split("diff --git a/")[1:]:
         parts[chunk.split(" ", 1)[0]] = "\n".join(x[1:] for x in chunk.splitlines() if x.startswith("+"))
-    picked, why = lanes.pick(files, read=lambda f: parts.get(f, ""), rules=_lane_rules(a, lanes))
+    kept = _lane_rules(a, lanes)
+    read = lambda f: parts.get(f, "")
+    picked, why = lanes.pick(files, read=read, rules=kept)
+    _want_mini(a, lanes, area_id, files, read, kept)
     now = next((x.get("lane", "") for it in call(a.base, "/areas")["items"] for x in it["areas"] if x["id"] == area_id), "")
     if now and not lanes.higher(picked, now):
         print(f"  Lane: {now} (this change alone would be {picked})")
@@ -482,12 +500,23 @@ def lane(a) -> None:
     files += subprocess.run(["git", "diff", "--name-only", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.split()
     files += subprocess.run(["git", "ls-files", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.split()
     files = sorted(set(files))
-    picked, why = lanes.pick(files, read=lambda f: (ROOT / f).read_text() if (ROOT / f).exists() else "", rules=_lane_rules(a, lanes))
+    kept = _lane_rules(a, lanes)
+    read = lambda f: (ROOT / f).read_text() if (ROOT / f).exists() else ""
+    picked, why = lanes.pick(files, read=read, rules=kept)
     if a.to and lanes.higher(a.to, picked):  # (only ever up from what the rules picked)
         picked, why = a.to, a.why or f"Claude moved it up from {picked}: {why}"
     print(f"{picked}: {why}")
     if a.area:
         print(call(a.base, "/areas", {"do": "lane", "area_id": _area_id(a, a.area), "lane": picked, "why": why}))
+        _want_mini(a, lanes, _area_id(a, a.area), files, read, kept)
+    elif lanes.mini(lanes.hits(files, read, kept)):
+        print("  It needs Claude's Mac Mini run before it merges: give --area to put that on its plan.")
+
+
+def mini(a) -> None:
+    """Claude ran the Mac Mini's test seats on a plan's change (docs/live-test-plan.md's Part 1; issue 199): what it
+    showed. Its pull request may merge after."""
+    print(call(a.base, "/areas", {"do": "mini_ran", "area_id": _area_id(a, a.area), "words": " ".join(a.words)}))
 
 
 def incident(a) -> None:
@@ -1034,6 +1063,9 @@ def main() -> None:
     s.add_argument("--to", choices=["look", "careful"], help="move it up by hand")
     s.add_argument("--why", default="")
     s.add_argument("--base-ref", default="origin/main")
+    s = sub.add_parser("mini", help="Claude ran the Mac Mini's test seats on a plan's change: what it showed (its pull request may merge)")
+    s.add_argument("--area", required=True, help="the plan's batch: its id or a Product Area's key")
+    s.add_argument("words", nargs="+")
     s = sub.add_parser("incident", help="it broke at the table: that Product Area is Careful for 30 days")
     s.add_argument("area")
     s.add_argument("words", nargs="*")
@@ -1111,7 +1143,7 @@ def main() -> None:
         a.next = a.step if a.next == "next" else None
     {"inbox": inbox, "wait": wait, "next": next_, "gaps": gaps, "notes": notes, "note": note, "issues": issues, "issue": issue, "checks": checks,
      "check": check, "ask": ask, "question": question, "questions": questions, "features": features, "areas": areas, "area": area, "item": item, "deploy": deploy, "live": live,
-     "lane": lane, "incident": incident, "freeze": freeze, "job": job, "sort": sort, "roadmap": roadmap, "ideas": ideas, "available": available, "local": local, "pulls": pulls, "claim": claim, "usage": usage, "page": page, "sync": sync, "chat": chat, "review": review}[a.cmd](a)
+     "lane": lane, "mini": mini, "incident": incident, "freeze": freeze, "job": job, "sort": sort, "roadmap": roadmap, "ideas": ideas, "available": available, "local": local, "pulls": pulls, "claim": claim, "usage": usage, "page": page, "sync": sync, "chat": chat, "review": review}[a.cmd](a)
 
 
 if __name__ == "__main__":

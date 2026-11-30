@@ -497,7 +497,7 @@ def how(db: Session) -> dict:
     kept = lanes.stored(db)
     names = {k: [r["name"] for r in kept if r.get("on", True) and r["lane"] == k] for k in lanes.RAISES}
     return {"lanes": [{"key": k, "said": rules.LANE_SAID[k], "what": LANE_NEEDS[k][0], "needs": LANE_NEEDS[k][1], "who": LANE_NEEDS[k][2],
-                       "files": names.get(k) or ["what no rule raises"]} for k in rules.LANES], "steps": STEPS,
+                       "files": names.get(k) or (["what no rule raises"] if k == "ship" else ["no rule raises a plan here now"])} for k in rules.LANES], "steps": STEPS,
             "rules": [r | {"said": lanes._said(r)} for r in kept]}
 
 
@@ -587,6 +587,7 @@ def discuss_window(request: Request, area_id: int, db: Session = Depends(get_db)
 
 
 LANE_SKIPS = {("careful", "look"): "Its pull request then merges when its tests pass, without your local try first; you try it once it's live, when its check reaches For you.",
+              ("careful", "look", "local"): "While Deploys is After my local try it still waits for your try on your Mac; once Deploys goes back to When tests pass, it merges when its tests pass and you try it once it's live.",
               ("careful", "ship"): "Its pull request then merges when its tests pass, without your local try, and nothing reaches For you to try once it's live.",
               ("look", "ship"): "Its pull request then merges when its tests pass, and nothing reaches For you to try once it's live."}
 
@@ -604,7 +605,8 @@ def lane_down_window(request: Request, area_id: int, to: str = "", db: Session =
     was = rules.lane_of(a)
     if (was, to) not in LANE_SKIPS:
         return HTMLResponse("That isn't a move down.", status_code=400)
-    return templates.TemplateResponse(request, "_fft_lane_down.html", {"a": a, "was": was, "to": to, "skips": LANE_SKIPS[(was, to)], "lane_said": rules.LANE_SAID})
+    skips = LANE_SKIPS[(was, to, "local")] if (was, to) == ("careful", "look") and rules.available_state(db)["on"] else LANE_SKIPS[(was, to)]
+    return templates.TemplateResponse(request, "_fft_lane_down.html", {"a": a, "was": was, "to": to, "skips": skips, "lane_said": rules.LANE_SAID})
 
 
 @router.get("/manage/work/lane-rules/{key}")

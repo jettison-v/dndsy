@@ -528,6 +528,13 @@ def area_change(body=web.JsonBody, x_fft_key: str | None = Header(default=None),
             a = db.get(FftArea, _int(body.get("area_id"), "area_id")) or _missing()
             rules.set_lane(db, actor.name, a, _str(body, "lane", 10, need=True), _str(body, "why", 300))
             out = {"id": a.id, "lane": rules.lane_of(a), "why": a.lane_why}
+        elif do in ("mini_wanted", "mini_ran"):  # (issue 199: a lane rule asks for Claude's Mac Mini run before merging)
+            a = db.get(FftArea, _int(body.get("area_id"), "area_id")) or _missing()
+            if do == "mini_wanted":
+                rules.want_mini(db, actor.name, a, _str(body, "why", 300))
+            else:
+                rules.mini_ran(db, actor.name, a, _str(body, "words", 300))
+            out = {"id": a.id, "mini_owed": rules.mini_owed(a)}
         elif do == "incident":
             a = db.get(FftArea, _int(body.get("area_id"), "area_id")) or _missing()
             rules.incident(db, actor.name, a, _str(body, "why", 300))
