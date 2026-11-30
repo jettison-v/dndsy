@@ -182,6 +182,31 @@ td:first-child { color: var(--muted); }
     </section>
   </div>
 
+  <section class="same" aria-labelledby="u-h">
+    <h2 id="u-h">How a Workshop update reaches each app</h2>
+    <p class="note">The question your comment asked: once the kit is installed, how does a fix or a new piece of Workshop get to askdnd and the next project?</p>
+    <div class="opts">
+      <div class="pros"><h3>1 · Install only</h3><ul>
+        <li>The kit is a package with a version number; each app names the version it uses.</li>
+        <li>A new kit version opens a pull request in each app to take it, as Dependabot does for libraries today. Each app's tests run against it, and it merges by that app's usual rules, then deploys.</li>
+        <li>Database changes come with the kit as add-only steps that run as the app deploys (the rule askdnd keeps today).</li>
+        <li>An app that hasn't taken the newest version shows on its Overview, and Claude takes it up.</li>
+        <li>So: a pull request and a deploy in every app for every update. Each app can hold one back (game night, Paused).</li>
+      </ul></div>
+      <div class="pros"><h3>2 · Hub now</h3><ul>
+        <li>Workshop runs only at the hub: one deploy of the hub, and every project has the update at once.</li>
+        <li>The hub keeps its connection with the apps steady (the reports each app sends keep their shape), so an app nobody updated keeps working.</li>
+        <li>The in-app pieces (View as, accounts, backups, Search and the rest) still update as in 1: a pull request and a deploy per app.</li>
+      </ul></div>
+      <div class="pros"><h3>3 · Install now, hub later</h3><ul>
+        <li>As 1 until the hub comes: a pull request and a deploy in each app.</li>
+        <li>Once the hub is on, Workshop's updates are as in 2; the in-app pieces stay as in 1.</li>
+        <li>While there's only askdnd, an update is one pull request in one app, the same as a fix today.</li>
+      </ul></div>
+    </div>
+    <p class="note">In every option Claude does the taking-up: it merges a kit update in each app once its tests pass, and you try what people see, as today. Nothing asks you to update anything by hand.</p>
+  </section>
+
   <section class="same" aria-labelledby="t-h">
     <h2 id="t-h">Side by side</h2>
     <div class="scroll"><table>
@@ -189,6 +214,7 @@ td:first-child { color: var(--muted); }
       <tbody>
         <tr><td>Your For you</td><td>One per project</td><td>One for all</td><td>One per project, then one for all</td></tr>
         <tr><td>A Workshop fix reaches</td><td>Each project when it updates</td><td>Every project at once</td><td>Each project when it updates, then every project at once</td></tr>
+        <tr><td>Per Workshop update</td><td>A pull request and a deploy in each app</td><td>One deploy of the hub</td><td>A pull request per app, then one hub deploy</td></tr>
         <tr><td>Cost a year</td><td>$0 more</td><td>About $70–200</td><td>$0, then the hub's</td></tr>
         <tr><td>Build now</td><td>M</td><td>L</td><td>M</td></tr>
         <tr><td>Data moved</td><td>Never</td><td>askdnd's, once, now</td><td>Each project's, once, when the hub comes</td></tr>
