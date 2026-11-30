@@ -62,6 +62,7 @@ def test_pictures_of_every_main_page(people, server, browser_db, who, monkeypatc
         corrections_waiting(person, server, browser_db)
         book_panel(person, server)
         check_card(person, server, browser_db)
+        email_window(people("dm"))  # (as the DM: their own row, their campaign's switch)
 
 
 def band(person, server, browser_db):
@@ -145,6 +146,22 @@ def check_card(person, server, browser_db):
             conn.execute(text("UPDATE fft_rounds SET ended_at = now() WHERE ended_at IS NULL"))
             conn.execute(text("DELETE FROM fft_checks WHERE id = :c"), {"c": cid})
         engine.dispose()
+
+
+def email_window(person):
+    """Your picture › Email, as the DM (issue 194): each campaign's daily Inbox email switch and what it is. A window
+    only a press shows."""
+    page = person.page
+    for width_name, width in WIDTHS.items():
+        page.set_viewport_size({"width": width, "height": 800})
+        person.open("/c/main/campaign")
+        page.evaluate("""() => { const b = document.createElement('button'); b.type = 'button'; b.dataset.modalUrl = '/email';
+          document.querySelector('main').append(b); b.click(); }""")
+        page.locator(".email-settings").wait_for()
+        page.wait_for_load_state("networkidle")
+        page.add_style_tag(content=STILL)
+        page.evaluate(SAME)
+        page.screenshot(path=str(OUT / name("dm", "email-window", width_name)), mask=[page.locator(MASK)], mask_color="#888")
 
 
 def corrections_waiting(person, server, browser_db):
