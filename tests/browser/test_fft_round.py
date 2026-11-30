@@ -152,8 +152,12 @@ def _long_check_on_screen(people, server, cid, size, corner):
     assert got["top"] >= got["barBottom"], got  # (never under the menu bar)
     assert got["bottom"] <= got["navTop"] and got["bottom"] <= size[1], got  # (never under the bottom menu or off the foot)
     assert got["hitPass"], got  # (✓ Passed is in sight, nothing on top of it)
-    assert got["scrolls"], got  # (the steps scroll inside the card)
+    phone = size[0] <= 900
+    assert got["scrolls"] or phone, got  # (the steps scroll inside the card)
     last = card.locator(".walk li").last
+    if phone:  # (on a phone, one step at a time: Next step walks to the last; Roadmap item 49)
+        for _ in range(card.locator(".walk li").count() - 1):
+            card.locator("[data-cc-next]").click()
     last.scroll_into_view_if_needed()
     assert last.is_visible() and page.evaluate("""() => { const p = document.querySelector('[data-check-card] [data-do="passed"]').getBoundingClientRect();
       const hit = document.elementFromPoint(p.left + p.width / 2, p.top + p.height / 2); return !!(hit && hit.closest('[data-do="passed"]')); }""")

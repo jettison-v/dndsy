@@ -2448,7 +2448,7 @@ body:has(.peek.open:not(.modal) .peek-foot) .cards { bottom: calc(14px + env(saf
 .k-heal { --k: var(--green); } .k-ok { --k: var(--green); } .k-info { --k: var(--blue); } .k-roll { --k: var(--amber); } .k-warn { --k: var(--amber); } .k-error { --k: var(--red); }
 @media (max-width: 900px) {
   .cards { --cards-floor: calc(var(--bottom-nav-h) + 10px + env(safe-area-inset-bottom, 0px)); left: calc(10px + env(safe-area-inset-left, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); width: auto; bottom: max(var(--cards-floor), min(var(--cards-over, 0px), calc(100dvh - var(--bar-h) - 180px))); }
-  body:has(.check-card[data-corner="bl"]) .cards, body:has(.check-card[data-corner="br"]) .cards { --cards-over: calc(var(--sp-4) + var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + var(--cc-h, 0px) + var(--sp-2)); }
+  body:has(.check-card[data-corner="bl"]) .cards, body:has(.check-card[data-corner="br"]) .cards, body:has(.check-card-slot .check-card:not(.folded)) .cards { --cards-over: calc(var(--sp-4) + var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + var(--cc-h, 0px) + var(--sp-2)); }
   body:has(.peek.open:not(.modal)) .cards { right: calc(10px + env(safe-area-inset-right, 0px)); }
   body.at-table.rolls-open .cards { --cards-floor: calc(280px + env(safe-area-inset-bottom, 0px)); }
   body.at-table.rolls-closed .cards { --cards-floor: calc(112px + env(safe-area-inset-bottom, 0px)); } }
@@ -4687,6 +4687,29 @@ details.cc-goal[open] > summary { margin-bottom: var(--sp-1); }
 /* The card moves (Brett's 6A, Nov 17; note 83): dragged by its top bar, it settles in the nearest corner, kept on the device */
 .check-card-slot:has(.check-card[data-corner="bl"]), .check-card-slot:has(.check-card[data-corner="tl"]) { right: auto; left: max(var(--sp-4), env(safe-area-inset-left, 0px)); }
 .check-card-slot:has(.check-card[data-corner="tr"]), .check-card-slot:has(.check-card[data-corner="tl"]) { bottom: auto; top: calc(var(--bar-h) + 3 * var(--sp-4) + env(safe-area-inset-top, 0px)); }  /* (below the menu bar) */
+.cc-stepper, .cc-see { display: none; }  /* (a phone's: below) */
+@media (max-width: 900px) {  /* A check on a phone, one step at a time (Roadmap item 49, Brett's pick): the card spans the screen above
+     Backstage's bar, shows the step you're on (the first not ticked), and its answers are big enough for a thumb */
+  .check-card-slot:has(.check-card:not(.folded)) { left: max(var(--sp-4), env(safe-area-inset-left, 0px)); right: max(var(--sp-4), env(safe-area-inset-right, 0px)); width: auto;
+    top: auto; bottom: calc(var(--sp-4) + var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px)); }  /* (open, it spans the screen whatever corner it was left in; folded, its pill keeps its corner) */
+  .check-card:not(.folded), .check-card .cc-body, .check-card .cc-end { grid-template-columns: minmax(0, 1fr); }  /* (a one-line label never widens it) */
+  .check-card .cc-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .check-card .walk:has(> li.at) > li:not(.at) { display: none; }
+  .check-card .walk:has(> li.at) .walk-tick { display: none; }
+  .check-card .walk > li.at { grid-template-columns: minmax(0, 1fr); }
+  .check-card .walk > li.at::before { display: none; }  /* (Step 4 of 9 says which) */
+  .check-card .walk > li.at .walk-do { font-size: var(--fs-md); color: var(--text-strong); }
+  .cc-stepper { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+  .cc-see { display: inline-flex; justify-self: start; }
+  .check-card .cc-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--sp-2); }  /* (side by side, or stacked where two won't fit: a label never wraps) */
+  .check-card .cc-acts [data-do="passed"], .check-card .cc-acts [data-do="skip"] { grid-column: 1 / -1; }  /* (their forms are display: contents) */
+  .check-card .cc-acts .btn { width: 100%; justify-content: center; min-height: var(--control-h); padding-inline: var(--sp-2); }
+  .check-card .cc-acts [data-do="cant"] { border: 1px solid var(--line); background: var(--surface-2); color: var(--text); }
+  .check-card .cc-acts .cc-gap { display: none; }
+  .check-card .cc-acts [data-do="next"] { grid-column: 1 / -1; }  /* (a failed try's card: Next check → across it) */  /* (a button beside Something's wrong…, as drawn) */
+  .check-card .cc-acts [data-do="passed"] { min-height: calc(var(--control-h) + var(--sp-2)); font-size: var(--fs-md); }  /* (the big one) */
+  .check-card .fft-keys { display: none; }  /* (no keyboard on a phone) */
+}
 .cc-top[data-cc-drag] { cursor: grab; touch-action: none; user-select: none; }
 .check-card.dragging { cursor: grabbing; opacity: .92; }
 .cc-gap { flex: 1; }

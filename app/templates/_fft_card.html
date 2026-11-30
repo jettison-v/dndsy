@@ -18,7 +18,12 @@
     {% else %}
     {{ goal(v, folded=true) }}
     {{ walkthrough({"id": c.id, "steps": steps}) }}
+    {# On a phone, one step at a time (Roadmap item 49, Brett's pick on docs/mockups/workshop-phone/): the step you're on
+       is the first not ticked; Next step ticks it, Back takes the last tick off, and See the page folds the card. #}
+    {% if steps | length > 1 %}<div class="cc-stepper" data-cc-stepper><span class="note">Step <b data-cc-at>1</b> of {{ steps | length }}</span>
+      <span class="row tight"><button type="button" class="btn small" data-cc-back>Back</button><button type="button" class="btn small primary" data-cc-next>Next step</button></span></div>{% endif %}
     {% if v and v.expect %}<div class="cc-exp"><b>You should see</b>{{ v.expect }}</div>{% endif %}
+    {% if not sample %}<button type="button" class="btn small cc-see" data-cc-fold>See the page</button>{% endif %}
     {% endif %}
     <div class="cc-end">{# (stays in sight at the card's foot while its steps scroll: Brett's round, Nov 18) #}
     {% if failed %}
@@ -29,7 +34,7 @@
       <form method="post" action="/manage/testing/round/next"><button class="btn small primary" type="submit" data-do="next">Next check →</button></form>
     </div>
     {% else %}
-    {% if sample %}<div class="row cc-acts"><button class="btn small ts-pass" type="button">✓ Passed</button><button type="button" class="btn small">✗ Something's wrong…</button><button type="button" class="btn link small">Can't try…</button></div>
+    {% if sample %}<div class="row cc-acts"><button class="btn small ts-pass" type="button" data-do="passed">✓ Passed</button><button type="button" class="btn small" data-do="wrong">✗ Something's wrong…</button><button type="button" class="btn link small" data-do="cant">Can't try…</button></div>{# (marked as the real card's are, so a phone draws it the same) #}
     {% else %}<div class="row cc-acts">
       <form method="post" action="/manage/testing/checks/{{ c.id }}/try"><input type="hidden" name="result" value="passed"><input type="hidden" name="seen" value="{{ devices.get(device, '') }}"><button class="btn small ts-pass" type="submit" data-do="passed" data-key="p">✓ Passed</button></form>
       <button type="button" class="btn small" data-fb-open data-fb-check="{{ c.id }}" data-fb-check-title="{{ c.title }}" data-do="wrong" data-key="f">✗ Something's wrong…</button>
