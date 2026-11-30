@@ -1429,6 +1429,17 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // one left open held every live change for good)
   document.addEventListener('click', e => { floatingOpen().forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') floatingOpen().forEach(d => { d.open = false; }); });
+  // (and on a tap anywhere else: an iPhone sends no click for a tap on plain page space, so a pop-up stayed open there
+  // and held every live redraw; issue 182. A tap, not a swipe: scrolling the page to reach the rest of a long menu
+  // keeps it open. Every pop-up a press elsewhere closes, in one place)
+  let tapAt = null;
+  document.addEventListener('pointerdown', e => { tapAt = e.pointerType === 'mouse' ? null : [e.clientX, e.clientY, e.target]; });  // (a mouse's click comes, as before)
+  document.addEventListener('pointerup', e => {
+    const at = tapAt; tapAt = null;
+    if (!at || Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 10) return;
+    floatingOpen().forEach(d => { if (!d.contains(at[2])) d.open = false; });  // (every pop-up that floats: ⋯, lane, conditions, Concentration, Dismiss…)
+  });
+  document.addEventListener('pointercancel', () => { tapAt = null; });  // (the page took it for a scroll)
   // A field that saves as you type (a note in a side panel): the box holding it isn't swapped while you're in it
   const typingIn = box => { const a = document.activeElement; return !!(a && box.contains(a) && a.closest('form[hx-trigger*="input"]')); };
   function keepState(box, view = true) {  // what the person had in a box (the page's main, a side panel); returns what puts it back
