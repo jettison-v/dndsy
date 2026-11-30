@@ -458,6 +458,8 @@ def test_an_item_moves_between_sections_from_the_list_and_shows_its_number(db, a
     db.flush()
     page = admin.get("/manage/roadmap").text
     assert 'data-move-to="later"' in page and 'data-sort-group="roadmap"' in page
+    row = page[page.index(f'data-item="{a.id}"'):]
+    assert 'data-move-to="now"' not in row[:row.index("</tr>")]  # (not the section it's in)
     r = admin.post(f"/manage/roadmap/{b.id}", data={"do": "move", "section": "later", "back": "/manage/roadmap"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/manage/roadmap" and b.section == "later"
     r = admin.post(f"/manage/roadmap/{b.id}", data={"do": "move", "section": "now"}, follow_redirects=False)

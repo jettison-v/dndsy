@@ -44,7 +44,7 @@
 {% else %}{{ state_word(fallback[0], fallback[1]) }}{% endif %}
 {% endmacro %}
 {% macro plan_row(r, drag=True) %}
-<tr class="wk-plan{{ ' is-next' if r.stage == 'next' }}{{ ' wk-sub' if r.sub else ' wk-top' }}" data-kind="{{ 'roadmap' if r.kind == 'Roadmap build' else 'feedback' }}" data-key="a{{ r.a.id }}"{% if r.sub %} data-under="i{{ r.a.item_id }}"{% endif %} data-area="{{ r.a.id }}" data-panel-url="/manage/item/a{{ r.a.id }}" data-stage="{{ r.stage }}" tabindex="0"{% if r.his %} data-his{% endif %}>
+<tr class="wk-plan{{ ' is-next' if r.stage == 'next' }}{{ ' wk-sub' if r.sub else ' wk-top' }}" data-kind="{{ 'roadmap' if r.kind == 'Roadmap build' else 'feedback' }}" data-key="a{{ r.a.id }}"{% if r.sub %} data-under="i{{ r.a.item_id }}"{% endif %} data-area="{{ r.a.id }}" data-panel-url="/manage/item/a{{ r.a.id }}" data-stage="{{ r.stage }}" tabindex="0"{% if r.his %} data-his data-ls-out{% endif %}>
   <td class="wk-grip">{% if drag and not r.sub %}{{ grip() }}{% endif %}</td>
   <td class="dt-title"><a href="/manage/work/{{ r.a.id }}" class="wk-name">{% if r.sub %}› {% endif %}{% if r.n %}<span data-sort-n>{{ r.n }}</span>. {% endif %}{{ r.a.title }}</a>
     <span class="dt-why">{{ kind_tag('roadmap' if r.kind == 'Roadmap build' else 'feedback') }}{% for t, n in r.features[:3] %} · {{ t }}{% if n > 1 %} {{ n }}{% endif %}{% endfor %}{% if r.features | length > 3 %} · …{% endif %}{% if r.locked %} · building ({{ r.locked }}){% endif %}</span></td>
@@ -57,7 +57,7 @@
 </tr>
 {% endmacro %}
 {% macro build_row(r, drag=True) %}{# A Roadmap build in the one queue (issue 62): its steps as progress; it opens the item on the Roadmap #}
-<tr class="wk-plan wk-build wk-top{{ ' is-next' if r.stage == 'next' }}" data-kind="roadmap" data-key="i{{ r.it.id }}" data-build="{{ r.it.id }}" data-panel-url="/manage/item/r{{ r.it.id }}" data-stage="{{ r.stage }}" tabindex="0"{% if r.his %} data-his{% endif %}>
+<tr class="wk-plan wk-build wk-top{{ ' is-next' if r.stage == 'next' }}" data-kind="roadmap" data-key="i{{ r.it.id }}" data-build="{{ r.it.id }}" data-panel-url="/manage/item/r{{ r.it.id }}" data-stage="{{ r.stage }}" tabindex="0"{% if r.his %} data-his data-ls-out{% endif %}>
   <td class="wk-grip">{% if drag %}{{ grip() }}{% endif %}</td>
   <td class="dt-title"><a href="/manage/roadmap/{{ r.it.id }}" class="wk-name">{% if r.n %}<span data-sort-n>{{ r.n }}</span>. {% endif %}{{ r.it.title }}</a>
     <span class="dt-why">{{ kind_tag('roadmap') }} · {{ r.section }}{% if r.size %} · Size {{ r.size }}{% endif %}</span></td>

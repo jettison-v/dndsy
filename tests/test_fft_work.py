@@ -413,7 +413,7 @@ def test_your_order_holds_only_what_is_left_for_claude(db, admin):
     assert his == {battle.id: False, party.id: True} and q["his"] == 1
     page = admin.get("/manage/work?tab=queue").text
     row = re.search(rf'<tr[^>]*data-area="{party.id}"[^>]*>', page).group(0)  # (out of sight, still in its place for a drag)
-    assert "data-his" in row and "data-his-line" in page and "/manage/for-you" in page
+    assert "data-his" in row and "data-ls-out" in row and "data-his-line" in page and "/manage/for-you" in page  # (and out of the table's search)
     assert page.index(f'data-area="{battle.id}"') < page.index(f'data-area="{party.id}"')
     rules.new_issue(db, "claude", "Party's colours", area_id=party.id)  # (Claude has work in it again: back in its place)
     db.flush()
