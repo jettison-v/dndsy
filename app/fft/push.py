@@ -119,11 +119,8 @@ def check(db: Session) -> str:
         return "nobody"
     if rules.frozen(db):
         return "paused"  # (nothing marked seen: it's pushed once he chooses another)
-    for sub in [s for s in subs if not _still_admin(db, s.user_id)]:  # (issue 249: only an admin's phone gets For you)
-        db.delete(sub)
-        rules._event(db, "askdnd", "push_off", "tool", 0, why="no longer an admin")
-        subs.remove(sub)
-    if not subs:
+    subs = [s for s in subs if _still_admin(db, s.user_id)]  # (issue 249: only an admin's phone gets For you; skipped, never deleted, so a
+    if not subs:  # moment when access can't be read loses nobody's phone: the review of #594)
         return "nobody"
     now_rows = list({sig(r): r for r in rows(db)}.values())  # (issue 205: a check to try on two devices is one row, as For you counts it)
     keys = [sig(r) for r in now_rows]

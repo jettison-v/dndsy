@@ -240,10 +240,9 @@ def test_a_check_on_two_devices_is_one_push_and_nothing_is_seen_until_one_goes(d
 
 def test_a_standing_rule_a_phone_whose_owner_is_no_longer_an_admin_gets_nothing(db, pushed, monkeypatch):
     """A standing rule (Brett, Nov 7: Workshop is admins only; issue 249): a phone stays subscribed after its owner
-    stops being an admin; askdnd lets it go and pushes nothing to it."""
+    stops being an admin; askdnd pushes nothing to it."""
     from app.config import parse_allowlist
 
     push.subscribe(db, _me(db), SUB)
     monkeypatch.setattr(config, "ADMIN_EMAILS", parse_allowlist("admin@example.com"))
-    assert push.check(db) == "nobody" and not pushed
-    assert db.scalar(select(func.count()).select_from(FftPushSub)) == 0
+    assert push.check(db) == "nobody" and not pushed  # (kept, not deleted: an admin again gets them again)

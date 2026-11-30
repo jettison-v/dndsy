@@ -219,3 +219,14 @@ def test_a_pull_request_closed_unmerged_lets_its_owed_mini_run_go(db):
     rules.pulls_seen(db, "github", [{"number": 701, "branch": f"a{a.id}-bridge-2", "state": "closed", "title": "Bridge 2"}])
     assert not rules.mini_owed(a)
     assert db.scalar(select(FftEvent).where(FftEvent.kind == "area_mini_let_go", FftEvent.thing_id == a.id)) is not None
+
+
+def test_a_reopened_pull_request_owes_its_mini_run_again(db):
+    """The review of #594: closed by mistake and reopened, a bridge pull request still waits for the Mac Mini run."""
+    a = _plan(db)
+    rules.want_mini(db, "claude", a, "Touches the bridge")
+    rules.pulls_seen(db, "github", [{"number": 710, "branch": f"a{a.id}-bridge", "state": "open", "title": "Bridge"}])
+    rules.pulls_seen(db, "github", [{"number": 710, "branch": f"a{a.id}-bridge", "state": "closed", "title": "Bridge"}])
+    assert not rules.mini_owed(a)
+    rules.pulls_seen(db, "github", [{"number": 710, "branch": f"a{a.id}-bridge", "state": "open", "title": "Bridge"}])
+    assert rules.mini_owed(a)

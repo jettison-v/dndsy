@@ -266,6 +266,9 @@ def test_only_what_reached_main_goes_live(db):
     _merged(db, 204, C3, "2026-11-24T03:00:00Z", branch="a12-parent")
     assert rules.release_live(db, "askdnd", C3)["live"] == [204, 201]  # (the parent carried the child into main)
     assert db.scalar(select(FftPull).where(FftPull.number == 202)).live_at is None
+    _merged(db, 205, "5" * 40, "2026-11-24T04:00:00Z", branch="late", base="a12-parent")  # (merged into the parent's branch after it merged: not in main)
+    _merged(db, 206, "6" * 40, "2026-11-24T05:00:00Z", branch="a12-next")
+    assert rules.release_live(db, "askdnd", "6" * 40)["live"] == [206]
 
 
 def test_a_version_askdnd_doesnt_know_yet_releases_nothing(db):

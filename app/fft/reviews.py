@@ -122,9 +122,14 @@ WAIT_HOLDS = timedelta(hours=2)  # (issue 245: a run waiting on Brett holds the 
 
 
 def live_run(db: Session) -> FftReviewRun | None:
+    """The run under way, for pages to show (one waiting on Brett included, however long)."""
+    return db.scalar(select(FftReviewRun).where(FftReviewRun.state.in_(LIVE)).order_by(FftReviewRun.id))
+
+
+def holding_run(db: Session) -> FftReviewRun | None:
     """The run that holds the others (one at a time). One waiting on Brett holds them only for WAIT_HOLDS from when it
     began waiting; after that it still waits for his answer, and the others go on (issue 245: it held them with no
-    time limit)."""
+    time limit). Answered meanwhile, it waits its turn again (rules.answer)."""
     from sqlalchemy import func
 
     from app.fft.models import FftEvent
