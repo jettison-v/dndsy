@@ -739,6 +739,14 @@ FOOT = """() => {
   const body = win.querySelector('.peek-body'), last = body && [...body.children].filter(c => c.checkVisibility()).pop();
   if (body && last && body.scrollHeight <= body.clientHeight && body.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom > 120)
     out.push('it is taller than what is in it');
+  // (each part of a stacked body starts below the one before: issue 273, a table's box ran over the words under it)
+  if (body && body.classList.contains('stack')) {
+    const parts = [...body.children].filter(c => c.checkVisibility() && getComputedStyle(c).position !== 'absolute' && getComputedStyle(c).position !== 'fixed');
+    for (let i = 1; i < parts.length; i++) {
+      const a = parts[i - 1].getBoundingClientRect(), b = parts[i].getBoundingClientRect();
+      if (b.top < a.bottom - 1) { out.push('a part is drawn over the one before it: ' + (parts[i].className || parts[i].tagName)); break; }
+    }
+  }
   return out;
 }"""
 
