@@ -10,11 +10,21 @@
 {% if picked.kind == "check" %}{% set c = picked.c %}{% set v = picked.v %}
 {# ---- a check (screens 1, 4, 7) #}
 <article class="reader-article fb-read" data-fft-check="{{ c.id }}" data-state="{{ picked.state.state }}">
-  <p class="note ts-where">{{ picked.area.title if picked.area else "No area yet" }}{% if v and v.path %} · <a href="{{ picked.page }}">its page</a>{% endif %} · <span class="tag" data-version>v{{ c.version }}</span>{% if c.makes %} · <span class="tag draft">makes something: in a test campaign</span>{% endif %}</p>
+  <p class="note ts-where">A check{% if v and v.path %} · <a href="{{ picked.page }}">its page</a>{% endif %} · <span class="tag" data-version>v{{ c.version }}</span>{% if c.makes %} · <span class="tag draft">makes something: in a test campaign</span>{% endif %}</p>
   <h2 class="nt-h">{{ c.title }}</h2>
   {% set w = {"yours": ("Yours", "ask"), "claude": ("Claude's", "claude"), "closed": ("Done", "quiet")}[picked.turn] %}
   {{ state_line(w[0], w[1], picked.sentence) }}
   {{ goal(v) }}
+  {% set cx = picked.context %}{# (what it's for, each a way back to the work: issue 262) #}
+  {% call rd_section("Context", attrs=' data-check-context') %}
+    {% if cx.item or cx.plan or cx.issues or picked.why %}<dl class="mech">
+      {% if cx.item %}<dt>Roadmap</dt><dd><a class="link-plain" href="/manage/item/{{ cx.item.key }}" data-panel-url="/manage/item/{{ cx.item.key }}" data-context="{{ cx.item.key }}">{{ mark(cx.item.key) }} {{ cx.item.title }}</a> <span class="note">· {{ section_said.get(cx.item.section, cx.item.section) }}</span></dd>{% endif %}
+      {% if cx.plan %}<dt>Plan</dt><dd><a class="link-plain" href="/manage/item/{{ cx.plan.key }}" data-panel-url="/manage/item/{{ cx.plan.key }}" data-context="{{ cx.plan.key }}">{{ mark(cx.plan.key) }} {{ cx.plan.title }}</a></dd>{% endif %}
+      {% if cx.issues %}<dt>{{ "Fixes it tries" if cx.issues | length > 1 else "Fix it tries" }}</dt><dd><ul class="plain">{% for i in cx.issues %}<li data-issue="{{ i.key[1:] }}"><a class="link-plain" href="/manage/item/{{ i.key }}" data-panel-url="/manage/item/{{ i.key }}" data-context="{{ i.key }}">{{ mark(i.key) }} {{ i.title }}</a> <span class="note">· {{ {"to_fix": "to fix", "fixing": "being fixed", "asks": "Claude asks", "merge_ok": "your OK to merge", "ready": "fixed and live", "closed": "closed"}[i.state] }}</span></li>{% endfor %}</ul></dd>{% endif %}
+      {% if cx.prs %}<dt>Pull request</dt><dd>{% for p in cx.prs %}<a class="link-plain" href="{{ p.url }}" target="_blank" rel="noopener" data-context="pr{{ p.n }}">#{{ p.n }}</a> <span class="note">· {{ "live" if p.live else "not live yet" }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</dd>{% endif %}
+      {% if picked.why %}<dt>Why</dt><dd>{{ picked.why }}</dd>{% endif %}
+    </dl>{% else %}<p class="note" data-context-none>Not tied to a fix or a Roadmap item.</p>{% endif %}
+  {% endcall %}
   <div class="fft-devices" data-devices>{% if c.people %}<span data-need="people"><b>Needs more than one person</b></span>{% endif %}{% for d, s in picked.devices.items() %}<span data-device="{{ d }}"><b>{{ device_label.get(d, d) }}</b> · {{ check_words.get(s, s) }}</span>{% endfor %}</div>
   {% if picked.turn == "yours" %}
   <div class="act-bar" data-check-acts>
@@ -26,12 +36,9 @@
   {% elif picked.last_failed %}
   <div class="act-bar"><button class="btn small" type="button" data-modal-url="/manage/testing/tries/{{ picked.last_failed.id }}/change" data-do="change">Change result…</button></div>
   {% endif %}
-  {% if picked.issues %}<ol class="fft-problems" data-problems>{% for i in picked.issues %}{% set t = picked.turn %}
-    <li data-issue="{{ i.id }}"><span><a href="/manage/feedback?tab={{ 'closed' if i.state == 'closed' else 'ready' if i.state == 'ready' else 'open' }}&amp;open=i{{ i.id }}" data-panel-url="/manage/item/i{{ i.id }}">{{ i.title }}</a> <span class="note">· {{ {"to_fix": "to fix", "fixing": "being fixed", "asks": "Claude asks", "merge_ok": "your OK to merge", "ready": "fixed and live", "closed": "closed"}[i.state] }}</span></span></li>{% endfor %}</ol>{% endif %}
   {% call rd_section("On the page, the card says", attrs=' data-card-says') %}
     {% if v %}{{ walkthrough({"id": c.id, "steps": picked.steps}) }}{% endif %}
     {% if v and v.expect %}<div class="cc-exp"><b>You should see</b>{{ v.expect }}</div>{% endif %}{% endcall %}
-  {% if picked.why %}<p class="note fft-why"><b>Why</b> · {{ picked.why }}</p>{% endif %}
   <details class="fold fft-history" data-history><summary class="note">History · every try, fix and change</summary>
     <ol class="tl fft-tl">{% for h in picked.history %}<li class="tl-{{ h.tone }}"><span>{% if h.struck %}<s>{{ h.line }}</s> · {{ h.replaced }}{% else %}{{ h.line }}{% if h.why %}: {{ h.why }}{% endif %}{% endif %}</span> <span class="note tl-when"><time datetime="{{ h.at.isoformat() }}" data-clock="date">{{ h.at | ago }}</time></span></li>{% endfor %}</ol></details>
 </article>

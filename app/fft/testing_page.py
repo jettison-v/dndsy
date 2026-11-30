@@ -140,14 +140,26 @@ def sentence(st: dict, issues: list[FftIssue], device: str, mine: list[str]) -> 
 
 
 def why_line(db: Session, c: FftCheck, v: FftCheckVersion | None) -> str:
-    """Why it's here, in words: what was found (its issues' titles) and what changed."""
-    found = [i.title for i in db.scalars(select(FftIssue).join(FftCheckIssue, FftCheckIssue.issue_id == FftIssue.id).where(FftCheckIssue.check_id == c.id))]
-    bits = []
-    if found:
-        bits.append(", ".join(found[:4]) + ("…" if len(found) > 4 else "") + ".")
-    if v is not None and v.why:
-        bits.append(v.why)
-    return " ".join(bits)
+    """Why it's here, in words: what changed (its issues are links of their own, `tries`)."""
+    return v.why if v is not None and v.why else ""
+
+
+def context(db: Session, c: FftCheck) -> dict:
+    """What a check is for, each a way back to the work (issue 262, Brett, Nov 30: "the check should have the correct,
+    appropriate context"): the Roadmap item and plan it belongs to, the issues whose fix it tries with where each
+    stands, and the pull requests that hold those fixes."""
+    issues = list(db.scalars(select(FftIssue).join(FftCheckIssue, FftCheckIssue.issue_id == FftIssue.id)
+                             .where(FftCheckIssue.check_id == c.id).order_by(FftIssue.id)))
+    area_id = c.area_id or next((i.area_id for i in issues if i.area_id), None)
+    area = db.get(FftArea, area_id) if area_id else None
+    item = db.get(FftItem, area.item_id) if area is not None and area.item_id else None
+    prs = []
+    for i in issues:
+        if i.pr and i.pr not in [p["url"] for p in prs]:
+            prs.append({"url": i.pr, "n": i.pr.rstrip("/").rsplit("/", 1)[-1], "live": bool(i.fixed_in) or i.state in ("ready", "closed")})
+    return {"item": {"key": f"r{item.id}", "title": item.title, "section": item.section} if item is not None else None,
+            "plan": {"key": f"a{area.id}", "title": area.title} if area is not None and (item is None or area.title != item.title) else None,
+            "issues": [{"key": f"i{i.id}", "title": i.title, "state": i.state} for i in issues], "prs": prs}
 
 
 def history(db: Session, c: FftCheck) -> list[dict]:
@@ -428,7 +440,7 @@ def _picked(db: Session, pick: str, device: str) -> dict | None:
     kind, ident = pick[:1], int(pick[1:]) if pick[1:].isdigit() else 0
     if kind == "c" and (c := db.get(FftCheck, ident)):
         cv = check_view(db, c, device)
-        return {"kind": "check", **cv, "why": why_line(db, c, cv["v"]), "history": history(db, c), "page": page_of(db, c),
+        return {"kind": "check", **cv, "why": why_line(db, c, cv["v"]), "context": context(db, c), "history": history(db, c), "page": page_of(db, c),
                 "last_failed": _last_failed(db, c, device)}
     if kind == "q" and (q := db.get(FftQuestion, ident)):
         return {"kind": "question", "q": q, "about": _about(db, q), "doc": views.doc_of(q.doc_path)}

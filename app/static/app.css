@@ -4831,8 +4831,6 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
 .fft-group form { display: contents; }
 .fft-devices { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-sm); color: var(--muted); }
 .fft-devices b { color: var(--text); }
-.fft-problems { margin: 0; padding-left: 1.4em; display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
-.fft-why { margin: 0; }
 .fft-tl s { color: var(--muted); }
 .cc-foot { justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); }
 .fft-keys kbd { font-size: var(--fs-xs); }
