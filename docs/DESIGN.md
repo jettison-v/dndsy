@@ -210,6 +210,8 @@ words drawn in a scaling picture under 9px ("unreadable"); the DM's Manage pages
 
 ## Components
 
+**Page notice** (`.flash`, `.flash.warn`, `.flash.bad`; issue 256): a box on the page holding something to act on there, with its buttons (Tidy up's proposals in For you, the warning before a plan moves down a lane, a form's refusal), its left edge green (said and done), amber (needs you) or red (refused). Not for one line that needs you (the Needs you line, `needs_line`) nor a passing word after a press (a corner card). Backstage › Design system shows all three.
+
 Each one is on Manage › Design system with its class or macro. Use these; don't invent a near-copy.
 
 - **Buttons** (`.btn`): four styles, **Primary** (`.primary`, red, one per screen), **Secondary** (plain `.btn`), **Quiet** (`.link`, text only) and **Danger** (`.link.danger`, always confirms), each in two sizes (regular and `.small`). Labels are verbs with outcomes. **Row action** (`.row-act`; Brett, 2026-10-29): an action inside a list's row (the Spell Book's Roll, and Concentrate as its ◎ icon with a label on hover) is a compact pill, so the row keeps its room for the columns; amber on hover when it rolls. In a panel a lone Primary spans it (`.panel .btn.primary`); beside other buttons in a row (`.row`, `.act-bar`) it's their size, every button in the row one height (issue 57, Nov 20).
