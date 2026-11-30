@@ -155,10 +155,11 @@ def context(db: Session, c: FftCheck, issues: list[FftIssue]) -> dict:
     for a in (db.get(FftArea, x) for x in area_ids):
         if a is None:
             continue
-        plans.append({"key": f"a{a.id}", "title": a.title})
         it = db.get(FftItem, a.item_id) if a.item_id else None
-        if it is not None:
-            items.setdefault(it.id, {"key": f"r{it.id}", "title": it.title, "section": it.section})
+        if it is None or it.standing:
+            continue  # (issue 268: Fixes and polish only holds every fix; naming it, or its batch, says nothing)
+        plans.append({"key": f"a{a.id}", "title": a.title})
+        items.setdefault(it.id, {"key": f"r{it.id}", "title": it.title, "section": it.section})
     links = [i.pr for i in issues if i.pr] + list(db.scalars(select(FftCheckWait.pr).where(FftCheckWait.check_id == c.id)))
     prs, seen = [], set()
     for link in links:

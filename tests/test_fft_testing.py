@@ -160,6 +160,7 @@ def test_a_checks_window_links_back_to_the_work(admin, db):
     """Issue 262 (Brett, Nov 30: "the check should link to the solution"): its Roadmap item, its plan, the fix it tries
     with where it stands, and that fix's pull request, each a link."""
     area = _area(db, title="Battle's tabs")
+    db.get(FftItem, area.item_id).standing = False  # (a Roadmap build: its item and plan are real links; issue 268)
     issue = rules.new_issue(db, "claude", "Tabs jump", area_id=area.id)
     issue.pr = "https://github.com/o/r/pull/600"
     c = _check(db, area=area, issue=issue, why="The tab bar moved on a press.")
@@ -188,6 +189,11 @@ def test_a_checks_window_links_back_to_the_work(admin, db):
     named = _check(db, title="Named", why="As drawn on docs/mockups/tidy-up/index.html.", area=area)
     db.flush()
     assert len(docs(c)) == 2 and len(docs(named)) == 2  # (its plan's mockup; a page its own words name, with its plan's)
+    fixes = _area(db, title="Manage")  # (Fixes and polish, standing: neither it nor its batch is named)
+    plain = _check(db, title="A plain fix", area=fixes, issue=rules.new_issue(db, "claude", "A plain fix", area_id=fixes.id), why="")
+    page2 = admin.get(f"/manage/item/c{plain.id}").text
+    ctx2 = page2[page2.index("data-check-context"):page2.index("data-card-says")]
+    assert f'data-context="r{fixes.item_id}"' not in ctx2 and f'data-context="a{fixes.id}"' not in ctx2 and "data-context=\"i" in ctx2
     lone = _check(db, title="Alone", why="")
     assert "data-context-none" in admin.get(f"/manage/item/c{lone.id}").text
 
