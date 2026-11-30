@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from app import config, web
 from app.db import get_db
-from app.fft import host, rules, sending, steps, views
+from app.fft import host, rules, sending, steps, tidy, views
 from app.fft.host import is_admin
 from app.fft.models import (
     FftArea,
@@ -386,6 +386,7 @@ def _render(request: Request, db: Session, user: dict, show: str, open: str):
     return templates.TemplateResponse(request, "fft_testing.html", {
         "round_flight": any(g["area_ids"] & whole or None in g["area_ids"] for g in flight),
         "flight_areas": set().union(*[g["area_ids"] for g in flight]) if flight else set(),
+        "tidy": tidy.proposals(db),  # (what Tidy up proposes: one ticked list, Roadmap item 53)
         "show": show, "sections": SECTIONS, "act": ACT, "groups": groups, "pick": pick, "summary": summary(groups), "from_": show,
         "round_n": len(round_checks), "round_open": request.session.get(ROUND), "device": device, "device_said": DEVICE_SAID, "check_words": views.CHECK_WORD,
         "need_said": dict(NEEDS), "need_device": NEED_DEVICE, "need_counts": need_counts(groups),
@@ -524,6 +525,23 @@ def area_change(request: Request, area_id: int, do: str = Form(...), title: str 
     db.commit()
     request.session["toast"] = said
     return RedirectResponse(home, status_code=303)
+
+
+@router.post("/manage/for-you/tidy")
+def tidy_proposals(request: Request, do: str = Form(...), ids: list[int] = Form(default=[]), db: Session = Depends(get_db)):
+    """Do these (each ticked proposal of Tidy up's carried out) or Not now (they leave For you, nothing changed)."""
+    user, denied = _admin(request)
+    if denied:
+        return denied
+    actor = f"user:{views.person(db, user)['id']}"
+    try:
+        n = tidy.do(db, actor, ids) if do == "do" else tidy.let_go(db, actor, [p["id"] for p in tidy.proposals(db)])
+    except rules.RuleError as e:
+        request.session["toast"] = web.notice(e.words, "warn")
+        return RedirectResponse("/manage/for-you", status_code=303)
+    db.commit()
+    request.session["toast"] = web.notice(f"Done: {n}" if do == "do" else "Let go: nothing changed")
+    return RedirectResponse("/manage/for-you", status_code=303)
 
 
 @router.post("/manage/for-you/mode")

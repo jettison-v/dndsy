@@ -1169,6 +1169,30 @@ def reviews_next(body=web.JsonBody, x_fft_key: str | None = Header(default=None)
     return _ok({"run": _run_view(run)})
 
 
+@router.post("/reviews/runs/{run_id:int}/tidy")
+def review_tidy(run_id: int, body=web.JsonBody, x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """Tidy up's own changes and proposals (Roadmap item 53): {"do": "change", "kind": retire|withdraw|join|tick, "ref",
+    "why", "into"} made and kept with what undoes it, or {"do": "propose", "kind": close|move, "ref", "why", "section"}
+    for Brett's list in For you."""
+    from app.fft import tidy
+    from app.fft.models import FftReviewRun
+
+    actor = keys.require(db, x_fft_key, "write")
+    run = db.get(FftReviewRun, run_id) or _missing()
+    body = body if isinstance(body, dict) else {}
+    try:
+        if _str(body, "do", 10) == "propose":
+            ev = tidy.propose(db, actor.name, run, _str(body, "kind", 10, need=True), _str(body, "ref", 12, need=True), _str(body, "why", 300),
+                              section=_str(body, "section", 10))
+        else:
+            ev = tidy.change(db, actor.name, run, _str(body, "kind", 10, need=True), _str(body, "ref", 12, need=True), _str(body, "why", 300),
+                             into=_str(body, "into", 12))
+    except rules.RuleError as e:
+        _rule(e)
+    db.commit()
+    return _ok({"id": ev.id})
+
+
 @router.post("/reviews/{key}/ask")
 def review_ask(key: str, body=web.JsonBody, x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)):
     """A run asked by Claude ({"inputs": {…}}): as Run now or Run… would."""

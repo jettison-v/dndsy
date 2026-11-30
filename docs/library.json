@@ -2246,8 +2246,8 @@
  {
   "title": "Tidy Up",
   "kind": "design",
-  "status": "Waiting on you",
-  "state": "waiting",
+  "status": "Decided (A, A, A), built",
+  "state": "done",
   "date": "Nov 30",
   "what": "Roadmap item 53: the nightly Tidy up review on Development › Scheduled, its result window listing each change with Undo and Undo all, and its proposals (closing issues, moving Roadmap items) as one list in For you. Three picks.",
   "line": "A nightly cleanup, every change undoable",

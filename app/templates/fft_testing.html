@@ -23,6 +23,13 @@
     <button class="btn small primary" type="button" data-push-on>Turn on pushes</button>
     <button class="btn small" type="button" data-push-off>Turn off</button>
   </div>{% endif %}
+  {% if tidy %}{# (what Tidy up proposes, only Brett's to do: one ticked list, Roadmap item 53, his pick 3A on docs/mockups/tidy-up/) #}
+  <form method="post" action="/manage/for-you/tidy" class="flash warn tidy-proposals" data-tidy-proposals="{{ tidy | length }}">
+    <p><b>Tidy up proposes {{ tidy | length }}</b> <span class="note">only you close an issue or move a Roadmap item</span></p>
+    {% for p in tidy %}<label class="check"><input type="checkbox" name="ids" value="{{ p.id }}" checked> <b>{{ p.ref | upper }}</b> {{ p.said }}{% if p.section %} to {{ p.section | capitalize }}{% endif %}: {{ p.why }}</label>{% endfor %}
+    <div class="row tight"><button class="btn primary small" type="submit" name="do" value="do" data-do="tidy-do">Do these</button><button class="btn link small" type="submit" name="do" value="let_go" formnovalidate data-do="tidy-let-go">Not now</button></div>
+  </form>
+  {% endif %}
   {% if summary.n %}<p class="note fft-foryou-sum" data-summary><b>{{ summary.n }} {{ "is" if summary.n == 1 else "are" }} your turn</b> · {{ summary.line }}</p>{% endif %}
   <div class="tbx-stack"{% if pick %} data-open-item="/manage/item/{{ pick }}?from={{ from_ | urlencode }}"{% endif %}>
   {% for key, title in sections %}

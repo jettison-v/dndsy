@@ -359,6 +359,11 @@ def event_words(ev) -> str:
         from app.fft import reviews
 
         title = (reviews.review(d.get("review", "")) or {}).get("title", d.get("review", "a review"))
+        if ev.kind.startswith("tidy_"):  # (Tidy up's own: Roadmap item 53)
+            ref = str(d.get("ref", "")).upper()
+            return {"tidy_change": f"Tidy up: {d.get('act', '')} {ref}", "tidy_proposal": f"Tidy up proposes: {d.get('act', '')} {ref}",
+                    "tidy_undone": "Tidy up: a change undone", "tidy_proposal_done": "Tidy up's proposal done",
+                    "tidy_proposal_let_go": "Tidy up's proposal let go"}.get(ev.kind, "Tidy up")
         if ev.kind == "review_asked":
             return f"{title} asked ({'its slot came' if d.get('how') == 'scheduled' else 'Run'}): run {ev.thing_id} waits for `feedback.py review next --session`"
         if ev.kind == "review_set":

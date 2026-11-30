@@ -27,6 +27,15 @@
     <thead><tr><th>Finding</th><th class="dt-w4">Became</th></tr></thead>
     <tbody>{% for f in run.result.findings %}<tr><td class="dt-wrap">{{ f.what }}</td>
       <td>{% if f.ref and f.ref[:1] in ("i", "q", "c") and f.ref[1:].isdigit() %}<a class="link-plain" href="/manage/item/{{ f.ref }}" data-panel-url="/manage/item/{{ f.ref }}">{{ f.became or f.ref | upper }}</a>{% else %}{{ f.became }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if tidy %}{# (Tidy up's changes, each undoable, and what it proposes: Roadmap item 53, Brett's picks on docs/mockups/tidy-up/) #}
+  {% set live = tidy.changes | rejectattr("undone") | list %}
+  <div class="table-scroll"><table class="dtable fft-table" data-tidy-changes>
+    <thead><tr><th>Changed</th><th>Why</th><th class="dt-w2">{% if live %}<form method="post" action="/manage/work/reviews/runs/{{ run.id }}/undo" class="inline" data-confirm="Undo all {{ live | length }}? Each goes back as it was."><button class="btn small" type="submit" data-do="tidy-undo-all">Undo all</button></form>{% endif %}</th></tr></thead>
+    <tbody>{% for c in tidy.changes %}<tr data-tidy-change="{{ c.id }}"><td>{{ state_word(c.said, "quiet" if c.undone else "passed") }} <a class="link-plain" href="/manage/item/{{ c.ref }}" data-panel-url="/manage/item/{{ c.ref }}">{{ c.ref | upper }}</a>{% if c.into %} into {{ c.into | upper }}{% endif %}</td><td class="dt-wrap">{{ c.why }}</td>
+      <td>{% if c.undone %}<span class="note">Undone</span>{% else %}<form method="post" action="/manage/work/reviews/runs/{{ run.id }}/undo" class="inline"><input type="hidden" name="change" value="{{ c.id }}"><button class="btn small" type="submit" data-do="tidy-undo">Undo</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="3" class="note">Nothing changed.</td></tr>{% endfor %}</tbody></table></div>
+  {% if tidy.proposals %}<p class="note" data-tidy-proposals="{{ tidy.proposals | length }}">{{ tidy.proposals | length }} proposed for you: <a href="/manage/for-you">in For you</a></p>{% endif %}
+  {% endif %}
   {% if run.result.covered %}<p class="note"><b>Covered:</b> {{ run.result.covered }}</p>{% endif %}
   {% if run.result.missed %}<p class="note"><b>What it didn't cover:</b> {{ run.result.missed }}</p>{% endif %}
   {% if over_time | length > 1 %}<div class="table-scroll"><table class="dtable fft-table" data-result-over-time>
