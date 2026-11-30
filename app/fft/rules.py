@@ -845,6 +845,31 @@ def close(db: Session, actor: str, issue: FftIssue, reason: str, words: str = ""
     _set_issue(db, actor, issue, "closed", "issue_closed", reason=reason)
 
 
+def unclose_same(db: Session, actor: str, issue: FftIssue, target: FftIssue, *, notes: list[FftNote], links: list[int], had: set[int],
+                 made_player: bool, state: str) -> None:
+    """A "same as" close put back exactly (Tidy up's Undo, issue 247: only rules.py changes states): its notes and the
+    links the join made come back to it, the player mark only if the join set it and no player's note is left."""
+    for note in notes:
+        note.issue_id = issue.id
+    for nid in links:
+        link = db.get(FftNoteIssue, (nid, target.id))
+        if link is not None and nid not in had:  # (only the links the join made)
+            db.delete(link)
+        if db.get(FftNoteIssue, (nid, issue.id)) is None:
+            db.add(FftNoteIssue(note_id=nid, issue_id=issue.id))
+    db.flush()
+    if made_player and db.scalar(select(FftNote.id).where(FftNote.issue_id == target.id, FftNote.role != "admin").limit(1)) is None:
+        target.from_player = False
+    issue.same_as_id, issue.close_reason, issue.close_words = None, "", ""
+    _set_issue(db, actor, issue, state, "issue_tidy_undone")
+
+
+def reopen_question(db: Session, actor: str, q: FftQuestion, by: str) -> None:
+    """A withdrawn question open again (Tidy up's Undo): its history and Handoffs see it waiting on Brett."""
+    q.answer_text, q.answered_at, q.answered_by = "", None, None
+    _event(db, actor, "question_reopened", "question", q.id, by=by)
+
+
 def reopen(db: Session, actor: str, issue: FftIssue, by_try: int | None = None) -> None:
     """A closed issue came back: Claude's to fix again, and it says so (`by_try`: the try that saw it again, so a
     correction of that try puts back only what it changed)."""
@@ -2201,7 +2226,10 @@ def _settled(db: Session, actor: str, q: FftQuestion) -> None:
     if q.about == "review" and q.about_id:  # (a review that waited on him carries on: Roadmap item 46)
         run = db.get(FftReviewRun, q.about_id)
         if run is not None and run.state == "waiting" and run.question_id == q.id:
-            _review_state(db, actor, run, "running", question=q.id)
+            from app.fft import reviews
+
+            held = reviews.holding_run(db)  # (another started after two hours' wait: this one waits its turn again, issue 245)
+            _review_state(db, actor, run, "asked" if held is not None and held.id != run.id else "running", question=q.id)
 
 
 # ------------------------------------------------------------------ listeners (T8)
@@ -2281,7 +2309,7 @@ def unread(db: Session, li: FftListener, peek: bool = False, actor: str = "") ->
 
 PULL_STATES = ("open", "merged", "closed")
 PULL_TESTS = ("", "running", "passed", "failed")
-PULL_FIELDS = ("title", "branch", "by_bot", "state", "tests", "merge_state", "auto_merge", "head", "merge_commit")
+PULL_FIELDS = ("title", "branch", "by_bot", "state", "tests", "merge_state", "auto_merge", "head", "merge_commit", "base")
 _BRANCH_MARK = re.compile(r"^([air])(\d{1,7})-")
 
 
@@ -2325,6 +2353,8 @@ def _pull_value(field_: str, raw):
         raise RuleError("bad", f"tests: one of {', '.join(x or '(none)' for x in PULL_TESTS)}")
     if field_ in ("head", "merge_commit") and v and not re.fullmatch(r"[0-9a-f]{7,40}", v):
         raise RuleError("bad", f"{field_}: a commit's id")
+    if field_ == "base":
+        return v[:200] or "main"
     return v.lower() if field_ == "merge_state" else v
 
 
@@ -2385,12 +2415,40 @@ def pulls_seen(db: Session, actor: str, rows: list[dict], snapshot: bool = False
         if fresh or changed:
             _event(db, actor, "pull_new" if fresh else "pull_changed", "pull", p.id, area_id=p.area_id, number=number,
                    **({"to": p.state} if "state" in changed or fresh else {}), changes={k: v for k, v in changed.items() if k != "title"})
+        if "state" in changed and p.state == "closed":
+            _mini_let_go(db, actor, p)
+        elif "state" in changed and p.state == "open":
+            _mini_again(db, actor, p)
         out.append(p)
     if snapshot:
         for p in db.scalars(select(FftPull).where(FftPull.state == "open", FftPull.number.not_in(seen or {0}))):
             p.state, p.closed_at = "closed", at
             _event(db, actor, "pull_changed", "pull", p.id, area_id=p.area_id, number=p.number, to="closed", changes={"state": "closed", "missing": True})
+            _mini_let_go(db, actor, p)
     return out
+
+
+def _mini_again(db: Session, actor: str, p: FftPull) -> None:
+    """A pull request reopened after its close let its plan's Mac Mini run go: owed again (the review of #594)."""
+    area = db.get(FftArea, p.area_id) if p.area_id else None
+    if area is None or mini_owed(area):
+        return
+    if db.scalar(select(FftEvent.id).where(FftEvent.kind == "area_mini_let_go", FftEvent.thing_id == area.id,
+                                           FftEvent.data["pull"].as_integer() == p.number).limit(1)) is not None:
+        want_mini(db, actor, area, area.mini_why or f"Pull request {p.number} reopened")
+
+
+def _mini_let_go(db: Session, actor: str, p: FftPull) -> None:
+    """Issue 208: a pull request closed without merging takes its owed Mac Mini run with it, once its plan has no other
+    on its way (a later one that touches the bridge asks again), so the plan never holds every later fix."""
+    area = db.get(FftArea, p.area_id) if p.area_id else None
+    if area is None or not mini_owed(area):
+        return
+    if db.scalar(select(FftPull.id).where(FftPull.area_id == area.id, FftPull.id != p.id,
+                                          (FftPull.state == "open") | ((FftPull.state == "merged") & FftPull.live_at.is_(None))).limit(1)) is not None:
+        return
+    area.mini_wanted_at = None
+    _event(db, actor, "area_mini_let_go", "area", area.id, area_id=area.id, pull=p.number)
 
 
 def _pull_opened(db: Session, actor: str, p: FftPull) -> None:
@@ -2413,7 +2471,8 @@ def pull_upkeep(p: FftPull) -> bool:
 
 
 # Deploys mark themselves live (item 39, 2 of 4; scope v4, Brett's OK Nov 24). main only changes through pull requests, so
-# the version askdnd.ai runs is a pull request's merge commit, and every pull request merged up to it is inside it.
+# the version askdnd.ai runs is a pull request's merge commit, and every pull request merged into main up to it is inside it
+# (one merged into another branch rides in with the one that carried that branch into main: issue 248).
 # app/main.py asks once a new version has run a minute (Railway has switched to it by then), and every GitHub report
 # asks again, so one merged just before the deploy is caught too. Each one released once: its issues become ready to
 # try (R4) and the checks that waited for it reach For you. It only adds: after a rollback in Railway, what was released
@@ -2439,8 +2498,19 @@ def release_live(db: Session, actor: str, version: str) -> dict:
     if anchor is None or anchor.closed_at is None:
         return out  # (GitHub hasn't said which pull request it is yet: its next report asks again)
     at = now()
-    for p in db.scalars(select(FftPull).where(FftPull.state == "merged", FftPull.live_at.is_(None), FftPull.closed_at <= anchor.closed_at)
-                        .order_by(FftPull.closed_at).with_for_update(skip_locked=True)):  # (one released by a release running now is skipped)
+    mains = list(db.scalars(select(FftPull).where(FftPull.state == "merged", FftPull.live_at.is_(None), FftPull.closed_at <= anchor.closed_at,
+                                                  FftPull.base == "main")
+                            .order_by(FftPull.closed_at).with_for_update(skip_locked=True)))  # (one released by a release running now is skipped)
+    stacked, todo = [], [(p.branch, p.closed_at) for p in mains if p.branch]  # (issue 248: one merged into another branch goes live with what carried it into main)
+    while todo:
+        branch, by = todo.pop()
+        for q in db.scalars(select(FftPull).where(FftPull.state == "merged", FftPull.live_at.is_(None), FftPull.base == branch,
+                                                  FftPull.closed_at <= by).with_for_update(skip_locked=True)):  # (only what was in it when it merged)
+            if q not in stacked and q not in mains:
+                stacked.append(q)
+                if q.branch:
+                    todo.append((q.branch, by))
+    for p in mains + stacked:
         p.live_at = at
         _event(db, actor, "pull_live", "pull", p.id, area_id=p.area_id, number=p.number, commit=version[:40])
         out["live"].append(p.number)
@@ -2892,7 +2962,7 @@ def chat_file(db: Session, actor: str, c: FftChat, as_: str, thing_id: int | Non
 
 REVIEW_LOCK = 4646  # (Postgres advisory lock: picking up the next run)
 REVIEW_MOVES = {"asked": ("starting", "stopped", "skipped"), "starting": ("running", "stopped", "skipped", "done"),
-                "running": ("waiting", "done", "stopped"), "waiting": ("running", "done", "stopped")}
+                "running": ("waiting", "done", "stopped"), "waiting": ("running", "asked", "done", "stopped")}
 
 
 def _review_state(db: Session, actor: str, run: FftReviewRun, to: str, **data) -> None:
@@ -3014,7 +3084,7 @@ def start_review(db: Session, actor: str, session: bool = False) -> FftReviewRun
 
     db.execute(func.pg_advisory_xact_lock(REVIEW_LOCK))  # (one pick-up at a time: the hourly task and a listening session may ask together)
     reap_reviews(db, actor)
-    if frozen(db) or reviews.live_run(db) is not None:
+    if frozen(db) or reviews.holding_run(db) is not None:
         return None
     for run in db.scalars(select(FftReviewRun).where(FftReviewRun.state == "asked").order_by(FftReviewRun.id)):
         if run.how == "scheduled" and (reviews.review(run.review) or {}).get("skip_unchanged") and not _merged_since(db, run.review, run):
@@ -3022,6 +3092,8 @@ def start_review(db: Session, actor: str, session: bool = False) -> FftReviewRun
             continue
         if reviews.needs_session(run.review) and not session:
             continue  # (it waits for a session: the hourly task can't run it)
+        if db.scalar(select(FftReviewRun.id).where(FftReviewRun.review == run.review, FftReviewRun.state.in_(reviews.LIVE)).limit(1)):
+            continue  # (one of its own still waits on Brett: never two runs of a review at once, the review of #594)
         _review_state(db, actor, run, "starting")
         return run
     return None

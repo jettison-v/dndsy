@@ -111,7 +111,7 @@ def sig(row: dict) -> str:
 
 def check(db: Session) -> str:
     """One look: "nobody" (no phone gets pushes), "paused" (Deploys is Paused: game night), "first" (pushes just began:
-    what's there now isn't new), "nothing", or "sent"."""
+    what's there now isn't new), "nothing", "failed" (no phone took it: seen stays as it was) or "sent"."""
     subs = list(db.scalars(select(FftPushSub)))
     if not subs:
         if _state(db):
@@ -119,7 +119,10 @@ def check(db: Session) -> str:
         return "nobody"
     if rules.frozen(db):
         return "paused"  # (nothing marked seen: it's pushed once he chooses another)
-    now_rows = rows(db)
+    subs = [s for s in subs if _still_admin(db, s.user_id)]  # (issue 249: only an admin's phone gets For you; skipped, never deleted, so a
+    if not subs:  # moment when access can't be read loses nobody's phone: the review of #594)
+        return "nobody"
+    now_rows = list({sig(r): r for r in rows(db)}.values())  # (issue 205: a check to try on two devices is one row, as For you counts it)
     keys = [sig(r) for r in now_rows]
     state = _state(db)
     if "keys" not in state:
@@ -127,15 +130,24 @@ def check(db: Session) -> str:
         return "first"
     seen = set(state["keys"])
     new = [r for r in now_rows if sig(r) not in seen]
-    _save(db, keys)
     if not new:
+        _save(db, keys)
         return "nothing"
     n = len(new)
     said = words([r["kind"] for r in new])
-    send(db, subs, {"title": f"askdnd · {n} new in For you", "body": said[:1].upper() + said[1:],  # (OK stays OK)
-                    "url": f"/manage/for-you?open={new[0]['key']}", "tag": "for-you"})  # (a path: the phone's own askdnd, askdnd.ai or beta)
+    if not send(db, subs, {"title": f"askdnd · {n} new in For you", "body": said[:1].upper() + said[1:],  # (OK stays OK)
+                           "url": f"/manage/for-you?open={new[0]['key']}", "tag": "for-you"}):  # (a path: the phone's own askdnd, askdnd.ai or beta)
+        return "failed"  # (issue 205: nothing went, so nothing is marked seen; the next look tries again)
+    _save(db, keys)
     rules._event(db, "askdnd", "push_sent", "tool", 0, new=n)
     return "sent"
+
+
+def _still_admin(db: Session, user_id: int | None) -> bool:
+    from app.fft import host
+
+    row = host.account_by_id(db, user_id)
+    return row is not None and host.is_admin({"email": row.email})
 
 
 def _post(sub: FftPushSub, data: dict) -> None:

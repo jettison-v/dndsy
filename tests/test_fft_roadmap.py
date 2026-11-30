@@ -250,6 +250,8 @@ def test_open_questions_are_answered_in_place_and_go_with_the_ok(db, admin, api)
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "q:1", "words": ""})
     answers = list(db.scalars(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.on_line.like("q:%"))))
     assert [(a.on_line, a.words, a.held) for a in answers] == [("q:0", "85% of the week", False), ("q:0", "80% of the week", False), ("q:1", "Pause", False)]  # (each sent as written, never edited after: Claude may be answering it)
+    page = admin.get(f"/manage/roadmap/{it.id}").text  # (issue 207: a sent answer reads as sent, its box empty for a new one)
+    assert page.count("data-sent") == 2 and "Sent to Claude: 80% of the week" in page and 'value="80% of the week"' not in page
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "agree", "seen": 1})
     assert rules.latest_scope(db, it).agreed_at is not None
     got = api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()

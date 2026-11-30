@@ -83,7 +83,7 @@ def test_a_question_is_answered_in_its_card_on_a_phone(people, server, browser_d
         admin.page.set_viewport_size({"width": 375, "height": 800})
         page = admin.open("/manage/for-you")
         card = page.locator(f'tr[data-row="q{qid}"]')
-        assert card.locator('[data-choice="0"]').is_visible() and card.locator('[data-choice="0"].mine').count() == 1
+        assert card.locator('[data-choice="0"]').is_visible() and card.locator('[data-choice="0"] .note').count() == 1  # (Claude's pick, as the item window says it: issue 251)
         card.locator('[data-choice="1"]').click()
         page.wait_for_function(f"!document.querySelector('tr[data-row=\"q{qid}\"]')")
         with engine.connect() as conn:

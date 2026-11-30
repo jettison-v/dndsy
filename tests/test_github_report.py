@@ -136,3 +136,9 @@ def test_a_merged_ones_merge_commit_is_sent_and_a_closed_ones_isnt(github):
     closed = {"number": 4, "title": "Done", "merged": True, "merge_commit_sha": "e" * 40, "closed_at": "2026-11-24T02:00:00Z",
               "user": {"login": "someone", "type": "User"}, "head": {"ref": "a17-x", "sha": "c" * 40, "repo": {"fork": False}}}
     assert {r["number"]: r for r in github["run"]("pull_request_target", {"action": "closed", "pull_request": closed})["sent"]}[4]["merge_commit"] == "e" * 40
+
+
+def test_each_ones_base_branch_is_sent():
+    """Issue 248: askdnd releases only what merged into main, so it's told where each merged."""
+    assert gr.row(_pr(1, baseRefName="a12-parent"))["base"] == "a12-parent"
+    assert gr.row(_pr(1))["base"] == "main"

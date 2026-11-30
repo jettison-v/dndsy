@@ -572,6 +572,41 @@ def test_a_run_back_from_waiting_on_brett_starts_its_time_again(db):
     assert rules.start_review(db, "claude") is None and run.state == "running"  # (not reaped: it moved a moment ago)
 
 
+def test_a_run_waiting_on_brett_holds_the_others_two_hours_at_most(db):
+    """Issue 245: waiting on Brett held every other review with no time limit; now two hours, then the next starts
+    while it keeps waiting for his answer."""
+    from app.fft import reviews
+
+    run = rules.ask_review(db, "claude", "every_number")
+    rules.start_review(db, "claude")
+    rules.review_on(db, "claude", run, "Battle")
+    q = rules.ask(db, "claude", about="review", about_id=run.id, text="Which way?", choices=[{"label": "A"}, {"label": "B"}])
+    rules.review_waits(db, "claude", run, q)
+    rules.ask_review(db, "claude", "test_tests")
+    assert rules.start_review(db, "claude") is None  # (it began waiting a moment ago: it holds them)
+    _aged(db, run, timedelta(hours=3))
+    nxt = rules.start_review(db, "claude")
+    assert nxt is not None and nxt.review == "test_tests" and run.state == "waiting"
+    from app.fft import work_page
+
+    shown = {x["r"]["key"]: x["run"] for b in work_page.review_rows(db) for x in b["rows"]}
+    assert shown["every_number"] == run and shown["test_tests"] == nxt  # (Scheduled shows both: it waiting on you, the next running)
+    rules.answer(db, "user:1", q, choice=0)
+    assert run.state == "asked"  # (answered while another runs: it waits its turn again, never two at once)
+
+
+def test_a_review_never_runs_twice_at_once(db):
+    """The review of #594: a run asked behind its own one that waits on Brett doesn't start while that one waits."""
+    run = rules.ask_review(db, "claude", "every_number")
+    rules.start_review(db, "claude")
+    rules.review_on(db, "claude", run, "Battle")
+    q = rules.ask(db, "claude", about="review", about_id=run.id, text="Which way?", choices=[{"label": "A"}, {"label": "B"}])
+    rules.review_waits(db, "claude", run, q)
+    _aged(db, run, timedelta(hours=3))
+    again = rules.ask_review(db, "claude", "every_number", how="scheduled")
+    assert rules.start_review(db, "claude") is None and again.state == "asked"
+
+
 def test_nothing_to_start_says_a_review_waits_for_a_session(api, db):
     rules.ask_review(db, "claude", "game_night")
     got = api.post("/api/fft/reviews/next", headers=H, json={}).json()

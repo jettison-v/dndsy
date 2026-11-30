@@ -77,7 +77,7 @@
           <td><span class="dt-id">{{ mark(r.key) }}</span></td>
           <td class="dt-title"><span class="ts-title">{{ r.title }}</span><span class="dt-why nt-sum">{{ r.sub }}</span>
             {%- if r.choices %}<form method="post" action="/manage/testing/questions/{{ r.qid }}" class="fy-choices" data-answer-in-place>{# (on a phone: the choices in the card, Roadmap item 49, N2) #}
-              {%- for i, c in r.choices %}<button type="submit" name="choice" value="{{ i }}" class="fy-choice{{ ' mine' if r.mine == i }}" data-choice="{{ i }}"><b>{{ c.label }}</b>{% if r.mine == i %} <span class="fy-mine">Claude's pick</span>{% endif %}{% if c.detail %}<small>{{ c.detail }}</small>{% endif %}</button>{% endfor %}</form>{% endif %}</td>
+              {%- for i, c in r.choices %}<button type="submit" name="choice" value="{{ i }}" class="fft-opt btn-plain" data-choice="{{ i }}"><span><b>{{ c.label }}</b>{% if c.detail %} · {{ c.detail }}{% endif %}</span>{% if r.mine == i %}<small class="note">Claude's pick</small>{% endif %}</button>{% endfor %}</form>{% endif %}</td>
           <td class="dt-wrap note">{{ r.from }}</td>
         </tr>
       {% endfor %}{% endfor %}

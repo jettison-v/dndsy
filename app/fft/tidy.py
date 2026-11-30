@@ -193,8 +193,7 @@ def undo(db: Session, actor: str, ev: FftEvent) -> None:
         q = db.get(FftQuestion, n)
         if q is None or q.answered_at is None or not (q.answer_text or "").startswith("Withdrawn:") or later("question", n):
             raise moved
-        q.answer_text, q.answered_at, q.answered_by = "", None, None
-        rules._event(db, actor, "question_reopened", "question", q.id, by="tidy_undone")  # (its history and Handoffs see it open again)
+        rules.reopen_question(db, actor, q, "tidy_undone")
     elif d["act"] == "join":
         issue = db.get(FftIssue, n)
         _, into = _thing(d.get("into") or "")
@@ -209,19 +208,8 @@ def undo(db: Session, actor: str, ev: FftEvent) -> None:
                 nid not in had and db.get(FftNoteIssue, (nid, target.id)) is None and db.get(FftNote, nid).issue_id != target.id
                 for nid in u.get("links") or []):  # (its notes went on elsewhere since: they'd come back to nothing)
             raise moved
-        for note in notes:
-            note.issue_id = issue.id
-        for nid in u.get("links") or []:
-            link = db.get(FftNoteIssue, (nid, target.id))
-            if link is not None and nid not in had:  # (only the links the join made)
-                db.delete(link)
-            if db.get(FftNoteIssue, (nid, issue.id)) is None:
-                db.add(FftNoteIssue(note_id=nid, issue_id=issue.id))
-        db.flush()
-        if u.get("made_player") and db.scalar(select(FftNote.id).where(FftNote.issue_id == target.id, FftNote.role != "admin").limit(1)) is None:
-            target.from_player = False  # (only what the join flipped, and only while no player's note is left on it)
-        issue.same_as_id, issue.close_reason, issue.close_words = None, "", ""
-        rules._set_issue(db, actor, issue, u.get("state") or "to_fix", "issue_tidy_undone")
+        rules.unclose_same(db, actor, issue, target, notes=notes, links=u.get("links") or [], had=had,
+                           made_player=bool(u.get("made_player")), state=u.get("state") or "to_fix")
     else:
         st = db.get(FftStep, n)
         if st is None or st.done_at is None or later("item", st.item_id, step=st.id):

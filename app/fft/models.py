@@ -499,6 +499,7 @@ class FftPull(_Stamped, Base):
     item_id: Mapped[int | None] = mapped_column(ForeignKey("fft_items.id", ondelete="SET NULL"), nullable=True)
     # Deploys mark themselves live (item 39, 2 of 4): its merge commit, and when askdnd.ai first ran a version holding it
     merge_commit: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    base: Mapped[str] = mapped_column(String(200), default="main", server_default="main")  # (the branch it merges into: only main's go live; issue 248)
     live_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Opened for work nobody had claimed (item 39, 3 of 4): a gap until it closes or its plan is claimed
     unclaimed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

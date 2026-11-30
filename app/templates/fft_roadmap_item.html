@@ -94,10 +94,11 @@
         <div class="rm-lines">{% for q in shown.questions %}{% set n = loop.index0 %}{% set a = answers.get(n) if can else none %}{% set sug = (shown.suggested or [])[n] if (shown.suggested or []) | length > n else "" %}
         <div class="rm-q" data-question="{{ n }}">
           <span class="rm-line-text">{{ q }}</span>
-          {% if can and waits %}
+          {% if can and waits %}{% set sent = a and not a.held %}{# (issue 207: an answer goes to Claude at once since #589; it reads as sent, the box empty for a new one) #}
+          {% if sent %}<p class="note" data-answered data-sent>Sent to Claude: {{ a.words }}</p>{% endif %}
           <form method="post" action="/manage/roadmap/{{ it.id }}" class="rm-answer"><input type="hidden" name="do" value="comment"><input type="hidden" name="on" value="q:{{ n }}">
-            {% set fld_name %}Your answer{% if a %} · not sent yet{% endif %}{% endset %}{% call field(fld_name) %}<input type="text" name="words" maxlength="2000" value="{{ a.words if a else '' }}" placeholder="Or leave it: Claude asks again in the next version">{% endcall %}
-            <div class="row tight"><button class="btn small" type="submit" data-do="answer">{{ "Change answer" if a else "Save answer" }}</button>
+            {% set fld_name %}{% if sent %}A new answer{% else %}Your answer{% if a %} · not sent yet{% endif %}{% endif %}{% endset %}{% call field(fld_name) %}<input type="text" name="words" maxlength="2000" value="{{ a.words if a and not sent else '' }}" placeholder="{{ 'It replaces the one Claude has' if sent else 'Or leave it: Claude asks again in the next version' }}">{% endcall %}
+            <div class="row tight"><button class="btn small" type="submit" data-do="answer">{{ "Send a new answer" if sent else "Change answer" if a else "Save answer" }}</button>
               {% if sug and not a %}<span class="note rm-sug">Claude suggests: <b>{{ sug }}</b></span><button class="btn small" type="submit" name="words" value="{{ sug }}" data-do="use-suggestion">Use it</button>{% endif %}</div>
           </form>
           {% elif a %}<p class="note" data-answered>Your answer: {{ a.words }}</p>
@@ -115,7 +116,7 @@
           {% set fld_name %}What's missing or wrong{% if held or commented %} (beyond your comments){% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="3" maxlength="8000"{% if not held and not commented %} required{% endif %}></textarea>{% endcall %}
           <div class="row tight"><button class="btn primary small" type="submit" data-do="send-changes">Send to Claude</button><button class="btn link small" type="button" data-cancel="rm-changes-{{ it.id }}">Cancel</button></div>
         </form>
-        <p class="note">Comment on a line, or answer a question, before either: they go with your answer.</p>
+        <p class="note">A comment on a line or an answer to a question reaches Claude as you send it.</p>
       </div>
       {% elif can and latest.changes_at and not latest.agreed_at %}
       <p class="rm-turn" data-changes-asked>{{ state_word("Claude's", "claude") }} <span>You asked for changes: Claude answers each comment here and writes version {{ latest.version + 1 }}.</span></p>
@@ -127,7 +128,7 @@
       {% if open %}
       <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer rm-general" data-general><input type="hidden" name="do" value="comment">
         {% set fld_name %}{% if waits %}A comment on the whole scope, or something to add{% elif not latest %}Something to add, or how you'd like it scoped{% else %}Something to add to this item{% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="3" required maxlength="8000"></textarea>{% endcall %}
-        <div class="row tight"><button class="btn small" type="submit" data-do="comment">{{ "Add comment" if waits else "Add" }}</button><span class="note">{{ "It goes to Claude with your answer to the scope." if waits else "It reaches Claude now." }}</span></div>
+        <div class="row tight"><button class="btn small" type="submit" data-do="comment">{{ "Add comment" if waits else "Add" }}</button><span class="note">{{ "It reaches Claude as you send it." if waits else "It reaches Claude now." }}</span></div>
       </form>{% endif %}
       {% for a in adds %}
       <article class="rm-add panel{{ ' held' if a.held }}" data-addition="{{ a.id }}"{% if a.held %} data-held{% endif %}>

@@ -27,8 +27,8 @@ import urllib.request
 
 ASKDND = os.getenv("ASKDND_URL", "https://askdnd.ai")
 TESTS = ("Server tests", "Browser tests")  # (the checks main's protection asks for; the freeze job is left out: a pause isn't a red test)
-FIELDS = "number,title,headRefName,author,isCrossRepository,autoMergeRequest,mergeStateStatus,headRefOid,statusCheckRollup"
-CLOSED_FIELDS = "number,title,headRefName,author,isCrossRepository,headRefOid,mergedAt,closedAt,mergeCommit"
+FIELDS = "number,title,headRefName,baseRefName,author,isCrossRepository,autoMergeRequest,mergeStateStatus,headRefOid,statusCheckRollup"
+CLOSED_FIELDS = "number,title,headRefName,baseRefName,author,isCrossRepository,headRefOid,mergedAt,closedAt,mergeCommit"
 RECENT = 20  # (how many lately closed pull requests each run reports)
 FAILED = {"failure", "timed_out", "action_required", "startup_failure", "error"}
 
@@ -63,7 +63,7 @@ def row(pr: dict, state: str = "open", closed_at: str | None = None, merge_commi
     login = author.get("login") or ""
     out = {"number": pr["number"], "title": (pr.get("title") or "")[:200], "branch": (pr.get("headRefName") or "")[:200],
            "by_bot": bool(author.get("is_bot")) or login.endswith("[bot]") or login.startswith("app/"), "state": state,
-           "head": (pr.get("headRefOid") or "")[:40]}
+           "head": (pr.get("headRefOid") or "")[:40], "base": (pr.get("baseRefName") or "main")[:200]}
     if state == "open":
         out |= {"tests": tests_of(pr.get("statusCheckRollup")), "merge_state": (pr.get("mergeStateStatus") or "").lower(),
                 "auto_merge": bool(pr.get("autoMergeRequest"))}
@@ -114,6 +114,7 @@ def gather(event: str, payload: dict) -> list[dict]:
     if closed and not (closed.get("head", {}).get("repo") or {}).get("fork"):
         user = closed.get("user") or {}
         rows[closed["number"]] = row({"number": closed["number"], "title": closed.get("title"), "headRefName": closed.get("head", {}).get("ref"),
+                                      "baseRefName": closed.get("base", {}).get("ref"),
                                       "author": {"login": user.get("login"), "is_bot": user.get("type") == "Bot"}, "headRefOid": closed.get("head", {}).get("sha")},
                                      "merged" if closed.get("merged") else "closed", closed_at=closed.get("closed_at"),
                                      merge_commit=closed.get("merge_commit_sha"))

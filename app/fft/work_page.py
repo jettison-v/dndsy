@@ -295,7 +295,7 @@ def board(db: Session) -> dict:
             placed.update(x.id for x in pulls)
             for n, p in enumerate(pulls):
                 key, said, stuck = pull_stage(db, p)
-                cols["shipping"].append(_card(**base | ({"key": f"a{a.id}-p{p.number}"} if n else {}), why=f"Pull request #{p.number}", pr=p.number,
+                cols["shipping"].append(_card(**base | {"kind": _pull_kind(db, p)} | ({"key": f"a{a.id}-p{p.number}"} if n else {}), why=f"Pull request #{p.number}", pr=p.number,
                                               stage=key, stage_said=said, stuck=stuck))
         elif turn == "brett":
             pass  # (its card is in Yours to try, below)
@@ -375,8 +375,8 @@ def glance(db: Session, b: dict) -> dict:
             seen.add(base)
             yours.append(c)
     return {"now": cols["building"] + cols["shipping"], "yours": yours,
-            "live": [_card(_pull_kind(db, p), f"p{p.number}", p.title or f"Pull request #{p.number}", "Live " + _clock(p.live_at), f"https://github.com/{REPO}/pull/{p.number}",
-                           f"Pull request #{p.number}", pr=p.number) for p in live],
+            "live": [_card(_pull_kind(db, p), f"p{p.number}", p.title or f"Pull request #{p.number}", "Live", f"https://github.com/{REPO}/pull/{p.number}",
+                           f"Pull request #{p.number}", pr=p.number, live_at=p.live_at) for p in live],
             "empty": GLANCE_EMPTY}
 
 
@@ -385,14 +385,8 @@ def _pull_kind(db: Session, p: FftPull) -> str:
     if rules.pull_upkeep(p):
         return "upkeep"
     a = db.get(FftArea, p.area_id) if p.area_id else None
-    it = db.get(FftItem, a.item_id if a is not None else p.item_id) if (a is not None and a.item_id) or p.item_id else None
-    return "roadmap" if it is not None and not it.standing else "feedback"
-
-
-def _clock(t: datetime) -> str:
-    from app import config
-
-    return t.astimezone(config.TABLE_TIME).strftime("%-I:%M %p")
+    items = [db.get(FftItem, x) for x in (p.item_id, a.item_id if a is not None else None) if x]  # (its own Roadmap item first: issue 206)
+    return "roadmap" if any(it is not None and not it.standing for it in items) else "feedback"
 
 
 def done(db: Session) -> list[dict]:
@@ -790,7 +784,8 @@ def review_rows(db: Session) -> list[dict]:
     how often, when it's next, its last finished run and its live one."""
     from app.fft import reviews
 
-    live = reviews.live_run(db)
+    lives = {r.review: r for r in db.scalars(select(FftReviewRun).where(FftReviewRun.state.in_(reviews.LIVE)).order_by(FftReviewRun.id.desc()))}
+    # (each review's own run under way: one waiting on Brett past two hours and another running both show; issue 245)
     asked = {r.review: r for r in db.scalars(select(FftReviewRun).where(FftReviewRun.state == "asked"))}
     out = []
     for b in reviews.buckets():
@@ -807,9 +802,10 @@ def review_rows(db: Session) -> list[dict]:
                 next_words = {"phase": "When a phase ends", "on_demand": "When you run it", "off": "Not now"}[how]
             last = db.scalar(select(FftReviewRun).where(FftReviewRun.review == r["key"], FftReviewRun.state.in_(reviews.ENDED))
                              .order_by(FftReviewRun.id.desc()).limit(1))
-            now_run = live if live is not None and live.review == r["key"] else asked.get(r["key"])
+            live = lives.get(r["key"])
+            now_run = live or asked.get(r["key"])
             says = run_words(db, now_run) if now_run else ""
-            behind = asked.get(r["key"]) if now_run is live and live is not None else None
+            behind = asked.get(r["key"]) if live is not None else None
             if behind is not None:  # (another of its own runs waits after this one: said, and Stop on its panel; the review of #535)
                 says += f" · run {behind.id} waits after it"
             rows.append({"r": r, "cadence": reviews.CADENCE_WORDS[how], "slotted": how in reviews.SLOTTED, "next": next_words, "last": last, "run": now_run,
@@ -825,7 +821,7 @@ def run_words(db: Session, run) -> str:
     if run.state == "asked":
         if rules.frozen(db):
             return "Waits: Deploys is Paused, so it starts once you choose another"
-        live = reviews.live_run(db)
+        live = reviews.holding_run(db)
         return f"Waits its turn after {reviews.review(live.review)['title']}" if live is not None else "Starts within minutes while Claude listens, else within the hour"
     if run.state == "waiting":
         q = db.get(FftQuestion, run.question_id) if run.question_id else None

@@ -256,6 +256,21 @@ def test_a_deploy_releases_every_pull_request_merged_up_to_the_version_it_runs(d
     assert {p.number: p.live_at is not None for p in db.scalars(select(FftPull))} == {101: True, 102: True, 103: True, 104: False}
 
 
+def test_only_what_reached_main_goes_live(db):
+    """Issue 248: a pull request merged into another branch (a stacked one, or staging) isn't inside askdnd.ai's
+    version; it goes live with the one that carried its branch into main."""
+    _merged(db, 201, C1, "2026-11-24T01:00:00Z", branch="a12-child", base="a12-parent")
+    _merged(db, 202, "4" * 40, "2026-11-24T01:10:00Z", branch="try", base="staging")
+    _merged(db, 203, C2, "2026-11-24T02:00:00Z", branch="a12-other")
+    assert rules.release_live(db, "askdnd", C2)["live"] == [203]  # (201 and 202 merged earlier, but not into main)
+    _merged(db, 204, C3, "2026-11-24T03:00:00Z", branch="a12-parent")
+    assert rules.release_live(db, "askdnd", C3)["live"] == [204, 201]  # (the parent carried the child into main)
+    assert db.scalar(select(FftPull).where(FftPull.number == 202)).live_at is None
+    _merged(db, 205, "5" * 40, "2026-11-24T04:00:00Z", branch="late", base="a12-parent")  # (merged into the parent's branch after it merged: not in main)
+    _merged(db, 206, "6" * 40, "2026-11-24T05:00:00Z", branch="a12-next")
+    assert rules.release_live(db, "askdnd", "6" * 40)["live"] == [206]
+
+
 def test_a_version_askdnd_doesnt_know_yet_releases_nothing(db):
     """GitHub hasn't reported the merge yet, or it's a local copy or staging: nothing is marked live."""
     _merged(db, 110, C1, "2026-11-24T01:00:00Z")
