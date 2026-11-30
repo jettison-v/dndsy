@@ -821,7 +821,7 @@ def test_every_check_askdnd_sends_the_extension_is_one_it_can_read():
     kinds = set(re.findall(r'^        "(\w+)": \[', src.split("def steps")[1].split("}[kind]")[0], re.M))
     page = open(os.path.join(here, "..", "extension", "askdnd-bridge", "ddb-page.js")).read().split("function pick")[1].split("const same")[0]
     assert all(f"'{k}' in s" in page for k in ddb_fields.EXTENSION_READS)
-    special = {"or", "present", "read", "sum", "count"}  # (every step app/ddb_fields.py `pick` treats specially)
+    special = {"or", "present", "read", "sum", "count", "prefix"}  # (every step app/ddb_fields.py `pick` treats specially)
 
     def unread(st):
         for x in st:
@@ -846,6 +846,66 @@ def test_a_new_familiar_form_is_checked_so_the_extension_can_tell():
     assert (frm, to) == (13, 15) and ddb_fields.pick(before, read) == frm and ddb_fields.pick(after, read) == to
     assert ddb_fields.value(after, "familiar_add:99") == 1  # (askdnd's own reading, as before)
     assert ddb_fields.name({}, "familiar_add:99") == "familiar forms on Extras"
+
+
+MASTERY_SHEET = {  # (Big C (twin)'s Weapon Mastery feat as D&D Beyond holds it, Nov 30: a choice's key grows a part each time it's set)
+    "id": 7, "bonusHitPoints": None, "customItems": [{"id": 37731374, "name": "Beasty Bone"}],
+    "choices": {"feat": [{"id": "3-261841-128040534", "type": 3, "componentId": 1789212, "optionValue": 4496701},
+                         {"id": "3-261842", "type": 3, "componentId": 1789212, "optionValue": None},
+                         {"id": "3-9-1", "type": 3, "componentId": 555, "optionValue": 1}],
+                "choiceDefinitions": [{"id": "1088085227-3", "options": [{"id": 4496701, "label": "Longsword (Sap)"},
+                                                                         {"id": 4496688, "label": "Greataxe (Cleave)"}]}]}}
+
+
+def test_a_weapon_mastery_is_the_weapon_mastery_feats_choice_under_its_key_as_it_is_now():
+    """Roadmap item 19 (recorded Nov 30, docs/plans/2026-11-30-bridge-update-recorded.md): a mastery is one of the Weapon
+    Mastery feat's choices; askdnd names it by the key it starts with, and sends the key D&D Beyond has now."""
+    import copy
+    assert ddb_fields.masteries(MASTERY_SHEET) == ["3-261841", "3-261842"]  # (another feat's choice isn't one)
+    assert ddb_fields.value(MASTERY_SHEET, "mastery:3-261841") == 4496701
+    op = ddb_fields.write(7, "mastery:3-261841", 4496688, MASTERY_SHEET)
+    assert (op["method"], op["path"]) in ddb_fields.WRITES and op["path"].endswith("/feat/choice")
+    assert op["body"] == {"characterId": 7, "id": 1789212, "type": 3, "choiceKey": "3-261841-128040534", "choiceValue": 4496688}
+    assert ddb_fields.write(7, "mastery:3-261842", 4496701, MASTERY_SHEET)["body"]["choiceKey"] == "3-261842"
+    with pytest.raises(ValueError):  # (D&D Beyond doesn't clear one: a slot always holds a weapon once chosen)
+        ddb_fields.write(7, "mastery:3-261841", None, MASTERY_SHEET)
+    shown = copy.deepcopy(MASTERY_SHEET)
+    ddb_fields.put(shown, "mastery:3-261841", 4496688)
+    assert ddb_fields.value(shown, "mastery:3-261841") == 4496688
+    assert ddb_fields.changed(MASTERY_SHEET, "mastery:3-261841", 4496701, 4496688) == "weapon mastery Longsword (Sap) → Greataxe (Cleave)"
+    assert "mastery:3-261842" in ddb_fields.tracked(MASTERY_SHEET)
+
+
+def test_the_hit_point_maximums_bonus_and_a_custom_item_are_the_sheets_own_requests():
+    """Roadmap item 19: Aid's bonus is the sheet's Hit Point Max Modifier (none back to null), and a homebrew item given
+    is a custom item, taken back by its id."""
+    import copy
+    assert ddb_fields.value(MASTERY_SHEET, "hpbonus") == 0
+    op = ddb_fields.write(7, "hpbonus", 5, MASTERY_SHEET)
+    assert op["path"].endswith("/life/hp/bonus") and op["body"] == {"characterId": 7, "bonusHitPoints": 5}
+    assert ddb_fields.write(7, "hpbonus", 0, MASTERY_SHEET)["body"]["bonusHitPoints"] is None
+    assert ddb_fields.show(MASTERY_SHEET, "hpbonus", 5) == "Hit Point maximum bonus +5"
+    give = ddb_fields.write(7, "customitem:Moonblade", 1, MASTERY_SHEET, {"description": "<p>Glows.</p>"})
+    assert (give["method"], give["path"]) in ddb_fields.WRITES and give["method"] == "POST"
+    assert give["body"] | {} == {"characterId": 7, "name": "Moonblade", "description": "<p>Glows.</p>", "quantity": 1, "cost": None, "weight": None, "notes": None}
+    back = ddb_fields.write(7, "customitem:Beasty Bone", 0, MASTERY_SHEET)
+    assert (back["method"], back["body"]) == ("DELETE", {"characterId": 7, "id": 37731374})
+    assert ddb_fields.value(MASTERY_SHEET, "customitem:Beasty Bone") is True and ddb_fields.value(MASTERY_SHEET, "customitem:Moonblade") is False
+    shown = copy.deepcopy(MASTERY_SHEET)
+    ddb_fields.put(shown, "customitem:Moonblade", 1)
+    ddb_fields.put(shown, "customitem:Beasty Bone", 0)
+    assert [x["name"] for x in shown["customItems"]] == ["Moonblade"]
+    with pytest.raises(ValueError):
+        ddb_fields.write(7, "customitem:Moonblade", 0, MASTERY_SHEET)
+
+
+def test_the_extension_sets_no_feat_choice_but_weapon_masterys():
+    """A standing rule (the bridge only makes askdnd's own changes, foundations F2): the extension refuses a feat choice
+    for any feat but Weapon Mastery, whatever the page asks."""
+    from pathlib import Path
+    js = (Path(__file__).parent.parent / "extension/askdnd-bridge/ddb-page.js").read_text()
+    assert f"const WEAPON_MASTERY = {ddb_fields.WEAPON_MASTERY};" in js
+    assert "op.path.endsWith('/feat/choice') && Number(op.body.id) !== WEAPON_MASTERY" in js
 
 
 def ddb_roll(rid="r-1", scope="gameId", kind="check", how="", values=(14,), constant=5, total=19, action="Stealth", target=None):

@@ -1909,6 +1909,10 @@ CONNECTIONS = [
     ("A familiar: here or not, what it is, its name, a new form", ("creature_active", "creature_type", "creature_name", "familiar_add"), ("familiar",), "yes"),
     ("Wild Shape's known forms: one learned, one let go", ("wildshape",), ("wild-shape-forms",), "yes"),
     ("Spells learned: a cantrip swapped, a spell learned or copied into a spellbook", ("learn",), ("learn-spells",), "yes"),
+    # (extension 0.13.0, Roadmap item 19: each gets its live run with the piece that uses it)
+    ("The Hit Point maximum's bonus (Aid)", ("hpbonus",), (), "yes"),
+    ("Weapon masteries changed after a Long Rest", ("mastery",), (), "yes"),
+    ("A homebrew item given from DM Tools (a custom item)", ("customitem",), (), "yes"),
 ]
 
 

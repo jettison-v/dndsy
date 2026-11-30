@@ -35,10 +35,15 @@
     // (0.11.0: a familiar kept in step: switched on or off on its Extras, what it is (type 44, below), its name)
     'PUT /character/v5/creature/status', 'PUT /character/v5/creature',
     // (also 0.11.0, for what's next on the roadmap: adding and removing a creature, learning and unlearning a spell)
-    'POST /character/v5/creature', 'DELETE /character/v5/creature', 'POST /character/v5/spell', 'DELETE /character/v5/spell']);
+    'POST /character/v5/creature', 'DELETE /character/v5/creature', 'POST /character/v5/spell', 'DELETE /character/v5/spell',
+    // (0.13.0, Roadmap item 19: the Hit Point maximum's bonus (Aid), a weapon mastery (the Weapon Mastery feat's choice
+    // only, below), a custom item given and taken back)
+    'PUT /character/v5/life/hp/bonus', 'PUT /character/v5/feat/choice', 'POST /character/v5/custom/item', 'DELETE /character/v5/custom/item']);
   // The only character values askdnd may set: a creature's Armor Class, maximum and what it is (D&D Beyond's CREATURE_AC,
   // CREATURE_HIT_POINTS and CREATURE_TYPE_OVERRIDE)
   const CREATURE_VALUES = new Set([42, 43, 44]);
+  // The only feat whose choice askdnd may set: Weapon Mastery (2024), each mastery one of its choices (app/ddb_fields.py)
+  const WEAPON_MASTERY = 1789212;
   const sheetId = () => (location.pathname.match(/\/characters\/(\d+)/) || [])[1];
   const onSheet = !!sheetId();  // (elsewhere it only makes batches: nothing of the page is heard or changed)
   const post = m => window.postMessage({ askdndBridge: 'from-page', characterId: sheetId(), ...m }, location.origin);
@@ -149,7 +154,10 @@
       else if (s === '*') v = isDict(v) ? Object.values(v).filter(Array.isArray).flat() : null;
       else if (typeof s === 'string') v = isDict(v) ? v[s] : null;
       else if ('read' in s) { const o = {}; for (const k of Object.keys(s.read)) o[k] = pick(v, s.read[k]); v = o; }
-      else if ('sum' in s) {
+      else if ('prefix' in s) {  // [key, start]: the first whose key is start, or starts with it and a "-" (a choice's key)
+        const [k, w] = s.prefix;
+        v = Array.isArray(v) ? (v.find(x => isDict(x) && (String(x[k]) === String(w) || String(x[k]).startsWith(String(w) + '-'))) || null) : null;
+      } else if ('sum' in s) {
         const [where, want, key] = s.sum;
         v = Array.isArray(v) ? v.filter(x => isDict(x) && String(pick(x, where)) === String(want)).reduce((t, x) => t + (x[key] || 0), 0) : null;
       } else {  // the one in a list matching every key given (an id; a character value's type and the creature it's for)
@@ -256,6 +264,7 @@
         if (!WRITES.has(op.method + ' ' + op.path)) throw new Error("That isn't a change askdnd may make.");
         if (String(op.body && op.body.characterId) !== who) throw new Error("A request for a different character.");
         if (op.path.endsWith('/custom/value') && !CREATURE_VALUES.has(Number(op.body.typeId))) throw new Error("That isn't a change askdnd may make.");
+        if (op.path.endsWith('/feat/choice') && Number(op.body.id) !== WEAPON_MASTERY) throw new Error("That isn't a change askdnd may make.");
       }
       const d = await character(who);
       const todo = [], conflicts = [];

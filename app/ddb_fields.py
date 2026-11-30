@@ -52,13 +52,19 @@ WRITES = {("PUT", HP_PATH), ("PUT", f"{CS}/life/death-saves"), ("PUT", f"{CS}/ch
           # a familiar's form, a steed or summon, a Wild Shape form learned; removing one, only a Wild Shape form swapped
           # out after a Long Rest; a spell learned or unlearned at a new level (Warlock, Sorcerer, Bard). Unused until
           # their slices, each request tried on a test sheet first)
-          ("POST", f"{CS}/creature"), ("DELETE", f"{CS}/creature"), ("POST", f"{CS}/spell"), ("DELETE", f"{CS}/spell")}
+          ("POST", f"{CS}/creature"), ("DELETE", f"{CS}/creature"), ("POST", f"{CS}/spell"), ("DELETE", f"{CS}/spell"),
+          # (0.13.0, Roadmap item 19, recorded on the Mini Nov 30, docs/plans/2026-11-30-bridge-update-recorded.md: the
+          # Hit Point maximum's bonus (Aid), a weapon mastery (the Weapon Mastery feat's choice, that feat only), a
+          # custom item given and taken back)
+          ("PUT", f"{CS}/life/hp/bonus"), ("PUT", f"{CS}/feat/choice"), ("POST", f"{CS}/custom/item"), ("DELETE", f"{CS}/custom/item")}
 CREATURE_MAX = 43  # D&D Beyond's AdjustmentTypeEnum.CREATURE_HIT_POINTS: a creature's maximum, set on its sheet
 CREATURE_TYPE = 44  # D&D Beyond's AdjustmentTypeEnum.CREATURE_TYPE_OVERRIDE: what a creature is (a familiar's Celestial…)
 FAMILIAR_GROUP = 2  # D&D Beyond's group for familiars on Extras (Manage Extras › Familiar)
 WILD_SHAPE_GROUP = 13  # D&D Beyond's group for a Druid's known Wild Shape forms (2024; recorded on Levi's seat, Nov 14)
 CREATURE_AC = 42  # D&D Beyond's AdjustmentTypeEnum.CREATURE_AC: a steed's or summon's Armor Class from its spell's level (0.11.0, unused yet)
 MONSTER_TYPES = {"Celestial": 3, "Fey": 8, "Fiend": 9}  # D&D Beyond's monsterTypes (its config), for CREATURE_TYPE
+WEAPON_MASTERY = 1789212  # D&D Beyond's Weapon Mastery feat (2024): each mastery is one of its choices, type 3 (the extension's own matches)
+MASTERY_CHOICE = 3
 VALUES = {"creature_max": CREATURE_MAX, "creature_type": CREATURE_TYPE}  # the character values askdnd may set, by field
 
 
@@ -84,6 +90,9 @@ def pick(data, steps: list):
         elif "count" in s:  # [where, want, where, want…]: how many match them all
             pairs = list(zip(s["count"][::2], s["count"][1::2]))
             v = sum(1 for x in v if isinstance(x, dict) and all(str(pick(x, w)) == str(want) for w, want in pairs)) if isinstance(v, list) else None
+        elif "prefix" in s:  # [key, start]: the first whose key is `start`, or starts with it and a "-" (a choice's key)
+            k, w = s["prefix"]
+            v = next((x for x in v if isinstance(x, dict) and (str(x.get(k)) == str(w) or str(x.get(k)).startswith(f"{w}-"))), None) if isinstance(v, list) else None
         else:
             v = next((x for x in v if _matches(x, s)), None) if isinstance(v, list) else None
     return v
@@ -134,12 +143,19 @@ def steps(field: str) -> list:
         "familiar_add": ["creatures", {"or": []}, {"count": [["definition", "id"], arg, ["groupId"], FAMILIAR_GROUP]}],
         # A Wild Shape form known (Change forms, app/choosing.py; `arg` its monster id): 1 known, 0 not
         "wildshape": ["creatures", {"or": []}, {"count": [["definition", "id"], arg, ["groupId"], WILD_SHAPE_GROUP]}],
+        # The Hit Point maximum's bonus (the sheet's Hit Point Max Modifier; Aid adds to it): none is 0
+        "hpbonus": ["bonusHitPoints", {"or": 0}],
+        # A weapon mastery (`arg` its choice's key, "3-261841": D&D Beyond adds a part each time it's set, so a choice is
+        # found by the key it starts with): the weapon's option id
+        "mastery": ["choices", "feat", {"prefix": ["id", arg]}, "optionValue"],
+        # A custom item by its name (`arg`; a homebrew item given from DM Tools): on the sheet or not
+        "customitem": ["customItems", {"or": []}, {"name": arg}, {"present": True}],
     }[kind]
 
 
 # The steps the extension's own `pick` reads (extension/askdnd-bridge/ddb-page.js: keep the two the same). A field whose
 # steps use one it lacks is sent to the extension as `wire` says (tests/test_ddb_fields.py checks every kind)
-EXTENSION_READS = ("or", "present", "read", "sum")
+EXTENSION_READS = ("or", "present", "read", "sum", "prefix")
 
 
 def wire(field: str, data: dict, before, after) -> tuple[list, object, object]:
@@ -192,6 +208,15 @@ def put(data: dict, field: str, v) -> None:
             known = next((s for s in pool if str(s.get("id")) == entry), None)
             if known:
                 group.setdefault("spells", []).append({**known, "prepared": True})
+        return
+    if kind == "mastery":  # the weapon chosen shows at once
+        row = pick(data, ["choices", "feat", {"prefix": ["id", arg]}])
+        if isinstance(row, dict):
+            row["optionValue"] = v
+        return
+    if kind == "customitem":  # a custom item given shows at once; one taken back is gone
+        rest = [x for x in data.get("customItems") or [] if not (isinstance(x, dict) and x.get("name") == arg)]
+        data["customItems"] = rest + ([{"id": None, "name": arg}] if v else [])
         return
     if kind in VALUES:  # a character value: added, changed, or gone (back to the stat block's)
         rest = [x for x in data.get("characterValues") or [] if not _matches(x, {"typeId": VALUES[kind], "valueId": arg})]
@@ -247,6 +272,7 @@ def tracked(data: dict | None) -> dict:
     fs += [f"pact:{s['level']}" for s in data.get("pactMagic") or [] if isinstance(s, dict)]
     fs += [f"uses:{a['id']}" for a in pick(data, ["actions", "*"]) or [] if isinstance(a, dict) and a.get("limitedUse")]
     fs += [f"spelluse:{s['id']}" for s in pick(data, ["spells", "*"]) or [] if isinstance(s, dict) and (s.get("limitedUse") or {}).get("maxUses")]
+    fs += ["hpbonus"] + [f"mastery:{k}" for k in masteries(data)]
     for i in data.get("inventory") or []:
         if isinstance(i, dict) and i.get("id") is not None:
             fs += [f"{k}:{i['id']}" for k in ("item", "equipped", "container")]
@@ -257,6 +283,27 @@ def tracked(data: dict | None) -> dict:
         if isinstance(c, dict) and c.get("id") is not None and c.get("groupId") not in (1, 13):
             fs += [f"creature:{c['id']}", f"creature_max:{c['id']}"]
     return {f: value(data, f) for f in fs}
+
+
+def masteries(data: dict | None) -> list[str]:
+    """Each weapon mastery's choice key on the sheet, by the key it starts with ("3-261841")."""
+    rows = pick(data or {}, ["choices", "feat"]) or []
+    return [mastery_key(r["id"]) for r in rows if isinstance(r, dict) and str(r.get("componentId")) == str(WEAPON_MASTERY)
+            and r.get("type") == MASTERY_CHOICE and r.get("id")]
+
+
+def mastery_key(choice_id) -> str:
+    """A choice's key as askdnd names it: its first two parts ("3-261841-128040534" is "3-261841")."""
+    return "-".join(str(choice_id).split("-")[:2])
+
+
+def option_label(data: dict | None, option_id) -> str:
+    """A choice option's words on D&D Beyond ("Longsword (Sap)")."""
+    for d in pick(data or {}, ["choices", "choiceDefinitions"]) or []:
+        for o in (d or {}).get("options") or []:
+            if str(o.get("id")) == str(option_id):
+                return o.get("label") or str(option_id)
+    return str(option_id)
 
 
 def creature(data: dict | None, creature_id) -> dict:
@@ -290,7 +337,11 @@ def name(data: dict | None, field: str) -> str:
         row = next((i for i in data.get("inventory") or [] if str((i.get("definition") or {}).get("id")) == arg), {})
         return (row.get("definition") or {}).get("name") or "an item"
     if kind == "familiar_add":
-        return "familiar forms on Extras"  # ("D&D Beyond's familiar forms on Extras changed…")
+        return "familiar forms on Extras"
+    if kind == "mastery":
+        return "weapon mastery"
+    if kind == "customitem":
+        return arg or "a custom item"  # ("D&D Beyond's familiar forms on Extras changed…")
     if kind == "wildshape":
         c = next((c for c in data.get("creatures") or [] if isinstance(c, dict) and str((c.get("definition") or {}).get("id")) == arg), None)
         return f"Wild Shape form {((c or {}).get('definition') or {}).get('name') or arg}"
@@ -318,7 +369,7 @@ def name(data: dict | None, field: str) -> str:
     if kind == "slot":
         return f"{ordinal(int(arg))}-level slots"
     return {"hp": "hit points", "death": "Death Saving Throws", "inspiration": "Heroic Inspiration", "exhaustion": "Exhaustion",
-            "pact": "Pact Magic slots", "coin": COINS.get(arg, "coins")}.get(kind, field)
+            "pact": "Pact Magic slots", "coin": COINS.get(arg, "coins"), "hpbonus": "Hit Point maximum bonus"}.get(kind, field)
 
 
 def text(data: dict | None, field: str, v, max_hit_points: int = 0) -> str:
@@ -330,6 +381,12 @@ def text(data: dict | None, field: str, v, max_hit_points: int = 0) -> str:
         return next((t for t, i in MONSTER_TYPES.items() if i == v), str(v)) if v else "its stat block's"
     if kind == "creature_name":
         return v or "its stat block's"
+    if kind == "mastery":
+        return option_label(data, v) if v else "not chosen"
+    if kind == "customitem":
+        return "on the sheet" if v else "not there"
+    if kind == "hpbonus":
+        return f"+{v}" if v else "none"
     if v is None:
         return "gone" if kind == "item" else "?"
     if kind == "hp":
@@ -455,4 +512,18 @@ def write(ddb_id: int, field: str, v, data: dict | None = None, extra: dict | No
         return req("POST", "inventory/item", equipment=[{
             "containerEntityId": int(where), "containerEntityTypeId": CHARACTER_CONTAINER if str(where) == str(ddb_id) else box.get("entityTypeId"),
             "entityId": int(arg), "entityTypeId": extra.get("entityTypeId"), "quantity": extra.get("quantity", 1)}])
+    if kind == "hpbonus":  # the sheet's Hit Point Max Modifier, as its Hit Points panel sends it (Nov 30, Vi's seat)
+        return req("PUT", "life/hp/bonus", bonusHitPoints=int(v) or None)
+    if kind == "mastery":  # one of the Weapon Mastery feat's choices, under its key as it is now (it changes each time it's set)
+        if not v:
+            raise ValueError("A weapon mastery is changed to another weapon, never to none")
+        row = pick(data, ["choices", "feat", {"prefix": ["id", arg]}]) or {}
+        return req("PUT", "feat/choice", id=WEAPON_MASTERY, type=MASTERY_CHOICE, choiceKey=row.get("id") or arg, choiceValue=int(v))
+    if kind == "customitem":  # a custom item given, or taken back, as Manage Inventory's Custom sends it (Nov 30, Vi's seat)
+        if v:
+            return req("POST", "custom/item", name=arg, description=extra.get("description") or "", quantity=1, cost=None, weight=None, notes=None)
+        row = pick(data, ["customItems", {"name": arg}]) or {}
+        if not row.get("id"):
+            raise ValueError(f"No custom item {arg} on the sheet to take back")
+        return req("DELETE", "custom/item", id=int(row["id"]))
     raise ValueError(f"Not a field the bridge writes: {field}")
