@@ -660,7 +660,7 @@ def test_comments_on_a_mockup_wait_for_an_open_question_and_go_with_the_picks(ad
     doc = "docs/mockups/fft-round-2/index.html"
     pin = {"doc": doc, "x": 0.4, "y": 120, "near": "Split into 3", "words": "Say the count first."}
     first = admin.post("/manage/testing/comments", json=pin | {"words": "Before any question."})  # (issue 266: any page takes a comment)
-    assert first.status_code == 200 and "Each goes to Claude as you add it." in first.text
+    assert first.status_code == 200 and 'data-comment-hint="direct"' in first.text
     sent = db.scalar(select(FftDocComment).where(FftDocComment.words == "Before any question."))
     assert sent.sent_at is not None  # (no open question: nothing to wait for, so it went to Claude at once)
     assert db.scalar(select(FftEvent).where(FftEvent.kind == "doc_comment_sent")) is not None
@@ -671,6 +671,7 @@ def test_comments_on_a_mockup_wait_for_an_open_question_and_go_with_the_picks(ad
     assert 'data-open="yes"' in rail and "Say the count first." in rail and "data-comment-drop" in rail
     c = db.scalar(select(FftDocComment).where(FftDocComment.words == "Say the count first."))
     assert (c.n, c.near, c.sent_at) == (2, "Split into 3", None)
+    assert admin.post("/manage/testing/comments", json=pin | {"doc": "docs/no-such/index.html"}).status_code == 400  # (only a page in Documents)
     other = FftDocComment(doc=doc, n=3, x=0.1, y=10, words="Someone else's", user_id=None)
     db.add(other)
     db.flush()
@@ -698,7 +699,7 @@ def test_send_now_sends_your_comments_before_your_picks(admin, db):
 
     doc = "docs/mockups/fft-round-2/index.html"
     pin = {"doc": doc, "x": 0.4, "y": 120, "near": "Split into 3", "words": "Would a fourth pick change it?"}
-    assert admin.post("/manage/testing/comments/send", json={"doc": doc}).status_code == 409  # (no open question)
+    assert admin.post("/manage/testing/comments/send", json={"doc": doc}).status_code == 200  # (no open question and nothing held: nothing to send, never an error)
     q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=doc)
     db.flush()
     rail = admin.post("/manage/testing/comments", json=pin).text
@@ -716,3 +717,21 @@ def test_send_now_sends_your_comments_before_your_picks(admin, db):
     assert r.json()["comments"] == 1  # (only the one made after Send now went with the picks)
     db.refresh(q)
     assert "And one more." in q.answer_text and "fourth pick" not in q.answer_text
+
+
+def test_held_comments_still_go_when_their_question_closes_another_way(admin, db):
+    """The review of #598: picks saved on claude.ai, an answer or a withdrawal close the question; his held comments
+    still go to Claude with Send now, never stuck."""
+    from app.fft.models import FftDocComment
+
+    doc = "docs/mockups/fft-round-2/index.html"
+    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=doc)
+    db.flush()
+    admin.post("/manage/testing/comments", json={"doc": doc, "x": 0.4, "y": 120, "near": "Split", "words": "Held."})
+    rules.withdraw(db, "claude", q, "Decided in chat")
+    db.flush()
+    rail = admin.post("/manage/testing/comments/send", json={"doc": doc})
+    assert rail.status_code == 200 and 'data-comment-hint="direct"' in rail.text
+    held = db.scalar(select(FftDocComment).where(FftDocComment.words == "Held."))
+    db.refresh(held)
+    assert held.sent_at is not None and held.question_id == q.id

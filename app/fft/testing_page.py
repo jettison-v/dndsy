@@ -1204,6 +1204,10 @@ def comment_add(request: Request, body=web.JsonBody, db: Session = Depends(get_d
     doc, words = str(body.get("doc", ""))[:300], str(body.get("words", "")).strip()[:2000]
     if not words:
         raise HTTPException(400, "Write your comment first.")
+    from app.fft.host import documents
+
+    if documents.find(documents.doc_id(doc)) is None:
+        raise HTTPException(400, "That page isn't in Documents.")
     try:
         x, y = min(max(float(body.get("x", 0)), 0.0), 1.0), max(float(body.get("y", 0)), 0.0)
     except (TypeError, ValueError):

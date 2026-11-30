@@ -2801,9 +2801,14 @@ def comments_sent(db: Session, actor: str, doc: str, user_id: int | None) -> int
     his held comments go to Claude at once, with the mockup's open question, which stays open for his picks. Returns
     how many went (0 when none were waiting)."""
     q = doc_question(db, doc, open_only=True)
-    if q is None:
-        raise RuleError("stale", "This mockup has no open question: its picks are in, and its comments went with them.")
     held = [c for c in held_comments(db, doc, user_id) if c.user_id == user_id]  # (his own: those from claude.ai Claude has read already)
+    if q is None:  # (its question closed another way, picks on claude.ai, an answer or a withdrawal: they still go, the review of #598)
+        last = doc_question(db, doc, open_only=False)
+        for c in held:
+            c.question_id, c.sent_at = (last.id if last else None), now()
+        if held:
+            _event(db, actor, "doc_comment_sent", "doc", 0, doc=doc, n=len(held))
+        return len(held)
     for c in held:
         c.question_id, c.sent_at = q.id, now()
     if held:
@@ -2926,7 +2931,7 @@ def docs_to_check(db: Session, every: bool = False) -> list[dict]:
                                                               or_(FftQuestion.answered_at.is_(None), FftQuestion.answered_at >= since,
                                                                   FftQuestion.created_at >= since))))
     recent |= set(db.scalars(select(FftSentDoc.source).where(FftSentDoc.sent_at >= since)))
-    recent |= set(db.scalars(select(FftDocComment.doc).where(FftDocComment.ext_id != "", FftDocComment.created_at >= since)))
+    recent |= set(db.scalars(select(FftDocComment.doc).where(FftDocComment.created_at >= since)))  # (made on claude.ai or in askdnd)
     reads = doc_reads(db)
     out = []
     for e in documents.library():
