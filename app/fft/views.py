@@ -396,6 +396,8 @@ def event_words(ev) -> str:
         if d.get("what") == "look":
             return "Brett pressed Bring in now: look at claude.ai (feedback.py sync list), then listen again"
         return f"Brett pressed Wake Claude on missed handoff {d.get('key') or '?'} (Development › Handoffs): do its step"
+    if ev.kind == "doc_comment_sent":  # (on a mockup with no open question: straight to Claude, issue 266)
+        return f"Brett commented on {d.get('doc', 'a mockup')} (pin {d.get('n')}): read it with `feedback.py sync out {d.get('doc', '')}` and answer him"
     if ev.kind == "doc_comments_sent":  # (Send now, issue 116: before his picks; their words with `feedback.py sync out <doc>`)
         n = d.get("n") or 0
         return f"Brett sent {n} comment{'s' if n != 1 else ''} on question {ev.thing_id}'s mockup, before his picks ({d.get('doc', '')})"

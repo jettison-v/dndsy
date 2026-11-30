@@ -2810,6 +2810,22 @@ def comments_sent(db: Session, actor: str, doc: str, user_id: int | None) -> int
     return len(held)
 
 
+def comment_add(db: Session, actor: str, doc: str, user_id: int | None, *, page: str, x: float, y: float, near: str,
+                words: str) -> FftDocComment:
+    """A comment pinned on a mockup (issue 24). While its question is open it waits to go with his picks (or Send
+    now); on a page with no open question there are no picks to wait for, so it goes to Claude at once (issue 266,
+    Brett, Nov 30: comment on any page)."""
+    n = (db.scalar(select(func.max(FftDocComment.n)).where(FftDocComment.doc == doc)) or 0) + 1
+    row = FftDocComment(doc=doc, page=page[:300], n=n, x=x, y=y, near=near.strip()[:200], words=words, user_id=user_id)
+    db.add(row)
+    if doc_question(db, doc, open_only=True) is None:
+        last = doc_question(db, doc, open_only=False)
+        row.sent_at, row.question_id = now(), (last.id if last else None)
+        db.flush()
+        _event(db, actor, "doc_comment_sent", "doc", 0, doc=doc, n=row.n)
+    return row
+
+
 def comments_in(db: Session, actor: str, doc: str, comments: list[dict]) -> int:
     """Comments made on claude.ai, brought in: each once (claude.ai's mark), placed by the words it was pinned to. While
     the mockup's question is open they wait to go with the picks, as askdnd's own do; after, they're sent at once."""

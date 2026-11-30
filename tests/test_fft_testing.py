@@ -652,21 +652,26 @@ def test_a_check_reads_goal_first_and_a_round_keeps_to_one_need(admin, db):
 
 
 def test_comments_on_a_mockup_wait_for_an_open_question_and_go_with_the_picks(admin, db):
-    """Issue 24 (Brett's picks, Nov 21): a comment pinned to a mockup needs its open question (it goes with the picks),
-    is his alone to take back while held, and Save my picks sends it with his answer; the layer is on every mockup."""
+    """Issue 24 (Brett's picks, Nov 21): a comment pinned to a mockup waits for its open question's picks, is his alone
+    to take back while held, and Save my picks sends it with his answer; with no question open it goes to Claude at once
+    (issue 266); the layer is on every mockup."""
     from app.fft.models import FftDocComment
 
     doc = "docs/mockups/fft-round-2/index.html"
     pin = {"doc": doc, "x": 0.4, "y": 120, "near": "Split into 3", "words": "Say the count first."}
-    assert admin.post("/manage/testing/comments", json=pin).status_code == 409  # (no open question: nothing to go with)
+    first = admin.post("/manage/testing/comments", json=pin | {"words": "Before any question."})  # (issue 266: any page takes a comment)
+    assert first.status_code == 200 and "Each goes to Claude as you add it." in first.text
+    sent = db.scalar(select(FftDocComment).where(FftDocComment.words == "Before any question."))
+    assert sent.sent_at is not None  # (no open question: nothing to wait for, so it went to Claude at once)
+    assert db.scalar(select(FftEvent).where(FftEvent.kind == "doc_comment_sent")) is not None
     q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=doc)
     db.flush()
     assert admin.post("/manage/testing/comments", json=pin | {"words": " "}).status_code == 400
     rail = admin.post("/manage/testing/comments", json=pin).text
     assert 'data-open="yes"' in rail and "Say the count first." in rail and "data-comment-drop" in rail
-    c = db.scalar(select(FftDocComment))
-    assert (c.n, c.near, c.sent_at) == (1, "Split into 3", None)
-    other = FftDocComment(doc=doc, n=2, x=0.1, y=10, words="Someone else's", user_id=None)
+    c = db.scalar(select(FftDocComment).where(FftDocComment.words == "Say the count first."))
+    assert (c.n, c.near, c.sent_at) == (2, "Split into 3", None)
+    other = FftDocComment(doc=doc, n=3, x=0.1, y=10, words="Someone else's", user_id=None)
     db.add(other)
     db.flush()
     assert admin.post(f"/manage/testing/comments/{other.id}/drop").status_code == 404  # (only your own, while held)
@@ -674,7 +679,7 @@ def test_comments_on_a_mockup_wait_for_an_open_question_and_go_with_the_picks(ad
     assert r.status_code == 200 and r.json()["comments"] == 1
     db.refresh(q)
     db.refresh(c)
-    assert "Comments on the mockup:" in q.answer_text and "Pin 1 (near “Split into 3”): Say the count first." in q.answer_text
+    assert "Comments on the mockup:" in q.answer_text and "Pin 2 (near “Split into 3”): Say the count first." in q.answer_text
     assert c.sent_at is not None and c.question_id == q.id
     assert admin.post(f"/manage/testing/comments/{c.id}/drop").status_code == 404  # (sent: it's in the answer now)
     from app.documents import doc_id
