@@ -123,6 +123,9 @@ async def lifespan(app: FastAPI):
     from app.fft import nudge  # an email to the admins when nobody's listening (app/fft/nudge.py; item 42)
 
     nudging = asyncio.create_task(nudge.loop()) if nudge.enabled() and listener is not None else None
+    from app.fft import push  # a push to a phone when something new reaches For you (app/fft/push.py; item 49)
+
+    pushing = asyncio.create_task(push.loop()) if push.enabled() and listener is not None else None
     from app.fft import sentry_in  # new Sentry errors filed as issues, once a day (app/fft/sentry_in.py; item 42)
 
     filing = asyncio.create_task(sentry_in.loop()) if sentry_in.enabled() and listener is not None else None
@@ -146,7 +149,7 @@ async def lifespan(app: FastAPI):
     yield
     jobs_stop.set()
     await reparsing
-    for task in (listener, reading, mailing, nudging, filing, timing_saved, releasing):
+    for task in (listener, reading, mailing, nudging, pushing, filing, timing_saved, releasing):
         if task:
             task.cancel()
 

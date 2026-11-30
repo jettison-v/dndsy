@@ -13,6 +13,16 @@
   <div class="title-row"><h1>For you</h1></div>{# (an open round's End round is in the status bar and on its card: issue 51, Nov 20, one place each) #}
   <p class="subtitle">Everything waiting on you, and nothing else: what to decide, steps from the Roadmap, and what to try. Only admins can see this page.</p>
   {% with bar = status, back = "foryou" %}{% include "_fft_status.html" %}{% endwith %}
+  {# Pushes to this phone (Roadmap item 49, step 6; app/fft/push.py): on a phone, once askdnd is on its home screen; the
+     box's state (home, off, on) picks its line, app.js sets it from the browser (never its words) #}
+  {% if push_key %}<div class="push-box panel" data-push data-key="{{ push_key }}" data-state="" hidden>
+    <span class="note" data-push-say="home">To get a push when something new reaches For you, add askdnd to this phone's Home Screen (Share › Add to Home Screen) and open it from there.</span>
+    <span class="note" data-push-say="off">Get a push on this phone when something new reaches For you; it opens the card.</span>
+    <span class="note" data-push-say="on">Pushes are on for this phone.</span>
+    <span class="note" data-push-say="blocked">This phone has notifications for askdnd turned off: turn them on in Settings › Notifications › askdnd, then come back here.</span>
+    <button class="btn small primary" type="button" data-push-on>Turn on pushes</button>
+    <button class="btn small" type="button" data-push-off>Turn off</button>
+  </div>{% endif %}
   {% if summary.n %}<p class="note fft-foryou-sum" data-summary><b>{{ summary.n }} {{ "is" if summary.n == 1 else "are" }} your turn</b> · {{ summary.line }}</p>{% endif %}
   <div class="tbx-stack"{% if pick %} data-open-item="/manage/item/{{ pick }}?from={{ from_ | urlencode }}"{% endif %}>
   {% for key, title in sections %}

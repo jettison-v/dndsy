@@ -2204,7 +2204,7 @@ QUIET_THINGS = frozenset({"pull"})  # (kept on the record, never in an inbox: Gi
 # askdnd's own bookkeeping, kept on the record and never in an inbox (item 42's step, Nov 24: the listener woke for
 # "Area 19: unlocked" each time a pull request opened, and for "Page 7: landed" each deploy): a claim taken or let go,
 # and a sent page whose repo copy went live. What Claude must act on reaches it as a gap instead.
-QUIET_KINDS = frozenset({"area_locked", "area_unlocked", "page_landed"})
+QUIET_KINDS = frozenset({"area_locked", "area_unlocked", "page_landed", "push_sent"})  # (a push askdnd sent: on the record only)
 
 
 def heard(e: FftEvent, listener_actor: str) -> bool:

@@ -2,6 +2,7 @@
 Backstage pages on a phone have Workshop's own bottom bar (For you, Development, the Roadmap, Feedback) in place of the
 table's, and no Table rolls or Live pill; a laptop and the table's own pages are as they were."""
 
+SERVER_ENV = {"VAPID_PUBLIC_KEY": "BPub" + "x" * 83, "VAPID_PRIVATE_KEY": "priv" + "y" * 39}  # (pushes on: step 6's box shows)
 SHOWN = "el => !!el && el.checkVisibility()"
 
 
@@ -157,4 +158,21 @@ def test_development_on_a_phone_is_a_glance(people, server):
     admin.page.set_viewport_size({"width": 1280, "height": 800})
     page = admin.open("/manage/work")
     assert not _shown(page, "[data-glance]") and _shown(page, ".tabbar") and _shown(page, "[data-board]")
+    assert not admin.errors, admin.errors
+
+
+def test_for_you_on_a_phone_offers_pushes_once_askdnd_is_on_its_home_screen(people, server, monkeypatch):
+    """Step 6 (Brett's pick N3): on a phone (a touch screen), For you's pushes box says to add askdnd to the Home Screen
+    first, from a browser tab; a laptop has no box. (Turning pushes on needs the real iPhone: tests/test_fft_push.py
+    covers askdnd's side, and the nightly iPhone check the phone's.)"""
+    admin = people("admin")
+    page = admin.page
+    assert admin.open("/manage/for-you").locator("[data-push]").count() == 1  # (the keys set: SERVER_ENV)
+    assert not _shown(page, "[data-push]")  # (a laptop: no box)
+    page.set_viewport_size({"width": 375, "height": 800})
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
+    page = admin.open("/manage/for-you")
+    page.wait_for_function("document.querySelector('[data-push]').dataset.state === 'home'")
+    assert _shown(page, '[data-push] [data-push-say="home"]') and not _shown(page, "[data-push-on]")
     assert not admin.errors, admin.errors

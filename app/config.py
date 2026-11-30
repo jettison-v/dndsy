@@ -72,6 +72,10 @@ DISCUSS_REPO = os.getenv("DISCUSS_REPO", "jettison-v/dndsy").strip()
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 EMAIL_FROM = os.getenv("EMAIL_FROM", "askdnd <noreply@askdnd.ai>")
 DIGEST_HOUR = int(os.getenv("DIGEST_HOUR", "18"))
+# Pushes to a phone (app/fft/push.py; Roadmap item 49): askdnd's own VAPID key pair, made once (scripts/vapid_keys.py)
+# and kept as Railway variables. No keys: no pushes (locally, on staging, and until they're set).
+VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "").strip()
+VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "").strip()
 # Where the table adds the extension: its Chrome Web Store listing (unlisted: only people with this link find it)
 BRIDGE_EXTENSION_URL = "https://chromewebstore.google.com/detail/askdnd-bridge/obpgemimnhngpcckodjkcihiahoaefpl"
 

@@ -33,7 +33,8 @@ MAIN = "Mainmark Harbor"  # anything of Main's, for the DM of another campaign
 PUBLIC = {"/login", "/health", "/auth/google", "/auth/callback", "/dev/login", "/rules/terms.json", "/email/stop",
           "/admin/notes/callback", "/bridge/health", "/help",
           "/heals/waiting", "/manage/counts", "/your-notes/news", "/your-notes/seen",
-          "/api/fft/freeze"}  # (only whether deploys are frozen: GitHub's tests ask it, Nov 19)
+          "/api/fft/freeze",  # (only whether deploys are frozen: GitHub's tests ask it, Nov 19)
+          "/sw.js"}  # (the service worker: a script, as /static's are, fetched by a phone before it signs in; Roadmap item 49)
 
 
 def reading_routes() -> list[tuple[str, dict]]:

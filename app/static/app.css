@@ -1702,6 +1702,12 @@ h2.econ-title::before { content: var(--k-glyph); font-size: .9em; margin-right: 
   .dev-group { display: grid; gap: var(--sp-2); }
   .dev-group > .plabel { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
 }
+/* Pushes to this phone (For you; Roadmap item 49, step 6): its line by its state, its button by whether it's on */
+.push-box { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-3) var(--sp-4); margin-top: var(--sp-3); }
+.push-box > [data-push-say] { flex: 1 1 14rem; min-width: 0; }
+.push-box:not([data-state="home"]) > [data-push-say="home"], .push-box:not([data-state="off"]) > [data-push-say="off"],
+.push-box:not([data-state="on"]) > [data-push-say="on"], .push-box:not([data-state="blocked"]) > [data-push-say="blocked"], .push-box:not([data-state="off"]) > [data-push-on],
+.push-box:not([data-state="on"]) > [data-push-off] { display: none; }
 .bd-card { display: grid; gap: 3px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid var(--kind-upkeep); color: var(--text); text-decoration: none; min-width: 0; }
 .bd-card:hover, .bd-card:focus-visible { border-color: var(--line-strong); background: var(--surface-3); }
 .bd-card[data-kind="feedback"] { border-left-color: var(--kind-feedback); }

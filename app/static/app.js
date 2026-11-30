@@ -537,6 +537,44 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   document.addEventListener('scroll', followMenus, true);
   window.addEventListener('resize', followMenus);
 
+  // Pushes to this phone (For you; Roadmap item 49, step 6; app/fft/push.py): on a phone, once askdnd is on its home
+  // screen, Turn on asks the phone, subscribes with askdnd's key and tells askdnd; Turn off undoes both. The box's state
+  // (home, off, on, blocked) picks what it says; the words are the page's.
+  (() => {
+    const box = document.querySelector('[data-push]');
+    if (!box || !('serviceWorker' in navigator) || !matchMedia('(pointer: coarse)').matches) return;
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const show = state => { box.dataset.state = state; box.hidden = false; };
+    if (!standalone || !('PushManager' in window)) { show('home'); return; }
+    const key = Uint8Array.from(atob(box.dataset.key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - box.dataset.key.length % 4) % 4)), c => c.charCodeAt(0));
+    const ready = navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready);
+    const tell = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) })
+      .then(r => r.json().then(d => { if (!r.ok) throw new Error(d.detail || ''); return d; }));
+    // (on: askdnd is told again, so its record matches the phone's after a failure, a gone phone, or a restored backup)
+    ready.then(reg => reg.pushManager.getSubscription())
+      .then(sub => (sub ? tell('/manage/for-you/push', { subscription: sub.toJSON() }).then(() => show('on'), () => show('off'))
+        : show(Notification.permission === 'denied' ? 'blocked' : 'off'))).catch(() => { box.hidden = true; });
+    box.addEventListener('click', async e => {
+      const on = e.target.closest('[data-push-on]'), off = e.target.closest('[data-push-off]');
+      if (!on && !off) return;
+      try {
+        if (on) {
+          if (await Notification.requestPermission() !== 'granted') { show('blocked'); return; }  // (asked first, straight from the tap: WebKit's rule)
+          const reg = await ready;
+          const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+          const d = await tell('/manage/for-you/push', { subscription: sub.toJSON() }).catch(err => sub.unsubscribe().then(() => { throw err; }));
+          show('on'); toast(d.said, null, 'ok');
+        } else {
+          const reg = await ready;
+          const sub = await reg.pushManager.getSubscription();
+          const d = await tell('/manage/for-you/push/off', { endpoint: sub ? sub.endpoint : '' });
+          if (sub) await sub.unsubscribe();
+          show('off'); toast(d.said, null, 'ok');
+        }
+      } catch (err) { toast(err.message || 'Not done: try again.', null, 'error'); }
+    });
+  })();
+
   // The walkthrough's ticks (Brett's 3A, Nov 17): only to keep your place, kept on this device for the check you're on
   // and cleared once you're on another
   const ticksKept = () => { try { return JSON.parse(sessionStorage.getItem('askdnd-ticks') || '{}'); } catch (e) { return {}; } };

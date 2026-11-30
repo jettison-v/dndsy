@@ -391,6 +391,7 @@ def _render(request: Request, db: Session, user: dict, show: str, open: str):
         "device_need": device if device in NEED_DEVICE else "", "several_needs": len({g.get("need") for g in groups if g["section"] == "try"}) > 1,
         "try_minutes": sum(r.get("minutes") or 0 for g in groups if g["section"] == "try" for r in g["rows"]),
         "me_id": me["id"], "listening": views.listening(db), "here_path": FOR_YOU, "status": status(db),
+        "push_key": config.VAPID_PUBLIC_KEY if push_enabled() else "",  # (pushes to this phone: Roadmap item 49, step 6)
         "toast": request.session.pop("toast", None)})
 
 
@@ -1193,3 +1194,58 @@ def card_prefs(request: Request) -> dict:
 
 
 templates.env.globals["fft_round"] = lambda request: bool(request.session.get(ROUND))
+
+
+# ------------------------------------------------------------------ pushes to a phone (Roadmap item 49, step 6)
+
+
+def push_enabled() -> bool:
+    from app.fft import push
+
+    return push.enabled()
+
+
+@router.get("/sw.js")
+def service_worker():
+    """askdnd's service worker, at the root so it covers every page (app/static/sw.js: pushes only, no caching)."""
+    from pathlib import Path
+
+    from fastapi.responses import Response
+
+    body = (Path(__file__).resolve().parents[1] / "static" / "sw.js").read_text()
+    return Response(body, media_type="text/javascript", headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+@router.post("/manage/for-you/push")
+def push_on(request: Request, body=web.JsonBody, db: Session = Depends(get_db)):
+    """Pushes to this phone: its browser's subscription ({"subscription": {endpoint, keys}}), an admin's own."""
+    from app.fft import push
+
+    user, denied = _admin(request)
+    if denied:
+        return denied
+    body = body if isinstance(body, dict) else {}
+    me = views.person(db, user)
+    if not push.enabled() or me["id"] is None:
+        raise HTTPException(409, "Pushes aren't set up here.")
+    try:
+        push.subscribe(db, me["id"], body.get("subscription") if isinstance(body.get("subscription"), dict) else {}, device_of(request))
+    except rules.RuleError as e:
+        raise HTTPException(400, e.words) from e
+    db.commit()
+    return JSONResponse({"on": True, "said": "Pushes are on for this phone: something new in For you, and it opens the card"},
+                        headers={"Cache-Control": "no-store"})
+
+
+@router.post("/manage/for-you/push/off")
+def push_off(request: Request, body=web.JsonBody, db: Session = Depends(get_db)):
+    """No more pushes to this phone ({"endpoint"}): its own subscription, never another's."""
+    from app.fft import push
+
+    user, denied = _admin(request)
+    if denied:
+        return denied
+    body = body if isinstance(body, dict) else {}
+    push.unsubscribe(db, views.person(db, user)["id"], str(body.get("endpoint") or "")[:2000])
+    db.commit()
+    return JSONResponse({"on": False, "said": "No more pushes to this phone"}, headers={"Cache-Control": "no-store"})
