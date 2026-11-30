@@ -845,6 +845,31 @@ def close(db: Session, actor: str, issue: FftIssue, reason: str, words: str = ""
     _set_issue(db, actor, issue, "closed", "issue_closed", reason=reason)
 
 
+def unclose_same(db: Session, actor: str, issue: FftIssue, target: FftIssue, *, notes: list[FftNote], links: list[int], had: set[int],
+                 made_player: bool, state: str) -> None:
+    """A "same as" close put back exactly (Tidy up's Undo, issue 247: only rules.py changes states): its notes and the
+    links the join made come back to it, the player mark only if the join set it and no player's note is left."""
+    for note in notes:
+        note.issue_id = issue.id
+    for nid in links:
+        link = db.get(FftNoteIssue, (nid, target.id))
+        if link is not None and nid not in had:  # (only the links the join made)
+            db.delete(link)
+        if db.get(FftNoteIssue, (nid, issue.id)) is None:
+            db.add(FftNoteIssue(note_id=nid, issue_id=issue.id))
+    db.flush()
+    if made_player and db.scalar(select(FftNote.id).where(FftNote.issue_id == target.id, FftNote.role != "admin").limit(1)) is None:
+        target.from_player = False
+    issue.same_as_id, issue.close_reason, issue.close_words = None, "", ""
+    _set_issue(db, actor, issue, state, "issue_tidy_undone")
+
+
+def reopen_question(db: Session, actor: str, q: FftQuestion, by: str) -> None:
+    """A withdrawn question open again (Tidy up's Undo): its history and Handoffs see it waiting on Brett."""
+    q.answer_text, q.answered_at, q.answered_by = "", None, None
+    _event(db, actor, "question_reopened", "question", q.id, by=by)
+
+
 def reopen(db: Session, actor: str, issue: FftIssue, by_try: int | None = None) -> None:
     """A closed issue came back: Claude's to fix again, and it says so (`by_try`: the try that saw it again, so a
     correction of that try puts back only what it changed)."""
