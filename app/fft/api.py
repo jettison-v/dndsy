@@ -1052,7 +1052,8 @@ def docs_in(body=web.JsonBody, x_fft_key: str | None = Header(default=None), db:
     if documents.find(documents.doc_id(doc)) is None:
         raise HTTPException(400, "That page isn't in Documents.")
     raw = body.get("comments") if isinstance(body.get("comments"), list) else []
-    rules.doc_read(db, doc)  # (proof the sweep reached this page: Roadmap item 50)
+    if isinstance(body.get("comments"), list):  # (proof the sweep reached this page, under the library's own name: Roadmap item 50)
+        rules.doc_read(db, documents.find(documents.doc_id(doc))["source"])
     added = rules.comments_in(db, actor.name, doc, [c for c in raw[:200] if isinstance(c, dict)])
     from app.fft import handoffs
 

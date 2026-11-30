@@ -226,6 +226,8 @@ def test_pages_in_play_are_read_every_time_and_a_skipped_one_is_a_gap(api, db, m
     from app.fft import quiet, views
 
     monkeypatch.setattr(quiet, "quiet", lambda at: False)
+    monkeypatch.setattr(quiet, "next_look", lambda last, every: last + every)
+    monkeypatch.setattr(rules, "UNREAD_GAPS", True)
     rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
     db.flush()
     checked = api.get("/api/fft/docs/check", headers={"X-Fft-Key": CLAUDE}).json()["docs"]

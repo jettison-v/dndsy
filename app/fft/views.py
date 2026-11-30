@@ -463,7 +463,7 @@ def gaps(db: Session) -> list[dict]:
     out = []
     for d in rules.docs_unread(db):
         out.append({"kind": "unread_page", "thing": "doc", "id": 0, "title": d["title"],
-                    "since": datetime.fromisoformat(d["read_at"]) if d["read_at"] else rules.now(),
+                    "since": d["late_since"],
                     "says": f"Not read on claude.ai {'since ' + d['read_at'][:16] if d['read_at'] else 'yet'}: read its comments and picks, then sync in {d['doc']}."})
     checked = set(db.scalars(select(FftCheckIssue.issue_id).join(FftCheck, FftCheck.id == FftCheckIssue.check_id)
                              .where(FftCheck.retired.is_(False))))

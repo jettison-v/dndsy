@@ -787,7 +787,9 @@ def sync(a) -> None:
         else:
             print(text)
         return
-    data = json.loads(Path(a.file).read_text()) if a.file else {}
+    if not a.file:
+        sys.exit("sync in needs --file: what you read on claude.ai (an empty list of comments when there were none)")
+    data = json.loads(Path(a.file).read_text())
     got = call(a.base, "/docs/in", {"doc": a.doc, "comments": data.get("comments", []), "picks": data.get("picks")})
     print(f"Brought in {got['comments']} comment{'s' if got['comments'] != 1 else ''} from claude.ai; picks: {got['picks']}")
 
