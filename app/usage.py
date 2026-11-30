@@ -39,6 +39,7 @@ FEATURES: list[tuple[str, str]] = [
     (r"^/characters/\{character_id\}/items/", "Inventory"),
     (r"^/characters/\{character_id\}/(prepare|spells/prepare)$", "Preparing spells"),
     (r"^/characters/\{character_id\}/wild-shape", "Wild Shape"),
+    (r"^/characters/\{character_id\}/weapon-masteries", "Weapon masteries"),
     (r"^/characters/\{character_id\}/bring/", "Items that bring a creature"),
     (r"^/characters/\{character_id\}/creatures/", "Your creatures"),
     (r"^/characters/\{character_id\}/ready", "Ready"),
