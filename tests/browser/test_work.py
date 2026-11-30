@@ -194,12 +194,12 @@ def test_the_usage_windows_fields_stay_inside_it(people, server):
     page = admin.open("/manage/work")
     for width in (1280, 375):
         page.set_viewport_size({"width": width, "height": 800})
-        page.locator("[data-usage-menu] > summary").click()
+        page.evaluate("document.querySelector('[data-usage-menu]').open = true")  # (open at each width, never toggled shut)
+        page.locator("[data-usage-menu] select[name=game_day]").wait_for()
         page.evaluate("""() => { const s = document.querySelector('[data-usage-menu] select[name=game_day]');
           s.options[0].textContent = 'The usual night (Wednesday)'; }""")  # (the longest choice a table can have)
         spill = page.evaluate("""() => { const m = document.querySelector('[data-usage-menu] .fft-usage-menu').getBoundingClientRect();
           return [...document.querySelectorAll('[data-usage-menu] .fft-usage-form :is(input, select)')].filter(e => e.type !== 'hidden')
             .filter(e => { const r = e.getBoundingClientRect(); return r.right > m.right + 0.5 || r.left < m.left - 0.5; }).map(e => e.name); }""")
         assert spill == [], f"at {width}px these run past the window: {spill}"
-        page.keyboard.press("Escape")
     assert not admin.errors, admin.errors
