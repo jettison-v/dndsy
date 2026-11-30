@@ -1163,13 +1163,14 @@ def comment_on_scope(db: Session, actor: str, item: FftItem, words: str, on_line
         text = scope_line(sc, on_line)
         if text is None:
             raise RuleError("bad", "That line isn't in this version.")
-    held = waits_on_brett(sc)
-    if on_line.startswith("q:") and held:
-        old = db.scalar(select(FftAddition).where(FftAddition.item_id == item.id, FftAddition.held.is_(True), FftAddition.on_line == on_line,
+    held = False  # (sent at once: Roadmap item 51, Brett's scope v4, Nov 30; his comment on R51 sat unsent behind a press he didn't make)
+    if on_line.startswith("q:"):  # (an answer Claude hasn't answered yet: a second replaces it, an empty one takes it back)
+        old = db.scalar(select(FftAddition).where(FftAddition.item_id == item.id, FftAddition.answer == "", FftAddition.on_line == on_line,
                                                   FftAddition.on_version == sc.version))
         if old is not None:
             if words.strip():
-                old.words = words.strip()[:8000]
+                old.words, old.held = words.strip()[:8000], False
+                _event(db, actor, "item_addition", "item", item.id, addition=old.id, where="askdnd", on=on_line)
             else:
                 db.delete(old)
             db.flush()
@@ -1218,7 +1219,9 @@ def ask_changes(db: Session, actor: str, item: FftItem, words: str = "", user_id
         a = FftAddition(item_id=item.id, words=words.strip()[:8000], where="askdnd", user_id=user_id, on_version=sc.version, held=True)
         db.add(a)
         db.flush()
-    if not _send_held(db, actor, item) and sc.changes_at is None:
+    said = db.scalar(select(FftAddition.id).where(FftAddition.item_id == item.id, FftAddition.on_version == sc.version,
+                                                  FftAddition.where == "askdnd").limit(1)) is not None  # (his comments on it, sent as he wrote them)
+    if not _send_held(db, actor, item) and not said and sc.changes_at is None:
         raise RuleError("bad", "Say what to change: comment on a line, or write it here.")
     sc.changes_at = now()
     _event(db, actor, "item_changes", "item", item.id, version=sc.version)

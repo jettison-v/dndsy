@@ -217,8 +217,7 @@ def change(request: Request, item_id: int, do: str = Form(...), words: str = For
             said = "Added: Claude answers it here and writes the scope's next version"
         elif do == "comment":
             a = rules.comment_on_scope(db, actor, it, words, on[:12], user_id=me["id"])
-            said = ("Kept: it goes to Claude with your answer to the scope" if a is not None and a.held else
-                    "Answer taken back" if a is None else "Sent to Claude: it answers here")
+            said = "Answer taken back" if a is None else "Sent to Claude: it answers here"
         elif do == "drop":
             a = db.get(FftAddition, addition)
             if a is None or a.item_id != it.id:
