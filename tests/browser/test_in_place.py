@@ -118,6 +118,7 @@ def test_a_count_never_blinks_through_a_press(people, server, browser_db):
         area = conn.execute(text("INSERT INTO fft_areas (item_id, key, title, place, workspace_id) VALUES (:i, '', 'Feedback and Testing', 1, 1) RETURNING id"), {"i": item}).scalar()
         cid = conn.execute(text("INSERT INTO fft_checks (title, version, devices, minutes, place, preflight, area_id, workspace_id) VALUES ('A check', 1, CAST(:d AS jsonb), 2, 1, 'passed', :a, 1) RETURNING id"), {"d": json.dumps(["laptop"]), "a": area}).scalar()
         conn.execute(text("INSERT INTO fft_check_versions (check_id, version, path, steps, expect, why, workspace_id) VALUES (:c, 1, '/party', CAST(:s AS jsonb), 'It shows.', '', 1)"), {"c": cid, "s": json.dumps(["Look."])})
+        conn.execute(text("INSERT INTO fft_issues (area_id, title, state, workspace_id) VALUES (:a, 'Something to fix', 'to_fix', 1)"), {"a": area})  # (Claude's work too: in Your order, issue 200)
     engine.dispose()
     admin = people("admin")
     page = admin.open("/manage/work?tab=queue")
