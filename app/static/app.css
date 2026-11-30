@@ -4692,9 +4692,9 @@ details.cc-goal[open] > summary { margin-bottom: var(--sp-1); }
   .check-card .walk > li.at .walk-do { font-size: var(--fs-md); color: var(--text-strong); }
   .cc-stepper { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
   .cc-see { display: inline-flex; justify-self: start; }
-  .check-card .cc-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+  .check-card .cc-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--sp-2); }  /* (side by side, or stacked where two won't fit: a label never wraps) */
   .check-card .cc-acts [data-do="passed"], .check-card .cc-acts [data-do="skip"] { grid-column: 1 / -1; }  /* (their forms are display: contents) */
-  .check-card .cc-acts .btn { width: 100%; justify-content: center; min-height: var(--control-h); padding-inline: var(--sp-2); white-space: normal; text-align: center; }  /* (a narrow card wraps a label, never cuts it) */
+  .check-card .cc-acts .btn { width: 100%; justify-content: center; min-height: var(--control-h); padding-inline: var(--sp-2); }
   .check-card .cc-acts [data-do="cant"] { border: 1px solid var(--line); background: var(--surface-2); color: var(--text); }
   .check-card .cc-acts .cc-gap { display: none; }
   .check-card .cc-acts [data-do="next"] { grid-column: 1 / -1; }  /* (a failed try's card: Next check → across it) */  /* (a button beside Something's wrong…, as drawn) */
