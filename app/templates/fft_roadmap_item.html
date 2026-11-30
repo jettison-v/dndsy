@@ -55,7 +55,8 @@
   <div id="t-scope" role="tabpanel"{% if tab != "scope" %} hidden{% endif %}>
   {# Reviewing a scope (issue 54, Brett's picks Nov 20, docs/mockups/roadmap-scope-review/): comment on any line or the
      whole of it, answer its open questions in place (Claude's suggestion a press away), then Scope looks right or Needs
-     changes…; what he wrote is held, his own, until he answers, and goes to Claude with it. #}
+     changes…; what he writes reaches Claude as he writes it (Roadmap item 51, scope v4, Nov 30: held until he answered,
+     his comment on R51 sat unsent). #}
   {% set can = shown and latest and shown.version == latest.version and open %}
   {% macro line(key, text, can, on_lines) %}
   {% set mine = on_lines.get(key, []) %}
@@ -111,7 +112,7 @@
           <span class="note" data-held="{{ held | length }}">Goes with it: {% if nc %}{{ nc }} comment{{ "s" if nc != 1 }}{% endif %}{% if nc and nq %} and {% endif %}{% if nq %}{{ nq }} answer{{ "s" if nq != 1 }}{% endif %}</span>{% endif %}
         </div>
         <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer fb-fold" id="rm-changes-{{ it.id }}" hidden><input type="hidden" name="do" value="changes"><input type="hidden" name="seen" value="{{ shown.version }}">
-          {% set fld_name %}What's missing or wrong{% if held %} (beyond your comments){% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="3" maxlength="8000"{% if not held %} required{% endif %}></textarea>{% endcall %}
+          {% set fld_name %}What's missing or wrong{% if held or commented %} (beyond your comments){% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="3" maxlength="8000"{% if not held and not commented %} required{% endif %}></textarea>{% endcall %}
           <div class="row tight"><button class="btn primary small" type="submit" data-do="send-changes">Send to Claude</button><button class="btn link small" type="button" data-cancel="rm-changes-{{ it.id }}">Cancel</button></div>
         </form>
         <p class="note">Comment on a line, or answer a question, before either: they go with your answer.</p>

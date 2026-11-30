@@ -190,7 +190,7 @@ def item(request: Request, item_id: int, tab: str = "scope", ver: int = 0, db: S
     return templates.TemplateResponse(request, "fft_roadmap_item.html", {
         "usage": {"so_far": so_far, "estimate": estimate} if so_far is not None or estimate else None,
         "it": it, "r": r, "tab": tab, "tabs": TABS, "scopes": scopes, "shown": shown, "latest": latest,
-        "line_comments": lines, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "waits": rules.waits_on_brett(latest) and it.section in rules.ROADMAP_SECTIONS,
+        "line_comments": lines, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": rules.waits_on_brett(latest) and it.section in rules.ROADMAP_SECTIONS,
         "open": it.section in rules.ROADMAP_SECTIONS,
         "adds": adds, "steps": steps, "plans": plans, "pages": pages(db, it), "page_answers": page_answers(db, it), "section_said": SECTION_SAID, "sections": rules.ROADMAP_SECTIONS,
         "events": [(e, views.event_words(e), work_page._who(db, e.actor, who)) for e in events],
@@ -217,8 +217,7 @@ def change(request: Request, item_id: int, do: str = Form(...), words: str = For
             said = "Added: Claude answers it here and writes the scope's next version"
         elif do == "comment":
             a = rules.comment_on_scope(db, actor, it, words, on[:12], user_id=me["id"])
-            said = ("Kept: it goes to Claude with your answer to the scope" if a is not None and a.held else
-                    "Answer taken back" if a is None else "Sent to Claude: it answers here")
+            said = "Answer taken back" if a is None else "Sent to Claude: it answers here"
         elif do == "drop":
             a = db.get(FftAddition, addition)
             if a is None or a.item_id != it.id:
