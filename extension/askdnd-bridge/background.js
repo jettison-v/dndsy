@@ -280,7 +280,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     // askdnd follows only
     if (m.type === 'vtt-fight') {
       const game = gameOf(sender.tab && sender.tab.url);
-      if (game && (await followed().catch(() => [])).includes(game)) return api('POST', '/bridge/fight/' + game, { fight: m.fight }).catch(() => {});
+      if (game && (await followed().catch(() => [])).includes(game)) return api('POST', '/bridge/fight/' + game, { fight: m.fight, page: m.page, n: m.n }).catch(() => {});
       return;
     }
     const here = ddbIdOf(sender.tab && sender.tab.url);  // the rest come from a D&D Beyond sheet

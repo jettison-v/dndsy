@@ -289,12 +289,58 @@ def test_a_fight_report_that_arrived_earlier_and_finished_later_never_undoes_a_n
     assert fight.heard(db, table, waiting, arrived=3.0) is True and table.fight["waiting"]  # (a newer one always counts)
 
 
+def test_numbered_fight_reports_keep_their_page_order_whatever_order_they_arrive_and_finish(player, db, table):
+    """Issue 75 (the bridge from 0.13.0): each VTT page numbers its reports. A quick double Next turn, or End Combat right
+    behind a turn, sent together: the older is dropped whichever arrived or got the lock first; another page's numbers
+    are its own; a report with no number goes by when it arrived, as before."""
+    first, second = heard(cole_ini=17.5, waiting=False, active="t-cole"), heard(cole_ini=17.5, waiting=False, active="t-owl")
+    # (the newer arrived first but got the lock second: it still counts, by its number)
+    assert fight.heard(db, table, first, arrived=2.0, page="pageA", n=1) is True
+    assert fight.heard(db, table, second, arrived=1.0, page="pageA", n=2) is True
+    assert next(x for x in table.fight["order"] if x.get("active"))["key"] == "t-owl"
+    # (the older got the lock last: dropped)
+    assert fight.heard(db, table, first, arrived=3.0, page="pageA", n=1) is False
+    assert next(x for x in table.fight["order"] if x.get("active"))["key"] == "t-owl"
+    # (End Combat right behind a turn, numbered: the turn behind it never brings the fight back)
+    assert fight.heard(db, table, None, arrived=4.0, page="pageA", n=4) is True and not table.fight
+    assert fight.heard(db, table, second, arrived=5.0, page="pageA", n=3) is False and not table.fight
+    # (another page counts its own)
+    assert fight.heard(db, table, first, arrived=6.0, page="pageB", n=1) is True and table.fight
+    # (through the bridge's own route, as the extension sends it)
+    r = player.post(f"/bridge/fight/{GAME}", json={"fight": second, "page": "pageB", "n": 1})
+    assert r.json()["changed"] is False  # (the same number again from that page: not newer)
+
+
+def test_across_pages_end_combat_and_start_combat_still_hold_for_numbered_reports(db, table):
+    """The review of #582: page numbers order one page's reports only. The DM's page and a player's page both report:
+    a player's turn sent before End Combat never brings the fight back, a player's "waiting" never undoes the DM's Start
+    Combat, and a mix with an older extension's unnumbered report keeps the same rules."""
+    turn, waiting = heard(cole_ini=17.5, waiting=False, active="t-cole"), heard(cole_ini=17.5)
+    assert fight.heard(db, table, turn, arrived=1.0, page="dm", n=1) is True
+    assert fight.heard(db, table, None, arrived=3.0, page="dm", n=2) is True and not table.fight  # (End Combat)
+    assert fight.heard(db, table, turn, arrived=2.0, page="player", n=7) is False and not table.fight  # (sent before it)
+    assert fight.heard(db, table, waiting, arrived=10.0, page="dm", n=3) is True and table.fight["waiting"]
+    started = heard(cole_ini=17.5, waiting=False, active="t-cole")
+    assert fight.heard(db, table, started, arrived=10.5, page="dm", n=4) is True and not table.fight.get("waiting")
+    assert fight.heard(db, table, waiting, arrived=10.4, page="player", n=8) is False  # (Start Combat holds across pages)
+    assert fight.heard(db, table, waiting, arrived=10.45) is False and not table.fight.get("waiting")  # (and unnumbered)
+
+
+def test_only_a_campaigns_last_few_pages_are_remembered(db, table):
+    """The review of #582: every reload is a new page, and any table member could send new page ids; askdnd keeps the
+    last few pages per campaign, so the record never grows without end."""
+    for i in range(fight.PAGES_KEPT + 5):
+        fight.heard(db, table, heard(cole_ini=10 + i, waiting=False, active="t-cole"), arrived=float(i), page=f"p{i}", n=1)
+    assert sum(1 for k in fight._told if k[0] == table.id) == fight.PAGES_KEPT
+    assert (table.id, f"p{fight.PAGES_KEPT + 4}") in fight._told and (table.id, "p0") not in fight._told
+
+
 def test_the_bridge_orders_fight_reports_by_when_each_reached_askdnd(player, db, table, monkeypatch):
     """Issue 70: the order is when the request reached the server, not when a worker got the fight's lock."""
     came, began = [], []
     real, who = fight.heard, ddb_bridge._signed_in
     monkeypatch.setattr(ddb_bridge, "_signed_in", lambda *a: began.append(time.monotonic()) or who(*a))
-    monkeypatch.setattr(fight, "heard", lambda *a, arrived=None: came.append(arrived) or real(*a, arrived=arrived))
+    monkeypatch.setattr(fight, "heard", lambda *a, arrived=None, **kw: came.append(arrived) or real(*a, arrived=arrived, **kw))
     player.post(f"/bridge/fight/{GAME}", json={"fight": heard()})
     player.post(f"/bridge/fight/{GAME}", json={"fight": heard(cole_ini=9, waiting=False, active="t-e1")})
     player.post(f"/bridge/fight/{GAME}", json={"closed": True})

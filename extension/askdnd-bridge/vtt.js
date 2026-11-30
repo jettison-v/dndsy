@@ -41,10 +41,15 @@
     root.innerHTML = `<style>${CSS}</style><div class="badge" role="status" title="askdnd hears this fight's order and turns; on the DM's page it sets the initiative numbers rolled or dragged in askdnd, and changes nothing else here"><span class="dot"></span><span class="logo">askdnd</span><span>${text}</span></div>`;
   }
   let heard = false;  // (a fight told while askdnd couldn't be reached is told again once it can)
+  // Each fight report is numbered on this page (0.13.0; issue 75): sent together, a quick double Next turn or End Combat
+  // right behind a turn can reach askdnd in either order, and askdnd keeps the newest by its number
+  const page = Math.random().toString(36).slice(2, 10);
+  let told = 0;
+  const fightOf = f => ({ type: 'vtt-fight', fight: f, gameId: gameId(), page, n: ++told });
   window.addEventListener('message', e => {
     if (e.source !== window || !e.data || e.data.askdndBridge !== 'from-vtt') return;
     if (e.data.type === 'fight') { last = e.data.fight; heard = true; draw(); }
-    send({ ...e.data, type: 'vtt-' + e.data.type, gameId: gameId() });
+    send(e.data.type === 'fight' ? fightOf(e.data.fight) : { ...e.data, type: 'vtt-' + e.data.type, gameId: gameId() });
   });
   // Initiative numbers askdnd wants set (the DM's page only gets any): handed to vtt-page.js, which sends them
   let ticking = null;
@@ -65,7 +70,7 @@
     draw();
     if (!follows || was) return;
     tick();
-    if (heard) send({ type: 'vtt-fight', fight: last, gameId: gameId() });
+    if (heard) send(fightOf(last));
   });
   try {
     chrome.runtime.onMessage.addListener(m => {
