@@ -31,9 +31,12 @@ def test_an_item_moves_between_sections_by_drag_or_menu_without_a_reload(people,
     page.locator(f'tr[data-item="{b}"] .rm-move > summary').click()
     page.locator(f'tr[data-item="{b}"] [data-move-to="next"]').click()
     page.wait_for_function(f"document.querySelector('tr[data-item=\"{b}\"]').closest('tbody').dataset.section === 'next'")
-    # (a drag from Now into Next: the grip onto the lower half of Next's row)
+    # (a drag from Now into Next: the grip onto the lower half of Next's row, once the page's new copy is in)
+    page.wait_for_function("!document.documentElement.dataset.pressing")
     target = page.locator(f'tr[data-item="{b}"]')
+    target.wait_for(state="visible")
     box = target.bounding_box()
+    assert box, "Next's row has no box"
     page.locator(f'tr[data-item="{a}"] .wk-grip .grip').drag_to(target, target_position={"x": 40, "y": box["height"] - 4})
     page.wait_for_function(f"document.querySelector('tr[data-item=\"{a}\"]').closest('tbody').dataset.section === 'next'")
     engine = create_engine(browser_db[0])
