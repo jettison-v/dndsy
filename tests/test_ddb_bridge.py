@@ -866,7 +866,8 @@ def test_a_weapon_mastery_is_the_weapon_mastery_feats_choice_under_its_key_as_it
     op = ddb_fields.write(7, "mastery:3-261841", 4496688, MASTERY_SHEET)
     assert (op["method"], op["path"]) in ddb_fields.WRITES and op["path"].endswith("/feat/choice")
     assert op["body"] == {"characterId": 7, "id": 1789212, "type": 3, "choiceKey": "3-261841-128040534", "choiceValue": 4496688}
-    assert ddb_fields.write(7, "mastery:3-261842", 4496701, MASTERY_SHEET)["body"]["choiceKey"] == "3-261842"
+    unset = ddb_fields.write(7, "mastery:3-261842", 4496701, MASTERY_SHEET)
+    assert unset["body"]["choiceKey"] == "3-261842"
     with pytest.raises(ValueError):  # (a mastery no longer on the sheet: never written by its short key)
         ddb_fields.write(7, "mastery:3-777", 4496701, MASTERY_SHEET)
     with pytest.raises(ValueError):  # (D&D Beyond doesn't clear one: a slot always holds a weapon once chosen)
@@ -885,7 +886,8 @@ def test_the_hit_point_maximums_bonus_and_a_custom_item_are_the_sheets_own_reque
     assert ddb_fields.value(MASTERY_SHEET, "hpbonus") == 0
     op = ddb_fields.write(7, "hpbonus", 5, MASTERY_SHEET)
     assert op["path"].endswith("/life/hp/bonus") and op["body"] == {"characterId": 7, "bonusHitPoints": 5}
-    assert ddb_fields.write(7, "hpbonus", 0, MASTERY_SHEET)["body"]["bonusHitPoints"] is None
+    none = ddb_fields.write(7, "hpbonus", 0, MASTERY_SHEET)
+    assert none["body"]["bonusHitPoints"] is None
     assert ddb_fields.show(MASTERY_SHEET, "hpbonus", 5) == "Hit Point maximum bonus +5"
     give = ddb_fields.write(7, "customitem:Moonblade", 1, MASTERY_SHEET, {"description": "<p>Glows.</p>"})
     assert (give["method"], give["path"]) in ddb_fields.WRITES and give["method"] == "POST"
