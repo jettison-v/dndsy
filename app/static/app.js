@@ -566,6 +566,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     ticks.forEach((t, i) => t.closest('li').classList.toggle('at', i === at));
     const n = cc.querySelector('[data-cc-at]');
     if (n) n.textContent = String(at + 1);
+    cc.dataset.step = String(at + 1);  // (the step it's on, as a marker: tests read it, never its words)
     const next = cc.querySelector('[data-cc-next]'), back = cc.querySelector('[data-cc-back]');
     if (next) next.disabled = at >= ticks.length - 1;
     if (back) back.disabled = at <= 0;
