@@ -966,7 +966,8 @@ def review_undo(request: Request, run_id: int, change: int = Form(0), db: Sessio
             tidy.undo(db, actor, ev)
             said = "Undone: it's back as it was"
         else:
-            said = f"Undone: {tidy.undo_all(db, actor, run)} back as they were"
+            n, kept = tidy.undo_all(db, actor, run)
+            said = f"Undone: {n} back as they were" + (f"; {len(kept)} moved on since, left as they are" if kept else "")
     except rules.RuleError as e:
         request.session["toast"] = web.notice(e.words, "warn")
         return RedirectResponse("/manage/work?tab=scheduled", status_code=303)

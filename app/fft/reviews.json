@@ -173,9 +173,10 @@
    "cadence": "nightly",
    "launch": "now",
    "limit": 30,
+   "session": true,
    "skip_unchanged": false,
    "gets": "What's done, replaced or forgotten, tidied with Undo on each change, and what only you may close proposed in For you",
-   "does": "Goes through what's still open (issues, checks, questions, Roadmap steps and items): retires a check something newer replaced, withdraws a question of Claude's that was decided elsewhere, joins two issues about the same thing, ticks a Roadmap step a merged pull request did; each with why and its evidence, each undoable. Closing an issue or moving a Roadmap item it only proposes, as one list in For you.",
+   "does": "Goes through what's still open (issues, checks, questions, Roadmap steps and items): retires a check something newer replaced, withdraws a mockup's question that was decided elsewhere, joins an issue still to fix into an older one about the same thing, ticks a step of Claude's a merged pull request did; each with why and its evidence, each undoable while it's as Tidy up left it. Closing an issue or moving a Roadmap item it only proposes, as one list in For you.",
    "built_from": "Brett, Nov 30 (Roadmap item 53): \"review any outstanding Feedback, Roadmap, Checks, etc., and determine if items are superseded, irrelevant, already done … it should output something that can easily be reviewed and restored\"; his picks A, A, A on Tidy Up"
   }
  ]

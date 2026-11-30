@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.fft import rules, tidy
-from app.fft.models import FftEvent, FftNote, FftStep
+from app.fft.models import FftEvent, FftNote, FftNoteIssue, FftStep
 from app.importer import import_bundle
 from tests.table_setup import BUNDLE
 
@@ -30,11 +30,15 @@ def test_each_change_is_kept_with_what_undoes_it(db):
     run = _run(db)
     issue = rules.new_issue(db, "claude", "Short Rest restores slots")
     check = rules.write_check(db, "claude", title="Short Rests keep slots", steps=["Press [Short Rest]."], expect="Slots stay spent.", issue_ids=[issue.id])
+    rules.write_check(db, "claude", title="Short Rests keep slots, again", steps=["Press [Short Rest]."], expect="Slots stay spent.", issue_ids=[issue.id])
     older = rules.new_issue(db, "claude", "Sync waits for a reload")
     newer = rules.new_issue(db, "claude", "Sync's states don't move")
     note = FftNote(text="Sync is stuck", kind="problem", role="admin", first_name="Brett", issue_id=newer.id, state="filed")
-    db.add(note)
-    q = rules.ask(db, "claude", about="issue", about_id=older.id, text="Which way?")
+    shared = FftNote(text="Sync and more", kind="problem", role="admin", first_name="Brett", issue_id=None, state="filed")
+    db.add_all([note, shared])
+    db.flush()
+    db.add_all([FftNoteIssue(note_id=shared.id, issue_id=newer.id), FftNoteIssue(note_id=shared.id, issue_id=older.id)])
+    q = rules.ask(db, "claude", about="document", about_id=None, text="Which way?", doc_path="docs/mockups/tidy-up/index.html")
     it = rules.new_idea(db, "claude", "The table", section="now")
     st = FftStep(item_id=it.id, text="Weapon masteries", whose="claude", place=1)
     db.add(st)
@@ -47,10 +51,11 @@ def test_each_change_is_kept_with_what_undoes_it(db):
     db.flush()
     assert check.retired and q.answered_at is not None and newer.state == "closed" and note.issue_id == older.id and st.done_at is not None
     assert [c["act"] for c in tidy.changes(db, run)] == ["retire", "withdraw", "join", "tick"]
-    assert tidy.undo_all(db, "user:1", run) == 4
+    assert tidy.undo_all(db, "user:1", run) == (4, [])
     db.flush()
     assert not check.retired and q.answered_at is None and older.state == was
-    assert newer.state != "closed" and newer.same_as_id is None and note.issue_id == newer.id and st.done_at is None
+    assert newer.state == "to_fix" and newer.same_as_id is None and note.issue_id == newer.id and st.done_at is None
+    assert db.get(FftNoteIssue, (shared.id, older.id)) is not None and db.get(FftNoteIssue, (shared.id, newer.id)) is not None  # (a link the older had stays)
     assert all(c["undone"] for c in tidy.changes(db, run))
     with pytest.raises(rules.RuleError):
         tidy.undo(db, "user:1", db.get(FftEvent, tidy.changes(db, run)[0]["id"]))  # (once)
@@ -75,6 +80,7 @@ def test_it_never_does_what_is_bretts_and_refuses_what_undo_cannot_put_back(db):
 def test_proposals_wait_in_for_you_and_brett_does_them_together(db, admin):
     run = _run(db)
     issue = rules.new_issue(db, "claude", "Apply to… flakes")
+    issue.state = "ready"
     it = rules.new_idea(db, "claude", "Practice build", section="now")
     db.flush()
     a = tidy.propose(db, "claude", run, "close", f"i{issue.id}", "Its fix is live and its check passed twice")
@@ -82,10 +88,10 @@ def test_proposals_wait_in_for_you_and_brett_does_them_together(db, admin):
     db.flush()
     page = admin.get("/manage/for-you").text
     assert 'data-tidy-proposals="2"' in page and 'data-do="tidy-do"' in page
-    admin.post("/manage/for-you/tidy", data={"do": "do", "ids": [a.id]})  # (he unticked the move)
+    admin.post("/manage/for-you/tidy", data={"do": "do", "ids": [a.id], "shown": [a.id, b.id]})  # (he unticked the move)
     assert issue.state == "closed" and it.section == "now"
     assert [p["id"] for p in tidy.proposals(db)] == [b.id]
-    admin.post("/manage/for-you/tidy", data={"do": "let_go"})
+    admin.post("/manage/for-you/tidy", data={"do": "let_go", "shown": [b.id]})
     assert tidy.proposals(db) == [] and it.section == "now"
 
 
@@ -111,11 +117,90 @@ def test_a_standing_rule_only_admins_undo_or_do_proposals(db, dm, player):
     db.flush()
     ev = tidy.change(db, "claude", run, "tick", f"s{st.id}", "Built")
     issue = rules.new_issue(db, "claude", "Y")
+    issue.state = "ready"
     db.flush()
     p = tidy.propose(db, "claude", run, "close", f"i{issue.id}", "Live")
     db.flush()
     for who in (dm, player):
         who.post(f"/manage/work/reviews/runs/{run.id}/undo", data={"change": ev.id})
-        who.post("/manage/for-you/tidy", data={"do": "do", "ids": [p.id]})
+        who.post("/manage/for-you/tidy", data={"do": "do", "ids": [p.id], "shown": [p.id]})
     assert st.done_at is not None and issue.state != "closed"
     assert db.scalar(select(FftEvent).where(FftEvent.kind == "tidy_undone")) is None
+
+
+def test_each_change_refuses_what_undo_could_not_put_back_exactly(db):
+    """The review of #590: Tidy up changes only what Undo restores exactly; the rest it proposes."""
+    run = _run(db)
+    lone = rules.new_issue(db, "claude", "One check only")
+    only = rules.write_check(db, "claude", title="Its only check", steps=["Look."], expect="It shows.", issue_ids=[lone.id])
+    asked = rules.new_issue(db, "claude", "Asked about")
+    a = rules.write_check(db, "claude", title="Asked about", steps=["Look."], expect="It shows.", issue_ids=[asked.id])
+    rules.write_check(db, "claude", title="Asked about, again", steps=["Look."], expect="It shows.", issue_ids=[asked.id])
+    rules.ask(db, "claude", about="check", about_id=a.id, text="Which way?")
+    on_issue = rules.ask(db, "claude", about="issue", about_id=asked.id, text="Which way?")
+    older, newer = rules.new_issue(db, "claude", "Older"), rules.new_issue(db, "claude", "Newer")
+    it = rules.new_idea(db, "claude", "X", section="now")
+    his = FftStep(item_id=it.id, text="Brett's step", whose="brett", place=1)
+    db.add(his)
+    db.flush()
+    refused = [("retire", f"c{only.id}", ""), ("retire", f"c{a.id}", ""), ("withdraw", f"q{on_issue.id}", ""),
+               ("join", f"i{older.id}", f"i{newer.id}"), ("tick", f"s{his.id}", "")]  # (older into newer: the wrong way)
+    newer.state = "fixing"
+    refused.append(("join", f"i{newer.id}", f"i{older.id}"))  # (no longer simply to fix)
+    for kind, ref, into in refused:
+        with pytest.raises(rules.RuleError):
+            tidy.change(db, "claude", run, kind, ref, "Why", into=into)
+    assert not only.retired and not a.retired and on_issue.answered_at is None and his.done_at is None
+
+
+def test_undo_refuses_what_moved_on_since(db):
+    run = _run(db)
+    it = rules.new_idea(db, "claude", "X", section="now")
+    st = FftStep(item_id=it.id, text="A step", whose="claude", place=1)
+    other = FftStep(item_id=it.id, text="Another", whose="claude", place=2)
+    db.add_all([st, other])
+    db.flush()
+    moved = tidy.change(db, "claude", run, "tick", f"s{st.id}", "Built")
+    kept = tidy.change(db, "claude", run, "tick", f"s{other.id}", "Built")
+    rules.tick_step(db, "user:1", st, False)  # (Brett unticked it himself since)
+    with pytest.raises(rules.RuleError):
+        tidy.undo(db, "user:1", moved)
+    n, left = tidy.undo_all(db, "user:1", run)
+    assert n == 1 and len(left) == 1 and other.done_at is None
+    assert [c["undone"] for c in tidy.changes(db, run)] == [False, True] and kept.id
+
+
+def test_proposals_keep_what_they_saw_and_do_only_that(db):
+    run = _run(db)
+    issue = rules.new_issue(db, "claude", "Live fix")
+    issue.state = "ready"
+    it, standing = rules.new_idea(db, "claude", "Old idea", section="next"), rules.new_idea(db, "claude", "A rule", section="now")
+    standing.standing = True
+    db.flush()
+    with pytest.raises(rules.RuleError):
+        tidy.propose(db, "claude", run, "close", f"i{rules.new_issue(db, 'claude', 'Not live').id}", "Why")  # (not live yet)
+    with pytest.raises(rules.RuleError):
+        tidy.propose(db, "claude", run, "move", f"r{standing.id}", "Why", section="later")  # (a standing rule stays put)
+    a = tidy.propose(db, "claude", run, "close", f"i{issue.id}", "Its check passed")
+    b = tidy.propose(db, "claude", run, "move", f"r{it.id}", "Untouched 30 days", section="later")
+    with pytest.raises(rules.RuleError):
+        tidy.propose(db, "claude", run, "close", f"i{issue.id}", "Again")  # (no twice)
+    rules.move_item(db, "user:1", it, "now")  # (Brett moved it himself since)
+    assert tidy.do(db, "user:1", [a.id, b.id]) == (1, 1)
+    assert issue.state == "closed" and it.section == "now" and tidy.proposals(db) == []
+
+
+def test_not_now_lets_go_only_what_brett_saw(db, admin):
+    run = _run(db)
+    first = rules.new_issue(db, "claude", "First")
+    first.state = "ready"
+    db.flush()
+    a = tidy.propose(db, "claude", run, "close", f"i{first.id}", "Live")
+    later = rules.new_issue(db, "claude", "Later")
+    later.state = "ready"
+    db.flush()
+    b = tidy.propose(db, "claude", run, "close", f"i{later.id}", "Live")  # (came after his page loaded)
+    admin.post("/manage/for-you/tidy", data={"do": "let_go", "shown": [a.id]})
+    assert [p["id"] for p in tidy.proposals(db)] == [b.id]
+    admin.post("/manage/for-you/tidy", data={"do": "do", "ids": [b.id], "shown": []})  # (ticked but never shown: nothing)
+    assert later.state == "ready"

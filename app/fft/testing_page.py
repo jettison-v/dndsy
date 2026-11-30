@@ -528,19 +528,25 @@ def area_change(request: Request, area_id: int, do: str = Form(...), title: str 
 
 
 @router.post("/manage/for-you/tidy")
-def tidy_proposals(request: Request, do: str = Form(...), ids: list[int] = Form(default=[]), db: Session = Depends(get_db)):
+def tidy_proposals(request: Request, do: str = Form(...), ids: list[int] = Form(default=[]), shown: list[int] = Form(default=[]),
+                   db: Session = Depends(get_db)):
     """Do these (each ticked proposal of Tidy up's carried out) or Not now (they leave For you, nothing changed)."""
     user, denied = _admin(request)
     if denied:
         return denied
     actor = f"user:{views.person(db, user)['id']}"
     try:
-        n = tidy.do(db, actor, ids) if do == "do" else tidy.let_go(db, actor, [p["id"] for p in tidy.proposals(db)])
+        if do == "do":
+            n, stale = tidy.do(db, actor, [i for i in ids if i in shown])
+            said = f"Done: {n}" + (f"; {stale} had moved on since, left as they are" if stale else "")
+        else:
+            tidy.let_go(db, actor, shown)  # (only what he saw: a proposal that came since stays)
+            said = "Let go: nothing changed"
     except rules.RuleError as e:
         request.session["toast"] = web.notice(e.words, "warn")
         return RedirectResponse("/manage/for-you", status_code=303)
     db.commit()
-    request.session["toast"] = web.notice(f"Done: {n}" if do == "do" else "Let go: nothing changed")
+    request.session["toast"] = web.notice(said)
     return RedirectResponse("/manage/for-you", status_code=303)
 
 

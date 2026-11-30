@@ -108,13 +108,14 @@
    "Drawn as a page with picks for Brett, asked in For you."
   ],
   "tidy_up": [
-   "List what's open: feedback.py issues, checks, questions, roadmap, and each item's steps.",
-   "A check: retire it (feedback.py check <id> retire \"Superseded: …\") only when a newer check tries the same thing, or its issue was replaced; say which.",
-   "A question of Claude's: withdraw it (feedback.py question <id> withdraw \"…\") only when Brett decided it elsewhere (a pick, a chat line); say where.",
-   "Two issues about the same thing: join the newer into the older (feedback.py issue <newer> same <older>) and say why.",
-   "A Roadmap step a merged pull request did: tick it (feedback.py roadmap <item> tick <step>) and name the pull request.",
-   "Never close an issue, move a Roadmap item or touch anything in Brett's open round or while Deploys is Paused: propose instead (an issue live with its check passed, close; an item untouched 30 days, Later).",
-   "Done: review <run> done --file with changes [{kind: retire|withdraw|join|tick, ref, why}] and proposals [{kind: close|move, ref, why, section}], each ref like c142, q48, i203, s139, r10; numbers found = changes + proposals, fixed = changes, picks = proposals."
+   "List what's open: feedback.py issues, checks, questions, roadmap, and each item's steps. Touch nothing in Brett's open round.",
+   "Every change goes through feedback.py tidy <run> change <kind> <ref> \"why, with its evidence\" (never the ordinary commands: only tidy keeps what Undo needs). Each refuses what Undo couldn't put back exactly; propose that instead.",
+   "retire c<id>: a check a newer check replaced (name it), never one a question is about nor an open fix's only check.",
+   "withdraw q<id>: a question about a mockup that Brett decided elsewhere (a pick, a chat line); say where.",
+   "join i<newer> --into i<older>: an issue still to fix, with no check or try of its own, about the same thing as an older open one; say why.",
+   "tick s<id>: a step of Claude's that a merged pull request did; name the pull request.",
+   "What only Brett may do, propose: feedback.py tidy <run> propose close i<id> \"why\" (an issue whose fix is live, Brett's to try, its check passed) or propose move r<id> \"why\" --section later (an item untouched 30 days).",
+   "Done: review <run> done --file with numbers found = changes + proposals, fixed = changes, picks = proposals, and a summary naming each."
   ]
  }
 }

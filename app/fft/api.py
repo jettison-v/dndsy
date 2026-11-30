@@ -1180,8 +1180,11 @@ def review_tidy(run_id: int, body=web.JsonBody, x_fft_key: str | None = Header(d
     actor = keys.require(db, x_fft_key, "write")
     run = db.get(FftReviewRun, run_id) or _missing()
     body = body if isinstance(body, dict) else {}
+    do = _str(body, "do", 10, need=True)
+    if do not in ("change", "propose"):
+        raise HTTPException(400, "do is change or propose.")
     try:
-        if _str(body, "do", 10) == "propose":
+        if do == "propose":
             ev = tidy.propose(db, actor.name, run, _str(body, "kind", 10, need=True), _str(body, "ref", 12, need=True), _str(body, "why", 300),
                               section=_str(body, "section", 10))
         else:
