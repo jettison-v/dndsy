@@ -1539,7 +1539,8 @@ def bridge_fight(game_id: str, request: Request, body=web.JsonBody, db: Session 
             if is_dm(user, campaign.id) or is_admin(user):
                 changed = fight.heard(db, campaign, None, arrived=arrived) or changed
             continue
-        changed = fight.heard(db, campaign, told if isinstance(told, dict) else None, arrived=arrived) or changed
+        changed = fight.heard(db, campaign, told if isinstance(told, dict) else None, arrived=arrived,
+                              page=str(body.get("page") or "")[:20], n=body.get("n") if type(body.get("n")) is int else None) or changed
     db.commit()
     return _json({"ok": True, "changed": changed})
 

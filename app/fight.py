@@ -111,6 +111,7 @@ def lock(db: Session, campaign: Campaign) -> None:
 SWAPPED = 1.0  # seconds: reports this close can't be put in order by when they arrived (seen: under 20 ms apart)
 _ended: dict[int, float] = {}  # per campaign, when the newest "no fight" taken reached askdnd
 _newest: dict[int, float] = {}  # per campaign, when the newest report taken reached askdnd (one server process: Procfile)
+_told: dict[tuple[int, str], int] = {}  # per campaign and VTT page, the newest report's number taken (issue 75)
 
 
 def _phase(f) -> str:
@@ -120,15 +121,23 @@ def _phase(f) -> str:
     return "waiting" if f.get("waiting") else "running"
 
 
-def heard(db: Session, campaign: Campaign, fight: dict | None, arrived: float | None = None) -> bool:
+def heard(db: Session, campaign: Campaign, fight: dict | None, arrived: float | None = None, page: str = "", n: int | None = None) -> bool:
     """The VTT's fight now (None: no fight). True when it changed. Ignored while askdnd runs the fight itself.
-    `arrived`: when the report reached askdnd (app/timing.py). Each report is the whole fight and they're handled side by
-    side, so one that came earlier and got the lock later is dropped (issue 70, Nov 22: "waiting" undid Start Combat),
-    except that Start Combat holds in every order (issue 73): "running" and "waiting" within SWAPPED, running wins."""
+    `page` and `n`: the VTT page that sent it and its number there (the extension from 0.13.0; issue 75): one older
+    than the newest taken from that page is dropped, whatever order they arrived or got the lock in. A report with no
+    number (an older extension) goes by `arrived`, when it reached askdnd (app/timing.py): one that came earlier and
+    got the lock later is dropped (issue 70, Nov 22: "waiting" undid Start Combat), except that Start Combat holds in
+    every order (issue 73): "running" and "waiting" within SWAPPED, running wins."""
     lock(db, campaign)
+    numbered = bool(page) and type(n) is int
+    if numbered:
+        key = (campaign.id, page[:20])
+        if n <= _told.get(key, 0):
+            return False  # (sent before one already taken from this page)
+        _told[key] = n
     if arrived is not None:
         newest = _newest.get(campaign.id)
-        if newest is not None:
+        if newest is not None and not numbered:
             kept, said = _phase(campaign.fight), _phase(fight)
             # Sent together, they arrive in any order and are handled in any other (issue 73): which came first says
             # nothing then, so running beats waiting. "waiting" can't follow a running fight that soon: End Combat says
