@@ -18,7 +18,8 @@ def test_a_books_cover_has_ddbs_shape_and_shows_a_picture_whole(people, server):
       const c = document.createElement('canvas'); c.width = 200; c.height = 300;
       const img = new Image(); img.src = c.toDataURL(); await img.decode();
       el.classList.add('photo'); el.replaceChildren(img);
-      const r = img.getBoundingClientRect(), s = Math.min(r.width / 200, r.height / 300);
-      return {fit: getComputedStyle(img).objectFit, w: 200 * s, h: 300 * s, boxW: r.width, boxH: r.height}; }""")
-    assert shown["fit"] == "contain" and shown["w"] <= shown["boxW"] + 0.5 and shown["h"] <= shown["boxH"] + 0.5, shown
+      const r = img.getBoundingClientRect(), b = el.getBoundingClientRect();
+      return {fit: getComputedStyle(img).objectFit, w: r.width, h: r.height, boxW: b.width, boxH: b.height}; }""")
+    assert shown["fit"] == "contain", shown  # (scaled to fit inside, never cropped to fill)
+    assert abs(shown["w"] - shown["boxW"]) < 1 and abs(shown["h"] - shown["boxH"]) < 1, shown  # (across the whole cover)
     assert not admin.errors, admin.errors

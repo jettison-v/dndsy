@@ -4980,7 +4980,7 @@ main.dm-guide [role=tabpanel] > .section { max-width: calc(75ch + 2 * var(--sp-5
 .book-cover b { font-family: var(--tale-cap); font-size: var(--fs-lg); font-weight: 700; line-height: 1.05; color: var(--book-ink); overflow-wrap: anywhere; }
 .book-cover small { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; margin-top: 6px; opacity: .8; }
 .book-cover.photo { padding: 0; background: var(--surface-2); }
-.book-cover.photo img { width: 100%; height: 100%; object-fit: contain; display: block; }  /* (the whole picture, never cut off: issue 196) */
+.book-cover.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }  /* (the whole picture inside the cover's own box, never cut off: issue 196; in the grid alone its height followed the picture) */
 .book-cover.mini { width: 22px; padding: 0; border-radius: var(--r-xs); box-shadow: none; }
 .book-cover.mini > * { display: none; }
 .book-cover.mini.photo > img { display: block; }
