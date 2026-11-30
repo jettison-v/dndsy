@@ -22,7 +22,7 @@
   {% block head %}{% endblock %}
 </head>
 {% if not toast and request.session.get("toast") and request.headers.get("HX-Request") != "true" %}{% set toast = request.session.pop("toast") %}{% endif %}{# (a card waiting from the last change shows on whichever page comes next: a round goes page to page) #}
-{% set fr = fight_now() %}{% set backstage = user and (path.startswith("/manage") or path.startswith("/admin")) %}<body{% if staging %} data-staging{% endif %}{% if backstage %} data-backstage{% endif %}{% if toast %} data-toast='{{ toast | tojson }}'{% endif %}{% if user and here %} class="at-table"{% endif %}{% if fr and fr.id %} data-fight="{{ fr.id }}"{% endif %}{% if user %}{% if here %} data-campaign="{{ here.id }}"{% endif %}{% if bridge_on and vtt_on("ddb_bridge") %} data-bridge-on{% endif %} data-me="{{ my_id() or '' }}"{% if fr and fr.reminders %} data-reminders='{{ fr.reminders | tojson }}'{% endif %} data-dice='{{ my_dice() | tojson }}' data-dice-tuning='{{ dice_tuning() | tojson }}'{% if feedback_send(request) %} data-feedback{% endif %}{% endif %}>
+{% set fr = fight_now() %}{% set on_dm = path == "/dm" or path.startswith("/dm/") %}{% set backstage = user and (path.startswith("/manage") or path.startswith("/admin") or on_dm) %}<body{% if staging %} data-staging{% endif %}{% if backstage %} data-backstage{% endif %}{% if toast %} data-toast='{{ toast | tojson }}'{% endif %}{% if user and here %} class="at-table"{% endif %}{% if fr and fr.id %} data-fight="{{ fr.id }}"{% endif %}{% if user %}{% if here %} data-campaign="{{ here.id }}"{% endif %}{% if bridge_on and vtt_on("ddb_bridge") %} data-bridge-on{% endif %} data-me="{{ my_id() or '' }}"{% if fr and fr.reminders %} data-reminders='{{ fr.reminders | tojson }}'{% endif %} data-dice='{{ my_dice() | tojson }}' data-dice-tuning='{{ dice_tuning() | tojson }}'{% if feedback_send(request) %} data-feedback{% endif %}{% endif %}>
 <script src="{{ static('early.js') }}"></script>{# the sidebar's place and broken pictures, before anything is drawn #}
 {% block body %}
 {% if viewing_as %}{# View as (app/view_as.py): who you're seeing askdnd as, read-only #}
@@ -110,7 +110,6 @@
     {% set camp_pages = manage_pages | selectattr("group", "equalto", "campaign") | list %}
     {% set admin_pages = manage_pages | selectattr("group", "equalto", "askdnd") | list %}
     {% if camp_pages or admin_pages %}{% set on_camp = camp_pages | selectattr("here") | list %}{% set on_admin = admin_pages | selectattr("here") | list %}
-    {% set on_dm = path == '/dm' or path.startswith('/dm/') %}
     <div class="manage">
       <button type="button" class="door{{ ' active' if on_camp or on_dm or on_admin }}" data-menu="manage-menu" aria-haspopup="true" aria-label="Backstage">Backstage ▾{% if admin_pages %}<span class="notes-dot-badge for-you-badge" data-for-you-count hidden></span>{% endif %}</button>
       <div class="menu manage-menu{{ ' halves' if camp_pages and admin_pages }}" id="manage-menu" data-door="manage" hidden{% if cbase %} data-manage-counts="{{ cbase }}/manage/counts"{% endif %}>
@@ -145,7 +144,7 @@
   <a href="{{ cbase }}/campaign" class="{{ 'active' if path.startswith('/campaign') or path.startswith('/sessions/') }}">Campaign</a>
   {% if tn.mine %}<a href="/characters/{{ tn.mine.id }}{{ tn.suffix }}" class="bn-char{{ ' active' if mine_here }}" aria-label="Your character: {{ tn.mine.name }}{% if tn.mine.conditions %} ({{ tn.mine.conditions | join(', ') }}){% endif %}">{{ avatar(tn.mine) }}<span>{{ tn.mine.name }}</span><span class="cond-dots" data-cond-dots data-character="{{ tn.mine.id }}"{% if tn.mine.conditions %} title="{{ tn.mine.conditions | join(', ') }}"{% endif %}>{% for n in (tn.mine.conditions or [])[:4] %}<i data-cond="{{ cond_slug(n) }}"></i>{% endfor %}</span></a>{% endif %}
   <button type="button" data-menu="party-menu-m" aria-haspopup="true" aria-controls="party-menu-m" class="{{ 'active' if path.startswith('/party') or (tn.here and not mine_here) }}">Party</button>
-  <button type="button" data-menu="more-menu" aria-haspopup="true" class="{{ 'active' if path.startswith('/manage') or path.startswith('/admin') or path == '/your-notes' }}"><span class="notes-dot-badge" data-notes-count hidden></span>{% if is_admin %}<span class="notes-dot-badge for-you-badge" data-manage-count="for-you" hidden></span>{% endif %}More</button>
+  <button type="button" data-menu="more-menu" aria-haspopup="true" class="{{ 'active' if backstage or path == '/your-notes' }}"><span class="notes-dot-badge" data-notes-count hidden></span>{% if is_admin %}<span class="notes-dot-badge for-you-badge" data-manage-count="for-you" hidden></span>{% endif %}More</button>
 </nav>
 {# Backstage on a phone (Roadmap item 49, Brett's pick N1): an admin's Backstage pages have Workshop's own four in place
    of the table's bar, and no Table rolls (it's for play) #}

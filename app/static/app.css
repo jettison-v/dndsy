@@ -1894,6 +1894,8 @@ button.rm-box { cursor: pointer; }
   body[data-backstage] .tbx-head { flex-wrap: wrap; }
   body[data-backstage] .tbx-head > .tbx-what { flex: 1 0 100%; order: 1; }  /* (what the table is, under its title: not a narrow column beside it) */
   body[data-backstage] .tbx-head > .tbx-ctl { flex: 1 0 100%; order: 2; }
+  body[data-backstage] .tbx-head > .tbx-ctl > :is(.tbx-search, .ls-search) { flex: 1 1 12rem; width: auto; max-width: none; }  /* (on a phone the search takes its row, its hint whole) */
+  body[data-backstage] .tbx-head > .tbx-ctl:has(> :is(.tbx-search, .ls-search)) { flex: 1 0 100%; }
   body[data-backstage] .tbx .table-scroll > .dtable { display: block; min-width: 0; table-layout: auto; }
   body[data-backstage] .tbx .dtable :is(thead, tbody) { display: block; }
   body[data-backstage] .tbx .dtable thead { display: none; }
