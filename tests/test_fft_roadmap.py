@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app import config
 from app.db import get_db
 from app.fft import rules, testing_page
-from app.fft.models import FftAddition, FftIdea, FftItem, FftNote
+from app.fft.models import FftAddition, FftEvent, FftIdea, FftItem, FftNote
 from app.importer import import_bundle
 from app.main import app
 from tests.table_setup import BUNDLE
@@ -247,6 +247,7 @@ def test_open_questions_are_answered_in_place_and_go_with_the_ok(db, admin, api)
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "q:0", "words": "80% of the week"})
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "q:1", "words": "Pause"})
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "q:1", "words": ""})
+    assert db.scalar(select(FftEvent).where(FftEvent.kind == "item_answer_back", FftEvent.thing_id == it.id))  # (Claude told it's taken back)
     answers = list(db.scalars(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.on_line.like("q:%"))))
     assert [(a.on_line, a.words, a.held) for a in answers] == [("q:0", "80% of the week", False)]  # (sent at once, the second replacing the first)
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "agree", "seen": 1})

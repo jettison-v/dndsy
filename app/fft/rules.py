@@ -1173,6 +1173,7 @@ def comment_on_scope(db: Session, actor: str, item: FftItem, words: str, on_line
                 _event(db, actor, "item_addition", "item", item.id, addition=old.id, where="askdnd", on=on_line)
             else:
                 db.delete(old)
+                _event(db, actor, "item_answer_back", "item", item.id, on=on_line)  # (Claude was sent it: its inbox says it's taken back)
             db.flush()
             return old if words.strip() else None
     if not words.strip():
