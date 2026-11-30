@@ -17,7 +17,7 @@
     {% if bar.listening %}<span class="fft-listening" data-stat="listening"><span class="fft-listen" aria-hidden="true"></span><span class="fft-listening-said">Claude is listening</span>{% if bar.listener %}<span class="note">{{ bar.listener.name }}, heard <time datetime="{{ bar.listener.heard_at.isoformat() }}" data-clock="ago">{{ bar.listener.heard_at | ago }}</time></span>{% endif %}</span>
     {% else %}<span class="fft-listening" data-stat="listening"><span class="fft-listen off" aria-hidden="true"></span><span class="fft-listening-said">Claude isn't listening</span><span class="note">say “check askdnd”</span></span>{% endif %}
     {# Usage (Roadmap item 34): Claude's week as last read, beside Deploys, its limits in the menu (the same pieces) #}
-    {% set u = bar.usage %}{% set lim = u.limits %}
+    {% set u = bar.usage %}
     <span class="fft-status-pills">{# (the two pills keep to one line together; a phone puts them under Claude's line) #}
     <details class="act-more fft-deploys fft-usage" data-usage-menu>
       <summary aria-label="Usage: {{ u.reading.week ~ '% of the week' if u.reading else 'not read yet' }}"><span class="state-word fft-deploys-pill" data-tone="usage-{{ u.tone }}"><span class="k">Usage:</span> {% if u.reading %}{{ u.reading.week }}%{% else %}not read{% endif %} ▾</span></summary>

@@ -7,8 +7,8 @@
 {% set w_form %}method="post" action="/manage/for-you/usage"{% endset %}
 {% call window(w_kind, w_title, foot=w_foot, form=w_form, size="small") %}
   <input type="hidden" name="here" value="{{ back }}">
-          {% call field("Stop at", help="% of the week", key="week", size="num") %}<input type="number" name="week" min="1" max="100" value="{{ lim.week }}" inputmode="numeric">{% endcall %}
-          {% call field("Keep for game night", help="% of the week, until that night", key="keep") %}<input type="number" name="keep" min="0" max="50" value="{{ lim.keep }}" inputmode="numeric" aria-label="Percent kept">
+          {% call field("Stop at", help="% of the week", key="week", size="num") %}<input type="number" name="week" min="1" max="100" required value="{{ lim.week }}" inputmode="numeric">{% endcall %}
+          {% call field("Keep for game night", help="% of the week, until that night", key="keep") %}<input type="number" name="keep" min="0" max="50" required value="{{ lim.keep }}" inputmode="numeric" aria-label="Percent kept">
             <select name="game_day" aria-label="Game night"><option value=""{% if not lim.game_day_said %} selected{% endif %}>The usual night{% if lim.game_day is not none and lim.game_day >= 0 and not lim.game_day_said %} ({{ u.days[lim.game_day] }}){% endif %}</option>{% for d in u.days %}<option value="{{ loop.index0 }}"{% if lim.game_day_said and lim.game_day == loop.index0 %} selected{% endif %}>{{ d }}</option>{% endfor %}<option value="-1"{% if lim.game_day == -1 %} selected{% endif %}>No game night</option></select>{% endcall %}
           {% call field("Extra usage", help="up to this many dollars; 0 for never", key="extra", size="num") %}<input type="number" name="extra" min="0" max="1000" step="1" value="{{ '%g' | format(lim.extra) }}" inputmode="decimal">{% endcall %}
           {% call field("When the 5-hour window is nearly full", key="window", tag="fieldset") %}

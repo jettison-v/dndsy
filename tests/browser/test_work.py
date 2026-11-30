@@ -206,6 +206,7 @@ def test_the_usage_windows_fields_stay_inside_it(people, server):
           return [...w.querySelectorAll(':is(input, select)')].filter(e => e.type !== 'hidden')
             .filter(e => { const r = e.getBoundingClientRect(); return r.right > m.right + 0.5 || r.left < m.left - 0.5; }).map(e => e.name); }""")
         assert spill == [], f"at {width}px these run past the window: {spill}"
+        assert page.evaluate("getComputedStyle(document.querySelector('.peek fieldset.fld')).borderTopStyle") == "none"  # (no stray box: the review of #602)
         page.locator(".peek .peek-close").first.click()
         win.wait_for(state="hidden")
     assert not admin.errors, admin.errors

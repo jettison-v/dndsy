@@ -537,6 +537,7 @@ input[type=file]::file-selector-button { min-height: var(--control-h); margin-ri
 /* The one field (_form_bits.html `field`; Roadmap item 47, Brett's pick F1 B): name beside the box, help and error under
    it; on a phone the name goes above */
 .fld { display: grid; grid-template-columns: var(--fld-name-w, 160px) minmax(0, 1fr); column-gap: var(--sp-3); row-gap: var(--sp-1); align-items: start; font-size: var(--fs-sm); }
+fieldset.fld { border: 0; margin: 0; padding: 0; min-inline-size: 0; }  /* (a field of choices drawn as a fieldset lines up with the rest: issue 252) */
 .fld-name { color: var(--muted); padding-top: 6px; overflow-wrap: anywhere; }
 .fld-box, .fld-help, .fld-err { grid-column: 2; min-width: 0; }
 .fld-box { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
