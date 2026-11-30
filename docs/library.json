@@ -2235,8 +2235,8 @@
  {
   "title": "Lane Rules",
   "kind": "design",
-  "status": "Your picks",
-  "state": "open",
+  "status": "Waiting on you",
+  "state": "waiting",
   "date": "Nov 30",
   "what": "Issue 199 (Brett: the extension can't be tried locally or on staging; the rules should be stored in askdnd; an admin should override with a warning): the lane rules on How we work, moving a plan down with a warning, and how a bridge or extension change gets tried. Three picks.",
   "line": "Lane rules in askdnd, and moving a plan down with a warning",
