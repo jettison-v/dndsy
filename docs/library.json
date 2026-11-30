@@ -2264,5 +2264,16 @@
   "line": "A nightly cleanup, every change undoable",
   "source": "docs/mockups/tidy-up/index.html",
   "link": "https://claude.ai/artifact/HTDQ2czEpfqPaXXCWBY3VN"
+ },
+ {
+  "title": "Kit or Hub",
+  "kind": "design",
+  "status": "Asked: one pick",
+  "state": "open",
+  "date": "Nov 30",
+  "what": "Roadmap item 14: where the kit's Workshop lives. Three options drawn with pros, cons and cost: install only (each project its own Workshop), a hub now at workshop-vibes.com, or install now with the hub later (each install named and keyed from day one). One pick.",
+  "line": "Workshop in each project, in one hub, or a hub later",
+  "source": "docs/mockups/kit-hub/index.html",
+  "link": "https://claude.ai/artifact/LCyzZmZFRzCCJbxG4b2Yvw"
  }
 ]
