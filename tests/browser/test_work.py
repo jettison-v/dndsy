@@ -185,3 +185,21 @@ def test_a_more_menus_items_stay_on_one_line(people, server):
         found = [f for f in page.evaluate(CHECK, {}) if "act-menu" in f.get("where", "")]
         assert not found, f"the ⋯ menu at {width}px: {found}"
     assert not dm.errors, dm.errors
+
+
+def test_the_usage_windows_fields_stay_inside_it(people, server):
+    """Issue 193 (Brett: "No game night selector extends beyond the container"): every field in the Usage pill's window,
+    Game night's list included, stays inside the window on a laptop and a phone."""
+    admin = people("admin")
+    page = admin.open("/manage/work")
+    for width in (1280, 375):
+        page.set_viewport_size({"width": width, "height": 800})
+        page.locator("[data-usage-menu] > summary").click()
+        page.evaluate("""() => { const s = document.querySelector('[data-usage-menu] select[name=game_day]');
+          s.options[0].textContent = 'The usual night (Wednesday)'; }""")  # (the longest choice a table can have)
+        spill = page.evaluate("""() => { const m = document.querySelector('[data-usage-menu] .fft-usage-menu').getBoundingClientRect();
+          return [...document.querySelectorAll('[data-usage-menu] .fft-usage-form :is(input, select)')].filter(e => e.type !== 'hidden')
+            .filter(e => { const r = e.getBoundingClientRect(); return r.right > m.right + 0.5 || r.left < m.left - 0.5; }).map(e => e.name); }""")
+        assert spill == [], f"at {width}px these run past the window: {spill}"
+        page.keyboard.press("Escape")
+    assert not admin.errors, admin.errors
