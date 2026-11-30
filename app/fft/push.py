@@ -22,9 +22,12 @@ log = logging.getLogger(__name__)
 TICK = 120  # seconds between looks
 KEY = "fft_push_seen"  # (a ToolSetting: {"keys": [...]}, For you's rows already pushed about, or there when pushes began)
 LOCK = 72_042_049
-SITE = "https://askdnd.ai"
+SITE = "https://askdnd.ai"  # (the VAPID claim's contact: askdnd's address, never a person's)
 DEVICE = "iphone"  # (For you as the phone has it: a check for the laptop is one too, after this phone's own)
 GONE = (404, 410)  # (the push service says the phone let the subscription go)
+DROP_AFTER = 20  # (failures in a row, any other answer, before a phone is let go: a new key pair, say)
+# The push services a phone's browser hands out (an endpoint anywhere else is refused: askdnd posts only to these)
+SERVICES = ("web.push.apple.com", "fcm.googleapis.com", ".push.services.mozilla.com", ".notify.windows.com")
 # What a new row asks, in a push's few words (For you's kinds, testing_page.SECTION_OF)
 WORDS = {"check": ("a check to try", "checks to try"), "local": ("a local try", "local tries"), "question": ("a question", "questions"),
          "decision": ("a decision", "decisions"), "ask": ("a question", "questions"), "merge": ("a fix to OK", "fixes to OK"),
@@ -38,9 +41,12 @@ def enabled() -> bool:
 
 def subscribe(db: Session, user_id: int, sub: dict, device: str = DEVICE) -> FftPushSub:
     """This phone may get pushes (the browser's PushSubscription, as JSON): kept once per address, its keys renewed."""
+    from urllib.parse import urlsplit
+
     endpoint, keys = str(sub.get("endpoint") or ""), sub.get("keys") or {}
-    if not endpoint.startswith("https://") or len(endpoint) > 2000 or not isinstance(keys, dict):
-        raise rules.RuleError("bad", "That isn't a push subscription.")
+    host = (urlsplit(endpoint).hostname or "") if endpoint.startswith("https://") else ""
+    if not any(host == s or (s.startswith(".") and host.endswith(s)) for s in SERVICES) or len(endpoint) > 2000 or not isinstance(keys, dict):
+        raise rules.RuleError("bad", "That isn't a push subscription from a phone's push service.")
     p256dh, auth = str(keys.get("p256dh") or ""), str(keys.get("auth") or "")
     if not p256dh or not auth or len(p256dh) > 200 or len(auth) > 100:
         raise rules.RuleError("bad", "That push subscription has no keys.")
@@ -95,27 +101,37 @@ def rows(db: Session) -> list[dict]:
     return [r for g in testing_page.for_you(db, DEVICE) for r in g["rows"]]
 
 
+def sig(row: dict) -> str:
+    """What makes a row new: its key and kind, and for a Roadmap row its line too (a new scope version, a new step of his
+    on an item already there; the review of #578)."""
+    return f"{row['key']}|{row['kind']}" + (f"|{row.get('sub', '')}" if row["kind"] in ("scope", "roadmap") else "")
+
+
 def check(db: Session) -> str:
     """One look: "nobody" (no phone gets pushes), "paused" (Deploys is Paused: game night), "first" (pushes just began:
     what's there now isn't new), "nothing", or "sent"."""
     subs = list(db.scalars(select(FftPushSub)))
     if not subs:
+        if _state(db):
+            db.delete(db.get(ToolSetting, KEY))  # (5: turned on again later, what came meanwhile isn't new)
         return "nobody"
     if rules.frozen(db):
         return "paused"  # (nothing marked seen: it's pushed once he chooses another)
     now_rows = rows(db)
-    keys = [r["key"] for r in now_rows]
+    keys = [sig(r) for r in now_rows]
     state = _state(db)
     if "keys" not in state:
         _save(db, keys)
         return "first"
-    new = [r for r in now_rows if r["key"] not in set(state["keys"])]
+    seen = set(state["keys"])
+    new = [r for r in now_rows if sig(r) not in seen]
     _save(db, keys)
     if not new:
         return "nothing"
     n = len(new)
-    send(db, subs, {"title": f"askdnd · {n} new in For you", "body": words([r["kind"] for r in new]).capitalize(),
-                    "url": f"{SITE}/manage/for-you?open={new[0]['key']}", "tag": "for-you"})
+    said = words([r["kind"] for r in new])
+    send(db, subs, {"title": f"askdnd · {n} new in For you", "body": said[:1].upper() + said[1:],  # (OK stays OK)
+                    "url": f"/manage/for-you?open={new[0]['key']}", "tag": "for-you"})  # (a path: the phone's own askdnd, askdnd.ai or beta)
     rules._event(db, "askdnd", "push_sent", "tool", 0, new=n)
     return "sent"
 
@@ -138,7 +154,7 @@ def send(db: Session, subs: list[FftPushSub], data: dict) -> int:
             POST(sub, data)
         except Exception as e:  # (pywebpush's WebPushException carries the push service's answer)
             status = getattr(getattr(e, "response", None), "status_code", None)
-            if status in GONE:
+            if status in GONE or sub.fails + 1 >= DROP_AFTER:
                 db.delete(sub)
             else:
                 sub.fails += 1

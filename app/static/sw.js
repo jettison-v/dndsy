@@ -1,6 +1,7 @@
 // askdnd's service worker (Roadmap item 49, step 6; app/fft/push.py): only pushes. A push shows its notification, and
 // tapping it opens the card it's about (its url), in askdnd's window if one is open. No caching: every page is the
-// server's, as without it.
+// server's, as without it. It takes over open pages at once, so a tap can steer the one Brett left open.
+self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = {}; }
@@ -15,6 +16,8 @@ self.addEventListener('notificationclick', e => {
   if (url.origin !== self.location.origin) return;  // (only askdnd's own pages)
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(wins => {
     const win = wins.find(w => new URL(w.url).origin === url.origin);
-    return win ? win.navigate(url.href).then(w => (w || win).focus()) : self.clients.openWindow(url.href);
+    if (!win) return self.clients.openWindow(url.href);
+    // (focus while the tap still allows it, then steer it; a page it can't steer opens the card fresh)
+    return win.focus().then(w => (w || win).navigate(url.href)).catch(() => self.clients.openWindow(url.href));
   }));
 });

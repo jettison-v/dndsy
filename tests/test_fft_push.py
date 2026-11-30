@@ -47,7 +47,7 @@ def test_something_new_in_for_you_is_one_push_with_counts_and_a_link(db, pushed)
     assert push.check(db) == "sent"
     (endpoint, data), = pushed
     assert endpoint == SUB["endpoint"] and data["title"] == "askdnd · 1 new in For you" and data["body"] == "A question"
-    assert data["url"] == f"https://askdnd.ai/manage/for-you?open=q{q.id}"  # (it opens its card)
+    assert data["url"] == f"/manage/for-you?open=q{q.id}"  # (it opens its card, on the phone's own askdnd)
     assert "Which lane" not in str(data)  # (counts and a link: never anyone's words)
     assert push.check(db) == "nothing" and len(pushed) == 1  # (once)
 
@@ -77,8 +77,9 @@ def test_a_phone_the_push_service_says_is_gone_is_let_go(db, monkeypatch, pushed
 
 def test_a_subscription_is_checked_kept_once_and_only_its_own_turned_off(db, pushed):
     me = _me(db)
-    with pytest.raises(rules.RuleError):
-        push.subscribe(db, me, {"endpoint": "http://not-a-push-service", "keys": SUB["keys"]})
+    for bad in ("http://web.push.apple.com/x", "https://evil.example/x", "https://web.push.apple.com.evil.example/x"):
+        with pytest.raises(rules.RuleError):  # (askdnd posts only to a phone's push service: the review of #578)
+            push.subscribe(db, me, {"endpoint": bad, "keys": SUB["keys"]})
     with pytest.raises(rules.RuleError):
         push.subscribe(db, me, {"endpoint": SUB["endpoint"], "keys": {}})
     push.subscribe(db, me, SUB)
@@ -102,7 +103,9 @@ def test_the_service_worker_and_the_manifest(db):
     client = TestClient(app)  # (signed out: a phone fetches it before anything else)
     sw = client.get("/sw.js")
     assert sw.status_code == 200 and sw.headers["content-type"].startswith("text/javascript")
-    assert sw.headers["service-worker-allowed"] == "/" and "notificationclick" in sw.text
+    assert sw.headers["service-worker-allowed"] == "/"
+    for part in ("'push'", "'notificationclick'", "clients.claim()", "openWindow"):  # (it takes over open pages, and a tap opens its card)
+        assert part in sw.text
     manifest = client.get("/static/icons/site.webmanifest").json()
     assert manifest["display"] == "standalone" and manifest["scope"] == "/" and manifest["start_url"] == "/"
 
@@ -123,3 +126,90 @@ def test_no_keys_no_pushes(db, admin, monkeypatch):
     monkeypatch.setattr(config, "VAPID_PUBLIC_KEY", "")
     assert not push.enabled() and "data-push " not in admin.get("/manage/for-you").text
     assert admin.post("/manage/for-you/push", json={"subscription": SUB}).status_code == 409
+
+
+def test_a_new_scope_version_and_a_new_step_push_though_the_row_was_there(db, pushed):
+    """The review of #578: a Roadmap item's row keeps its key (r12) whether a scope waits or a step of his does; a new
+    scope version or a new step is new all the same. And a row that leaves and comes back is new again."""
+    item = rules.new_item(db, "claude", "A thing to scope", section="now")
+    rules.write_scope(db, "claude", item, what="Version one", inside=["a"])
+    push.subscribe(db, _me(db), SUB)
+    assert push.check(db) == "first"
+    rules.write_scope(db, "claude", item, what="Version two", inside=["a", "b"])
+    db.flush()
+    assert push.check(db) == "sent" and pushed[-1][1]["body"] == "A scope to OK"
+    q = _question(db)
+    assert push.check(db) == "sent"
+    rules.answer(db, "user:1", q, choice=0, user_id=None)
+    assert push.check(db) == "nothing"  # (answered: it left)
+
+
+def test_turned_off_then_on_later_only_whats_new_after(db, pushed):
+    """The review of #578: with no phone the seen rows are let go, so turning pushes on again isn't a burst of old news."""
+    me = _me(db)
+    push.subscribe(db, me, SUB)
+    push.check(db)
+    push.unsubscribe(db, me, SUB["endpoint"])
+    _question(db, "Came while off")
+    assert push.check(db) == "nobody"
+    push.subscribe(db, me, SUB)
+    assert push.check(db) == "first" and not pushed
+
+
+def test_one_phone_failing_doesnt_stop_the_others_and_is_let_go_after_many(db, monkeypatch, pushed):
+    me = _me(db)
+    push.subscribe(db, me, SUB)
+    other = {"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "keys": SUB["keys"]}
+    push.subscribe(db, me, other)
+    push.check(db)
+    went = []
+
+    def post(sub, data):
+        if sub.endpoint == other["endpoint"]:
+            raise RuntimeError("the push service is down")
+        went.append(sub.endpoint)
+
+    monkeypatch.setattr(push, "POST", post)
+    _question(db)
+    assert push.check(db) == "sent" and went == [SUB["endpoint"]]
+    bad = db.scalar(select(FftPushSub).where(FftPushSub.endpoint == other["endpoint"]))
+    assert bad.fails == 1
+    bad.fails = push.DROP_AFTER - 1
+    _question(db, "Another")
+    push.check(db)
+    assert db.scalar(select(func.count(FftPushSub.id))) == 1  # (let go after many failures in a row)
+
+
+def test_the_real_post_signs_with_a_key_vapid_keys_makes(db, monkeypatch):
+    """askdnd's own sending (pywebpush) with a key pair from scripts/vapid_keys.py: the push service gets an encrypted
+    body and a VAPID header; nothing reaches the network (requests is replaced)."""
+    import importlib.util
+    import io
+    from contextlib import redirect_stdout
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("vapid_keys", Path(__file__).parents[1] / "scripts" / "vapid_keys.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    out = io.StringIO()
+    with redirect_stdout(out):
+        mod.main()
+    keys = dict(line.split("=", 1) for line in out.getvalue().split())
+    monkeypatch.setattr(config, "VAPID_PRIVATE_KEY", keys["VAPID_PRIVATE_KEY"])
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    phone = ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    sub = FftPushSub(endpoint=SUB["endpoint"], p256dh=mod.b64(phone), auth=mod.b64(b"0123456789abcdef"))
+    sent = []
+
+    class Answer:
+        status_code, text, headers = 201, "", {}
+
+    import requests
+
+    monkeypatch.setattr(requests, "post", lambda url, **kw: sent.append((url, kw)) or Answer())
+    push._post(sub, {"title": "askdnd · 1 new in For you"})
+    (url, kw), = sent
+    assert url == SUB["endpoint"] and kw["headers"]["content-encoding"] == "aes128gcm"
+    assert kw["headers"]["authorization"].startswith("vapid t=") and b"For you" not in kw["data"]  # (encrypted)
