@@ -203,3 +203,19 @@ def test_an_incident_still_holds_careful_whatever_an_admin_picks(db, admin):
     db.refresh(a)
     assert rules.lane_of(a) == "careful"
     assert db.scalar(select(FftArea.lane).where(FftArea.id == a.id)) == "careful"
+
+
+def test_a_pull_request_closed_unmerged_lets_its_owed_mini_run_go(db):
+    """Issue 208: a plan's owed Mac Mini run clears when its pull request closes without merging (none other on its way),
+    so the plan doesn't hold every later fix; a later bridge change asks again."""
+    a = _plan(db)
+    rules.want_mini(db, "claude", a, "Touches the bridge")
+    rules.pulls_seen(db, "github", [{"number": 700, "branch": f"a{a.id}-bridge", "state": "open", "title": "Bridge"}])
+    rules.pulls_seen(db, "github", [{"number": 701, "branch": f"a{a.id}-bridge-2", "state": "open", "title": "Bridge 2"}])
+    db.flush()
+    assert rules.mini_owed(a)
+    rules.pulls_seen(db, "github", [{"number": 700, "branch": f"a{a.id}-bridge", "state": "closed", "title": "Bridge"}])
+    assert rules.mini_owed(a)  # (701 still on its way)
+    rules.pulls_seen(db, "github", [{"number": 701, "branch": f"a{a.id}-bridge-2", "state": "closed", "title": "Bridge 2"}])
+    assert not rules.mini_owed(a)
+    assert db.scalar(select(FftEvent).where(FftEvent.kind == "area_mini_let_go", FftEvent.thing_id == a.id)) is not None

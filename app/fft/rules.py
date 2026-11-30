@@ -2385,12 +2385,28 @@ def pulls_seen(db: Session, actor: str, rows: list[dict], snapshot: bool = False
         if fresh or changed:
             _event(db, actor, "pull_new" if fresh else "pull_changed", "pull", p.id, area_id=p.area_id, number=number,
                    **({"to": p.state} if "state" in changed or fresh else {}), changes={k: v for k, v in changed.items() if k != "title"})
+        if "state" in changed and p.state == "closed":
+            _mini_let_go(db, actor, p)
         out.append(p)
     if snapshot:
         for p in db.scalars(select(FftPull).where(FftPull.state == "open", FftPull.number.not_in(seen or {0}))):
             p.state, p.closed_at = "closed", at
             _event(db, actor, "pull_changed", "pull", p.id, area_id=p.area_id, number=p.number, to="closed", changes={"state": "closed", "missing": True})
+            _mini_let_go(db, actor, p)
     return out
+
+
+def _mini_let_go(db: Session, actor: str, p: FftPull) -> None:
+    """Issue 208: a pull request closed without merging takes its owed Mac Mini run with it, once its plan has no other
+    on its way (a later one that touches the bridge asks again), so the plan never holds every later fix."""
+    area = db.get(FftArea, p.area_id) if p.area_id else None
+    if area is None or not mini_owed(area):
+        return
+    if db.scalar(select(FftPull.id).where(FftPull.area_id == area.id, FftPull.id != p.id,
+                                          (FftPull.state == "open") | ((FftPull.state == "merged") & FftPull.live_at.is_(None))).limit(1)) is not None:
+        return
+    area.mini_wanted_at = None
+    _event(db, actor, "area_mini_let_go", "area", area.id, area_id=area.id, pull=p.number)
 
 
 def _pull_opened(db: Session, actor: str, p: FftPull) -> None:
