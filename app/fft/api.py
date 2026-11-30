@@ -1059,6 +1059,11 @@ def docs_in(body=web.JsonBody, x_fft_key: str | None = Header(default=None), db:
 
     handoffs.looked(db)  # (Claude looked at claude.ai: Handoffs' claude.ai row, Roadmap item 45)
     p = body.get("picks") if isinstance(body.get("picks"), dict) else {}
+    if p and not isinstance(p.get("picks"), list):  # (claude.ai's store, one value per question: labels from the page itself)
+        from app.fft import store_picks
+
+        page = documents.read(db, doc.removeprefix("docs/"))
+        p = store_picks.from_store(p, page.decode("utf-8", "replace") if page else None)
     try:
         picks = rules.picks_in(db, actor.name, doc, p.get("picks") if isinstance(p.get("picks"), list) else [], str(p.get("notes") or ""), p.get("at"))
     except rules.RuleError as e:

@@ -81,6 +81,30 @@ def test_picked_in_both_places_the_newest_wins(api, db):
     assert db.query(FftEvent).filter_by(kind="picks_changed").count() == 1
 
 
+def test_picks_as_claude_ais_store_keeps_them_come_in_with_the_pages_own_words(api, db):
+    """The picks block saves answers/verdict on claude.ai as one value per question; brought in as it is, it answers the
+    question with each option's words from the page itself (Roadmap item 50: 18 pages' picks were dropped as "none")."""
+    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    db.flush()
+    store = {"at": "2026-11-24T15:47:00Z", "shot": "browser", "queue": "quiet", "split": "", "notes": "Fine."}
+    assert _in(api, picks=store).json()["picks"] == "answered"
+    db.refresh(q)
+    assert [p["name"] for p in q.picks] == ["queue", "split", "shot"]  # (the page's order)
+    assert q.picks[0] == {"name": "queue", "value": "quiet", "label": "1 A · A quiet line, amber only when something waits too long"}
+    assert q.picks[2]["label"] == "3 B · Take a screenshot lets the browser take the tab" and q.picks[1]["value"] == ""
+    assert "my pick" not in q.answer_text and "Fine." in q.answer_text
+
+
+def test_store_picks_without_the_page_still_read_as_their_values():
+    from app.fft import store_picks
+
+    got = store_picks.from_store({"n1": "workshop", "notes": "", "at": "2026-11-28T01:32:13Z"}, None)
+    assert got == {"picks": [{"name": "n1", "value": "workshop", "label": ""}], "notes": "", "at": "2026-11-28T01:32:13Z"}
+    assert store_picks.from_store(PICKS, "<p>") is PICKS and store_picks.from_store([], None) == {}
+    odd = store_picks.from_store({"q": "gone"}, '<fieldset><legend>Q · Which</legend><label><input type="radio" name="q" value="kept"><span>A · Kept</span></label></fieldset>')
+    assert odd["picks"] == [{"name": "q", "value": "gone", "label": ""}]  # (a value the page no longer offers: its bare value)
+
+
 def test_askdnds_side_goes_out_for_claude_ai_and_only_its_own_comments(api, admin, db):
     q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
     db.flush()
