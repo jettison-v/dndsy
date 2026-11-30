@@ -15,16 +15,6 @@
   {% set w = {"yours": ("Yours", "ask"), "claude": ("Claude's", "claude"), "closed": ("Done", "quiet")}[picked.turn] %}
   {{ state_line(w[0], w[1], picked.sentence) }}
   {{ goal(v) }}
-  {% set cx = picked.context %}{# (what it's for, each a way back to the work: issue 262) #}
-  {% call rd_section("Context", attrs=' data-check-context') %}
-    {% if cx.item or cx.plan or cx.issues or picked.why %}<dl class="mech">
-      {% if cx.item %}<dt>Roadmap</dt><dd><a class="link-plain" href="/manage/roadmap/{{ cx.item.key[1:] }}" data-panel-url="/manage/item/{{ cx.item.key }}" data-context="{{ cx.item.key }}">{{ mark(cx.item.key) }} {{ cx.item.title }}</a> <span class="note">· {{ section_said.get(cx.item.section, cx.item.section) }}</span></dd>{% endif %}
-      {% if cx.plan %}<dt>Plan</dt><dd><a class="link-plain" href="/manage/work/{{ cx.plan.key[1:] }}" data-panel-url="/manage/item/{{ cx.plan.key }}" data-context="{{ cx.plan.key }}">{{ mark(cx.plan.key) }} {{ cx.plan.title }}</a></dd>{% endif %}
-      {% if cx.issues %}<dt>{{ "Fixes it tries" if cx.issues | length > 1 else "Fix it tries" }}</dt><dd><ul class="plain">{% for i in cx.issues %}<li data-issue="{{ i.key[1:] }}"><a class="link-plain" href="/manage/feedback?tab={{ 'closed' if i.state == 'closed' else 'ready' if i.state == 'ready' else 'open' }}&amp;open={{ i.key }}" data-panel-url="/manage/item/{{ i.key }}" data-context="{{ i.key }}">{{ mark(i.key) }} {{ i.title }}</a> <span class="note">· {{ {"to_fix": "to fix", "fixing": "being fixed", "asks": "Claude asks", "merge_ok": "your OK to merge", "ready": "fixed and live", "closed": "closed"}[i.state] }}</span></li>{% endfor %}</ul></dd>{% endif %}
-      {% if cx.prs %}<dt>Pull request</dt><dd>{% for p in cx.prs %}<a class="link-plain" href="{{ p.url if p.url.startswith('https://') else '#' }}" target="_blank" rel="noopener" data-context="pr{{ p.n }}">#{{ p.n }}</a> <span class="note">· {{ "live" if p.live else "not live yet" }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</dd>{% endif %}
-      {% if picked.why %}<dt>Why</dt><dd>{{ picked.why }}</dd>{% endif %}
-    </dl>{% else %}<p class="note" data-context-none>Not tied to a fix or a Roadmap item.</p>{% endif %}
-  {% endcall %}
   <div class="fft-devices" data-devices>{% if c.people %}<span data-need="people"><b>Needs more than one person</b></span>{% endif %}{% for d, s in picked.devices.items() %}<span data-device="{{ d }}"><b>{{ device_label.get(d, d) }}</b> · {{ check_words.get(s, s) }}</span>{% endfor %}</div>
   {% if picked.turn == "yours" %}
   <div class="act-bar" data-check-acts>
@@ -36,6 +26,16 @@
   {% elif picked.last_failed %}
   <div class="act-bar"><button class="btn small" type="button" data-modal-url="/manage/testing/tries/{{ picked.last_failed.id }}/change" data-do="change">Change result…</button></div>
   {% endif %}
+  {% set cx = picked.context %}{# (what it's for, each a way back to the work: issue 262; below the buttons, so ▶ Try it stays in view) #}
+  {% call rd_section("Context", attrs=' data-check-context') %}
+    {% if cx.roadmap or cx.plans or cx.issues or cx.prs or picked.why %}<dl class="mech">
+      {% if cx.roadmap %}<dt>Roadmap</dt><dd>{% for it in cx.roadmap %}<a class="link-plain" href="/manage/roadmap/{{ it.key[1:] }}" data-panel-url="/manage/item/{{ it.key }}" data-context="{{ it.key }}">{{ mark(it.key) }} {{ it.title }}</a> <span class="note">· {{ section_said.get(it.section, it.section) }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>{% endif %}
+      {% if cx.plans %}<dt>{{ "Plans" if cx.plans | length > 1 else "Plan" }}</dt><dd>{% for a in cx.plans %}<a class="link-plain" href="/manage/work/{{ a.key[1:] }}" data-panel-url="/manage/item/{{ a.key }}" data-context="{{ a.key }}">{{ mark(a.key) }} {{ a.title }}</a>{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>{% endif %}
+      {% if cx.issues %}<dt>{{ "Fixes it tries" if cx.issues | length > 1 else "Fix it tries" }}</dt><dd><ul class="plain">{% for i in cx.issues %}<li data-issue="{{ i.key[1:] }}"><a class="link-plain" href="/manage/feedback?tab={{ 'closed' if i.state == 'closed' else 'ready' if i.state == 'ready' else 'open' }}&amp;open={{ i.key }}" data-panel-url="/manage/item/{{ i.key }}" data-context="{{ i.key }}">{{ mark(i.key) }} {{ i.title }}</a> <span class="note">· {{ {"to_fix": "to fix", "fixing": "being fixed", "asks": "Claude asks", "merge_ok": "your OK to merge", "ready": "fixed and live", "closed": "closed"}[i.state] }}</span></li>{% endfor %}</ul></dd>{% endif %}
+      {% if cx.prs %}<dt>{{ "Pull requests" if cx.prs | length > 1 else "Pull request" }}</dt><dd>{% for p in cx.prs %}{% if p.url %}<a class="link-plain" href="{{ p.url }}" target="_blank" rel="noopener" data-context="pr{{ p.n }}">#{{ p.n }}</a>{% else %}#{{ p.n }}{% endif %}{% if p.state %} <span class="note" data-pr-state="{{ p.state }}">· {{ {"live": "live", "merged": "merged, not live yet", "open": "open", "closed": "closed unmerged"}[p.state] }}</span>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</dd>{% endif %}
+      {% if picked.why %}<dt>Why</dt><dd>{{ picked.why }}</dd>{% endif %}
+    </dl>{% else %}<p class="note" data-context-none>Not tied to a fix or a Roadmap item.</p>{% endif %}
+  {% endcall %}
   {% call rd_section("On the page, the card says", attrs=' data-card-says') %}
     {% if v %}{{ walkthrough({"id": c.id, "steps": picked.steps}) }}{% endif %}
     {% if v and v.expect %}<div class="cc-exp"><b>You should see</b>{{ v.expect }}</div>{% endif %}{% endcall %}
