@@ -3,6 +3,7 @@ a table in a window keeps its full height; only the window scrolls. And nothing 
 (issue 273, Brett: "The tables overlap": the findings table ran over the words and the Runs table under it)."""
 
 from datetime import timedelta
+from itertools import pairwise
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -53,6 +54,6 @@ def test_nothing_in_a_review_result_is_drawn_over_anything_else(people, server, 
     admin, page = _open(people, 17, browser_db)
     parts = page.evaluate("""() => [...document.querySelector('.peek .peek-body').children].map(e => {
         const r = e.getBoundingClientRect(); return {what: e.tagName + '.' + e.className, top: r.top, bottom: r.bottom}; })""")
-    for a, b in zip(parts, parts[1:]):
+    for a, b in pairwise(parts):
         assert b["top"] >= a["bottom"] - 1, (a, b)  # (the next part starts where this one ends, never inside it)
     assert not admin.errors, admin.errors
