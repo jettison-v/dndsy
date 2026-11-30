@@ -167,7 +167,8 @@ def test_for_you_on_a_phone_offers_pushes_once_askdnd_is_on_its_home_screen(peop
     covers askdnd's side, and the nightly iPhone check the phone's.)"""
     admin = people("admin")
     page = admin.page
-    assert admin.open("/manage/for-you").locator("[data-push]").count() == 1  # (the keys set: SERVER_ENV)
+    page = admin.open("/manage/for-you")
+    assert page.locator("[data-push]").count() == 1  # (the keys set: SERVER_ENV)
     assert not _shown(page, "[data-push]")  # (a laptop: no box)
     page.set_viewport_size({"width": 375, "height": 800})
     cdp = page.context.new_cdp_session(page)
