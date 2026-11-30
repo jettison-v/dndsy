@@ -118,9 +118,26 @@ def needs_session(key: str) -> bool:
     return bool((review(key) or {}).get("session"))
 
 
+WAIT_HOLDS = timedelta(hours=2)  # (issue 245: a run waiting on Brett holds the others this long, then lets them go on)
+
+
 def live_run(db: Session) -> FftReviewRun | None:
-    """The run that holds the others (one at a time)."""
-    return db.scalar(select(FftReviewRun).where(FftReviewRun.state.in_(LIVE)).order_by(FftReviewRun.id))
+    """The run that holds the others (one at a time). One waiting on Brett holds them only for WAIT_HOLDS from when it
+    began waiting; after that it still waits for his answer, and the others go on (issue 245: it held them with no
+    time limit)."""
+    from sqlalchemy import func
+
+    from app.fft.models import FftEvent
+    from app.fft.rules import now
+
+    for run in db.scalars(select(FftReviewRun).where(FftReviewRun.state.in_(LIVE)).order_by(FftReviewRun.id)):
+        if run.state != "waiting":
+            return run
+        since = db.scalar(select(func.max(FftEvent.at)).where(FftEvent.thing == "review", FftEvent.thing_id == run.id,
+                                                              FftEvent.kind == "review_waiting"))
+        if since is None or now() - since < WAIT_HOLDS:
+            return run
+    return None
 
 
 def due(db: Session, now: datetime) -> list[str]:

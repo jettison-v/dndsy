@@ -572,6 +572,20 @@ def test_a_run_back_from_waiting_on_brett_starts_its_time_again(db):
     assert rules.start_review(db, "claude") is None and run.state == "running"  # (not reaped: it moved a moment ago)
 
 
+def test_a_run_waiting_on_brett_holds_the_others_two_hours_at_most(db):
+    """Issue 245: waiting on Brett held every other review with no time limit; now two hours, then the next starts
+    while it keeps waiting for his answer."""
+    run = rules.ask_review(db, "claude", "every_number")
+    rules.start_review(db, "claude")
+    rules.review_on(db, "claude", run, "Battle")
+    rules._review_state(db, "claude", run, "waiting")
+    rules.ask_review(db, "claude", "test_tests")
+    assert rules.start_review(db, "claude") is None  # (it began waiting a moment ago: it holds them)
+    _aged(db, run, timedelta(hours=3))
+    nxt = rules.start_review(db, "claude")
+    assert nxt is not None and nxt.review == "test_tests" and run.state == "waiting"
+
+
 def test_nothing_to_start_says_a_review_waits_for_a_session(api, db):
     rules.ask_review(db, "claude", "game_night")
     got = api.post("/api/fft/reviews/next", headers=H, json={}).json()
