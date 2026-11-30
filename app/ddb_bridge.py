@@ -427,7 +427,7 @@ def plan(intents: list[dict], n: dict, every: bool = False) -> tuple[dict, list[
             touched.append(f)
         elif kind == "set":  # an absolute value: on or off, a level, where an item is, or back as it was
             f = d["field"]
-            if get(f) is None and not f.startswith(("item:", "creature_max:", "creature_type:", "creature_name:")):  # (none set yet)
+            if get(f) is None and not f.startswith(("item:", "creature_max:", "creature_type:", "creature_name:", "mastery:")):  # (none set yet; a mastery never chosen)
                 no(it, f"{ddb_fields.name(n['raw'], f)} isn't on D&D Beyond any more.")
                 continue
             vals[f] = d["value"]

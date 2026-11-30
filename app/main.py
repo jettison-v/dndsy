@@ -69,6 +69,7 @@ from app.live import router as live_router
 from app.manage import router as manage_router
 from app.manage_accounts import router as manage_accounts_router
 from app.manage_table import router as manage_table_router
+from app.masteries import router as masteries_router
 from app.models import ExtractionRun
 from app.narration import router as narration_router
 from app.picture_window import router as picture_window_router
@@ -304,6 +305,7 @@ app.include_router(level_up_router)
 app.include_router(inventory_router)  # (through the bridge: on_for)
 app.include_router(preparing_router)  # (through the bridge: on_for)
 app.include_router(choosing_router)  # (through the bridge: on_for)
+app.include_router(masteries_router)  # (weapon masteries: through the bridge, as choosing)
 app.include_router(giving_router)  # (through the bridge: on_for)
 app.include_router(item_browser_router)  # (through the bridge: plays)
 app.include_router(creature_hp_router)  # (Your creatures: its Hit Points through the bridge)

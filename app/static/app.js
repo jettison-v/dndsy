@@ -5104,6 +5104,10 @@ document.addEventListener('click', e => {
       if (e.source !== window || !e.data || e.data.askdndBridge !== 'hello') return;
       heard = true;
       document.body.dataset.bridgeVersion = e.data.version || 'before 0.9.9';  // which extension this browser has (0.9.9 on says)
+      // (a control that needs a newer bridge than the Chrome Web Store's shows only once this browser has it: app.css
+      // [data-needs-bridge]; 0.13.0, Roadmap item 19, a weapon mastery changed)
+      const v = String(e.data.version || '0').split('.').map(Number);
+      document.body.classList.toggle('bridge-0-13', v[0] > 0 || (v[1] || 0) >= 13);
       document.body.classList.remove('no-bridge');
       document.dispatchEvent(new Event('askdnd:pill'));  // (an open roll card's Game Log line)
     });

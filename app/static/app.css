@@ -174,6 +174,7 @@ a.char-btn > span:not(.char-av, .cond-dots) { overflow: hidden; text-overflow: e
 .live-pill.dot { width: var(--bar-h); padding: 0; justify-content: center; }  /* connected: the green dot alone (Menu Bar by Person, Nov 13) */
 body.no-bridge:not(.bridge-elsewhere) .live-pill[data-wants-bridge] .live-noext { display: inline; }  /* the extension isn't in this browser (app.js), and this campaign has the bridge: say so, with the steps in the window */
 body.no-bridge .live-noext-box { display: grid; gap: var(--sp-3); }
+body:not(.bridge-0-13) [data-needs-bridge="0.13"] { display: none !important; }  /* needs this browser's bridge to be 0.13.0 or newer (app.js): a weapon mastery changed */
 .bridge-head { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--sp-3); align-items: center; }
 .bridge-head img { border-radius: var(--r-md); display: block; }
 .bridge-head h3 { margin: 0; font-size: var(--fs-md); font-weight: 700; color: var(--text-strong); }
