@@ -2306,7 +2306,7 @@ def unread(db: Session, li: FftListener, peek: bool = False, actor: str = "") ->
 
 PULL_STATES = ("open", "merged", "closed")
 PULL_TESTS = ("", "running", "passed", "failed")
-PULL_FIELDS = ("title", "branch", "by_bot", "state", "tests", "merge_state", "auto_merge", "head", "merge_commit")
+PULL_FIELDS = ("title", "branch", "by_bot", "state", "tests", "merge_state", "auto_merge", "head", "merge_commit", "base")
 _BRANCH_MARK = re.compile(r"^([air])(\d{1,7})-")
 
 
@@ -2350,6 +2350,8 @@ def _pull_value(field_: str, raw):
         raise RuleError("bad", f"tests: one of {', '.join(x or '(none)' for x in PULL_TESTS)}")
     if field_ in ("head", "merge_commit") and v and not re.fullmatch(r"[0-9a-f]{7,40}", v):
         raise RuleError("bad", f"{field_}: a commit's id")
+    if field_ == "base":
+        return v[:200] or "main"
     return v.lower() if field_ == "merge_state" else v
 
 
@@ -2480,8 +2482,17 @@ def release_live(db: Session, actor: str, version: str) -> dict:
     if anchor is None or anchor.closed_at is None:
         return out  # (GitHub hasn't said which pull request it is yet: its next report asks again)
     at = now()
-    for p in db.scalars(select(FftPull).where(FftPull.state == "merged", FftPull.live_at.is_(None), FftPull.closed_at <= anchor.closed_at)
-                        .order_by(FftPull.closed_at).with_for_update(skip_locked=True)):  # (one released by a release running now is skipped)
+    mains = list(db.scalars(select(FftPull).where(FftPull.state == "merged", FftPull.live_at.is_(None), FftPull.closed_at <= anchor.closed_at,
+                                                  FftPull.base == "main")
+                            .order_by(FftPull.closed_at).with_for_update(skip_locked=True)))  # (one released by a release running now is skipped)
+    stacked, todo = [], [p.branch for p in mains if p.branch]  # (issue 248: one merged into another branch goes live with what carried it into main)
+    while todo:
+        for q in db.scalars(select(FftPull).where(FftPull.state == "merged", FftPull.live_at.is_(None), FftPull.base == todo.pop()).with_for_update(skip_locked=True)):
+            if q not in stacked and q not in mains:
+                stacked.append(q)
+                if q.branch:
+                    todo.append(q.branch)
+    for p in mains + stacked:
         p.live_at = at
         _event(db, actor, "pull_live", "pull", p.id, area_id=p.area_id, number=p.number, commit=version[:40])
         out["live"].append(p.number)
