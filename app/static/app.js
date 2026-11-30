@@ -554,6 +554,32 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   });
   ticksShow(document);
   document.addEventListener('htmx:afterSettle', e => { if (e.target.querySelector) ticksShow(e.target); });
+  // On a phone, the round's card walks its steps one at a time (Roadmap item 49): the step you're on is the first not
+  // ticked; Next step ticks it and Back takes the last tick off, kept as the ticks are
+  const stepAt = cc => {
+    const list = cc.querySelector('[data-ticks]');
+    if (!list) return;
+    const ticks = [...list.querySelectorAll('[data-tick]')], at = ticks.findIndex(t => !t.checked);
+    ticks.forEach((t, i) => t.closest('li').classList.toggle('at', i === at));
+    const n = cc.querySelector('[data-cc-at]');
+    if (n) n.textContent = String(at < 0 ? ticks.length : at + 1);
+    const next = cc.querySelector('[data-cc-next]'), back = cc.querySelector('[data-cc-back]');
+    if (next) next.disabled = at < 0;
+    if (back) back.disabled = at === 0;
+  };
+  const stepsShow = root => root.querySelectorAll('[data-check-card]').forEach(stepAt);
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-check-card] [data-cc-next], [data-check-card] [data-cc-back]');
+    if (!b) return;
+    const cc = b.closest('[data-check-card]'), ticks = [...cc.querySelectorAll('[data-ticks] [data-tick]')];
+    const t = b.matches('[data-cc-next]') ? ticks.find(x => !x.checked) : ticks.filter(x => x.checked).pop();
+    if (!t) return;
+    t.checked = !t.checked;
+    t.dispatchEvent(new Event('change', { bubbles: true }));  // (kept as a tick is)
+  });
+  document.addEventListener('change', e => { const cc = e.target.closest && e.target.closest('[data-check-card]'); if (cc && e.target.matches('[data-tick]')) stepAt(cc); });
+  stepsShow(document);
+  document.addEventListener('htmx:afterSwap', e => { if (e.target.querySelector) { ticksShow(e.target); stepsShow(e.target); } });  // (on the swap: no moment showing every step)
 
   // Key moments' Show fewer (feedback 79): folds the rest away again, keeping the list's top in view
   document.addEventListener('click', e => {

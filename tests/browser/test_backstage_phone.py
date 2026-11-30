@@ -90,3 +90,37 @@ def test_a_question_is_answered_in_its_card_on_a_phone(people, server, browser_d
         assert not admin.errors, admin.errors
     finally:
         engine.dispose()
+
+
+def test_a_check_on_a_phone_walks_one_step_at_a_time(people, server, browser_db):
+    """Step 4 (Brett's pick on docs/mockups/workshop-phone/): on a phone the round's card spans the screen and shows the
+    step you're on (the first not ticked), Step N of M, Next step and Back, a big ✓ Passed across it and Something's
+    wrong… and Can't try… side by side; See the page folds it. On a laptop the card lists every step, as before."""
+    from tests.browser.test_fft_round import _checks
+
+    cid, = _checks(browser_db[0], "/help")
+    admin = people("admin")
+    admin.page.set_viewport_size({"width": 375, "height": 800})
+    page = admin.open(f"/manage/for-you?open=c{cid}")
+    page.locator(f'#peek [data-item-panel="c{cid}"]').wait_for()
+    page.locator('#peek [data-do="try-it"]').click()
+    page.wait_for_url("**/help**")
+    card = page.locator(f'[data-check-card="{cid}"]')
+    card.wait_for()
+    steps = card.locator(".walk > li")
+    assert steps.nth(0).is_visible() and not steps.nth(1).is_visible() and card.locator("[data-cc-at]").inner_text() == "1"
+    box = card.bounding_box()
+    assert box["x"] >= 0 and box["x"] + box["width"] <= 375  # (it spans the screen, inside it)
+    card.locator("[data-cc-next]").click()
+    assert not steps.nth(0).is_visible() and steps.nth(1).is_visible() and card.locator("[data-cc-at]").inner_text() == "2"
+    card.locator("[data-cc-back]").click()
+    assert steps.nth(0).is_visible() and card.locator("[data-cc-at]").inner_text() == "1"
+    passed, wrong, cant = (card.locator(f'[data-do="{k}"]').bounding_box() for k in ("passed", "wrong", "cant"))
+    assert passed["width"] > wrong["width"] * 1.8 and abs(wrong["y"] - cant["y"]) < 2  # (big Passed; the other two side by side)
+    assert not card.locator(".fft-keys").is_visible()  # (no keyboard on a phone)
+    card.locator(".cc-see").click()
+    assert card.locator(".cc-pill").is_visible() and not card.locator(".cc-body").is_visible()  # (folded: the page in view)
+    card.locator(".cc-pill").click()
+    admin.page.set_viewport_size({"width": 1280, "height": 800})
+    assert steps.nth(0).is_visible() and steps.nth(1).is_visible() and not card.locator("[data-cc-stepper]").is_visible()
+    assert not admin.errors, admin.errors
