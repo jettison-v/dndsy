@@ -28,6 +28,13 @@ def _question(db, text="Which lane for the menus?"):
     return q
 
 
+@pytest.fixture(autouse=True)
+def pusher_is_admin(monkeypatch):
+    from app.config import parse_allowlist
+
+    monkeypatch.setattr(config, "ADMIN_EMAILS", parse_allowlist("admin@example.com,pusher@example.com"))
+
+
 def _me(db):
     from app.models import User
 
@@ -71,7 +78,7 @@ def test_a_phone_the_push_service_says_is_gone_is_let_go(db, monkeypatch, pushed
 
     monkeypatch.setattr(push, "POST", lambda sub, data: (_ for _ in ()).throw(Gone()))
     _question(db)
-    assert push.check(db) == "sent"
+    assert push.check(db) == "failed"  # (no phone took it: issue 205)
     assert db.scalar(select(func.count(FftPushSub.id))) == 0
 
 
@@ -213,3 +220,30 @@ def test_the_real_post_signs_with_a_key_vapid_keys_makes(db, monkeypatch):
     (url, kw), = sent
     assert url == SUB["endpoint"] and kw["headers"]["content-encoding"] == "aes128gcm"
     assert kw["headers"]["authorization"].startswith("vapid t=") and b"For you" not in kw["data"]  # (encrypted)
+
+
+def test_a_check_on_two_devices_is_one_push_and_nothing_is_seen_until_one_goes(db, pushed, monkeypatch):
+    """Issue 205: a check to try on the laptop and the iPhone is one new row, and a push no phone took leaves it new."""
+    push.subscribe(db, _me(db), SUB)
+    assert push.check(db) == "first"
+    c = rules.write_check(db, "claude", title="Both", steps=["Look."], expect="It shows.", devices=["laptop", "iphone"])
+    rules.preflight(db, "claude", c, True)
+    db.flush()
+
+    def fails(sub, data):
+        raise RuntimeError("the push service is away")
+    monkeypatch.setattr(push, "POST", fails)
+    assert push.check(db) == "failed"
+    monkeypatch.setattr(push, "POST", lambda sub, data: pushed.append((sub.endpoint, data)))
+    assert push.check(db) == "sent" and "1 new" in pushed[-1][1]["title"]
+
+
+def test_a_standing_rule_a_phone_whose_owner_is_no_longer_an_admin_gets_nothing(db, pushed, monkeypatch):
+    """A standing rule (Brett, Nov 7: Workshop is admins only; issue 249): a phone stays subscribed after its owner
+    stops being an admin; askdnd lets it go and pushes nothing to it."""
+    from app.config import parse_allowlist
+
+    push.subscribe(db, _me(db), SUB)
+    monkeypatch.setattr(config, "ADMIN_EMAILS", parse_allowlist("admin@example.com"))
+    assert push.check(db) == "nobody" and not pushed
+    assert db.scalar(select(func.count()).select_from(FftPushSub)) == 0
