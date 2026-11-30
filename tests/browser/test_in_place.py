@@ -124,7 +124,7 @@ def test_a_count_never_blinks_through_a_press(people, server, browser_db):
     page.wait_for_function("() => { const c = document.querySelector('.manage-side [data-manage-count=\"for-you\"]'); return c && !c.hidden && c.textContent.trim(); }")
     page.evaluate("""() => { window.__blinks = 0; const look = () => { const c = document.querySelector('.manage-side [data-manage-count="for-you"]');
       if (!c || c.hidden || !c.textContent.trim()) window.__blinks++; window.__frames = requestAnimationFrame(look); }; look(); }""")
-    for lane in ("look", "ship"):
+    for lane in ("look", "careful"):  # (both up: a move down opens its warning first, issue 199)
         page.locator(f'[data-area="{area}"] details.fft-lane > summary').click()
         press(page.locator(f'[data-area="{area}"] [data-lane-pick="{lane}"]'))
     page.wait_for_timeout(300)

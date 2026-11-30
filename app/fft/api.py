@@ -301,6 +301,15 @@ def areas(x_fft_key: str | None = Header(default=None), db: Session = Depends(ge
     return _ok({"items": out})
 
 
+@router.get("/lanes/rules")
+def lane_rules(x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """The lane rules as askdnd keeps them (issue 199): feedback.py picks a plan's lane by these, never a copy of its own."""
+    from app.fft import lanes
+
+    keys.require(db, x_fft_key, "read")
+    return _ok({"rules": lanes.stored(db)})
+
+
 @router.get("/gaps")
 def gaps(x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)):
     """What Claude left half done (views.gaps): Claude Code's end-of-turn hook reads it."""

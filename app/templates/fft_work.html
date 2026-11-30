@@ -15,7 +15,8 @@
    item window. #}
 {% macro lane_menu(r) %}{# (a plan's lane, chosen from the lane itself: Where it stands' menu, kept) #}
 <details class="act-more fft-lane" data-lane="{{ r.lane }}"><summary aria-label="Lane for {{ r.a.title }}" title="{{ r.a.lane_why or '' }}">{{ lane_tag(r.lane, (lane_said[r.lane] if r.lane else "Lane") ~ " ▾") }}</summary>
-  <div class="act-menu" role="group" aria-label="Lane for {{ r.a.title }}">{% for l in lanes %}<form method="post" action="/manage/testing/areas/{{ r.a.id }}"><input type="hidden" name="do" value="lane"><input type="hidden" name="lane" value="{{ l }}"><input type="hidden" name="back" value="/manage/work?tab=queue"><button type="submit" data-lane-pick="{{ l }}"{% if l == r.lane %} aria-current="true"{% endif %}{% if r.incident and l != "careful" %} disabled{% endif %}>{{ lane_said[l] }}</button></form>{% endfor %}</div></details>
+  <div class="act-menu" role="group" aria-label="Lane for {{ r.a.title }}">{% for l in lanes %}{% if r.lane and lanes.index(l) < lanes.index(r.lane) %}<button type="button" data-lane-pick="{{ l }}" data-modal-url="/manage/work/{{ r.a.id }}/lane-down?to={{ l }}"{% if r.incident %} disabled{% endif %}>{{ lane_said[l] }}…</button>{# (down: a warning first, issue 199) #}
+    {%- else %}<form method="post" action="/manage/testing/areas/{{ r.a.id }}"><input type="hidden" name="do" value="lane"><input type="hidden" name="lane" value="{{ l }}"><input type="hidden" name="back" value="/manage/work?tab=queue"><button type="submit" data-lane-pick="{{ l }}"{% if l == r.lane %} aria-current="true"{% endif %}{% if r.incident and l != "careful" %} disabled{% endif %}>{{ lane_said[l] }}</button></form>{% endif %}{% endfor %}</div></details>
 {% endmacro %}
 {% macro plan_more(r) %}
 {% call more_menu("More for " ~ r.a.title) %}
@@ -206,11 +207,20 @@
   {% endcall %}
 
   {% elif tab == "how" %}
-  <p class="note">Drawn from the settings the tools follow, so it says what's done. Each plan takes a lane from the files its change touches; Claude may move a lane up and says why, only you move one down.</p>
+  <p class="note">Drawn from the settings the tools follow, so it says what's done. Each plan takes a lane from the files its change touches, by the lane rules below (yours to change); Claude may move a lane up and says why, only an admin moves one down.</p>
   {% call table_box("lanes", "Lanes", how.lanes | length, "", [("Lane", "dt-w2"), ("What it's for", ""), ("Before it's live", "dt-w5"), ("Who tries it", "dt-w4")], attrs=' data-how-lanes' | safe, search=false) %}
     {% for l in how.lanes %}
       <tr data-lane-row="{{ l.key }}"><td>{{ lane_tag(l.key, l.said) }}</td>
         <td class="dt-title">{{ l.what }}<span class="dt-why">{{ l.files | join(" · ") }}</span></td><td class="dt-wrap">{{ l.needs }}</td><td class="dt-wrap">{{ l.who }}</td></tr>
+    {% endfor %}
+  {% endcall %}
+  {% set add_rule %}<button class="btn small" type="button" data-modal-url="/manage/work/lane-rules/new" data-do="lane-rule-add">+ Add a rule</button>{% endset %}
+  {% call table_box("lane-rules", "Lane rules", how.rules | length, "What raises a plan's lane, checked on each pull request from the files it changes", [("When it changes", ""), ("Raised to", "dt-w4"), ("On", "dt-w2"), ("", "dt-w2")],
+                    "No rules: every plan is Ship.", controls=add_rule, attrs=' data-lane-rules' | safe, search=false) %}
+    {% for r in how.rules %}
+      <tr data-lane-rule-row="{{ r.key }}" data-on="{{ 'yes' if r.on else 'no' }}"><td class="dt-title">{{ r.name }}<span class="dt-why">{{ r.match | map("trim") | join(" · ") if r.kind == "files" else "A database change that says " ~ (r.match | map("trim") | join(", ")) }}</span></td>
+        <td>{{ lane_tag(r.lane, lane_said[r.lane] ~ (" + Mac Mini run" if r.mini else "")) }}</td><td>{{ state_word("On", "passed") if r.on else state_word("Off", "quiet") }}</td>
+        <td class="end"><button class="btn small" type="button" data-modal-url="/manage/work/lane-rules/{{ r.key }}" data-do="lane-rule-edit">Edit</button></td></tr>
     {% endfor %}
   {% endcall %}
   {% call table_box("steps", "Every plan, the same steps", how.steps | length, "", [("#", "num dt-w1"), ("Step", "")], attrs=' data-how-steps' | safe, search=false) %}

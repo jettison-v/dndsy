@@ -480,8 +480,8 @@ def report_job(db: Session, actor: str, key: str, result: str, words: str = "") 
 
 
 LANE_NEEDS = {"ship": ("Nothing a person sees", "Merges when its tests and the review pass", "Nobody: the tests"),
-              "look": ("Something people see", "Merges when green, after Claude tries it", "You, the batch, once it's live"),
-              "careful": ("Who sees what, signing in, spending, the D&D Beyond bridge, a database change that alters data",
+              "look": ("Something people see", "Merges when green, after Claude tries it (and runs the Mac Mini's test seats where a rule asks)", "You, the batch, once it's live"),
+              "careful": ("Who sees what, signing in, spending, a database change that alters data",
                           "Waits for your try on your Mac, then merges", "You, before it merges")}
 STEPS = ("Claude asks askdnd for work, and askdnd hands over the top of Ready (a claim, one at a time)",
          "Read its area whole: every issue and failed check",
@@ -492,12 +492,13 @@ STEPS = ("Claude asks askdnd for work, and askdnd hands over the top of Ready (a
          "Live, Claude tries it again: a fix that fails goes back to To fix, and you're told why")  # (issue 74; item 39, Nov 24)
 
 
-def how() -> dict:
-    """How we work, drawn from the files the tools follow (app/data/lanes.json, rules.LANES), so it can't drift."""
-    r = lanes.rules()
-    files = {"careful": r["careful"] + ["a migration that " + m.strip().lower() for m in r["careful_migration"][:5]], "look": r["look"], "ship": ["everything else"]}
+def how(db: Session) -> dict:
+    """How we work, drawn from what the tools follow (the lane rules askdnd keeps, rules.LANES), so it can't drift."""
+    kept = lanes.stored(db)
+    names = {k: [r["name"] for r in kept if r.get("on", True) and r["lane"] == k] for k in lanes.RAISES}
     return {"lanes": [{"key": k, "said": rules.LANE_SAID[k], "what": LANE_NEEDS[k][0], "needs": LANE_NEEDS[k][1], "who": LANE_NEEDS[k][2],
-                       "files": files[k]} for k in rules.LANES], "steps": STEPS}
+                       "files": names.get(k) or ["what no rule raises"]} for k in rules.LANES], "steps": STEPS,
+            "rules": [r | {"said": lanes._said(r)} for r in kept]}
 
 
 def _who(db: Session, actor: str, said: dict | None = None) -> str:
@@ -552,7 +553,7 @@ def page(request: Request, tab: str = "board", open: str = "", history: int = 0,
                 ob[f"i{r['a'].item_id}"] = ob[r["key"]]
         ctx["on_board"] = ob
     elif tab == "how":
-        ctx["how"] = how()
+        ctx["how"] = how(db)
     db.commit()
     return templates.TemplateResponse(request, "fft_work.html", ctx)
 
@@ -583,6 +584,70 @@ def discuss_window(request: Request, area_id: int, db: Session = Depends(get_db)
     if a is None or a.archived:
         return HTMLResponse("This plan isn't here any more.", status_code=404)
     return templates.TemplateResponse(request, "_roadmap_discuss.html", {"label": f"Plan {a.id}: {a.title}", "back_to": "this plan's issues", "d": discuss(a)})
+
+
+LANE_SKIPS = {("careful", "look"): "Its pull request then merges when its tests pass, without your local try first; you try it once it's live, when its check reaches For you.",
+              ("careful", "ship"): "Its pull request then merges when its tests pass, without your local try, and nothing reaches For you to try once it's live.",
+              ("look", "ship"): "Its pull request then merges when its tests pass, and nothing reaches For you to try once it's live."}
+
+
+@router.get("/manage/work/{area_id:int}/lane-down")
+def lane_down_window(request: Request, area_id: int, to: str = "", db: Session = Depends(get_db)):
+    """Moving a plan down a lane (issue 199, Brett's pick 2A): a warning saying what the move skips, a reason if he
+    likes, then Move down anyway. A move up needs no window."""
+    _, denied = testing_page._admin(request)
+    if denied:
+        return denied
+    a = db.get(FftArea, area_id)
+    if a is None:
+        return HTMLResponse("There's no such plan.", status_code=404)
+    was = rules.lane_of(a)
+    if (was, to) not in LANE_SKIPS:
+        return HTMLResponse("That isn't a move down.", status_code=400)
+    return templates.TemplateResponse(request, "_fft_lane_down.html", {"a": a, "was": was, "to": to, "skips": LANE_SKIPS[(was, to)], "lane_said": rules.LANE_SAID})
+
+
+@router.get("/manage/work/lane-rules/{key}")
+def lane_rule_window(request: Request, key: str, db: Session = Depends(get_db)):
+    """A lane rule's window (issue 199), or Add a rule's (`new`): its name, what it watches, the lane, the Mac Mini run,
+    on or off, and its changes."""
+    _, denied = testing_page._admin(request)
+    if denied:
+        return denied
+    r = None if key == "new" else next((x for x in lanes.stored(db) if x["key"] == key), None)
+    if key != "new" and r is None:
+        return HTMLResponse("There's no such rule.", status_code=404)
+    changes = []
+    if r is not None:
+        who: dict = {}
+        evs = [e for e in db.scalars(select(FftEvent).where(FftEvent.kind == "lane_rule").order_by(FftEvent.at.desc(), FftEvent.id.desc()).limit(200))
+               if (e.data or {}).get("key") == key][:10]
+        changes = [(e, views.event_words(e) + (f" · {e.data['why']}" if (e.data or {}).get("why") else ""), _who(db, e.actor, who)) for e in evs]
+    return templates.TemplateResponse(request, "_fft_lane_rule.html", {"r": r, "changes": changes, "lane_said": rules.LANE_SAID})
+
+
+@router.post("/manage/work/lane-rules")
+def lane_rule_save(request: Request, form=web.FormBody, db: Session = Depends(get_db)):
+    """Save, Add the rule or Remove, from a lane rule's window; said in a corner card on How we work."""
+    user, denied = testing_page._admin(request)
+    if denied:
+        return denied
+    actor = f"user:{views.person(db, user)['id']}"
+    key, why = str(form.get("key", ""))[:40], str(form.get("why", ""))
+    try:
+        if form.get("do") == "remove":
+            lanes.remove(db, actor, key, why)
+            said = "Lane rule removed"
+        else:
+            r = lanes.save(db, actor, {"name": form.get("name", ""), "kind": form.get("kind", "files"), "lane": form.get("lane", ""),
+                                       "match": str(form.get("match", "")), "mini": bool(form.get("mini")), "on": bool(form.get("on"))}, key=key, why=why)
+            said = f"Lane rule saved: {r['name']}" if key else f"Lane rule added: {r['name']}"
+    except lanes.RuleError as e:
+        request.session["toast"] = web.notice(e.words, "warn")
+        return RedirectResponse("/manage/work?tab=how", status_code=303)
+    db.commit()
+    request.session["toast"] = web.notice(said)
+    return RedirectResponse("/manage/work?tab=how", status_code=303)
 
 
 @router.get("/manage/work/jobs/{key}")

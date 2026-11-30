@@ -486,7 +486,7 @@ def order(request: Request, column: str = Form(...), keys: list[str] = Form(defa
 
 @router.post("/manage/testing/areas/{area_id:int}")
 def area_change(request: Request, area_id: int, do: str = Form(...), title: str = Form(""), into: int = Form(0), item: int = Form(0),
-                lane: str = Form(""), back: str = Form(""), db: Session = Depends(get_db)):
+                lane: str = Form(""), back: str = Form(""), why: str = Form(""), db: Session = Depends(get_db)):
     """Rename…, Merge into…, Move to another item…, Archive, Hold and Let it go (Work's cut line), and its lane (Ship,
     Look, Careful). The answer is Work (or the plan's page it was pressed on)."""
     user, denied = _admin(request)
@@ -513,8 +513,8 @@ def area_change(request: Request, area_id: int, do: str = Form(...), title: str 
         elif do in ("hold", "unhold"):
             rules.hold_area(db, actor, a, do == "hold")
             said = f"{a.title}: held below the line" if do == "hold" else f"{a.title}: back above the line"
-        elif do == "lane":  # (Brett's word: any lane, down too; kept with who)
-            rules.set_lane(db, actor, a, lane, "Brett chose it", admin=True)
+        elif do == "lane":  # (an admin's word: any lane, down too, after the warning's window; kept with who and why, issue 199)
+            rules.set_lane(db, actor, a, lane, why.strip() or "An admin chose it", admin=True)
             said = f"{a.title}: {rules.LANE_SAID[lane]}"
         else:
             raise HTTPException(400)

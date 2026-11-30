@@ -333,7 +333,7 @@ def lane_from_pr(a, area_id: int, pr: str) -> None:
     parts = {}
     for chunk in diff.split("diff --git a/")[1:]:
         parts[chunk.split(" ", 1)[0]] = "\n".join(x[1:] for x in chunk.splitlines() if x.startswith("+"))
-    picked, why = lanes.pick(files, read=lambda f: parts.get(f, ""))
+    picked, why = lanes.pick(files, read=lambda f: parts.get(f, ""), rules=call(a.base, "/lanes/rules")["rules"])
     now = next((x.get("lane", "") for it in call(a.base, "/areas")["items"] for x in it["areas"] if x["id"] == area_id), "")
     if now and not lanes.higher(picked, now):
         print(f"  Lane: {now} (this change alone would be {picked})")
@@ -473,7 +473,7 @@ def lane(a) -> None:
     files += subprocess.run(["git", "diff", "--name-only", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.split()
     files += subprocess.run(["git", "ls-files", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.split()
     files = sorted(set(files))
-    picked, why = lanes.pick(files, read=lambda f: (ROOT / f).read_text() if (ROOT / f).exists() else "")
+    picked, why = lanes.pick(files, read=lambda f: (ROOT / f).read_text() if (ROOT / f).exists() else "", rules=call(a.base, "/lanes/rules")["rules"])
     if a.to and lanes.higher(a.to, picked):  # (only ever up from what the rules picked)
         picked, why = a.to, a.why or f"Claude moved it up from {picked}: {why}"
     print(f"{picked}: {why}")

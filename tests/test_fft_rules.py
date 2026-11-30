@@ -324,7 +324,7 @@ def test_the_game_night_freeze_holds_every_merge_until_its_turned_off(db):
     (["app/templates/party.html", "app/fft/rules.py"], "look"),
     (["app/static/app.css"], "look"),
     (["app/access.py", "app/templates/party.html"], "careful"),
-    (["extension/askdnd-bridge/vtt-page.js"], "careful"),
+    (["extension/askdnd-bridge/vtt-page.js"], "look"),  # (Look plus the Mac Mini run since issue 199: it can't be tried locally)
 ], ids=plain_id)
 def test_the_lane_is_picked_from_the_files_a_change_touches(files, lane):
     assert lanes.pick(files)[0] == lane
