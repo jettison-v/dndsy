@@ -274,7 +274,15 @@
         if (same(v, op.from)) todo.push(op); else conflicts.push(op.field);
       }
       if (conflicts.length) return done({ ok: false, conflicts, data: d });
-      for (const op of todo) await call(op.method, op.path, op.body);
+      for (const op of todo) {
+        // (a feat choice's key gains a part each time it's set: send the one D&D Beyond has in this read, not askdnd's)
+        if (op.path.endsWith('/feat/choice')) {
+          const key = String(op.body.choiceKey).split('-').slice(0, 2).join('-');
+          const row = ((d.choices || {}).feat || []).find(x => x && typeof x === 'object' && (String(x.id) === key || String(x.id).startsWith(key + '-')));
+          if (row) op.body = { ...op.body, choiceKey: row.id };
+        }
+        await call(op.method, op.path, op.body);
+      }
       // askdnd confirms from this read, made right after writing (5.); read again (signed in) while D&D Beyond doesn't show
       // the change yet, a few times, so a slow save isn't taken for a lost one (0.10.0)
       let after = d;

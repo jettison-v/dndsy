@@ -68,6 +68,18 @@ def test_a_mastery_never_chosen_can_be_chosen_and_none_is_had_twice(player, db, 
     assert player.post(f"/characters/{cole.id}/weapon-masteries", data={"slot": "3-9", "weapon": str(CLEAVE)}).status_code == 409
 
 
+def test_a_change_on_its_way_counts_so_no_weapon_is_had_twice(player, db, sheet):
+    """Review of PR 603: while Sap's slot is on its way to Greataxe, the window shows Greataxe and won't give it to the
+    other slot too."""
+    cole = masteries(db, sheet)
+    assert player.post(f"/characters/{cole.id}/weapon-masteries", data={"slot": "3-261841", "weapon": str(CLEAVE)}).status_code == 200
+    page = player.get(f"/characters/{cole.id}/weapon-masteries").text
+    assert "Greataxe" in page.split("data-mastery-slots")[1].split("</fieldset>")[0]
+    assert "Greataxe · Cleave" not in page.split("data-mastery-weapon")[1]
+    r = player.post(f"/characters/{cole.id}/weapon-masteries", data={"slot": "3-261842", "weapon": str(CLEAVE)})
+    assert r.status_code == 409 and "already has Greataxe's mastery" in r.json()["detail"]
+
+
 def test_sheet_and_the_long_rest_window_open_it(player, db, sheet):
     cole = masteries(db, sheet)
     page = player.get(f"/characters/{cole.id}").text

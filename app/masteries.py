@@ -8,14 +8,17 @@ docs/plans/2026-11-30-bridge-update-recorded.md); the change goes through the br
 can be filled; none is ever emptied (D&D Beyond can't). The window is a Use window (app.js "using an item"), opened
 from Sheet › Actions and from the Long Rest window."""
 
+import copy
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import class_rules, ddb_bridge, ddb_fields, web
 from app.db import get_db
 from app.item_use import _guard
-from app.models import Character
+from app.models import BridgeIntent, Character
 from app.templating import templates
 
 router = APIRouter()
@@ -24,6 +27,18 @@ CLASSES = ("Barbarian", "Fighter", "Paladin", "Ranger", "Rogue")  # (the 2024 cl
 
 def _raw(ch: Character) -> dict:
     return (ch.snapshot.raw if ch.snapshot else None) or {}
+
+
+def _now(db: Session, ch: Character) -> dict:
+    """The sheet with every mastery change still on its way made (as ddb_bridge.as_shown shows the rest), so the window
+    shows it and no weapon is had twice while one waits."""
+    raw = copy.deepcopy(_raw(ch))
+    for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == ch.id, BridgeIntent.kind == "set",
+                                                    BridgeIntent.state.in_(ddb_bridge.OPEN)).order_by(BridgeIntent.id)):
+        f = (it.data or {}).get("field") or ""
+        if f.startswith("mastery:"):
+            ddb_fields.put(raw, f, it.data.get("value"))
+    return raw
 
 
 def _definition(raw: dict) -> dict:
@@ -80,7 +95,7 @@ def masteries_window(request: Request, character_id: int, db: Session = Depends(
     from app.characters import character_summary
 
     ch, _ = _guard(db, request, character_id)
-    raw = _raw(ch)
+    raw = _now(db, ch)
     have = slots(raw)
     if not have:
         raise HTTPException(404)
@@ -100,7 +115,7 @@ def change(request: Request, character_id: int, slot: str = Form(""), weapon: st
     """One mastery changed to another weapon: on its way to D&D Beyond, with Undo."""
     ch, _ = _guard(db, request, character_id)
     ddb_bridge.reach(ch)
-    raw = _raw(ch)
+    raw = _now(db, ch)
     have = {s["key"]: s for s in slots(raw)}
     s = have.get(slot)
     if s is None:
@@ -129,6 +144,6 @@ def undo_change(request: Request, character_id: int, slot: str = Form(...), back
     if not web.sealed({"slot": slot, "back": back, "label": label}, f"mastery-undo:{ch.id}", sig) or not back.isdigit():
         raise HTTPException(409, "That Undo isn't one askdnd gave.")
     ddb_bridge.reach(ch)
-    said = _send(db, ch, _raw(ch), slot, int(back), label)
+    said = _send(db, ch, _now(db, ch), slot, int(back), label)
     db.commit()
     return JSONResponse({"text": f"{ch.name}: {said}, on its way to D&D Beyond", "deliver": web.deliver_now(ch)})

@@ -906,6 +906,8 @@ def test_the_extension_sets_no_feat_choice_but_weapon_masterys():
     js = (Path(__file__).parent.parent / "extension/askdnd-bridge/ddb-page.js").read_text()
     assert f"const WEAPON_MASTERY = {ddb_fields.WEAPON_MASTERY};" in js
     assert "op.path.endsWith('/feat/choice') && Number(op.body.id) !== WEAPON_MASTERY" in js
+    # (and it sends the choice's key as its own fresh read has it: D&D Beyond renames it each time it's set, review of PR 603)
+    assert "String(x.id).startsWith(key + '-')" in js.split("for (const op of todo)")[1].split("await call(")[0]
 
 
 def ddb_roll(rid="r-1", scope="gameId", kind="check", how="", values=(14,), constant=5, total=19, action="Stealth", target=None):

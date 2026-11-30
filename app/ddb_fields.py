@@ -513,7 +513,7 @@ def write(ddb_id: int, field: str, v, data: dict | None = None, extra: dict | No
             "containerEntityId": int(where), "containerEntityTypeId": CHARACTER_CONTAINER if str(where) == str(ddb_id) else box.get("entityTypeId"),
             "entityId": int(arg), "entityTypeId": extra.get("entityTypeId"), "quantity": extra.get("quantity", 1)}])
     if kind == "hpbonus":  # the sheet's Hit Point Max Modifier, as its Hit Points panel sends it (Nov 30, Vi's seat)
-        return req("PUT", "life/hp/bonus", bonusHitPoints=int(v) or None)
+        return req("PUT", "life/hp/bonus", bonusHitPoints=int(v or 0) or None)
     if kind == "mastery":  # one of the Weapon Mastery feat's choices, under its key as it is now (it changes each time it's set)
         if not v:
             raise ValueError("A weapon mastery is changed to another weapon, never to none")
