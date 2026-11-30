@@ -2843,12 +2843,16 @@ def picks_in(db: Session, actor: str, doc: str, picks: list, notes: str, at) -> 
     """Picks saved on claude.ai, brought in. They answer the mockup's open question, with the comments waiting to go with
     them; with none open, the newest wins: picks newer than the answer askdnd has replace it (and say so), older ones
     are left. Returns "answered", "changed", "older", "same" or "none"."""
-    picks = [{k: str(p.get(k, ""))[:200] for k in ("name", "value", "label")} for p in (picks or [])[:20] if isinstance(p, dict)]
+    picks = [{k: str(p.get(k, ""))[:200] for k in ("name", "value", "label")} for p in (picks or [])[:60] if isinstance(p, dict)]
     if not any(p["value"] for p in picks):
         return "none"
-    made = _made_at(at) or now()
+    made = _made_at(at)
+    if made is None:
+        return "older"  # (no time on them: never let them win over an answer askdnd has; the review of #599)
     notes = (notes or "").strip()[:4000]
     q = doc_question(db, doc, open_only=True)
+    if q is not None and made < q.created_at:
+        return "older"  # (picks from before this question was asked answer an earlier one, never this one: the review of #599)
     if q is not None:
         held = held_comments(db, doc, None)
         said = picks_said(picks, " (on claude.ai)") + (f"\n\n{notes}" if notes else "") + comments_said(held)
@@ -2861,8 +2865,8 @@ def picks_in(db: Session, actor: str, doc: str, picks: list, notes: str, at) -> 
                      .order_by(FftQuestion.answered_at.desc()))
     if last is None:
         return "none"
-    if [(p["name"], p["value"]) for p in last.picks] == [(p["name"], p["value"]) for p in picks]:
-        return "same"
+    if {(p["name"], p["value"]) for p in last.picks if p.get("value")} == {(p["name"], p["value"]) for p in picks if p["value"]}:
+        return "same"  # (the same picks in any order: the page's and its script's orders differ)
     if last.answered_at is not None and last.answered_at >= made:
         return "older"
     last.picks = picks

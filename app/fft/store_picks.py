@@ -23,6 +23,7 @@ class _Options(HTMLParser):
         self._opt: tuple[str, str] | None = None  # (the option being read: its input seen, its words not yet)
         self._span_depth = 0
         self._words = ""
+        self._stop = False
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -31,13 +32,15 @@ class _Options(HTMLParser):
         elif tag == "legend":
             self._in_legend, self._legend = True, ""
         elif tag == "label":
-            self._opt, self._span_depth, self._words = None, 0, ""
+            self._opt, self._span_depth, self._words, self._stop = None, 0, "", False
         elif tag == "input" and (a.get("type") or "").lower() == "radio" and a.get("name"):
             self._opt = (a["name"], a.get("value") or "")
             if a["name"] not in self.order:
                 self.order.append(a["name"])
         elif tag == "span" and self._opt is not None:
             self._span_depth += 1
+        elif self._opt is not None and self._span_depth >= 1 and self._words:
+            self._stop = True  # (the option's words end at its span's first inner tag, as the page's script takes firstChild)
 
     def handle_endtag(self, tag):
         if tag == "legend":
@@ -52,7 +55,7 @@ class _Options(HTMLParser):
     def handle_data(self, data):
         if self._in_legend:
             self._legend += data
-        elif self._opt is not None and self._span_depth == 1:  # (the option's own words, not its "my pick" mark)
+        elif self._opt is not None and self._span_depth == 1 and not self._stop:  # (the option's own words, not its "my pick" mark)
             self._words += data
 
     def _done(self):
@@ -82,6 +85,9 @@ def from_store(data: dict, html: str | None) -> dict:
     if isinstance(data.get("picks"), list):
         return data
     page = options(html or "")
-    names = sorted((n for n in data if n not in NOT_PICKS), key=lambda n: page.order.index(n) if n in page.order else len(page.order))
+    keys = [n for n in data if n not in NOT_PICKS and isinstance(n, str) and isinstance(data[n], str)]
+    if page.order:  # (the page's own questions only: a stray field in the store is never a pick; the review of #599)
+        keys = [n for n in keys if n in page.order]
+    names = sorted(keys, key=lambda n: page.order.index(n) if n in page.order else len(page.order))
     picks = [{"name": n, "value": str(data[n] or ""), "label": page.labels.get((n, str(data[n] or "")), "")} for n in names]
     return {"picks": picks, "notes": str(data.get("notes") or ""), "at": data.get("at")}

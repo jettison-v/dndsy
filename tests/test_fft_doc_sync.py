@@ -29,6 +29,17 @@ def api(db, monkeypatch):
     app.dependency_overrides.pop(get_db, None)
 
 
+def _asked(db):
+    """The mockup's question, asked before the picks the tests bring in (picks older than a question never answer it:
+    the review of #599)."""
+    from datetime import datetime
+
+    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    q.created_at = datetime(2026, 11, 1, tzinfo=UTC)
+    db.flush()
+    return q
+
+
 def _in(api, comments=(), picks=None, key=CLAUDE, doc=DOC):
     return api.post("/api/fft/docs/in", headers={"X-Fft-Key": key}, json={"doc": doc, "comments": list(comments), "picks": picks})
 
@@ -38,7 +49,7 @@ PICKS = {"picks": [{"name": "queue", "value": "quiet", "label": "1 A"}], "notes"
 
 
 def test_claude_ai_comments_come_in_once_and_go_with_the_picks_made_there(api, admin, db):
-    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    q = _asked(db)
     db.flush()
     assert _in(api, [C1]).json()["comments"] == 1
     assert _in(api, [C1]).json()["comments"] == 0  # (claude.ai's mark: brought in once)
@@ -56,7 +67,7 @@ def test_claude_ai_comments_come_in_once_and_go_with_the_picks_made_there(api, a
 
 def test_picks_in_askdnd_take_claude_ai_comments_along(admin, api, db):
     """Comments brought in from claude.ai wait with his own, and his Save my picks in askdnd sends them all."""
-    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    q = _asked(db)
     db.flush()
     _in(api, [C1])
     admin.post("/manage/testing/comments", json={"doc": DOC, "x": 0.4, "y": 120, "near": "Round 2", "words": "Mine, in askdnd."})
@@ -67,7 +78,7 @@ def test_picks_in_askdnd_take_claude_ai_comments_along(admin, api, db):
 
 
 def test_picked_in_both_places_the_newest_wins(api, db):
-    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    q = _asked(db)
     db.flush()
     rules.answer(db, "user:1", q, choice=None, text="Picks: 1 A", picks=PICKS["picks"])
     db.flush()
@@ -84,7 +95,7 @@ def test_picked_in_both_places_the_newest_wins(api, db):
 def test_picks_as_claude_ais_store_keeps_them_come_in_with_the_pages_own_words(api, db):
     """The picks block saves answers/verdict on claude.ai as one value per question; brought in as it is, it answers the
     question with each option's words from the page itself (Roadmap item 50: 18 pages' picks were dropped as "none")."""
-    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    q = _asked(db)
     db.flush()
     store = {"at": "2026-11-24T15:47:00Z", "shot": "browser", "queue": "quiet", "split": "", "notes": "Fine."}
     assert _in(api, picks=store).json()["picks"] == "answered"
@@ -106,7 +117,7 @@ def test_store_picks_without_the_page_still_read_as_their_values():
 
 
 def test_askdnds_side_goes_out_for_claude_ai_and_only_its_own_comments(api, admin, db):
-    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    q = _asked(db)
     db.flush()
     _in(api, [C1])
     admin.post("/manage/testing/comments", json={"doc": DOC, "x": 0.4, "y": 120, "near": "Round 2", "words": "Mine, in askdnd."})
@@ -227,7 +238,7 @@ def test_your_picks_show_beside_the_scope_you_ok(api, admin, db):
     db.flush()
     rules.set_item(db, "claude", it, why_from=f"From your picks on {DOC}")
     rules.write_scope(db, "claude", it, what="w", inside=["i"])
-    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    q = _asked(db)
     db.flush()
     _in(api, picks=PICKS | {"notes": "Looks right."})
     window = admin.get(f"/manage/item/r{it.id}").text
@@ -237,7 +248,7 @@ def test_your_picks_show_beside_the_scope_you_ok(api, admin, db):
 
 
 def test_a_question_with_a_mockup_says_its_picks_are_the_answer(admin, db):
-    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    q = _asked(db)
     db.flush()
     window = admin.get(f"/manage/item/q{q.id}").text
     assert "data-picks-answer" in window and "Nothing to type" in window
@@ -252,7 +263,7 @@ def test_pages_in_play_are_read_every_time_and_a_skipped_one_is_a_gap(api, db, m
     monkeypatch.setattr(quiet, "quiet", lambda at: False)
     monkeypatch.setattr(quiet, "next_look", lambda last, every: last + every)
     monkeypatch.setattr(rules, "UNREAD_GAPS", True)
-    rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    _asked(db)
     db.flush()
     checked = api.get("/api/fft/docs/check", headers={"X-Fft-Key": CLAUDE}).json()["docs"]
     assert [(d["doc"], d["in_play"], d["read_at"]) for d in checked] == [(DOC, True, None)]
@@ -270,3 +281,20 @@ def test_a_comment_brought_in_keeps_a_decided_page_in_play(api, db):
     assert other not in [d["doc"] for d in rules.docs_to_check(db)]
     _in(api, [C1], doc=other)
     assert other in [d["doc"] for d in rules.docs_to_check(db)]
+
+
+def test_picks_from_before_a_question_never_answer_it(api, db):
+    """The review of #599: last week's picks in claude.ai's store don't answer a question asked since; picks with no
+    time never win."""
+    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    db.flush()
+    assert _in(api, picks=PICKS).json()["picks"] == "older" and q.answered_at is None
+    assert _in(api, picks=PICKS | {"at": None}).json()["picks"] == "older"
+
+
+def test_a_stray_field_in_the_store_is_never_a_pick():
+    from app.fft import store_picks
+
+    page = '<fieldset><legend>Q · Which</legend><label><input type="radio" name="q" value="a"><span>A · Keep it <em>mine</em></span></label></fieldset>'
+    got = store_picks.from_store({"q": "a", "from": "askdnd", "at": "2099-01-01T00:00:00Z"}, page)
+    assert got["picks"] == [{"name": "q", "value": "a", "label": "Q A · Keep it"}]  # (no stray field; the words before the mark)
