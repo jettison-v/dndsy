@@ -48,6 +48,7 @@ def test_the_cover_is_uploaded_never_drawn_and_shown_in_place_of_the_drawn_one(a
     assert admin.post("/pictures/draw", data={"for": "book:mm-2024", "words": "a cover"}).status_code == 404
     r = admin.post("/pictures/upload", data={"for": "book:mm-2024"}, files={"file": ("c.png", png(600, 800), "image/png")}, headers=HX)
     assert r.status_code == 200
+    assert 'data-pw-stage data-shape="cover"' in r.text and 'class="pw-band" data-shape="cover"' in r.text  # (framed in the cover's own shape: issue 271)
     pic = db.scalar(select(EntityPicture).where(EntityPicture.book == "mm-2024"))
     assert pic is not None and pic.file_key.startswith("tool/")  # (the tool's own file: no campaign's)
     assert admin.get("/manage/books/mm-2024/cover").status_code == 200

@@ -126,7 +126,7 @@ def _framing(request: Request, db: Session, o: pictures.Owner, new: bool = False
     f = pic.frame or {"x": x, "y": y, "zoom": 1.0}
     from app.entity_pages import SHAPES
 
-    shape = SHAPES.get(o.entity.kind, "banner") if o.entity is not None else "square"  # (a creature's is square)
+    shape = SHAPES.get(o.entity.kind, "banner") if o.entity is not None else "cover" if o.frame == "cover" else "square"  # (a creature's is square; a book's, its cover: issue 271)
     out = templates.TemplateResponse(request, "_picture_frame.html", {"o": o, "shown": shown, "f": f, "new": new, "most": pictures.ZOOM_MAX,
                                                                        "shape": shape})
     out.headers["HX-Retarget"], out.headers["HX-Reswap"] = "[data-picture-window]", "outerHTML"

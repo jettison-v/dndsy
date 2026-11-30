@@ -6343,11 +6343,11 @@ document.addEventListener('change', e => {
     const zoomIn = box.querySelector('[data-pw-zoom]'), fx = box.querySelector('[data-pw-x]'), fy = box.querySelector('[data-pw-y]'), fz = box.querySelector('[data-pw-z]');
     let x = Number(box.dataset.x) || 0.5, y = Number(box.dataset.y) || 0.5, zoom = Number(box.dataset.zoom) || 1;
     const draw = () => {
-      const W = img.naturalWidth, H = img.naturalHeight, S = stage.clientWidth;
-      if (!W || !H || !S) return;
-      const k = S * zoom / Math.min(W, H), w = W * k, h = H * k;
-      const left = Math.min(0, Math.max(S - w, S / 2 - x * w)), top = Math.min(0, Math.max(S - h, S / 2 - y * h));
-      x = (S / 2 - left) / w; y = (S / 2 - top) / h;  // (held inside the picture)
+      const W = img.naturalWidth, H = img.naturalHeight, SW = stage.clientWidth, SH = stage.clientHeight;
+      if (!W || !H || !SW || !SH) return;
+      const k = zoom * Math.max(SW / W, SH / H), w = W * k, h = H * k;  // (filled, whatever the frame's shape: a square, a book's cover; issue 271)
+      const left = Math.min(0, Math.max(SW - w, SW / 2 - x * w)), top = Math.min(0, Math.max(SH - h, SH / 2 - y * h));
+      x = (SW / 2 - left) / w; y = (SH / 2 - top) / h;  // (held inside the picture)
       Object.assign(img.style, { width: w + 'px', height: h + 'px', left: left + 'px', top: top + 'px' });
       bands.forEach(b => { b.style.objectPosition = (x * 100).toFixed(1) + '% ' + (y * 100).toFixed(1) + '%'; });  // (each preview, its own shape)
       fx.value = x.toFixed(4); fy.value = y.toFixed(4); fz.value = zoom.toFixed(3);
@@ -6358,7 +6358,7 @@ document.addEventListener('change', e => {
     zoomIn.addEventListener('input', () => { zoom = Number(zoomIn.value) || 1; draw(); });
     stage.addEventListener('pointerdown', e => {
       e.preventDefault(); stage.setPointerCapture(e.pointerId);
-      const W = img.naturalWidth, H = img.naturalHeight, k = stage.clientWidth * zoom / Math.min(W, H);
+      const W = img.naturalWidth, H = img.naturalHeight, k = zoom * Math.max(stage.clientWidth / W, stage.clientHeight / H);
       const start = { px: e.clientX, py: e.clientY, x, y };
       const move = ev => { x = start.x - (ev.clientX - start.px) / (W * k); y = start.y - (ev.clientY - start.py) / (H * k); draw(); };
       const up = () => { stage.removeEventListener('pointermove', move); stage.removeEventListener('pointerup', up); stage.removeEventListener('pointercancel', up); };
