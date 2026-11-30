@@ -295,7 +295,7 @@ def board(db: Session) -> dict:
             placed.update(x.id for x in pulls)
             for n, p in enumerate(pulls):
                 key, said, stuck = pull_stage(db, p)
-                cols["shipping"].append(_card(**base | ({"key": f"a{a.id}-p{p.number}"} if n else {}), why=f"Pull request #{p.number}", pr=p.number,
+                cols["shipping"].append(_card(**base | {"kind": _pull_kind(db, p)} | ({"key": f"a{a.id}-p{p.number}"} if n else {}), why=f"Pull request #{p.number}", pr=p.number,
                                               stage=key, stage_said=said, stuck=stuck))
         elif turn == "brett":
             pass  # (its card is in Yours to try, below)
@@ -385,8 +385,8 @@ def _pull_kind(db: Session, p: FftPull) -> str:
     if rules.pull_upkeep(p):
         return "upkeep"
     a = db.get(FftArea, p.area_id) if p.area_id else None
-    it = db.get(FftItem, a.item_id if a is not None else p.item_id) if (a is not None and a.item_id) or p.item_id else None
-    return "roadmap" if it is not None and not it.standing else "feedback"
+    items = [db.get(FftItem, x) for x in (p.item_id, a.item_id if a is not None else None) if x]  # (its own Roadmap item first: issue 206)
+    return "roadmap" if any(it is not None and not it.standing for it in items) else "feedback"
 
 
 def _clock(t: datetime) -> str:

@@ -408,3 +408,16 @@ def test_a_phones_glance_is_now_waits_on_you_and_live_today(db, admin):
     page = admin.get("/manage/work").text
     assert 'data-glance-group="now"' in page and 'data-glance-group="yours"' in page and 'data-card="p8801"' in page
     assert "data-glance" not in admin.get("/manage/work?tab=queue").text  # (only the Board's tab: the others are a laptop's)
+
+
+def test_a_pull_request_for_a_roadmap_item_reads_roadmap_though_its_plan_is_a_product_areas(db):
+    """Issue 206: a plan of Fixes and polish (no Roadmap item of its own) whose pull request names a Roadmap item is a
+    Roadmap card in Shipping and Live, not Feedback."""
+    fix = _issue(db, "A fix")
+    item = rules.new_idea(db, "claude", "A build", section="now")
+    p = _pull(db, 610, f"a{fix.area_id}-build")
+    p.item_id = item.id
+    db.flush()
+    cards = {x["key"]: x for _, _, _, cards in work_page.board(db)["cols"] for x in cards}
+    assert cards[f"a{fix.area_id}"]["kind"] == "roadmap"
+    assert work_page._pull_kind(db, p) == "roadmap"
