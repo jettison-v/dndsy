@@ -172,7 +172,7 @@ window) are where things break. The rules:
 - **Text stays in its box.** Menus, panels, cards and buttons hold their text; long words (a web address) break
   (`overflow-wrap` on `body`), and names that must stay on one line end in "…".
 - **A fixed width follows the type it holds** (the weekly phone sweep, Nov 30): Backstage's table columns (`dt-w1`…`dt-w5`)
-  and search boxes are sized for its dense laptop type; at 900px and below, where Backstage keeps Table mode's larger
+  and search boxes are sized for its dense laptop type; on a tablet (641-900px), where Backstage keeps Table mode's larger
   type, they grow by a quarter (app.css › Backstage on a tablet), so a button, a date or a box's hint fits whole. A
   cell of a few words that could still run out of room is `dt-wrap`: it wraps, never cut.
 - **Decide what gives way, in order, for anything that shares a row.** Write it next to the component's CSS.

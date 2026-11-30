@@ -1922,8 +1922,9 @@ button.rm-box { cursor: pointer; }
 @media (max-width: 900px) { .table-scroll > .dtable { min-width: 760px; } }  /* (in its .table-scroll, as every table: a phone scrolls a wide one inside its frame, never the page) */
 /* Backstage on a tablet (the weekly phone sweep, Nov 30): its fixed columns and search boxes are sized for its dense
    laptop type; from 900px down a Backstage page keeps Table mode's larger type (see Modes above), so they grow by the
-   same step, a quarter, and a button or a date fits its column whole. A phone's tables are cards (640px down) */
-@media (max-width: 900px) {
+   same step, a quarter, and a button or a date fits its column whole. Tablets only: a phone's tables are cards (640px
+   down), and this rule's weight would otherwise beat theirs */
+@media (min-width: 641px) and (max-width: 900px) {
   body:has(main.manage-page) .dtable .dt-w1 { width: 70px; }
   body:has(main.manage-page) .dtable .dt-w2 { width: 100px; }
   body:has(main.manage-page) .dtable .dt-w3 { width: 150px; }
