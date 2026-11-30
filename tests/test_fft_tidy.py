@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.fft import rules, tidy
-from app.fft.models import FftEvent, FftNote, FftNoteIssue, FftStep
+from app.fft.models import FftArea, FftEvent, FftNote, FftNoteIssue, FftStep
 from app.importer import import_bundle
 from tests.table_setup import BUNDLE
 
@@ -204,3 +204,20 @@ def test_not_now_lets_go_only_what_brett_saw(db, admin):
     assert [p["id"] for p in tidy.proposals(db)] == [b.id]
     admin.post("/manage/for-you/tidy", data={"do": "do", "ids": [b.id], "shown": []})  # (ticked but never shown: nothing)
     assert later.state == "ready"
+
+
+def test_nothing_in_bretts_open_round_moves_under_him(db):
+    """A standing rule (Brett, Nov 17, R11: while his round is open, nothing in the areas he's trying changes under him)."""
+    run = _run(db)
+    area = FftArea(item_id=rules.new_idea(db, "claude", "Battle", section="now").id, title="Battle", place=1)
+    db.add(area)
+    db.flush()
+    issue = rules.new_issue(db, "claude", "In his round", area_id=area.id)
+    check = rules.write_check(db, "claude", title="Old", steps=["Look."], expect="It shows.", issue_ids=[issue.id], area_id=area.id)
+    rules.write_check(db, "claude", title="New", steps=["Look."], expect="It shows.", issue_ids=[issue.id], area_id=area.id)
+    db.flush()
+    rules.open_round(db, "user:1", None, area_id=area.id)
+    db.flush()
+    with pytest.raises(rules.RuleError):
+        tidy.change(db, "claude", run, "retire", f"c{check.id}", "Replaced by New")
+    assert not check.retired

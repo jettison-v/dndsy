@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.fft import rules
 from app.fft.models import (
+    FftArea,
     FftCheck,
     FftCheckIssue,
     FftEvent,
@@ -49,6 +50,19 @@ def _running(run: FftReviewRun) -> None:
         raise rules.RuleError("bad", "Only a running Tidy up changes or proposes.")
 
 
+def _not_in_round(db: Session, letter: str, n: int, into: str) -> None:
+    """Nothing in Brett's open round moves under him (R11): a check or an issue whose area he's trying waits."""
+    if rules.holding_round(db) is None or letter not in "ci":
+        return
+    things = [db.get(FftCheck if letter == "c" else FftIssue, n)]
+    if into:
+        things.append(db.get(FftIssue, _thing(into)[1]))
+    for x in things:
+        area = db.get(FftArea, x.area_id) if x is not None and x.area_id else None
+        if area is not None and rules.in_open_round(db, area):
+            raise rules.RuleError("bad", "It's in Brett's open round: leave it till the round ends.")
+
+
 def change(db: Session, actor: str, run: FftReviewRun, kind: str, ref: str, why: str, into: str = "") -> FftEvent:
     """One tidy change, made and kept with what puts it back."""
     _running(run)
@@ -59,6 +73,7 @@ def change(db: Session, actor: str, run: FftReviewRun, kind: str, ref: str, why:
     if rules.frozen(db):
         raise rules.RuleError("bad", "Deploys are paused: Tidy up changes nothing while they are.")
     letter, n = _thing(ref)
+    _not_in_round(db, letter, n, into)
     undo: dict = {}
     if kind == "retire":
         c = db.get(FftCheck, n) if letter == "c" else None
@@ -233,8 +248,8 @@ def do(db: Session, actor: str, ids: list[int]) -> tuple[int, int]:
 
 def let_go(db: Session, actor: str, ids: list[int]) -> int:
     """Not now: the proposals leave For you, nothing changed."""
-    open_ = {p["id"] for p in proposals(db)}
+    open_ = {p["id"]: p for p in proposals(db)}
     for i in ids:
         if i in open_:
-            rules._event(db, actor, "tidy_proposal_let_go", "review", 0, of=i)  # (only those shown: one that came since stays)
-    return len(set(ids) & open_)
+            rules._event(db, actor, "tidy_proposal_let_go", "review", open_[i]["run"], of=i)  # (only those shown: one that came since stays)
+    return len(set(ids) & open_.keys())
