@@ -217,3 +217,32 @@ def test_a_question_with_a_mockup_says_its_picks_are_the_answer(admin, db):
     db.flush()
     window = admin.get(f"/manage/item/q{q.id}").text
     assert "data-picks-answer" in window and "Nothing to type" in window
+
+
+def test_pages_in_play_are_read_every_time_and_a_skipped_one_is_a_gap(api, db, monkeypatch):
+    """Roadmap item 50, scope v5: the sweep reads the pages in play (a question, a version or a comment of Brett's in the
+    last 14 days) every time and the rest once a day; askdnd keeps when each was read, and a page in play unread for 30
+    minutes is a gap in Claude's hands."""
+    from app.fft import quiet, views
+
+    monkeypatch.setattr(quiet, "quiet", lambda at: False)
+    monkeypatch.setattr(quiet, "next_look", lambda last, every: last + every)
+    monkeypatch.setattr(rules, "UNREAD_GAPS", True)
+    rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    db.flush()
+    checked = api.get("/api/fft/docs/check", headers={"X-Fft-Key": CLAUDE}).json()["docs"]
+    assert [(d["doc"], d["in_play"], d["read_at"]) for d in checked] == [(DOC, True, None)]
+    every = api.get("/api/fft/docs/check?every=true", headers={"X-Fft-Key": CLAUDE}).json()["docs"]
+    assert len(every) > 1 and sum(d["in_play"] for d in every) == 1  # (the decided ones too, for the nightly look)
+    assert not any(g["kind"] == "unread_page" for g in views.gaps(db))  # (nothing read yet since this began: no gap before the first look)
+    _in(api)
+    assert rules.doc_reads(db)[DOC] and not any(g["kind"] == "unread_page" for g in views.gaps(db))
+    monkeypatch.setattr(rules, "now", lambda: __import__("datetime").datetime.now(UTC) + timedelta(minutes=31))
+    assert any(g["kind"] == "unread_page" for g in views.gaps(db))  # (unread 31 minutes)
+
+
+def test_a_comment_brought_in_keeps_a_decided_page_in_play(api, db):
+    other = "docs/mockups/tidy-up/index.html"
+    assert other not in [d["doc"] for d in rules.docs_to_check(db)]
+    _in(api, [C1], doc=other)
+    assert other in [d["doc"] for d in rules.docs_to_check(db)]

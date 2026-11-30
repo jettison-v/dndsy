@@ -454,12 +454,17 @@ def gaps(db: Session) -> list[dict]:
     """What Claude left half done, each Claude's to close now (Brett, Nov 17: "how are we going to make sure that you do
     not miss something?"): a fix with no check to try it; a check Claude hasn't tried itself (R18); something said on an
     open issue, a note, a failed try, a line or an answer, that Claude hasn't replied to; an open issue with no Feature; a
-    question sent to Claude and not yet answered; a fix in a pull request whose plan has no lane (Nov 19).
+    question sent to Claude and not yet answered; a fix in a pull request whose plan has no lane (Nov 19); a page in play
+    on claude.ai not read lately (Roadmap item 50).
     `feedback.py gaps` prints them, Claude Code's end-of-turn hook won't let a turn end on one, and Development
     shows them as Claude missed. Nothing waiting on Brett is a gap."""
     from app.fft.models import FftTry, FftTryIssue
 
     out = []
+    for d in rules.docs_unread(db):
+        out.append({"kind": "unread_page", "thing": "doc", "id": 0, "title": d["title"],
+                    "since": d["late_since"],
+                    "says": f"Not read on claude.ai {'since ' + d['read_at'][:16] if d['read_at'] else 'yet'}: read its comments and picks, then sync in {d['doc']}."})
     checked = set(db.scalars(select(FftCheckIssue.issue_id).join(FftCheck, FftCheck.id == FftCheckIssue.check_id)
                              .where(FftCheck.retired.is_(False))))
     issues = list(db.scalars(select(FftIssue).where(FftIssue.state != "closed").order_by(FftIssue.id)))
@@ -564,7 +569,7 @@ GAP_WORDS = {"chat_unfiled": "something you said in chat, not filed yet", "no_ch
              "pull_behind": "a pull request waiting to merge, behind main",
              "version_unplaced": "askdnd.ai runs a version no pull request explains",
              "pull_unclaimed": "a pull request for work nobody claimed", "pull_waiting": "a pull request that passed and isn't merging",
-             "mini_owed": "a pull request waiting on Claude's Mac Mini run"}  # (each kind of gap, as Development says it)
+             "mini_owed": "a pull request waiting on Claude's Mac Mini run", "unread_page": "a page on claude.ai not read lately"}  # (each kind of gap, as Development says it)
 UNPLACED_AFTER = timedelta(minutes=15)  # (GitHub reports a merge within a minute; a deploy takes about ten)
 GAP_GRACE = timedelta(minutes=15)  # (Brett, Nov 19, issue 39: what just happened isn't late yet; 15 minutes, his pick 1A, issue 21)
 
