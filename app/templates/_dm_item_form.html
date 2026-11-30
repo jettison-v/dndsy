@@ -1,7 +1,7 @@
 {# The item builder on its own page (dm_item.html; app/homebrew.py `_form_page`). Its fields are _dm_item_fields.html,
    shared with Items' large window (_dm_item_window.html: Brett's pick IT3, Nov 25), where the same actions sit in the
    window's foot. #}
-    {% if errors %}<div class="card bad" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+    {% if errors %}<div class="flash bad" role="alert" data-form-errors>{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}{# (the page notice: issue 253) #}
     <form method="post" action="{{ cbase }}/dm/items" class="dm-form" data-item-builder>
 {% include "_dm_item_fields.html" %}
       <div class="row dm-go"><button class="btn primary" type="submit">Save</button><a class="btn link" href="{{ cbase }}/dm">Cancel</a>

@@ -152,6 +152,9 @@ def test_the_usage_pill_shows_the_week_and_his_limits_set_from_its_menu(admin, d
     db.commit()
     page = admin.get("/manage/for-you").text
     assert "data-usage-menu" in page and "Usage:</span> 53%" in page
+    assert 'data-do="usage-change"' in page and 'name="week"' not in page  # (its form is in a window now: issue 252)
+    win = admin.get("/manage/for-you/usage?here=/manage/work").text
+    assert 'name="week"' in win and 'name="here" value="/manage/work"' in win and 'data-do="usage-limits"' in win
     r = admin.post("/manage/for-you/usage", data={"week": "80", "keep": "10", "game_day": "4", "extra": "0", "window": "stop", "here": "/manage/work"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/manage/work"
     assert rules.usage_limits(db)["week"] == 80

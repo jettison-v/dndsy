@@ -640,6 +640,16 @@ def mode(request: Request, mode: str = Form(...), back: str = Form(""), here: st
     return RedirectResponse(back_to.get(back, FOR_YOU), status_code=303)
 
 
+@router.get("/manage/for-you/usage")
+def usage_window(request: Request, here: str = "", db: Session = Depends(get_db)):
+    """Change limits…: Brett's usage limits in a small window (issue 252), from the Usage pill beside Deploys."""
+    _, denied = _admin(request)
+    if denied:
+        return denied
+    u = usage_bar(db)
+    return templates.TemplateResponse(request, "_fft_usage_window.html", {"u": u, "lim": u["limits"], "back": here[:300]})
+
+
 @router.post("/manage/for-you/usage")
 def usage_limits(request: Request, week: int = Form(...), keep: int = Form(...), game_day: str = Form(""), extra: float = Form(0.0),
                  window: str = Form("pause"), here: str = Form(""), db: Session = Depends(get_db)):
