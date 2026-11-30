@@ -187,6 +187,28 @@ def test_a_more_menus_items_stay_on_one_line(people, server):
     assert not dm.errors, dm.errors
 
 
+def test_the_usage_windows_fields_stay_inside_it(people, server):
+    """Issue 193 (Brett: "No game night selector extends beyond the container"): the Usage pill's window stays on the
+    screen, and its fields, Game night's list with its longest choice included, inside the window, at each width."""
+    admin = people("admin")
+    page = admin.open("/manage/work")
+    for width in (1280, 1000, 768, 375):
+        page.set_viewport_size({"width": width, "height": 800})
+        if page.evaluate("document.querySelector('[data-usage-menu]').open"):  # (shut, then opened as a person does, at each width)
+            page.keyboard.press("Escape")
+            page.wait_for_function("!document.querySelector('[data-usage-menu]').open")
+        page.locator("[data-usage-menu] > summary").click()
+        page.evaluate("""() => { const s = document.querySelector('[data-usage-menu] select[name=game_day]');
+          s.options[0].textContent = 'The usual night (Wednesday)'; }""")  # (the longest choice a table can have)
+        page.wait_for_function("""() => { const r = document.querySelector('[data-usage-menu] .fft-usage-menu').getBoundingClientRect();
+          return r.width > 0 && r.left >= 0 && r.right <= innerWidth; }""")  # (on screen, once the page has placed it)
+        spill = page.evaluate("""() => { const m = document.querySelector('[data-usage-menu] .fft-usage-menu').getBoundingClientRect();
+          return [...document.querySelectorAll('[data-usage-menu] .fft-usage-form :is(input, select)')].filter(e => e.type !== 'hidden')
+            .filter(e => { const r = e.getBoundingClientRect(); return r.right > m.right + 0.5 || r.left < m.left - 0.5; }).map(e => e.name); }""")
+        assert spill == [], f"at {width}px these run past the window: {spill}"
+    assert not admin.errors, admin.errors
+
+
 def test_moving_a_plan_down_a_lane_warns_first_and_keeps_the_reason(people, server, browser_db):
     """Issue 199 (Brett's pick 2A, Nov 29): an admin moves a plan down after a warning saying what the move skips, with an
     optional reason; Cancel leaves it where it was. A move up goes straight through."""
