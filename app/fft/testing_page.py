@@ -478,7 +478,7 @@ def order(request: Request, column: str = Form(...), keys: list[str] = Form(defa
     elif column == "items":
         if section and moved.isdigit():  # (a Roadmap item dropped into another section: moved there, then ordered; issue 201)
             it = db.get(FftItem, int(moved))
-            if it is None or it.standing:
+            if it is None or it.standing or it.section not in rules.ROADMAP_SECTIONS:  # (an open item: a finished one reopens only by Reopen)
                 raise HTTPException(404)
             try:
                 rules.move_item(db, actor, it, section)

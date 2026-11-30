@@ -44,5 +44,6 @@ def test_an_item_moves_between_sections_by_drag_or_menu_without_a_reload(people,
             page.wait_for_timeout(100)
         assert conn.execute(text("SELECT section FROM fft_items WHERE id = :i"), {"i": a}).scalar() == "next"
     engine.dispose()
+    page.wait_for_function(f"""document.querySelector('tr[data-item="{a}"] [data-section-word]').dataset.sectionWord === 'next'""")  # (its pill and the counts redrawn)
     assert page.evaluate("window.__same === document.body"), "the page reloaded"
     assert not admin.errors, admin.errors

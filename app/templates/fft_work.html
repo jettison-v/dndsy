@@ -99,7 +99,7 @@
   {{ work_board(board.cols, lane_said, board_empty) }}
 
   {% elif tab == "queue" %}
-  <p class="note fft-foryou-sum" data-summary><b>{{ q.above }} above the line</b>{% if q.his %} · <span data-his-line>{{ q.his }} {{ "plan waits" if q.his == 1 else "plans wait" }} only on you, <a href="/manage/for-you">in For you</a></span>{% endif %}{% if q.held %} · {{ q.held | length }} held{% endif %}{% if q.next %} · Claude's next: <b>{{ q.next }}</b>{% endif %} · drag to reorder</p>
+  <p class="note fft-foryou-sum" data-summary><b>{{ q.above }} above the line</b>{% if q.his %} · <span data-his-line>{{ q.his }} wait{{ "s" if q.his == 1 }} only on you, <a href="/manage/for-you">in For you</a></span>{% endif %}{% if q.held %} · {{ q.held | length }} held{% endif %}{% if q.next %} · Claude's next: <b>{{ q.next }}</b>{% endif %} · drag to reorder</p>
   {# Your order on the one table (issue 148): the plans Claude takes, the line, those held below it, then the finished
      plans behind Show finished (issue 174: they were History, a link under the table) #}
   {% macro done_row(d) %}<tr class="wk-plan" data-ls-finished data-area="{{ d.a.id }}" data-panel-url="/manage/item/a{{ d.a.id }}" tabindex="0">

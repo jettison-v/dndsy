@@ -468,4 +468,9 @@ def test_an_item_moves_between_sections_from_the_list_and_shows_its_number(db, a
     assert r.status_code == 200 and a.section == "next"  # (dropped into Next)
     assert admin.post("/manage/testing/order", data={"column": "items", "section": "nowhere", "moved": str(a.id), "keys": [str(a.id)]}).status_code == 400
     assert a.section == "next"
+    shipped = rules.new_idea(db, "claude", "The menu bar")
+    rules.ship_item(db, "claude", shipped)
+    db.flush()
+    assert admin.post("/manage/testing/order", data={"column": "items", "section": "now", "moved": str(shipped.id), "keys": [str(shipped.id)]}).status_code == 404
+    assert shipped.section == "shipped"  # (a finished item reopens only by Reopen)
     assert 'data-item-mark' in admin.get(f"/manage/roadmap/{a.id}").text and f"R{a.id}" in admin.get(f"/manage/roadmap/{a.id}").text

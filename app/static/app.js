@@ -1936,7 +1936,8 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
           if (evt.to !== evt.from && evt.to._sortable) {  // (dropped in another list: that one saves, saying where it went)
             const to = evt.to, body = new URLSearchParams({ column: to.dataset.sortColumn, section: to.dataset.section || '', moved: evt.item.dataset.key || '' });
             [...to.children].filter(el => el.matches(to.dataset.sortItem || '.move')).forEach(m => { if (m.dataset.key) body.append('keys', m.dataset.key); });
-            fetch(to.dataset.sortUrl, { method: 'POST', body }).then(r => { if (!r.ok) toast("Couldn't move it", null, 'error'); });
+            // (then the page as askdnd has it: the sections' counts and the row's section pill, or the row back where it was if refused)
+            fetch(to.dataset.sortUrl, { method: 'POST', body }).then(r => { if (!r.ok) toast("Couldn't move it", null, 'error'); showInPlace(true); });
             return;
           }
           // (a row's own rows, data-under its key, follow it: a Roadmap build's plans under it in Development's queue)
@@ -1946,7 +1947,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
           });
           const body = new URLSearchParams({ column: list.dataset.sortColumn });
           rows().forEach(m => { const k = m.dataset.key || (m.querySelector('[data-key]') || m).dataset.key; if (k) body.append('keys', k); });
-          rows().forEach((m, i) => { const n = m.querySelector('[data-sort-n]'); if (n) n.textContent = i + (+list.dataset.sortFrom || 1); });  // (numbered rows: Where it stands' items)
+          rows().filter(m => !m.hasAttribute('data-his')).forEach((m, i) => { const n = m.querySelector('[data-sort-n]'); if (n) n.textContent = i + (+list.dataset.sortFrom || 1); });  // (numbered as shown: a row out of sight takes no number)  // (numbered rows: Where it stands' items)
           fetch(list.dataset.sortUrl, { method: 'POST', body }).then(r => { if (!r.ok) toast("Couldn't save the order", null, 'error'); });
         },
       });

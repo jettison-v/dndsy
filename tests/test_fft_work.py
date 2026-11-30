@@ -418,4 +418,7 @@ def test_your_order_holds_only_what_is_left_for_claude(db, admin):
     rules.new_issue(db, "claude", "Party's colours", area_id=party.id)  # (Claude has work in it again: back in its place)
     db.flush()
     assert not any(r["his"] for r in work_page.queue(db)["rows"])
+    page = admin.get("/manage/work?tab=queue").text
+    assert "data-his" not in re.search(rf'<tr[^>]*data-area="{party.id}"[^>]*>', page).group(0) and "data-his-line" not in page
+    assert page.index(f'data-area="{battle.id}"') < page.index(f'data-area="{party.id}"')  # (in its place)
     assert "data-his" not in re.search(rf'<tr[^>]*data-area="{battle.id}"[^>]*>', page).group(0)
