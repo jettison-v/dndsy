@@ -40,7 +40,8 @@ FRAMES = {
     "place": ("A wide view of the place at eye level, as a traveller first sees it; no people up close.", "1536x1024", (0.5, 0.5)),
     "faction": ("The group's emblem or banner, centred on a plain background.", "1024x1024", (0.5, 0.5)),
     "scene": ("A wide scene that shows what happens, with room around it.", "1536x1024", (0.5, 0.5)),
-    "cover": ("A book's cover, upright.", "1024x1536", (0.5, 0.4)),  # (a rule book's: uploaded only, issue 117)
+    "cover": ("A book's cover, upright.", "1024x1536", (0.5, 0.4)),  # (a rule book's: uploaded only, never drawn, issue 117; its size is the
+    # drawing service's nearest upright one, unused: a cover is shown whole in D&D Beyond's 250 × 327, app.css .book-cover, issue 196)
 }
 KIND_FRAMES = {"pc": "portrait", "npc": "portrait", "creature": "creature", "item": "item", "place": "place", "faction": "faction",
                "quest": "scene", "other": "scene"}

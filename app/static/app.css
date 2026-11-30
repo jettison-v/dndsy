@@ -4874,6 +4874,7 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
 .fft-deploys-pill[data-tone="usage-over"] { box-shadow: inset 0 0 0 1px var(--red); }
 .fft-deploys-pill[data-tone="usage-old"] { color: var(--muted); }
 .fft-usage-menu { padding: var(--sp-3); gap: var(--sp-2); }
+.fft-deploys-menu.fft-usage-menu { width: 400px; }  /* (a form with named fields: wider than Deploys' list, so Game night's choice shows whole; issue 193) */
 .fft-usage-menu > p { margin: 0; }
 .fft-usage-now { color: var(--text-strong); font-weight: 600; }
 .fft-usage-form { display: grid; gap: var(--sp-2); margin: var(--sp-1) 0 0; padding-top: var(--sp-2); border-top: 1px solid var(--line); }
@@ -4973,14 +4974,14 @@ main.dm-guide [role=tabpanel] > .section { max-width: calc(75ch + 2 * var(--sp-5
 
 /* Rule books (issue 117, Brett's picks on docs/mockups/rule-books/): a book's cover is his upload, or drawn here in the
    book's own colour with its name until he adds one (C1); its side panel opens beside the list (W1). */
-.book-cover { position: relative; width: 112px; max-width: 100%; aspect-ratio: 3 / 4; border-radius: var(--r-xs) var(--r-md) var(--r-md) var(--r-xs); overflow: hidden; display: grid; align-content: end; padding: 10px 10px 12px 16px; color: var(--book-ink); background: linear-gradient(160deg, var(--b-hi), var(--b-lo)); box-shadow: 0 6px 18px var(--shadow), inset 6px 0 0 var(--backdrop-soft); flex: none; }
+.book-cover { position: relative; width: 112px; max-width: 100%; aspect-ratio: 250 / 327;  /* (D&D Beyond's own book images, 250 × 327: issue 196) */ border-radius: var(--r-xs) var(--r-md) var(--r-md) var(--r-xs); overflow: hidden; display: grid; align-content: end; padding: 10px 10px 12px 16px; color: var(--book-ink); background: linear-gradient(160deg, var(--b-hi), var(--b-lo)); box-shadow: 0 6px 18px var(--shadow), inset 6px 0 0 var(--backdrop-soft); flex: none; }
 .book-cover[data-book="phb-2024"] { --b-hi: var(--book-phb); --b-lo: var(--book-phb-lo); }
 .book-cover[data-book="dmg-2024"] { --b-hi: var(--book-dmg); --b-lo: var(--book-dmg-lo); }
 .book-cover[data-book="mm-2024"] { --b-hi: var(--book-mm); --b-lo: var(--book-mm-lo); }
 .book-cover b { font-family: var(--tale-cap); font-size: var(--fs-lg); font-weight: 700; line-height: 1.05; color: var(--book-ink); overflow-wrap: anywhere; }
 .book-cover small { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; margin-top: 6px; opacity: .8; }
 .book-cover.photo { padding: 0; background: var(--surface-2); }
-.book-cover.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.book-cover.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }  /* (the whole picture inside the cover's own box, never cut off: issue 196; in the grid alone its height followed the picture) */
 .book-cover.mini { width: 22px; padding: 0; border-radius: var(--r-xs); box-shadow: none; }
 .book-cover.mini > * { display: none; }
 .book-cover.mini.photo > img { display: block; }

@@ -523,10 +523,13 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   document.addEventListener('toggle', e => {
     const d = e.target;
     if (!(d instanceof HTMLDetailsElement) || !d.matches('details.act-more')) return;
-    if (!d.closest('.table-scroll')) {  // (any other ⋯: open toward the page when it would pass the window's right edge; issue 59)
-      const m = d.querySelector(':scope > .act-menu');
-      if (d.open && m && !m.classList.contains('end') && m.getBoundingClientRect().right > innerWidth - 8) m.classList.add('end', 'turned');
-      else if (!d.open && m && m.classList.contains('turned')) m.classList.remove('end', 'turned');
+    if (!d.closest('.table-scroll')) {  // (any other ⋯: open toward the page when it would pass the window's right edge; issue 59;
+      const m = d.querySelector(':scope > .act-menu');  // and one that opens toward the left from its button's right end turns
+      if (!m) return;                                    // the other way when it would pass the left edge: issue 193, the
+      if (d.open && !m.classList.contains('end') && m.getBoundingClientRect().right > innerWidth - 8) m.classList.add('end', 'turned');  // Usage pill on a phone)
+      else if (d.open && m.classList.contains('end') && !m.classList.contains('turned') && m.getBoundingClientRect().left < 8) m.classList.replace('end', 'unturned');
+      else if (!d.open && m.classList.contains('turned')) m.classList.remove('end', 'turned');
+      else if (!d.open && m.classList.contains('unturned')) m.classList.replace('unturned', 'end');
       return;
     }
     if (d.open) { placeMenu(d); return; }
