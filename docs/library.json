@@ -2268,8 +2268,8 @@
  {
   "title": "Convert Widget",
   "kind": "design",
-  "status": "Asked: three picks",
-  "state": "open",
+  "status": "Decided (A, A, A)",
+  "state": "done",
   "date": "Nov 30",
   "what": "Roadmap item 18, step 1: the Convert widget in the Use window, trading one resource for another by a table. Font of Magic (Big C), Wild Resurgence (Cole) and Arcane Recovery (Trah) drawn by one widget from data, with the party's own slots. Three picks: the shape, making a slot when none is spent, where Arcane Recovery shows.",
   "line": "One widget for every trade of one resource for another",
