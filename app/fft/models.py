@@ -595,3 +595,19 @@ class FftUsageReading(_Stamped, Base):
     item_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     verdict: Mapped[str] = mapped_column(String(8), default="go", server_default="go")  # go, wait, stop
     why: Mapped[str] = mapped_column(String(300), default="", server_default="")
+
+
+class FftPushSub(_Stamped, Base):
+    """A phone that askdnd may send pushes to (Roadmap item 49, Brett's pick N3 on docs/mockups/workshop-phone/): askdnd
+    on its home screen, its notifications allowed. Each push says what's new in For you, counts and a link, never
+    anyone's words (it passes through Apple's push service). Gone when the push service says the phone let it go."""
+
+    __tablename__ = "fft_push_subs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)  # (the push service's address for this phone)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    device: Mapped[str] = mapped_column(String(20), default="iphone", server_default="iphone")
+    last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    fails: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

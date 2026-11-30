@@ -364,6 +364,10 @@ def event_words(ev) -> str:
         if ev.kind == "review_set":
             return f"{title}: {reviews.CADENCE_WORDS.get(d.get('cadence') or '', 'its catalog cadence')}, schedule {'on' if d.get('scheduled') else 'off'}"
         return f"{title} (run {ev.thing_id}): {reviews.STATE_WORDS.get(d.get('to', ''), d.get('to', ''))}"
+    if ev.kind in ("push_on", "push_off"):  # (Roadmap item 49: a phone's pushes, turned on or off in For you)
+        return "Pushes to your iPhone: on" if ev.kind == "push_on" else "Pushes to a phone: off"
+    if ev.kind == "push_sent":
+        return f"A push about {d.get('new', 0)} new in For you"
     if ev.kind == "usage_limits":  # (Roadmap item 34: Brett set Claude's usage limits)
         days = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
         night = days[d["game_day"]] if isinstance(d.get("game_day"), int) and 0 <= d["game_day"] <= 6 else "none" if d.get("game_day") == -1 else "the usual night"
