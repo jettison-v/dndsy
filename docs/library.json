@@ -2231,5 +2231,16 @@
   "line": "Workshop on your iPhone",
   "source": "docs/mockups/workshop-phone/index.html",
   "link": "https://claude.ai/artifact/3vJnCduqDNMs21MN6Kd5eE"
+ },
+ {
+  "title": "Lane Rules",
+  "kind": "design",
+  "status": "Decided (A, A, A), built",
+  "state": "done",
+  "date": "Nov 30",
+  "what": "Issue 199 (Brett: the extension can't be tried locally or on staging; the rules should be stored in askdnd; an admin should override with a warning): the lane rules on How we work, moving a plan down with a warning, and how a bridge or extension change gets tried. Three picks.",
+  "line": "Lane rules in askdnd, and moving a plan down with a warning",
+  "source": "docs/mockups/lane-rules/index.html",
+  "link": "https://claude.ai/artifact/XXMDbzLPA8qZUaEBNHNZna"
  }
 ]

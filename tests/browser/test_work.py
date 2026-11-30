@@ -207,3 +207,31 @@ def test_the_usage_windows_fields_stay_inside_it(people, server):
             .filter(e => { const r = e.getBoundingClientRect(); return r.right > m.right + 0.5 || r.left < m.left - 0.5; }).map(e => e.name); }""")
         assert spill == [], f"at {width}px these run past the window: {spill}"
     assert not admin.errors, admin.errors
+
+
+def test_moving_a_plan_down_a_lane_warns_first_and_keeps_the_reason(people, server, browser_db):
+    """Issue 199 (Brett's pick 2A, Nov 29): an admin moves a plan down after a warning saying what the move skips, with an
+    optional reason; Cancel leaves it where it was. A move up goes straight through."""
+    first, _, _ = _plans(browser_db[0])
+    engine = create_engine(browser_db[0])
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE fft_areas SET lane = 'careful', lane_why = 'The bridge and the extension: app/ddb_bridge.py' WHERE id = :a"), {"a": first})
+    engine.dispose()
+    admin = people("admin")
+    page = admin.open("/manage/work?tab=queue")
+    row = lambda: page.locator(f'tr.wk-plan[data-area="{first}"]')
+    row().locator(".fft-lane > summary").click()
+    row().locator('[data-lane-pick="look"]').click()
+    page.locator("[data-lane-down]").wait_for()  # (the window's head)
+    assert page.locator("[data-lane-warning]").is_visible()  # (its words: tests/test_fft_lane_rules.py)
+    page.locator(".peek-foot .peek-close").click()
+    assert row().locator('[data-lane-tag="careful"]').count() == 1  # (Cancel: nothing moved)
+    row().locator(".fft-lane > summary").click()
+    row().locator('[data-lane-pick="look"]').click()
+    page.locator('form.peek-form input[name="why"]').fill("Tried on the Mini")
+    page.locator('[data-do="lane-down"]').click()
+    page.locator(f'tr.wk-plan[data-area="{first}"] [data-lane-tag="look"]').wait_for()
+    row().locator(".fft-lane > summary").click()
+    row().locator('[data-lane-pick="careful"]').click()  # (up: straight through, no window)
+    page.locator(f'tr.wk-plan[data-area="{first}"] [data-lane-tag="careful"]').wait_for()
+    assert not admin.errors, admin.errors

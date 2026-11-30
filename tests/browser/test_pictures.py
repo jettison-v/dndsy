@@ -63,6 +63,7 @@ def test_pictures_of_every_main_page(people, server, browser_db, who, monkeypatc
         book_panel(person, server)
         check_card(person, server, browser_db)
         email_window(people("dm"))  # (as the DM: their own row, their campaign's switch)
+        lane_windows(person, browser_db)
 
 
 def band(person, server, browser_db):
@@ -162,6 +163,35 @@ def email_window(person):
         page.add_style_tag(content=STILL)
         page.evaluate(SAME)
         page.screenshot(path=str(OUT / name("dm", "email-window", width_name)), mask=[page.locator(MASK)], mask_color="#888")
+
+
+def lane_windows(person, browser_db):
+    """A lane rule's window on How we work, and moving a plan down a lane (issue 199): two windows only a press shows."""
+    page = person.page
+    engine = create_engine(browser_db[0])
+    with engine.begin() as conn:
+        item = conn.execute(text("INSERT INTO fft_items (title, place, section, standing, next_whose, next_step, workspace_id) VALUES ('A build', 90, 'now', false, '', '', 1) RETURNING id")).scalar()
+        area = conn.execute(text("INSERT INTO fft_areas (item_id, key, title, place, lane, lane_why, workspace_id) VALUES (:i, '', 'The table', 1, 'careful', 'The bridge and the extension: app/ddb_bridge.py', 1) RETURNING id"), {"i": item}).scalar()
+    engine.dispose()
+    try:
+        for width_name, width in WIDTHS.items():
+            page.set_viewport_size({"width": width, "height": 800})
+            for path, url, mark, shot in (("/manage/work?tab=how", "/manage/work/lane-rules/bridge", "[data-lane-rule]", "lane-rule-window"),
+                                          ("/manage/work?tab=queue", f"/manage/work/{area}/lane-down?to=look", "[data-lane-down]", "lane-down-window")):
+                person.open(path)
+                page.evaluate("""url => { const b = document.createElement('button'); b.type = 'button'; b.dataset.modalUrl = url;
+                  document.querySelector('main').append(b); b.click(); }""", url)
+                page.locator(mark).wait_for()
+                page.wait_for_load_state("networkidle")
+                page.add_style_tag(content=STILL)
+                page.evaluate(SAME)
+                page.screenshot(path=str(OUT / name("admin", shot, width_name)), mask=[page.locator(MASK)], mask_color="#888")
+    finally:
+        engine = create_engine(browser_db[0])
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM fft_areas WHERE id = :a"), {"a": area})
+            conn.execute(text("DELETE FROM fft_items WHERE id = :i"), {"i": item})
+        engine.dispose()
 
 
 def corrections_waiting(person, server, browser_db):

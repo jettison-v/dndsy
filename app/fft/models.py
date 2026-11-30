@@ -145,6 +145,12 @@ class FftArea(_Stamped, Base):
     lane_by: Mapped[str] = mapped_column(String(80), server_default="")
     lane_why: Mapped[str] = mapped_column(String(300), server_default="")
     careful_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, server_default=sa_text("NULL"))
+    # Claude's run on the Mac Mini's test seats, owed before its pull request merges (issue 199, Brett's pick 3A: a lane
+    # rule asks for it, as the bridge and the extension's does, since they can't be tried on his Mac or staging): asked
+    # when a pull request touches such a rule's files, kept when Claude records the run (rules.want_mini, mini_ran).
+    mini_wanted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, server_default=sa_text("NULL"))
+    mini_why: Mapped[str] = mapped_column(String(300), server_default="")
+    mini_ran_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, server_default=sa_text("NULL"))
     # Below Work's cut line (Brett's picks on The Work Pages, Nov 20): Claude takes only the plans above it
     held: Mapped[bool] = mapped_column(Boolean, server_default=false())
     # A Product Area batch's place in Development's one queue (issue 62), beside the Roadmap builds
