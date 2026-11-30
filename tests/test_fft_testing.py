@@ -160,6 +160,7 @@ def test_a_checks_window_links_back_to_the_work(admin, db):
     """Issue 262 (Brett, Nov 30: "the check should link to the solution"): its Roadmap item, its plan, the fix it tries
     with where it stands, and that fix's pull request, each a link."""
     area = _area(db, title="Battle's tabs")
+    db.get(FftItem, area.item_id).standing = False  # (a Roadmap build: its item and plan are real links; issue 268)
     issue = rules.new_issue(db, "claude", "Tabs jump", area_id=area.id)
     issue.pr = "https://github.com/o/r/pull/600"
     c = _check(db, area=area, issue=issue, why="The tab bar moved on a press.")
@@ -171,6 +172,28 @@ def test_a_checks_window_links_back_to_the_work(admin, db):
     db.add(FftPull(number=600, branch="i1-tabs", state="merged"))
     db.flush()
     assert 'data-pr-state="merged"' in admin.get(f"/manage/item/c{c.id}").text
+    rules.ask(db, "claude", about="issue", about_id=issue.id, text="Which way?", doc_path="docs/mockups/tidy-up/index.html")
+    db.flush()
+    ctx = admin.get(f"/manage/item/c{c.id}").text
+    ctx = ctx[ctx.index("data-check-context"):ctx.index("data-card-says")]
+    assert 'data-context="doc-' in ctx and "/manage/documents/" in ctx and "data-open-doc" in ctx  # (issue 265: the mockup its fix was asked on, opening over the page)
+    from app.fft import testing_page
+
+    def docs(check):
+        return [d["title"] for d in testing_page.context(db, check, rules.check_issues(db, check))["docs"]]
+    gone = rules.ask(db, "claude", about="check", about_id=c.id, text="Old?", doc_path="docs/mockups/lane-rules/index.html")
+    rules.withdraw(db, "claude", gone, "Replaced")
+    db.flush()
+    assert len(docs(c)) == 1  # (a withdrawn question's mockup was replaced: not shown)
+    rules.ask(db, "claude", about="area", about_id=area.id, text="Plan's?", doc_path="docs/mockups/lane-rules/index.html")
+    named = _check(db, title="Named", why="As drawn on docs/mockups/tidy-up/index.html.", area=area)
+    db.flush()
+    assert len(docs(c)) == 2 and len(docs(named)) == 2  # (its plan's mockup; a page its own words name, with its plan's)
+    fixes = _area(db, title="Manage")  # (Fixes and polish, standing: neither it nor its batch is named)
+    plain = _check(db, title="A plain fix", area=fixes, issue=rules.new_issue(db, "claude", "A plain fix", area_id=fixes.id), why="")
+    page2 = admin.get(f"/manage/item/c{plain.id}").text
+    ctx2 = page2[page2.index("data-check-context"):page2.index("data-card-says")]
+    assert f'data-context="r{fixes.item_id}"' not in ctx2 and f'data-context="a{fixes.id}"' not in ctx2 and "data-context=\"i" in ctx2
     lone = _check(db, title="Alone", why="")
     assert "data-context-none" in admin.get(f"/manage/item/c{lone.id}").text
 
