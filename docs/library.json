@@ -2244,6 +2244,17 @@
   "link": "https://claude.ai/artifact/XXMDbzLPA8qZUaEBNHNZna"
  },
  {
+  "title": "Order and Sections",
+  "kind": "design",
+  "status": "Decided (move both ways, order leaves his), built",
+  "state": "done",
+  "date": "Nov 30",
+  "what": "Issues 200 and 201: plans waiting only on Brett's try leave Your order (with a count linking to For you), and Roadmap items move between Now, Next and Later by dragging or the row's section menu, saved without a reload. Claude's take on each, two picks.",
+  "line": "Your order holds only Claude's work; moving Roadmap items between sections",
+  "source": "docs/mockups/development-order/index.html",
+  "link": "https://claude.ai/artifact/VAfR5t7rt3tVKy2GnY556r"
+ },
+ {
   "title": "Tidy Up",
   "kind": "design",
   "status": "Decided (A, A, A), built",

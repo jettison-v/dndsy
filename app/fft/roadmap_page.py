@@ -128,7 +128,7 @@ def page(request: Request, history: int = 0, db: Session = Depends(get_db)):
     groups = [(k, SECTION_SAID[k], [r for r in rows if r["it"].section == k]) for k in rules.ROADMAP_SECTIONS]  # issue 174)
     db.commit()
     return templates.TemplateResponse(request, "fft_roadmap.html", {
-        "rows": rows, "finished": finished, "groups": groups, "stage_said": STAGE, "section_said": SECTION_SAID,
+        "rows": rows, "finished": finished, "groups": groups, "stage_said": STAGE, "section_said": SECTION_SAID, "move_to": rules.ROADMAP_SECTIONS,
         "yours": sum(1 for r in rows if r["next"][0] == "brett"), "status": testing_page.status(db),
         "toast": request.session.pop("toast", None)})
 
@@ -190,7 +190,7 @@ def item(request: Request, item_id: int, tab: str = "scope", ver: int = 0, db: S
     return templates.TemplateResponse(request, "fft_roadmap_item.html", {
         "usage": {"so_far": so_far, "estimate": estimate} if so_far is not None or estimate else None,
         "it": it, "r": r, "tab": tab, "tabs": TABS, "scopes": scopes, "shown": shown, "latest": latest,
-        "line_comments": lines, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "waits": rules.waits_on_brett(latest) and it.section in rules.ROADMAP_SECTIONS,
+        "line_comments": lines, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": rules.waits_on_brett(latest) and it.section in rules.ROADMAP_SECTIONS,
         "open": it.section in rules.ROADMAP_SECTIONS,
         "adds": adds, "steps": steps, "plans": plans, "pages": pages(db, it), "page_answers": page_answers(db, it), "section_said": SECTION_SAID, "sections": rules.ROADMAP_SECTIONS,
         "events": [(e, views.event_words(e), work_page._who(db, e.actor, who)) for e in events],
@@ -199,7 +199,7 @@ def item(request: Request, item_id: int, tab: str = "scope", ver: int = 0, db: S
 
 @router.post("/manage/roadmap/{item_id:int}")
 def change(request: Request, item_id: int, do: str = Form(...), words: str = Form(""), section: str = Form(""), step: int = Form(0),
-           seen: int = Form(0), on: str = Form(""), addition: int = Form(0), db: Session = Depends(get_db)):
+           seen: int = Form(0), on: str = Form(""), addition: int = Form(0), back: str = Form(""), db: Session = Depends(get_db)):
     """Brett's presses on an item: a comment on its scope (a line, the whole, an answer to a question), Scope looks right,
     Needs changes…, take back a comment not sent, tick a step of his, Scope it (or Not now), move it, ship it."""
     user, denied = _admin(request)
@@ -210,15 +210,14 @@ def change(request: Request, item_id: int, do: str = Form(...), words: str = For
         raise HTTPException(404)
     me = views.person(db, user)
     actor = f"user:{me['id']}"
-    back = f"{ROADMAP}/{it.id}"
+    asked, back = back, f"{ROADMAP}/{it.id}"
     try:
         if do == "add":
             rules.add_to_item(db, actor, it, words, user_id=me["id"])
             said = "Added: Claude answers it here and writes the scope's next version"
         elif do == "comment":
             a = rules.comment_on_scope(db, actor, it, words, on[:12], user_id=me["id"])
-            said = ("Kept: it goes to Claude with your answer to the scope" if a is not None and a.held else
-                    "Answer taken back" if a is None else "Sent to Claude: it answers here")
+            said = "Answer taken back" if a is None else "Sent to Claude: it answers here"
         elif do == "drop":
             a = db.get(FftAddition, addition)
             if a is None or a.item_id != it.id:
@@ -248,6 +247,8 @@ def change(request: Request, item_id: int, do: str = Form(...), words: str = For
         elif do == "move":
             rules.move_item(db, actor, it, section)
             said = f"Moved to {SECTION_SAID[section]}"
+            if asked == ROADMAP:  # (pressed on the Roadmap list's section menu: back there, issue 201)
+                back = ROADMAP
         elif do in ("ship", "not_doing"):
             rules.ship_item(db, actor, it, not_doing=do == "not_doing")
             said = "Shipped: it's in the Roadmap's History" if do == "ship" else "Not doing: it's in the Roadmap's History"

@@ -44,7 +44,7 @@
 {% else %}{{ state_word(fallback[0], fallback[1]) }}{% endif %}
 {% endmacro %}
 {% macro plan_row(r, drag=True) %}
-<tr class="wk-plan{{ ' is-next' if r.stage == 'next' }}{{ ' wk-sub' if r.sub else ' wk-top' }}" data-kind="{{ 'roadmap' if r.kind == 'Roadmap build' else 'feedback' }}" data-key="a{{ r.a.id }}"{% if r.sub %} data-under="i{{ r.a.item_id }}"{% endif %} data-area="{{ r.a.id }}" data-panel-url="/manage/item/a{{ r.a.id }}" data-stage="{{ r.stage }}" tabindex="0">
+<tr class="wk-plan{{ ' is-next' if r.stage == 'next' }}{{ ' wk-sub' if r.sub else ' wk-top' }}" data-kind="{{ 'roadmap' if r.kind == 'Roadmap build' else 'feedback' }}" data-key="a{{ r.a.id }}"{% if r.sub %} data-under="i{{ r.a.item_id }}"{% endif %} data-area="{{ r.a.id }}" data-panel-url="/manage/item/a{{ r.a.id }}" data-stage="{{ r.stage }}" tabindex="0"{% if r.his %} data-his data-ls-out{% endif %}>
   <td class="wk-grip">{% if drag and not r.sub %}{{ grip() }}{% endif %}</td>
   <td class="dt-title"><a href="/manage/work/{{ r.a.id }}" class="wk-name">{% if r.sub %}› {% endif %}{% if r.n %}<span data-sort-n>{{ r.n }}</span>. {% endif %}{{ r.a.title }}</a>
     <span class="dt-why">{{ kind_tag('roadmap' if r.kind == 'Roadmap build' else 'feedback') }}{% for t, n in r.features[:3] %} · {{ t }}{% if n > 1 %} {{ n }}{% endif %}{% endfor %}{% if r.features | length > 3 %} · …{% endif %}{% if r.locked %} · building ({{ r.locked }}){% endif %}</span></td>
@@ -57,7 +57,7 @@
 </tr>
 {% endmacro %}
 {% macro build_row(r, drag=True) %}{# A Roadmap build in the one queue (issue 62): its steps as progress; it opens the item on the Roadmap #}
-<tr class="wk-plan wk-build wk-top{{ ' is-next' if r.stage == 'next' }}" data-kind="roadmap" data-key="i{{ r.it.id }}" data-build="{{ r.it.id }}" data-panel-url="/manage/item/r{{ r.it.id }}" data-stage="{{ r.stage }}" tabindex="0">
+<tr class="wk-plan wk-build wk-top{{ ' is-next' if r.stage == 'next' }}" data-kind="roadmap" data-key="i{{ r.it.id }}" data-build="{{ r.it.id }}" data-panel-url="/manage/item/r{{ r.it.id }}" data-stage="{{ r.stage }}" tabindex="0"{% if r.his %} data-his data-ls-out{% endif %}>
   <td class="wk-grip">{% if drag %}{{ grip() }}{% endif %}</td>
   <td class="dt-title"><a href="/manage/roadmap/{{ r.it.id }}" class="wk-name">{% if r.n %}<span data-sort-n>{{ r.n }}</span>. {% endif %}{{ r.it.title }}</a>
     <span class="dt-why">{{ kind_tag('roadmap') }} · {{ r.section }}{% if r.size %} · Size {{ r.size }}{% endif %}</span></td>
@@ -99,7 +99,7 @@
   {{ work_board(board.cols, lane_said, board_empty) }}
 
   {% elif tab == "queue" %}
-  <p class="note fft-foryou-sum" data-summary><b>{{ q.above }} above the line</b>{% if q.yours %} · {{ q.yours }} wait{{ "s" if q.yours == 1 }} on you{% endif %}{% if q.held %} · {{ q.held | length }} held{% endif %}{% if q.next %} · Claude's next: <b>{{ q.next }}</b>{% endif %} · drag to reorder</p>
+  <p class="note fft-foryou-sum" data-summary><b>{{ q.above }} above the line</b>{% if q.his %} · <span data-his-line>{{ q.his }} wait{{ "s" if q.his == 1 }} only on you, <a href="/manage/for-you">in For you</a></span>{% endif %}{% if q.held %} · {{ q.held | length }} held{% endif %}{% if q.next %} · Claude's next: <b>{{ q.next }}</b>{% endif %} · drag to reorder</p>
   {# Your order on the one table (issue 148): the plans Claude takes, the line, those held below it, then the finished
      plans behind Show finished (issue 174: they were History, a link under the table) #}
   {% macro done_row(d) %}<tr class="wk-plan" data-ls-finished data-area="{{ d.a.id }}" data-panel-url="/manage/item/a{{ d.a.id }}" tabindex="0">
@@ -108,7 +108,7 @@
       <td class="num">{{ d.closed }} closed</td><td class="num">{{ d.passed }}</td><td class="dt-wrap wk-waits">—</td>
       <td>{% if not d.a.key %}<form method="post" action="/manage/testing/areas/{{ d.a.id }}" class="inline"><input type="hidden" name="do" value="archive"><input type="hidden" name="back" value="/manage/work?tab=queue"><button class="btn link small" type="submit">Archive</button></form>{% endif %}</td></tr>{% endmacro %}
   {% set q_rows %} data-queue data-sort-column="queue" data-sort-url="/manage/testing/order" data-sort-item="tr.wk-top" data-sort-handle=".wk-grip .grip" class="wk-rows" data-ls-rows{% endset %}
-  {% call table_box("queue", "Your order", (q.rows + q.held) | length, "",
+  {% call table_box("queue", "Your order", (q.rows + q.held) | rejectattr("his") | list | length, "",
                     [("", "dt-w0"), ("Plan", ""), ("Lane", "dt-w2"), ("Stage", "dt-w3"), ("Progress", "num dt-w2"), ("Passed", "num dt-w2"), ("Waits on", "dt-w4"), ("", "dt-w0")],
                     "Nothing being built: a Roadmap item joins when you say its scope looks right, and a Product Area's fixes when they come in.",
                     attrs=' id="wk-queue-table"' | safe, finished=done | length, bodies=true) %}
