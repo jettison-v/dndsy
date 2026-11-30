@@ -1153,8 +1153,9 @@ def waits_on_brett(sc: FftScope | None) -> bool:
 
 def comment_on_scope(db: Session, actor: str, item: FftItem, words: str, on_line: str = "", user_id: int | None = None) -> FftAddition | None:
     """Brett's comment on the latest scope (a line of it, or the whole), or his answer to one of its open questions
-    ("q:<n>", one per question: a second replaces the first, empty takes it back). Held until he answers the scope;
-    once he has, it reaches Claude at once, as an addition does."""
+    ("q:<n>"). It reaches Claude as he writes it, as an addition does (Roadmap item 51, his scope v4, Nov 30: held until
+    he answered, his comment on R51 sat unsent), and stays as he wrote it: Claude may already be answering it, so a
+    second answer is a new one, never an edit of the first. Anything still held from before goes with it."""
     sc = latest_scope(db, item)
     if sc is None:
         raise RuleError("bad", "There's no scope yet.")
@@ -1163,29 +1164,16 @@ def comment_on_scope(db: Session, actor: str, item: FftItem, words: str, on_line
         text = scope_line(sc, on_line)
         if text is None:
             raise RuleError("bad", "That line isn't in this version.")
-    held = False  # (sent at once: Roadmap item 51, Brett's scope v4, Nov 30; his comment on R51 sat unsent behind a press he didn't make)
-    if on_line.startswith("q:"):  # (an answer Claude hasn't answered yet: a second replaces it, an empty one takes it back)
-        old = db.scalar(select(FftAddition).where(FftAddition.item_id == item.id, FftAddition.answer == "", FftAddition.on_line == on_line,
-                                                  FftAddition.on_version == sc.version))
-        if old is not None:
-            if words.strip():
-                old.words, old.held = words.strip()[:8000], False
-                _event(db, actor, "item_addition", "item", item.id, addition=old.id, where="askdnd", on=on_line)
-            else:
-                db.delete(old)
-                _event(db, actor, "item_answer_back", "item", item.id, on=on_line)  # (Claude was sent it: its inbox says it's taken back)
-            db.flush()
-            return old if words.strip() else None
     if not words.strip():
         if on_line.startswith("q:"):
-            return None  # (an empty answer: nothing to keep)
+            return None  # (an empty answer: nothing to send)
         raise RuleError("bad", "Say what to change, or what's missing.")
+    _send_held(db, actor, item)  # (held before this change: out now, ahead of it)
     a = FftAddition(item_id=item.id, words=words.strip()[:8000], where="askdnd", user_id=user_id, on_line=on_line[:12],
-                    line_text=(text or "")[:2000], on_version=sc.version, held=held)
+                    line_text=(text or "")[:2000], on_version=sc.version, held=False)
     db.add(a)
     db.flush()
-    if not held:
-        _event(db, actor, "item_addition", "item", item.id, addition=a.id, where="askdnd", on=on_line)
+    _event(db, actor, "item_addition", "item", item.id, addition=a.id, where="askdnd", on=on_line)
     return a
 
 
@@ -1206,6 +1194,12 @@ def _send_held(db: Session, actor: str, item: FftItem) -> int:
     return len(rows)
 
 
+def commented_on(db: Session, item: FftItem, sc: FftScope) -> bool:
+    """Has Brett commented on this version (a line or the whole; an answer to a question isn't saying what to change)?"""
+    return db.scalar(select(FftAddition.id).where(FftAddition.item_id == item.id, FftAddition.on_version == sc.version, FftAddition.where == "askdnd",
+                                                 ~FftAddition.on_line.like("q:%")).limit(1)) is not None
+
+
 def ask_changes(db: Session, actor: str, item: FftItem, words: str = "", user_id: int | None = None, seen: int | None = None) -> FftScope:
     """Needs changes…: his comments and answers on the version he read reach Claude, with anything more he writes, and
     it's Claude's turn to answer each one and write the next version (R14: a newer one written meanwhile is refused)."""
@@ -1220,8 +1214,7 @@ def ask_changes(db: Session, actor: str, item: FftItem, words: str = "", user_id
         a = FftAddition(item_id=item.id, words=words.strip()[:8000], where="askdnd", user_id=user_id, on_version=sc.version, held=True)
         db.add(a)
         db.flush()
-    said = db.scalar(select(FftAddition.id).where(FftAddition.item_id == item.id, FftAddition.on_version == sc.version,
-                                                  FftAddition.where == "askdnd").limit(1)) is not None  # (his comments on it, sent as he wrote them)
+    said = commented_on(db, item, sc)  # (his comments on it, sent as he wrote them: they say what)
     if not _send_held(db, actor, item) and not said and sc.changes_at is None:
         raise RuleError("bad", "Say what to change: comment on a line, or write it here.")
     sc.changes_at = now()

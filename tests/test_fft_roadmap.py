@@ -236,8 +236,9 @@ def test_comments_on_a_scope_reach_claude_at_once_then_needs_changes_is_claudes_
 
 
 def test_open_questions_are_answered_in_place_and_go_with_the_ok(db, admin, api):
-    """Issue 54: an answer under each open question, Claude's suggestion a press away; a second answer replaces the first,
-    an empty one takes it back, and Scope looks right sends it."""
+    """Issue 54: an answer under each open question, Claude's suggestion a press away; each answer reaches Claude as he
+    writes it and stays as written (Roadmap item 51, scope v4: Claude may already be answering it), an empty one sends
+    nothing."""
     it = rules.new_idea(db, "claude", "Usage limits", section="now")
     api.post(f"/api/fft/roadmap/{it.id}", headers=H, json={"do": "scope", "what": "Stop before a limit.", "inside": ["A setting"],
                                                            "questions": ["Which limit?", "Pause or stop?"], "suggest": ["85% of the week", ""]})
@@ -247,9 +248,8 @@ def test_open_questions_are_answered_in_place_and_go_with_the_ok(db, admin, api)
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "q:0", "words": "80% of the week"})
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "q:1", "words": "Pause"})
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "q:1", "words": ""})
-    assert db.scalar(select(FftEvent).where(FftEvent.kind == "item_answer_back", FftEvent.thing_id == it.id))  # (Claude told it's taken back)
     answers = list(db.scalars(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.on_line.like("q:%"))))
-    assert [(a.on_line, a.words, a.held) for a in answers] == [("q:0", "80% of the week", False)]  # (sent at once, the second replacing the first)
+    assert [(a.on_line, a.words, a.held) for a in answers] == [("q:0", "85% of the week", False), ("q:0", "80% of the week", False), ("q:1", "Pause", False)]  # (each sent as written, never edited after: Claude may be answering it)
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "agree", "seen": 1})
     assert rules.latest_scope(db, it).agreed_at is not None
     got = api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()
@@ -258,7 +258,23 @@ def test_open_questions_are_answered_in_place_and_go_with_the_ok(db, admin, api)
     assert not db.scalar(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.held.is_(True)))
 
 
-def test_needs_changes_says_what_and_a_comment_can_be_taken_back(db, admin):
+def test_a_comment_held_from_before_goes_out_with_the_next_one(db, admin):
+    """The review of #589: comments held under the old rule (until Scope looks right or Needs changes…) go to Claude with
+    his next comment, so none waits on a press he doesn't know to make; and Needs changes… takes his comments as saying
+    what, without more words."""
+    it = _scoped(db)
+    old = FftAddition(item_id=it.id, words="From before.", where="askdnd", on_line="", on_version=1, held=True)
+    db.add(old)
+    db.flush()
+    assert rules.commented_on(db, it, rules.latest_scope(db, it))  # (the held one counts: it's his comment)
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "words": "Something new."})
+    assert not old.held
+    page = admin.get(f"/manage/roadmap/{it.id}").text
+    box = page[page.index('name="words" rows="3"'):][:120]
+    assert "required" not in box  # (Needs changes… may go with his comments alone)
+
+
+def test_needs_changes_says_what_and_a_sent_comment_stays(db, admin):
     it = _scoped(db)
     db.flush()
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "changes", "seen": 1})  # (nothing said: refused)

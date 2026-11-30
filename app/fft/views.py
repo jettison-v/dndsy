@@ -431,8 +431,6 @@ def event_words(ev) -> str:
     if ev.kind == "lane_rule":  # (issue 199: the lane rules kept in askdnd, changed on How we work)
         did = d.get("did", "changed")
         return f"Lane rule {d.get('name', '')} {did}" + (f": {d['now']}" if d.get("now") else "") + (f" (was {d['was']})" if did == "changed" and d.get("was") else "")
-    if ev.kind == "item_answer_back":
-        return "Brett took back his answer to a scope question"
     if ev.kind in ("area_held", "area_let_go"):
         return "Held below Development's line" if ev.kind == "area_held" else "Let go: back above Development's line"
     if ev.kind == "check_moved":

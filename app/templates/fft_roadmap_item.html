@@ -112,7 +112,7 @@
           <span class="note" data-held="{{ held | length }}">Goes with it: {% if nc %}{{ nc }} comment{{ "s" if nc != 1 }}{% endif %}{% if nc and nq %} and {% endif %}{% if nq %}{{ nq }} answer{{ "s" if nq != 1 }}{% endif %}</span>{% endif %}
         </div>
         <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer fb-fold" id="rm-changes-{{ it.id }}" hidden><input type="hidden" name="do" value="changes"><input type="hidden" name="seen" value="{{ shown.version }}">
-          {% set fld_name %}What's missing or wrong{% if held %} (beyond your comments){% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="3" maxlength="8000"{% if not held %} required{% endif %}></textarea>{% endcall %}
+          {% set fld_name %}What's missing or wrong{% if held or commented %} (beyond your comments){% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="3" maxlength="8000"{% if not held and not commented %} required{% endif %}></textarea>{% endcall %}
           <div class="row tight"><button class="btn primary small" type="submit" data-do="send-changes">Send to Claude</button><button class="btn link small" type="button" data-cancel="rm-changes-{{ it.id }}">Cancel</button></div>
         </form>
         <p class="note">Comment on a line, or answer a question, before either: they go with your answer.</p>
