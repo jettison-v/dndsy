@@ -232,7 +232,7 @@ def test_pages_in_play_are_read_every_time_and_a_skipped_one_is_a_gap(api, db, m
     assert [(d["doc"], d["in_play"], d["read_at"]) for d in checked] == [(DOC, True, None)]
     every = api.get("/api/fft/docs/check?every=true", headers={"X-Fft-Key": CLAUDE}).json()["docs"]
     assert len(every) > 1 and sum(d["in_play"] for d in every) == 1  # (the decided ones too, for the nightly look)
-    assert any(g["kind"] == "unread_page" for g in views.gaps(db))  # (never read: a gap)
+    assert not any(g["kind"] == "unread_page" for g in views.gaps(db))  # (nothing read yet since this began: no gap before the first look)
     _in(api)
     assert rules.doc_reads(db)[DOC] and not any(g["kind"] == "unread_page" for g in views.gaps(db))
     monkeypatch.setattr(rules, "now", lambda: __import__("datetime").datetime.now(UTC) + timedelta(minutes=31))

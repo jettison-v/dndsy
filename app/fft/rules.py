@@ -2949,7 +2949,11 @@ def docs_unread(db: Session) -> list[dict]:
 
     late = READ_LATE_QUIET if quiet.quiet(now()) else READ_LATE
     t = now()
-    return [d for d in docs_to_check(db) if not d["read_at"] or t - datetime.fromisoformat(d["read_at"]) > late]
+    reads = doc_reads(db)
+    if not reads:
+        return []  # (nothing read yet since this began: no page is late until the sweep's first look)
+    began = min(reads.values())  # (a page never read is late from when the first page was)
+    return [d for d in docs_to_check(db) if t - (datetime.fromisoformat(d["read_at"]) if d["read_at"] else began) > late]
 
 
 # ------------------------------------------------------------------ what Brett says in chat (item 42, his pick 2A)
