@@ -175,7 +175,19 @@ def test_a_checks_window_links_back_to_the_work(admin, db):
     db.flush()
     ctx = admin.get(f"/manage/item/c{c.id}").text
     ctx = ctx[ctx.index("data-check-context"):ctx.index("data-card-says")]
-    assert 'data-context="doc-' in ctx and "/manage/documents/" in ctx  # (issue 265: the mockup its fix was asked on)
+    assert 'data-context="doc-' in ctx and "/manage/documents/" in ctx and "data-open-doc" in ctx  # (issue 265: the mockup its fix was asked on, opening over the page)
+    from app.fft import testing_page
+
+    def docs(check):
+        return [d["title"] for d in testing_page.context(db, check, rules.check_issues(db, check))["docs"]]
+    gone = rules.ask(db, "claude", about="check", about_id=c.id, text="Old?", doc_path="docs/mockups/lane-rules/index.html")
+    rules.withdraw(db, "claude", gone, "Replaced")
+    db.flush()
+    assert len(docs(c)) == 1  # (a withdrawn question's mockup was replaced: not shown)
+    rules.ask(db, "claude", about="area", about_id=area.id, text="Plan's?", doc_path="docs/mockups/lane-rules/index.html")
+    named = _check(db, title="Named", why="As drawn on docs/mockups/tidy-up/index.html.", area=area)
+    db.flush()
+    assert len(docs(c)) == 2 and len(docs(named)) == 2  # (its plan's mockup; a page its own words name, with its plan's)
     lone = _check(db, title="Alone", why="")
     assert "data-context-none" in admin.get(f"/manage/item/c{lone.id}").text
 

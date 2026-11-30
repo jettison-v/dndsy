@@ -172,25 +172,29 @@ def context(db: Session, c: FftCheck, issues: list[FftIssue]) -> dict:
         prs.append({"n": n, "url": link if link.startswith("https://") else "", "state": state})
     return {"roadmap": list(items.values()), "plans": plans,
             "issues": [{"key": f"i{i.id}", "title": i.title, "state": i.state} for i in issues], "prs": prs,
-            "docs": _context_docs(db, c, issues, [x for x in items.values() if not db.get(FftItem, int(x["key"][1:])).standing])}
+            "docs": _context_docs(db, c, issues, area_ids, [db.get(FftItem, int(x["key"][1:])) for x in items.values()])}
 
 
-def _context_docs(db: Session, c: FftCheck, issues: list[FftIssue], items: list[dict]) -> list[dict]:
+def _context_docs(db: Session, c: FftCheck, issues: list[FftIssue], area_ids: list[int], items: list[FftItem]) -> list[dict]:
     """The documents a check relates to (issue 265, Brett, Nov 30: "include a link to a document when relevant"): the
-    mockup a question about it or its fixes was asked on, a page its own words name, and the pages its Roadmap item
-    points to (a build's, not the standing Fixes and polish), each opening in Documents."""
+    mockup a question about it, its fixes or its plan was asked on (never one withdrawn: it was replaced), a page its
+    own words name, and the pages its Roadmap item points to (a build's, not the standing Fixes and polish), each
+    opening in Documents, in a steady order."""
     from app.fft import roadmap_page
     from app.fft.host import documents
 
-    paths = list(db.scalars(select(FftQuestion.doc_path).where(FftQuestion.doc_path != "", or_(
-        (FftQuestion.about == "check") & (FftQuestion.about_id == c.id),
-        (FftQuestion.about == "issue") & FftQuestion.about_id.in_([i.id for i in issues] or [0])))))
-    v = db.scalar(select(FftCheckVersion).where(FftCheckVersion.check_id == c.id).order_by(FftCheckVersion.version.desc()).limit(1))
-    words = [*paths, *((v.why or "", v.expect or "", *(v.steps or [])) if v is not None else ())]
+    paths = list(db.scalars(select(FftQuestion.doc_path).where(
+        FftQuestion.doc_path != "", ~func.coalesce(FftQuestion.answer_text, "").startswith("Withdrawn:"), or_(
+            (FftQuestion.about == "check") & (FftQuestion.about_id == c.id),
+            (FftQuestion.about == "issue") & FftQuestion.about_id.in_([i.id for i in issues] or [0]),
+            (FftQuestion.about == "area") & FftQuestion.about_id.in_(area_ids or [0]))).order_by(FftQuestion.id)))
+    v = rules.check_version(db, c)
+    words = [*paths, *((v.why or "", v.expect or "", *(s for s in (v.steps or []) if isinstance(s, str))) if v is not None else ())]
     out = {d["id"]: d for d in documents.linked(*words)}
-    for x in items:
-        for d in roadmap_page.pages(db, db.get(FftItem, int(x["key"][1:]))):
-            out.setdefault(d["id"], d)
+    for it in items:
+        if it is not None and not it.standing:
+            for d in roadmap_page.pages(db, it):
+                out.setdefault(d["id"], d)
     return list(out.values())
 
 
