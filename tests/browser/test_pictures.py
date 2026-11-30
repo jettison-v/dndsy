@@ -61,6 +61,7 @@ def test_pictures_of_every_main_page(people, server, browser_db, who, monkeypatc
     if who == "admin":
         corrections_waiting(person, server, browser_db)
         book_panel(person, server)
+        check_card(person, server, browser_db)
 
 
 def band(person, server, browser_db):
@@ -115,6 +116,34 @@ def creature_note(person, server, browser_db, monkeypatch):
 
             characters.refresh(db, char(db, "Cole"), lambda _id: json.loads((FIXTURES / "cole.json").read_text())["data"])
             db.commit()
+        engine.dispose()
+
+
+def check_card(person, server, browser_db):
+    """A check being tried (▶ Try it): the round's card, one step at a time on a phone (Roadmap item 49), every step on a
+    laptop. The check and its round go after."""
+    from tests.browser.test_fft_round import _checks
+
+    page = person.page
+    cid, = _checks(browser_db[0], "/help")
+    try:
+        for width_name, width in WIDTHS.items():
+            page.set_viewport_size({"width": width, "height": 800})
+            person.open(f"/manage/for-you?open=c{cid}")
+            page.locator(f'#peek [data-item-panel="c{cid}"]').wait_for()
+            page.locator('#peek [data-do="try-it"]').click()
+            page.locator(f'[data-check-card="{cid}"]').wait_for()
+            page.wait_for_load_state("networkidle")
+            page.add_style_tag(content=STILL)
+            page.evaluate(SAME)
+            page.screenshot(path=str(OUT / name("admin", "a-check-being-tried", width_name)), mask=[page.locator(MASK)], mask_color="#888")
+            page.locator('[data-do="end-round"]').click()
+            page.wait_for_load_state("networkidle")
+    finally:
+        engine = create_engine(browser_db[0])
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE fft_rounds SET ended_at = now() WHERE ended_at IS NULL"))
+            conn.execute(text("DELETE FROM fft_checks WHERE id = :c"), {"c": cid})
         engine.dispose()
 
 
