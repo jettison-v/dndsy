@@ -43,3 +43,25 @@ def test_a_long_list_of_sheets_scrolls_inside_the_live_window(people, server, br
     got = menu.evaluate("m => { const r = m.getBoundingClientRect(); return {bottom: r.bottom, h: innerHeight, scrolls: m.scrollHeight > m.clientHeight, y: getComputedStyle(m).overflowY}; }")
     assert got["bottom"] <= got["h"] and got["y"] == "auto", got  # (never past the window's bottom)
     assert not dm.errors, dm.errors
+
+
+def test_every_menu_bar_door_stops_at_the_windows_bottom_and_scrolls(people, server, browser_db):
+    """Issue 272 (Brett: "There is still no scroll bar and scrolling the page does not work either", on Party's menu
+    after issue 264 fixed only the Live window): in a short window every door's menu ends above the window's bottom,
+    and one longer than that scrolls inside itself."""
+    from tests.browser.pages import open_door
+
+    admin = people("admin")
+    admin.page.set_viewport_size({"width": 1280, "height": 360})  # (a short window: the longer menus can't fit)
+    page = admin.open("/c/main/party")
+    tall = []
+    doors = [d for d in ("campaign", "party", "manage", "account") if page.locator(f'[data-door="{d}"]').count()]
+    assert {"party", "manage", "account"} <= set(doors), doors
+    for door in doors:
+        menu = open_door(page, door)
+        got = menu.evaluate("m => { const r = m.getBoundingClientRect(); return {bottom: r.bottom, h: innerHeight, more: m.scrollHeight > m.clientHeight, y: getComputedStyle(m).overflowY}; }")
+        assert got["bottom"] <= got["h"] and got["y"] == "auto", (door, got)
+        tall += [door] if got["more"] else []
+        page.keyboard.press("Escape")
+    assert tall, "no door's menu was longer than the short window: the test no longer tries a scroll"
+    assert not admin.errors, admin.errors

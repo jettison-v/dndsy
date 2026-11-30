@@ -121,7 +121,7 @@ body[data-staging] .nav a.active::after, body[data-staging] .char-btn.active::af
    first, always (it takes only the room that's free); below 1360px the word askdnd; 1200px your character's name;
    1100px the Live pill's short words; 1000px the campaign's name, with "…"; 900px the phone layout */
 .nav a, .char-btn, .bar-end > * { white-space: nowrap; flex-shrink: 0; }
-.topbar .menu { white-space: normal; }  /* the menus they open wrap as usual (the Live popover's text) */
+.topbar .menu { white-space: normal; max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; }  /* the menus they open wrap as usual (the Live popover's text), and a long one scrolls inside itself, never past the window's bottom (issues 264, 272: every door, not only Live) */
 .nav, .table-nav, .bar-end { flex-shrink: 0; }
 .table-nav { display: flex; gap: 6px; align-items: center; }
 .char-btn { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: var(--bar-h); padding: 0 12px; background: none; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--text); text-decoration: none; font-weight: 500; font-size: var(--fs-md); white-space: nowrap; }
@@ -226,7 +226,7 @@ body.no-bridge:not(.bridge-elsewhere) .conn-band .cb-tx.cb-bridge { display: blo
   .live-say.live-ask { display: none; }
 }
 @container bar (max-width: 1100px) { .live-ago:has(.lw-short) .lw-long { display: none; } .lw-short { display: inline; } }  /* step 3 of the collapse order: just what to do, never a bare "Live" */
-.menu.live-menu { width: 360px; max-width: calc(100vw - 24px); padding: 0; max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; }  /* (a long list of sheets scrolls inside it, never past the window: issue 264) */
+.menu.live-menu { width: 360px; max-width: calc(100vw - 24px); padding: 0; }  /* (a long list of sheets scrolls inside it, as every menu bar door does: .topbar .menu, issues 264, 272) */
 .live-menu:empty { display: none; }
 .live-pop { padding: 14px 16px; display: grid; gap: 12px; font-size: var(--fs-sm); }
 /* The list (Brett, 2026-11-02, docs/mockups/live-window/ Option B): every sheet two lines, its name and then how it's
