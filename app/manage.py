@@ -423,9 +423,12 @@ def timeline_sample() -> list[dict]:
     now = rules.now()
     ev = lambda mins, mine, who, kind, words, more=0: {"at": now - timedelta(minutes=mins), "mine": mine, "who": who, "kind": kind,
                                                       "words": words, "event": "sample", "more": more}
-    rows = [ev(5, False, "Claude", "build", "Pull request 12 opened"), ev(40, True, "You", "said", "Something's wrong: the name didn't change"),
-            ev(42, False, "Claude", "change", "Moved to Building", more=2), ev(60 * 26, True, "You", "said", "Renaming yourself should show at once"),
-            ev(60 * 27, False, "Claude", "build", "Live on askdnd.ai")]
+    rows = [ev(5, False, "Claude", "build", "Pull request 12 opened"), ev(20, False, "Claude", "build", "Pull request 12's tests passed"),
+            ev(40, True, "You", "said", "Something's wrong: the name didn't change"), ev(42, False, "Claude", "change", "Moved to Building", more=2),
+            ev(50, False, "Claude", "said", "Go: one line, the way the rest of askdnd does it"), ev(60 * 26, True, "You", "said", "Renaming yourself should show at once"),
+            ev(60 * 27, False, "Claude", "build", "Live on askdnd.ai"), ev(60 * 28, True, "You", "change", "Closed: it works"),
+            ev(60 * 29, False, "Claude", "build", "Pull request 11 merged")]  # (more than 8: its search shows)
+    rows[3]["folded"] = ["Issue 311: To fix → Fixing", "Claimed: Accounts"]
     for r in rows:
         r["day"] = views.timeline_day(r["at"])
     return rows
