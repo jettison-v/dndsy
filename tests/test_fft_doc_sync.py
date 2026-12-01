@@ -298,3 +298,59 @@ def test_a_stray_field_in_the_store_is_never_a_pick():
     page = '<fieldset><legend>Q · Which</legend><label><input type="radio" name="q" value="a"><span>A · Keep it <em>mine</em></span></label></fieldset>'
     got = store_picks.from_store({"q": "a", "from": "askdnd", "at": "2099-01-01T00:00:00Z"}, page)
     assert got["picks"] == [{"name": "q", "value": "a", "label": "Q A · Keep it"}]  # (no stray field; the words before the mark)
+
+
+def _late(db):
+    from app.fft import views
+
+    return [g for g in views.gaps(db) if g["kind"] == "unread_page"]
+
+
+def test_a_page_newly_in_play_is_due_a_look_from_when_it_came_into_play(api, db, monkeypatch):
+    """Issue 282: a page never read was counted from the oldest read of any page, so it was late the moment a question
+    was asked on it; now from when it came into play."""
+    from datetime import datetime
+
+    monkeypatch.setattr(rules, "UNREAD_GAPS", True)
+    t = datetime(2026, 12, 1, 18, 0, tzinfo=UTC)  # (10 AM at the table: not the quiet hours)
+    monkeypatch.setattr(rules, "now", lambda: t - timedelta(hours=3))
+    rules.doc_read(db, "docs/mockups/tidy-up/index.html")  # (another page read three hours before: the sweep began then)
+    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    q.created_at = t
+    db.flush()
+    monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=1))
+    assert not _late(db)  # (asked a minute ago: not late yet)
+    monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=31))
+    assert [g for g in _late(db) if DOC in str(g)]  # (unread 30 minutes after it came into play)
+
+
+def test_a_page_back_in_play_counts_from_then_not_its_old_read(api, db, monkeypatch):
+    from datetime import datetime
+
+    monkeypatch.setattr(rules, "UNREAD_GAPS", True)
+    t = datetime(2026, 12, 1, 18, 0, tzinfo=UTC)
+    monkeypatch.setattr(rules, "now", lambda: t - timedelta(days=20))
+    rules.doc_read(db, DOC)  # (read long ago, before its question)
+    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path=DOC)
+    q.created_at = t
+    db.flush()
+    monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=5))
+    assert not _late(db)
+    assert datetime.fromisoformat(rules.docs_to_check(db)[0]["in_play_at"]) == t
+
+
+def test_in_the_quiet_hours_a_page_is_late_after_ninety_minutes(api, db, monkeypatch):
+    """Issue 282: CLAUDE.md says 90 minutes overnight (the hourly look and its 30 minutes), not the look's hour alone,
+    so pages no longer flap late each night hour."""
+    from datetime import datetime
+
+    monkeypatch.setattr(rules, "UNREAD_GAPS", True)
+    _asked(db)
+    t = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)  # (1 AM at the table)
+    monkeypatch.setattr(rules, "now", lambda: t)
+    rules.doc_read(db, DOC)
+    db.flush()
+    monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=65))
+    assert not _late(db)  # (past the hourly look, inside its slack)
+    monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=91))
+    assert _late(db)

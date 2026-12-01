@@ -2936,14 +2936,32 @@ def docs_to_check(db: Session, every: bool = False) -> list[dict]:
                                                                   FftQuestion.created_at >= since))))
     recent |= set(db.scalars(select(FftSentDoc.source).where(FftSentDoc.sent_at >= since)))
     recent |= set(db.scalars(select(FftDocComment.doc).where(FftDocComment.created_at >= since)))  # (made on claude.ai or in askdnd)
+    came = _in_play_at(db, recent)
     reads = doc_reads(db)
     out = []
     for e in documents.library():
         if e.get("link") and (every or e["source"] in recent):
             q = doc_question(db, e["source"], open_only=True)
-            at = reads.get(e["source"])
+            at, play = reads.get(e["source"]), came.get(e["source"])
             out.append({"doc": e["source"], "title": e["title"], "link": e["link"], "open_question": q.id if q else None,
-                        "in_play": e["source"] in recent, "read_at": at.isoformat() if at else None})
+                        "in_play": e["source"] in recent, "read_at": at.isoformat() if at else None,
+                        "in_play_at": play.isoformat() if play else None})
+    return out
+
+
+def _in_play_at(db: Session, docs: set[str]) -> dict[str, datetime]:
+    """When each page last came into play: its newest question asked or answered, version sent or comment made (issue 282:
+    a page is due a look counted from then, never from a read before it was in play)."""
+    if not docs:
+        return {}
+    out: dict[str, datetime] = {}
+    for q in (select(FftQuestion.doc_path, func.max(FftQuestion.created_at)).where(FftQuestion.doc_path.in_(docs)).group_by(FftQuestion.doc_path),
+              select(FftQuestion.doc_path, func.max(FftQuestion.answered_at)).where(FftQuestion.doc_path.in_(docs)).group_by(FftQuestion.doc_path),
+              select(FftSentDoc.source, func.max(FftSentDoc.sent_at)).where(FftSentDoc.source.in_(docs)).group_by(FftSentDoc.source),
+              select(FftDocComment.doc, func.max(FftDocComment.created_at)).where(FftDocComment.doc.in_(docs)).group_by(FftDocComment.doc)):
+        for doc, at in db.execute(q):
+            if at is not None and (doc not in out or at > out[doc]):
+                out[doc] = at
     return out
 
 
@@ -2975,9 +2993,10 @@ def doc_read(db: Session, doc: str) -> None:
 
 def docs_unread(db: Session) -> list[dict]:
     """Pages in play not read when due: a gap in Claude's hands, so a page the sweep skipped shows (scope v5). Each is
-    due READ_LATE after the later of its last read (the sweep's first read, for one never read) and when listening last
-    began, the quiet hours' hourly look counted as Handoffs counts its own (issue 178), and says since when it's late.
-    Only on askdnd.ai itself (UNREAD_GAPS): the local copy's reads froze at its pull."""
+    due READ_LATE after the latest of its last read (the sweep's first read, for one never read), when it came into play
+    and when listening last began; in the quiet hours READ_LATE after their hourly look, counted as Handoffs counts its
+    own (issue 178), so 90 minutes. Each says since when it's late. Only on askdnd.ai itself (UNREAD_GAPS): the local
+    copy's reads froze at its pull."""
     from app.fft import quiet
     from app.fft.host import ToolSetting
 
@@ -2994,8 +3013,13 @@ def docs_unread(db: Session) -> list[dict]:
         listening = None
     t, out = now(), []
     for d in docs_to_check(db):
-        base = max(x for x in (datetime.fromisoformat(d["read_at"]) if d["read_at"] else began, listening) if x)
-        due = quiet.next_look(base, READ_LATE)
+        # (from the later of its read and when it came into play: a page newly in play, or back in play, isn't late the
+        # moment it is; issue 282)
+        base = max(x for x in (datetime.fromisoformat(d["read_at"]) if d["read_at"] else began,
+                               datetime.fromisoformat(d["in_play_at"]) if d["in_play_at"] else None, listening) if x)
+        due = base + READ_LATE
+        if quiet.quiet(due):  # (in the quiet hours its hourly look, then the same slack: 90 minutes, as CLAUDE.md says)
+            due = quiet.next_look(base, READ_LATE) + READ_LATE
         if t > due:
             out.append(d | {"late_since": due})
     return out
@@ -3056,8 +3080,13 @@ REVIEW_MOVES = {"asked": ("starting", "stopped", "skipped"), "starting": ("runni
                 "running": ("waiting", "done", "stopped"), "waiting": ("running", "asked", "done", "stopped")}
 
 
+RESUMED = ("running", "done")  # (a run answered while another ran waits its turn again, but its own session may still be
+# on it: it carries on or finishes, never lost and begun again; issue 281)
+
+
 def _review_state(db: Session, actor: str, run: FftReviewRun, to: str, **data) -> None:
-    if to not in REVIEW_MOVES.get(run.state, ()):
+    resumed = run.state == "asked" and run.started_at is not None and to in RESUMED
+    if to not in REVIEW_MOVES.get(run.state, ()) and not resumed:
         raise RuleError("stale", f"This run is {run.state}: it can't be {to} from there.")
     _event(db, actor, "review_" + to, "review", run.id, **{"from": run.state, "to": to, "review": run.review, **data})
     run.state = to

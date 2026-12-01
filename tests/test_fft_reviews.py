@@ -595,6 +595,35 @@ def test_a_run_waiting_on_brett_holds_the_others_two_hours_at_most(db):
     assert run.state == "asked"  # (answered while another runs: it waits its turn again, never two at once)
 
 
+def test_a_run_answered_while_another_runs_can_still_be_finished_by_its_own_session(db):
+    """Issue 281: answered after another started, a run went back to waiting its turn, and the session still on it was
+    refused on `review on` and `review done`: its result was lost and the run began again. Its own session may carry
+    on and finish it; one whose session has gone starts again on its turn."""
+    run = rules.ask_review(db, "claude", "every_number")
+    rules.start_review(db, "claude")
+    rules.review_on(db, "claude", run, "Battle")
+    q = rules.ask(db, "claude", about="review", about_id=run.id, text="Which way?", choices=[{"label": "A"}, {"label": "B"}])
+    rules.review_waits(db, "claude", run, q)
+    rules.ask_review(db, "claude", "test_tests")
+    _aged(db, run, timedelta(hours=3))
+    assert rules.start_review(db, "claude").review == "test_tests"
+    rules.answer(db, "user:1", q, choice=0)
+    assert run.state == "asked"
+    rules.review_on(db, "claude", run, "Sheet")  # (its session carries on)
+    assert run.state == "running" and run.doing == "Sheet"
+    rules.finish_review(db, "claude", run, RESULT)
+    assert run.state == "done" and run.result["summary"] == RESULT["summary"]
+
+
+def test_a_run_never_begun_cant_skip_its_turn(db):
+    """Issue 281's limit: only a run that already began may carry on from waiting its turn."""
+    run = rules.ask_review(db, "claude", "every_number")
+    with pytest.raises(rules.RuleError):
+        rules.review_on(db, "claude", run, "Battle")
+    with pytest.raises(rules.RuleError):
+        rules.finish_review(db, "claude", run, RESULT)
+
+
 def test_a_review_never_runs_twice_at_once(db):
     """The review of #594: a run asked behind its own one that waits on Brett doesn't start while that one waits."""
     run = rules.ask_review(db, "claude", "every_number")

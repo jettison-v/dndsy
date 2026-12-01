@@ -1062,8 +1062,10 @@ def docs_in(body=web.JsonBody, x_fft_key: str | None = Header(default=None), db:
     if p and not isinstance(p.get("picks"), list):  # (claude.ai's store, one value per question: labels from the page itself)
         from app.fft import store_picks
 
-        try:  # (the page as the library names it; one it can't read gives bare labels, never a failed sync: the review of #599)
-            page = documents.read(db, documents.find(documents.doc_id(doc))["source"].removeprefix("docs/"))
+        try:  # (the page as the library names it, a folder's main board for a design: issue 283; one it can't read gives
+            # bare labels, never a failed sync: the review of #599)
+            boards = documents.pages_of(documents.find(documents.doc_id(doc)))
+            page = documents.read(db, boards[0]) if boards else None
         except (OSError, TypeError, KeyError):
             page = None
         p = store_picks.from_store(p, page.decode("utf-8", "replace") if page else None)
