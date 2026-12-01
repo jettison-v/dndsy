@@ -5103,3 +5103,8 @@ main.dm-guide [role=tabpanel] > .section { max-width: calc(75ch + 2 * var(--sp-5
    so a drag keeps its place; it shows again in that place once Claude has work in it */
 .tbx[data-table="queue"] tr[data-his] { display: none; }
 .otl-words s { color: var(--muted); }  /* (a corrected try, struck, with what replaced it) */
+.rm-mocks { display: grid; gap: 0; padding: 0; }
+.rm-mock { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--line-soft); }
+.rm-mock:first-child { border-top: 0; }
+.rm-mock-what { flex: 1 1 auto; min-width: 0; }
+.rm-mock-picks { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* (one line; the whole answer opens with the mockup) */

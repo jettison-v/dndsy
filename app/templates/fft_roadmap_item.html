@@ -3,7 +3,7 @@
 {% from "_admin_bits.html" import state_word, more_menu %}
 {% from "_tables.html" import table_box %}
 {% from "_lists.html" import empty_state, count_pill %}
-{% from "_fft_bits.html" import page_answers as answers_box, decision_form, review_buttons, timeline as timeline_box with context %}
+{% from "_fft_bits.html" import decision_form, review_buttons, timeline as timeline_box with context %}
 {% block title %}{{ it.title }} · Roadmap · Backstage · askdnd{% endblock %}
 {% block content %}
 {# A Roadmap item's page (app/fft/roadmap_page.py `item`; The Roadmap in askdnd, Nov 20): Scope (its versions, Brett's
@@ -132,7 +132,7 @@
     {% if shown %}<div class="rm-doc-bar"><span class="rm-vers">{% for s in scopes %}<a href="?tab=scope&amp;ver={{ s.version }}" class="{{ 'on' if s.version == shown.version }}" data-ver="{{ s.version }}">v{{ s.version }}</a>{% endfor %}</span>
       {% if shown.version != latest.version %}<span class="note" data-earlier>An earlier version: comments are on v{{ latest.version }}</span>{% elif shown.changed %}<span class="rm-changed" data-changed>What changed in v{{ shown.version }}: {{ shown.changed }}</span>{% endif %}
       {% if n_resolved %}<label class="rm-show-resolved note"><input type="checkbox" data-show-resolved> Show resolved · {{ n_resolved }}</label>{% endif %}</div>{# (which version you read, and what changed in it: what matters while reviewing; Brett, Dec 1) #}
-    {{ answers_box(page_answers) }}{# (your picks behind it, where you read and OK the scope: Nov 24) #}{% endif %}
+    {% endif %}{# (your picks behind it: one line each on Mockups, all of them in the OK's window; The Roadmap Module, Dec 1) #}
     <section class="rm-doc panel" data-scope{% if shown %} data-version="{{ shown.version }}"{% endif %}>
       {% if not shown and r.stage == "asked" %}
       <div class="rm-none" data-scope-asked><p class="rm-none-head">Claude scopes it next</p>
@@ -206,10 +206,13 @@
   </div>
 
   <div id="t-mockups" role="tabpanel"{% if tab != "mockups" %} hidden{% endif %}>
-    <section class="panel" data-pages>
-      {% for p in pages %}<p class="row tight rm-page" data-page="{{ p.id }}"><a href="{{ p.href }}" data-modal-url="{{ p.href }}?part=1" data-modal-size="full" data-open-doc>{{ p.title }}</a></p>
+    <section class="panel rm-mocks" data-pages>{# (each mockup with its version, comments and your picks in a line; The Roadmap Module, Dec 1) #}
+      {% for p in pages %}<div class="rm-mock" data-page="{{ p.id }}"{% if p.answer %} data-page-answer="{{ p.answer }}"{% endif %}>
+        <span class="rm-mock-what"><a href="{{ p.href }}" data-modal-url="{{ p.href }}?part=1" data-modal-size="full" data-open-doc><b>{{ p.title }}</b></a>
+          <span class="note">{% if p.version %} · version {{ p.version }}{% endif %}{% if p.comments %} · {{ p.comments }} comment{{ "s" if p.comments != 1 }}{% endif %}</span>
+          {% if p.picks %}<span class="rm-mock-picks note" data-picks>{{ p.picks }}</span>{% endif %}</span>
+        <button class="btn small" type="button" data-modal-url="{{ p.href }}?part=1" data-modal-size="full" data-open-doc>Open</button></div>
       {% else %}{{ empty_state("No mockups for it yet.") }}{% endfor %}
-      {{ answers_box(page_answers) }}
     </section>
   </div>
 

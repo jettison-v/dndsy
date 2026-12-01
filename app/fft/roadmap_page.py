@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import config, web
@@ -272,7 +272,7 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
         "it": it, "r": r, "tab": tab, "tabs": TABS, "scopes": scopes, "shown": shown, "latest": latest,
         "line_comments": lines if shown is latest else {}, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "on_lines_ids": on_lines_ids, "replies": replies, "resolved": resolved, "fresh": fresh, "seen": seen, "margin": margin, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": waits,
         "open": it.section in rules.ROADMAP_SECTIONS,
-        "adds": adds, "steps": steps, "plans": plans, "pages": pages(db, it), "page_answers": page_answers(db, it), "section_said": SECTION_SAID, "sections": rules.ROADMAP_SECTIONS,
+        "adds": adds, "steps": steps, "plans": plans, "pages": mockup_rows(db, it, answers := page_answers(db, it)), "page_answers": answers, "section_said": SECTION_SAID, "sections": rules.ROADMAP_SECTIONS,
         "events": ev_rows,
         "use": evidence_use, "plan_pulls": plan_pulls, "lane_said": rules.LANE_SAID, "with_links": documents_with_links,
         "review": {"comments": len(draft_comments), "answers": len(draft_answers)} if it.review_at else None,
@@ -381,6 +381,30 @@ def pages(db: Session, it: FftItem) -> list[dict]:
     if sc is not None:
         words += [sc.what or "", *(sc.inside or []), *(sc.not_now or []), *(str(q) for q in (sc.questions or []))]
     return documents.linked(*words)
+
+
+def mockup_rows(db: Session, it: FftItem, answers: list[dict]) -> list[dict]:
+    """The Mockups tab's rows (The Roadmap Module, Dec 1): each page with its version, how many comments it holds and one
+    line on your picks, the whole answer one press away (it opens)."""
+    from app.fft.host import documents
+    from app.fft.models import FftDocComment, FftQuestion
+
+    said = {a["page"]["id"]: a for a in answers}
+    out = []
+    for p in pages(db, it):
+        e = documents.find(p["id"])
+        src = e["source"] if e else ""
+        a = said.get(p["id"])
+        if a and a["picks"]:
+            picks = "Your picks: " + ", ".join(str(x.get("label") or x.get("value")) for x in a["picks"])
+        elif a:
+            picks = "Answered"
+        else:
+            asked = src and db.scalar(select(FftQuestion.id).where(FftQuestion.doc_path == src, FftQuestion.answered_at.is_(None)).limit(1))
+            picks = "Waiting on your picks" if asked else ""
+        out.append({**p, "version": rules.doc_version(db, src) if src else 0, "picks": picks, "answer": a["q"].id if a else None,
+                    "comments": db.scalar(select(func.count()).select_from(FftDocComment).where(FftDocComment.doc == src)) if src else 0})
+    return out
 
 
 def page_answers(db: Session, it: FftItem) -> list[dict]:
