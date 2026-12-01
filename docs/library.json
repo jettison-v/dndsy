@@ -1,5 +1,16 @@
 [
  {
+  "title": "A Roadmap Item's Tabs",
+  "kind": "design",
+  "status": "Waiting on you",
+  "state": "waiting",
+  "date": "Dec 1",
+  "what": "Roadmap item 55, round 2 (your addition): the Why, Build (Steps and Plans), Evidence and History tabs of a Roadmap item, drawn on R19; five picks.",
+  "line": "A Roadmap item's Why, Build, Evidence and History tabs",
+  "source": "docs/mockups/roadmap-item-tabs/index.html",
+  "link": "https://claude.ai/artifact/WK3S2FvjmKjoSuevSqRWh9"
+ },
+ {
   "title": "A Roadmap Item's Page",
   "kind": "design",
   "status": "Decided: all five A",
