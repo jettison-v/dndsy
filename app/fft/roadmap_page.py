@@ -188,7 +188,7 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
             lines.setdefault(a.on_line, []).append(a)
     answers = {int(a.on_line[2:]): a for a in reversed(on_latest) if a.on_line.startswith("q:") and a.on_line[2:].isdigit()}
     held = [a for a in adds if a.held]
-    line_drafts = [a.id for x in lines.values() for a in x if a.held] if shown is latest else []  # (a line's draft shows on its line, not again beside it)
+    on_lines_ids = [a.id for x in lines.values() for a in x] if shown is latest else []  # (a line's comments show under it, not again after the scope: round 3)
     steps = list(db.scalars(select(FftStep).where(FftStep.item_id == it.id).order_by(FftStep.place, FftStep.id)))
     pick, frozen = rules.pick_next(db), rules.freeze_state(db)["on"]
     plans = [work_page.plan_row(db, a, pick, frozen)
@@ -215,7 +215,18 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
     ev_rows = [(e, own.sub("", views.event_words(e)), work_page._who(db, e.actor, who), next((k for k, kinds in HISTORY.items() if e.kind in kinds), "other"), day(e.at))
                for e in events]
     decided = [d for d in rules.decisions(db, it, open_only=False) if d.answered_at is not None]
+    from app.fft.host import documents as _docs
+
+    documents_with_links = _docs.with_links
     draft_comments, draft_answers = rules.review_drafts(db, it) if it.review_at else ([], [])  # (his review's bar: piece 2)
+    from app.fft.models import FftPull
+
+    plan_pulls = {}  # (each plan's pull requests in a word: live, merged, open; round 3's Build tab, Brett's pick 1A)
+    for p in plans:
+        got = list(db.scalars(select(FftPull).where(FftPull.area_id == p["a"].id, FftPull.state != "closed")))
+        n = {"live": sum(1 for x in got if x.live_at), "merged": sum(1 for x in got if x.state == "merged" and not x.live_at),
+             "open": sum(1 for x in got if x.state == "open")}
+        plan_pulls[p["a"].id] = " · ".join(f"{v} {k}" for k, v in n.items() if v)
     db.commit()
     return templates.TemplateResponse(request, "fft_roadmap_item.html", {
         "decisions": rules.decisions(db, it) if it.section in rules.ROADMAP_SECTIONS else [], "decided": decided,
@@ -223,10 +234,11 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
         "docs": {d.doc_path: views.doc_of(d.doc_path) for d in decided + rules.decisions(db, it) if d.doc_path},
         "usage": {"so_far": so_far, "estimate": estimate} if so_far is not None or estimate else None,
         "it": it, "r": r, "tab": tab, "tabs": TABS, "scopes": scopes, "shown": shown, "latest": latest,
-        "line_comments": lines if shown is latest else {}, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "line_drafts": line_drafts, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": waits,
+        "line_comments": lines if shown is latest else {}, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "on_lines_ids": on_lines_ids, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": waits,
         "open": it.section in rules.ROADMAP_SECTIONS,
         "adds": adds, "steps": steps, "plans": plans, "pages": pages(db, it), "page_answers": page_answers(db, it), "section_said": SECTION_SAID, "sections": rules.ROADMAP_SECTIONS,
         "events": [x[:3] for x in ev_rows],
+        "plan_pulls": plan_pulls, "lane_said": rules.LANE_SAID, "with_links": documents_with_links,
         "review": {"comments": len(draft_comments), "answers": len(draft_answers)} if it.review_at else None,
         "toast": request.session.pop("toast", None)})
 

@@ -20,7 +20,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, Response
 from itsdangerous import BadSignature, URLSafeTimedSerializer
-from markupsafe import Markup
+from markupsafe import Markup, escape
 
 from app import config, states, web
 from app.auth import is_admin
@@ -191,6 +191,25 @@ def linked(*texts: str) -> list[dict]:
             if e is not None and e["id"] not in out:
                 out[e["id"]] = {"id": e["id"], "title": e["title"], "status": e.get("status", ""), "href": f"/manage/documents/{e['id']}"}
     return list(out.values())
+
+
+_LINK_WORDS = re.compile(r"(?:https?://)?(?:" + _LINK.pattern + r")")
+
+
+def with_links(words: str) -> Markup:
+    """Words as a person reads them, each page they point to named by its title and opening inside askdnd (Roadmap item
+    55, round 3, Brett's pick 1A: a step showed a raw claude.ai address). A link not in the library stays as written."""
+    out, last = [], 0
+    for m in _LINK_WORDS.finditer(words or ""):
+        hit = _LINK.search(m.group(0))
+        art, path = hit.group(1), hit.group(2)
+        e = next((x for x in library() if (art and (x.get("link") or "").rstrip("/").endswith("/" + art)) or (path and x["source"] == path)), None)
+        out.append(escape(words[last:m.start()]))
+        out.append(Markup('<a href="{0}" data-modal-url="{0}?part=1" data-modal-size="full" data-open-doc>{1} ↗</a>').format(f"/manage/documents/{e['id']}", e["title"])
+                   if e is not None else escape(m.group(0)))
+        last = m.end()
+    out.append(escape((words or "")[last:]))
+    return Markup("").join(out)
 
 
 def safe(rel: str) -> bool:
