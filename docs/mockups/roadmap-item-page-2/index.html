@@ -160,7 +160,8 @@ ul.pts { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .92r
 .rbar .verdicts { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* a decision's mockup opened beside it */
-.peek { position: absolute; top: 46px; right: 0; bottom: 58px; width: min(640px, 70%); background: var(--surface); border-left: 1px solid var(--line-strong); box-shadow: -18px 0 40px rgba(0,0,0,.45); padding: 14px 16px; display: grid; gap: 10px; align-content: start; z-index: 3; }
+.app.docked .page { padding-right: 600px; }  /* (the mockup docks on the right; the page, Needs you included, stays in view on the left) */
+.peek { position: absolute; top: 46px; right: 0; bottom: 58px; width: min(580px, 70%); background: var(--surface); border-left: 1px solid var(--line-strong); box-shadow: -18px 0 40px rgba(0,0,0,.45); padding: 14px 16px; display: grid; gap: 10px; align-content: start; z-index: 3; }
 .peek .frame { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 12px; display: grid; gap: 10px; }
 .peek .cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .peek .cols3 div { border: 1px solid var(--line-soft); border-radius: 8px; padding: 8px; font-size: .8rem; display: grid; gap: 4px; min-height: 120px; align-content: start; }
@@ -187,6 +188,7 @@ textarea { width: 100%; min-height: 70px; background: var(--bg); color: var(--te
   .frow > :nth-child(n+3) { grid-column: 2; }
   .rbar { left: 0; }
   .peek { width: 100%; }
+  .app.docked .page { padding-right: 20px; }
   .peek .cols3 { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
@@ -352,8 +354,7 @@ textarea { width: 100%; min-height: 70px; background: var(--bg); color: var(--te
           <div class="cols3"><div><b>1 · Install only</b><span class="note">Each project runs its own Workshop. No hosting; no one For you across projects.</span></div><div><b>2 · Hub now</b><span class="note">workshop-vibes.com for every project. One For you; $5-15 a month from day one.</span></div><div><b>3 · Install now, hub later</b><span class="note">The package now, named and keyed per project; the hub when there's a second project.</span></div></div>
           <p class="note">The mockup itself, as Documents shows it, with its own pin comments.</p>
         </div>
-        <div class="opts"><button class="opt" type="button"><b>Install only</b></button><button class="opt" type="button"><b>Hub now</b></button><button class="opt sug picked" type="button"><b>Install now, hub later</b><small>Your pick · a draft</small></button></div>
-        <p class="note">Picking here is the decision's answer: there's no separate picks form and no second question in For you. It joins your review as a draft, like a comment.</p>
+        <p class="note">Only the mockup to read, with its own pin comments. You pick on the left, under Needs you, which stays in view beside it: one place to answer, no second set of buttons.</p>
       </aside>
     </div>
   </div>
@@ -391,7 +392,7 @@ textarea { width: 100%; min-height: 70px; background: var(--bg); color: var(--te
   const WHY = {
     item: ["1 · An item: Needs you first", "The header is one row: title, whose turn with a count, New chat about R14 and ⋯, all one height (303). The Why is a line under the title and a tab (304). The facts are one quiet line, with Waiting on you and since when, in place of six boxes (306). Needs you comes first: the decision about where the Workshop lives, with its mockup and Claude's suggestion, then the scope's OK (307). The scope marks in green what changed since you last reviewed. The conversation is threads, Open by default (305: its box is one line until you click it)."],
     review: ["2 · Reviewing: drafts and the bar", "You pressed Comment on a line and chose Start a review. That comment, the answer you picked under Needs you and a second comment are drafts only you see, marked on their lines. The bar at the bottom holds them and sends them all with your verdict: Send (comments only), Needs changes, or Scope looks right. Discard drops them (308). Try the comment box in the conversation: once a review is open it offers Add to review."],
-    mockup: ["3 · A decision's mockup", "Open beside this opens the decision's mockup over the page, with its options and the choice buttons under it. Picking there is the answer. It joins your review as a draft. There's no separate picks form and no second question in For you."],
+    mockup: ["3 · A decision's mockup", "Open beside this docks the decision's mockup on the right, to read its drawn options, pros and cons, and to pin comments on it. The page moves over, so Needs you stays in view on the left, and you pick there: one place to answer, never a second set of buttons. There's no separate picks form and no second question in For you."],
     roadmap: ["4 · The Roadmap", "Each row says whose turn it is, how many things wait and since when. Waiting on me filters to yours. Unsent drafts show on their row (R14). Use, 4 weeks is how much the table used the item's Product Area, from Feature use, as evidence for your order (310)."],
     foryou: ["5 · For you", "One row per Roadmap item, with everything it owes you, in your order. It opens the item at Needs you. Decide keeps only questions that aren't about an item, and Try is unchanged."],
   };
@@ -406,6 +407,7 @@ textarea { width: 100%; min-height: 70px; background: var(--bg); color: var(--te
     if (!["roadmap", "foryou"].includes(name)) document.querySelector('[data-nav="roadmap"]').classList.add("on");
     const reviewing = name === "review" || name === "mockup";
     rbar.hidden = !reviewing; draft.hidden = !reviewing; first.hidden = true; peek.hidden = name !== "mockup";
+    document.querySelector(".app").classList.toggle("docked", name === "mockup");
     badge.textContent = reviewing ? "1 draft" : "Comment";
     pickOpt.classList.toggle("picked", reviewing);
     decState.textContent = reviewing ? "Your answer: Install now, hub later · a draft in your review" : "Not answered yet";
