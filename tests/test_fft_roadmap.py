@@ -394,7 +394,7 @@ def test_an_items_why_is_a_line_then_points_with_the_decisions_behind_it(db, adm
     why = page[page.index("data-why>"):page.index("</section>", page.index("data-why>"))]
     assert why.count("<li>") == 2 and "homebrew items easy" in why.split("<li>")[0] and "data-why-from" in why
     facts = page[page.index("data-facts"):page.index("</p>", page.index("data-facts"))]  # (one quiet line of facts: issue 306)
-    assert 'data-section="' in facts and "Size</span> <b>M</b>" in facts and "data-stage-word" in facts
+    assert 'data-section="' in facts and "<dt>Size</dt><dd>M</dd>" in facts and "data-stage-word" in facts
     assert 'role="tablist"' in page and all(f'id="t-{t}"' in page for t in ("scope", "mockups", "evidence", "build", "activity"))
     assert page.index('data-tab="t-scope"') < page.index('data-tab="t-activity"') and 'id="t-why"' not in page  # (five tabs, Why under the title and on Activity: Brett, Dec 1)
     assert admin.get(f"/manage/roadmap/{it.id}?tab=why").text.count('aria-selected="true" data-tab="t-activity"') == 1  # (an old Why link opens Activity)
@@ -833,3 +833,15 @@ def test_the_one_timeline_draws_with_nothing_in_it():
 
     html = templates.env.from_string('{% from "_fft_bits.html" import timeline %}{{ timeline([], key="t") }}').render()
     assert "data-timeline" in html and "data-empty" in html and "otl-ev" not in html
+
+
+def test_a_timeline_line_opens_to_what_it_is_about(db, admin):
+    """Brett, Dec 1: "I thought I would be able to drill down to the details in the timeline": a line about something said
+    quotes it and opens to all of it; a scope version's line opens that version."""
+    it = _scoped(db)
+    db.commit()
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "Group them by section, please.", "mode": "now"})
+    page = admin.get(f"/manage/roadmap/{it.id}?tab=activity").text
+    tl = page[page.index("data-timeline"):]
+    assert '<p class="otl-said">Group them by section, please.</p>' in tl
+    assert f'href="/manage/roadmap/{it.id}?tab=scope&amp;ver=1"' in tl

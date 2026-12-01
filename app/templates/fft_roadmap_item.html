@@ -11,13 +11,14 @@
    conversation stays in chat; Claude writes it onto the item. Laid out for a laptop at reading size (issues 60, 61,
    Brett's picks Nov 21, docs/mockups/roadmap-item-page/): a labelled strip of its facts, the why as a line and points,
    the tab bar, the scope and the comments side by side; an item with no scope offers Scope it. #}
-{% macro info_facts() %}<p class="rm-factline" data-facts>{# (one line of labelled facts, steady at any length: issues 306 and Brett's look, Dec 1) #}
-    {% if not done %}<span class="rm-fact"><span class="rm-k">Section</span> <b data-section="{{ it.section }}">{{ section_said[it.section] }}</b></span>{% endif %}
-    {% if it.size %}<span class="rm-fact"><span class="rm-k">Size</span> <b>{{ it.size }}</b></span>{% endif %}
-    <span class="rm-fact"><span class="rm-k">Stage</span> {{ state_word(r.stage_said[0], r.stage_said[1], ' data-stage-word="' ~ r.stage ~ '"') }}</span>
-    {% if r.since %}<span class="rm-fact" data-waiting><span class="rm-k">Waiting on you since</span> <b><time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time></b></span>{% endif %}
-    {% if r.status %}<span class="rm-fact rm-fact-words"><span class="rm-k">Where it stands</span> {{ r.status }}</span>{% endif %}
-  </p>{% if it.why_from %}<p class="rm-fact-from"><span class="rm-k">Came from</span> {{ it.why_from }}</p>{% endif %}{% endmacro %}
+{% macro info_facts() %}<dl class="rm-info-list" data-facts>{# (Details: each fact on its own row, its label quiet at the left: Brett's look, Dec 1) #}
+    {% if not done %}<dt>Section</dt><dd data-section="{{ it.section }}">{{ section_said[it.section] }}</dd>{% endif %}
+    {% if it.size %}<dt>Size</dt><dd>{{ it.size }}</dd>{% endif %}
+    <dt>Stage</dt><dd>{{ state_word(r.stage_said[0], r.stage_said[1], ' data-stage-word="' ~ r.stage ~ '"') }}</dd>
+    {% if r.since %}<dt>Waiting on you since</dt><dd data-waiting><time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time></dd>{% endif %}
+    {% if r.status %}<dt>Where it stands</dt><dd>{{ r.status }}</dd>{% endif %}
+    {% if it.why_from %}<dt>Came from</dt><dd>{{ it.why_from }}</dd>{% endif %}
+  </dl>{% endmacro %}
 <main class="page manage-page rm-item" data-fft-page="roadmap-item" data-item="{{ it.id }}">
   {% include "_manage_head.html" %}
   <div class="title-row"><h1><span class="rm-idtag" data-item-mark>{{ mark("r" ~ it.id) }}</span>{{ it.title }} {# (no crumb: the menu at the left says where you are; the ID set apart from the title; Brett, Dec 1) #}<details class="rm-info"><summary aria-label="Details" data-do="details">i</summary><div class="rm-info-pop">{{ info_facts() }}</div></details></h1>{# (its number, as everywhere else: issue 202) #}

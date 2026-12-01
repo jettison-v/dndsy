@@ -1747,13 +1747,7 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
    labelled strip of its facts, the why as a line and points, the scope and comments side by side at reading size */
 /* Roadmap item 55 (Brett's picks, docs/mockups/roadmap-item-page-2/ and roadmap-item-tabs/): the Why's headline under
    the title, one quiet line of facts, Needs you first, then the tabs */
-.rm-sub { margin: 0 0 var(--sp-1); max-width: 110ch; color: var(--muted); }
-.rm-factline { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); align-items: baseline; margin: 0 0 var(--sp-4); font-size: var(--fs-sm); color: var(--muted); }
-.rm-factline b { color: var(--text); font-weight: 600; }
-.rm-fact { display: inline-flex; gap: var(--sp-1); align-items: baseline; }
-.rm-fact + .rm-fact { padding-left: var(--sp-4); border-left: 1px solid var(--line); }
-.rm-k { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
-.rm-fact-words { min-width: 0; overflow-wrap: anywhere; }
+.rm-sub { margin: 0 0 var(--sp-5); max-width: 110ch; color: var(--muted); }  /* (the header set apart from what follows: Brett, Dec 1) */
 .rm-needs { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--amber); border-radius: var(--r-md); background: var(--amber-soft); }
 .rm-needs-h { margin: 0; font-size: var(--fs-md); color: var(--amber); }
 .rm-dec { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
@@ -1774,7 +1768,6 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .rm-dec-opts { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: flex-start; }
 .rm-opt { display: inline-flex; align-items: baseline; gap: var(--sp-2); width: fit-content; min-height: var(--control-h-sm); padding: 2px var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer; list-style: none; }
 .rm-opt small { color: var(--muted); font-size: var(--fs-xs); }
-.rm-opt.sug { border-color: var(--blue); }
 .rm-opt .rm-mine { color: var(--blue); }
 .rm-opt:hover, .rm-opt:focus-visible { border-color: var(--faint); }
 .rm-opt[aria-expanded="true"] { border-color: var(--blue); background: var(--selected-bg); }  /* (Something else… open: shown as chosen, Brett Dec 1) */
@@ -1783,10 +1776,11 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 /* A choice picked before it's sent, while its scope waits (piece 2): the radio is the button's own state */
 .rm-opt .rm-pick { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 label.rm-opt { position: relative; }
-.rm-opt:has(.rm-pick:checked) { border-color: var(--blue); background: var(--selected-bg); }
+.rm-opt:has(.rm-pick:checked) { border-color: var(--blue); background: var(--selected-bg); }  /* (only a chosen answer is blue: Claude's suggestion says so in words, Brett Dec 1) */
+.rm-dec-pick .rm-else-body:has(textarea:disabled) { display: none; }  /* (the words box shows once Something else… is the answer) */
 .rm-opt:has(.rm-pick:focus-visible) { outline: 2px solid var(--blue); outline-offset: 1px; }
 .rm-dec-send { display: none; margin-top: var(--sp-1); }
-.rm-dec-form:has(.rm-pick:checked) .rm-dec-send, .rm-dec-form:has(.rm-else-body:not([hidden])) .rm-dec-send, .rm-dec-form[data-drafted] .rm-dec-send { display: flex; }
+.rm-dec-form:has(.rm-pick:checked) .rm-dec-send, .rm-dec-form:has(.rm-else-body textarea:not(:disabled)) .rm-dec-send, .rm-dec-form[data-drafted] .rm-dec-send { display: flex; }
 .rm-foot-q { display: grid; gap: var(--sp-2); width: 100%; }
 .rm-two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
 .rm-decided { display: grid; gap: 2px; padding: var(--sp-1) var(--sp-3); border-left: 3px solid var(--green); overflow-wrap: anywhere; }
@@ -1823,6 +1817,11 @@ label.rm-opt { position: relative; }
 .rm-result-head { font-weight: 600; }
 .rm-scope { display: grid; gap: var(--sp-4); max-width: 900px; }  /* (reading width; with a comment open, its margin beside the lines: Dec 1) */
 .rm-scope.with-margin { max-width: 1280px; }
+@media (min-width: 1100px) {  /* (no comment open on a line: the conversation on the whole scope beside it, never empty space; Brett, Dec 1) */
+  .rm-scope:not(.with-margin) { max-width: 1280px; grid-template-columns: minmax(0, 900px) minmax(280px, 1fr); align-items: start; column-gap: var(--sp-6); }
+  .rm-scope:not(.with-margin) > :not(.rm-adds) { grid-column: 1; }
+  .rm-scope:not(.with-margin) > .rm-adds { grid-column: 2; grid-row: 1 / span 3; position: sticky; top: var(--sp-4); }
+}
 .rm-scope .rm-line { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2) var(--sp-6); align-items: start; }
 .rm-scope.with-margin .rm-line { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
 .rm-line-side:empty { display: none; }
@@ -1841,8 +1840,9 @@ label.rm-opt { position: relative; }
 .rm-info > summary { list-style: none; cursor: pointer; width: 22px; height: 22px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); font: 500 var(--fs-xs)/1 var(--sans); }
 .rm-info > summary::-webkit-details-marker { display: none; }
 .rm-info-pop { position: absolute; left: 0; top: calc(100% + 6px); z-index: 6; width: min(340px, calc(100vw - 2 * var(--sp-4))); display: grid; gap: var(--sp-1); padding: var(--sp-3); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--lift); font: 400 var(--fs-sm)/1.45 var(--sans); color: var(--muted); }
-.rm-info-pop .rm-factline { display: grid; gap: var(--sp-1); margin: 0; }
-.rm-fact-from { margin: 0; }
+.rm-info-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-2) var(--sp-4); align-items: baseline; margin: 0; }  /* (Details: a label and its value a row, no dividers: Brett, Dec 1) */
+.rm-info-list dt { color: var(--muted); font-size: var(--fs-sm); }
+.rm-info-list dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .rm-decided-a { color: var(--text); }
 .rm-act-top { margin-bottom: var(--sp-4); }
 .rm-newtag { margin-left: var(--sp-1); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
@@ -5115,3 +5115,12 @@ main.dm-guide [role=tabpanel] > .section { max-width: calc(75ch + 2 * var(--sp-5
 .dtable .rm-idtag { font-size: var(--fs-xs); vertical-align: baseline; margin-right: 0; }  /* (a list's ID at the label size; the title's tag stays small beside it) */
 .dtable .rm-since { display: block; color: var(--muted); font-size: var(--fs-xs); }  /* (when the next step became yours, under it) */
 .otl .ls-grouphead { padding: var(--sp-3) 0 var(--sp-1); font-weight: 700; color: var(--faint); }  /* (its days: drawn by the list, only over lines that show) */
+.otl-open > summary { list-style: none; cursor: pointer; }
+.otl-open > summary::-webkit-details-marker { display: none; }
+.otl-open > summary::after { content: " ▸"; color: var(--faint); }
+.otl-open[open] > summary::after { content: " ▾"; }
+.otl-quote { color: var(--muted); }
+.otl-open[open] .otl-quote { display: none; }  /* (open, the words show whole below) */
+.otl-detail { display: grid; gap: var(--sp-2); justify-items: start; margin: var(--sp-2) 0 var(--sp-1); padding: var(--sp-2) var(--sp-3); border-left: 2px solid var(--line); }
+.otl-said { margin: 0; white-space: pre-wrap; max-width: 80ch; }
+.otl-inside { display: grid; gap: 2px; color: var(--muted); }

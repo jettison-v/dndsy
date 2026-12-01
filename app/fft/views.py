@@ -698,16 +698,59 @@ def timeline_day(at: datetime) -> str:
 
 def fold_timeline(rows: list[dict]) -> list[dict]:
     """The one timeline's rows, newest first: what the same one did in the same minute folds into one line, saying how many
-    more it holds (Brett's "folded into one", Dec 1)."""
+    more it holds (Brett's "folded into one", Dec 1); a line with words someone said never folds (the mockup's B)."""
     out: list[dict] = []
     for r in rows:
         last = out[-1] if out else None
-        if last and last["mine"] == r["mine"] and last["who"] == r["who"] and last["kind"] == r["kind"] \
+        if last and not (last.get("said") or r.get("said")) and last["mine"] == r["mine"] and last["who"] == r["who"] and last["kind"] == r["kind"] \
                 and last["at"].replace(second=0, microsecond=0) == r["at"].replace(second=0, microsecond=0):
             last["more"] = last.get("more", 0) + 1
-            last.setdefault("folded", []).append(r["words"])  # (what it holds: its search and its hover say it)
+            last.setdefault("folded", []).append(r["words"])  # (what it holds: its search finds it, its details list it)
+            last.setdefault("inside", []).append(r)
             continue
         out.append(dict(r))
+    return out
+
+
+def timeline_details(db: Session, events) -> dict[int, dict]:
+    """What each event is about, for its line to open (Brett, Dec 1: "I thought I would be able to drill down"): what was
+    said (a comment and Claude's answer, a question and its answer, a line on an issue), a step's or a version's words, and
+    where it lives. Read in a few queries for all the events, never one per line. On an admin's page only."""
+    from app.fft.models import FftAddition, FftLine, FftPull, FftQuestion, FftScope, FftStep
+
+    def ids(kinds, key=None):
+        return {int((e.data or {}).get(key)) if key else e.thing_id for e in events
+                if e.kind in kinds and (str((e.data or {}).get(key) or "").isdigit() if key else e.thing_id)}
+    adds = {a.id: a for a in db.scalars(select(FftAddition).where(FftAddition.id.in_(ids(("item_addition", "item_answered"), "addition") or {0})))}
+    steps = {x.id: x for x in db.scalars(select(FftStep).where(FftStep.id.in_(ids(("item_step", "item_step_done", "item_step_open", "item_step_removed"), "step") or {0})))}
+    lines = {x.id: x for x in db.scalars(select(FftLine).where(FftLine.id.in_(ids(("line_added",), "line") or {0})))}
+    qs = {q.id: q for q in db.scalars(select(FftQuestion).where(FftQuestion.id.in_({e.thing_id for e in events if e.thing == "question"} or {0})))}
+    items = {e.thing_id for e in events if e.thing == "item" and (e.data or {}).get("version")}
+    scopes = {(x.item_id, x.version): x for x in db.scalars(select(FftScope).where(FftScope.item_id.in_(items or {0})))}
+    pulls = {x.id: x for x in db.scalars(select(FftPull).where(FftPull.id.in_({e.thing_id for e in events if e.thing == "pull"} or {0})))}
+    out: dict[int, dict] = {}
+    for e in events:
+        d, said, href = e.data or {}, "", ""
+        if e.kind in ("item_addition", "item_answered") and (a := adds.get(int(d.get("addition") or 0))):
+            said = a.words + (f"\n\nClaude: {a.answer_words}" if a.answer_words else "")
+            href = f"/manage/roadmap/{e.thing_id}?tab=scope"
+        elif e.kind.startswith("item_step") and (st := steps.get(int(d.get("step") or 0))):
+            said, href = st.text, f"/manage/roadmap/{e.thing_id}?tab=build"
+        elif e.thing == "item" and d.get("version"):
+            sc = scopes.get((e.thing_id, int(d["version"])))
+            said, href = (sc.changed if sc else ""), f"/manage/roadmap/{e.thing_id}?tab=scope&ver={d['version']}"
+        elif e.thing == "question" and (q := qs.get(e.thing_id)):
+            said = q.text + (f"\n\nAnswer: {q.answer_text}" if q.answer_text else "")
+        elif e.kind == "line_added" and (ln := lines.get(int(d.get("line") or 0))):
+            said = ln.text
+        elif e.thing == "issue":
+            href = f"/manage/item/i{e.thing_id}"
+        elif e.thing == "check":
+            href = f"/manage/item/c{e.thing_id}"
+        elif e.thing == "pull" and (pr := pulls.get(e.thing_id)):
+            href = f"https://github.com/jettison-v/dndsy/pull/{pr.number}"
+        if said or href:
+            out[e.id] = {"said": said.strip(), "href": href}
     return out
 
 
@@ -717,8 +760,11 @@ def timeline(db: Session, events, kind_of=timeline_kind, words=None, own: str = 
     import re
 
     said: dict = {}
+    events = list(events)
+    more = timeline_details(db, events)
     strip = re.compile(rf"^{re.escape(own)}:\s*") if own else None
     rows = [{"at": e.at, "mine": (e.actor or "").startswith("user:"), "who": who_of(db, e.actor or "", said),
-             "words": (lambda w: w[:1].upper() + w[1:])((lambda w: strip.sub("", w) if strip else w)(words(e) if words else event_words(e))), "kind": kind_of(e.kind), "day": timeline_day(e.at), "event": e.kind}
+             "words": (lambda w: w[:1].upper() + w[1:])((lambda w: strip.sub("", w) if strip else w)(words(e) if words else event_words(e))), "kind": kind_of(e.kind), "day": timeline_day(e.at), "event": e.kind,
+             **more.get(e.id, {})}
             for e in sorted(events, key=lambda e: (e.at, e.id), reverse=True)]
     return fold_timeline(rows)

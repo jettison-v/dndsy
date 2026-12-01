@@ -697,6 +697,16 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (toggle && (!toggle.checkVisibility || toggle.checkVisibility())) toggle.focus();
     }
   });
+  // A decision's answers are one choice (Brett, Dec 1): Something else… is one of them, and its words go only while it's
+  // the one picked (a box hidden by another pick keeps what was typed, sent only if it's picked again)
+  const wordsFollow = form => {
+    const box = form.querySelector('.rm-else-body textarea'), words = form.querySelector('input.rm-pick[value="words"]');
+    if (!box || !words) return;
+    box.disabled = !words.checked;
+    if (words.checked) box.focus();
+  };
+  document.addEventListener('change', e => { if (e.target.matches && e.target.matches('.rm-dec-pick input.rm-pick')) wordsFollow(e.target.form); });
+  document.addEventListener('reset', e => { if (e.target.matches && e.target.matches('.rm-dec-pick')) setTimeout(() => wordsFollow(e.target)); });
   // A press that opens and folds what it names (data-toggle="<id>", aria-expanded: a scope line's comments, Dec 1)
   document.addEventListener('click', e => {
     const t = e.target.closest && e.target.closest('[data-toggle]');
