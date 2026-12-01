@@ -272,8 +272,8 @@ def test_pages_in_play_are_read_every_time_and_a_skipped_one_is_a_gap(api, db, m
     assert not any(g["kind"] == "unread_page" for g in views.gaps(db))  # (nothing read yet since this began: no gap before the first look)
     _in(api)
     assert rules.doc_reads(db)[DOC] and not any(g["kind"] == "unread_page" for g in views.gaps(db))
-    monkeypatch.setattr(rules, "now", lambda: __import__("datetime").datetime.now(UTC) + timedelta(minutes=31))
-    assert any(g["kind"] == "unread_page" for g in views.gaps(db))  # (unread 31 minutes)
+    monkeypatch.setattr(rules, "now", lambda: __import__("datetime").datetime.now(UTC) + rules.READ_LATE + timedelta(minutes=1))
+    assert any(g["kind"] == "unread_page" for g in views.gaps(db))  # (unread past the hourly sweep's slack)
 
 
 def test_a_comment_brought_in_keeps_a_decided_page_in_play(api, db):
@@ -320,8 +320,8 @@ def test_a_page_newly_in_play_is_due_a_look_from_when_it_came_into_play(api, db,
     db.flush()
     monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=1))
     assert not _late(db)  # (asked a minute ago: not late yet)
-    monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=31))
-    assert [g for g in _late(db) if DOC in str(g)]  # (unread 30 minutes after it came into play)
+    monkeypatch.setattr(rules, "now", lambda: t + rules.READ_LATE + timedelta(minutes=1))
+    assert [g for g in _late(db) if DOC in str(g)]  # (unread READ_LATE after it came into play)
 
 
 def test_a_page_back_in_play_counts_from_then_not_its_old_read(api, db, monkeypatch):
@@ -340,8 +340,8 @@ def test_a_page_back_in_play_counts_from_then_not_its_old_read(api, db, monkeypa
 
 
 def test_in_the_quiet_hours_a_page_is_late_after_ninety_minutes(api, db, monkeypatch):
-    """Issue 282: CLAUDE.md says 90 minutes overnight (the hourly look and its 30 minutes), not the look's hour alone,
-    so pages no longer flap late each night hour."""
+    """Issue 282: overnight the hourly look and its slack (READ_LATE, 75 minutes since the sweep runs hourly: Dec 1), not
+    the look's hour alone, so pages no longer flap late each night hour."""
     from datetime import datetime
 
     monkeypatch.setattr(rules, "UNREAD_GAPS", True)
@@ -352,7 +352,7 @@ def test_in_the_quiet_hours_a_page_is_late_after_ninety_minutes(api, db, monkeyp
     db.flush()
     monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=65))
     assert not _late(db)  # (past the hourly look, inside its slack)
-    monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=91))
+    monkeypatch.setattr(rules, "now", lambda: t + 2 * rules.READ_LATE + timedelta(minutes=1))
     assert _late(db)
 
 
@@ -371,7 +371,7 @@ def test_ongoing_work_on_a_page_never_puts_its_look_off(api, db, monkeypatch):
     for m in (20, 45):
         db.add(FftDocComment(doc=DOC, n=m, x=0.5, y=0.5, words=f"at {m}", origin="askdnd", created_at=t + timedelta(minutes=m)))
     db.flush()
-    monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=46))
-    assert not _late(db)  # (30 minutes from the first comment after the read: due at 10:50)
-    monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=51))
+    monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=20) + rules.READ_LATE - timedelta(minutes=1))
+    assert not _late(db)  # (READ_LATE from the first comment after the read, not the newest)
+    monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=20) + rules.READ_LATE + timedelta(minutes=1))
     assert _late(db)
