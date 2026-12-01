@@ -118,3 +118,21 @@
     {% if drafted %}<span class="note" data-draft-answer>A draft in your review</span><input type="hidden" name="question" value="{{ d.id }}"><button class="btn link small" type="submit" formaction="/manage/roadmap/{{ d.item_id }}" name="do" value="undraft" data-do="undraft">Delete draft</button>{% endif %}</div>{% endif %}
 </form>
 {%- endmacro %}
+
+
+{# The one timeline (Brett's pick B on docs/mockups/timeline/, Dec 1): a line with a mark for who acted (you, or Claude),
+   the time at the right, grouped by day, the same minute and person folded; search and filters on the list machinery.
+   `rows`: dicts with at, mine, who, words, kind, day, event, more (roadmap_page.fold_events). #}
+{% macro timeline(rows, kinds, key) -%}
+<section class="otl" data-timeline data-list="{{ key }}">
+  <div class="row tight otl-tools"><span class="ls-search"><input type="search" placeholder="Search" aria-label="Search the timeline" data-ls-search></span>
+    <span class="rm-hfilters" role="group" aria-label="Show only">{% for k, label in kinds if rows | selectattr("kind", "equalto", k) | list %}<button type="button" class="ls-chip" data-ls-group="kind" data-ls-value="{{ label }}" aria-pressed="false">{{ label }}</button>{% endfor %}</span></div>
+  <div data-ls-rows>{% set day = namespace(v="") %}{% for r in rows %}
+    {% if r.day != day.v %}{% set day.v = r.day %}<p class="rm-hday">{{ r.day }}</p>{% endif %}
+    <div class="otl-ev" data-ls-row data-event="{{ r.event }}" data-f='{{ {"kind": (kinds | selectattr(0, "equalto", r.kind) | map(attribute=1) | first) or ""} | tojson }}'>
+      <span class="otl-mark {{ 'you' if r.mine else 'claude' }}" title="{{ r.who }}" aria-label="{{ r.who }}">{{ (r.who or "?")[:1] }}</span>
+      <span class="otl-words">{{ r.words }}{% if r.more %} <span class="note">and {{ r.more }} more</span>{% endif %}</span>
+      <time class="otl-when" datetime="{{ r.at.isoformat() }}">{{ r.at | clock }}</time></div>
+  {% else %}{{ empty_state("Nothing has happened yet.") }}{% endfor %}</div>
+</section>
+{%- endmacro %}

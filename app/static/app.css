@@ -1757,7 +1757,18 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .rm-needs { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--amber); border-radius: var(--r-md); background: var(--amber-soft); }
 .rm-needs-h { margin: 0; font-size: var(--fs-md); color: var(--amber); }
 .rm-dec { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
-.rm-dec-q { margin: 0; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
+.rm-dec-q { margin: 0; font-weight: 400; color: var(--text-strong); overflow-wrap: anywhere; }  /* (bold only for short labels: Brett, Dec 1) */
+.rm-opt b { font-weight: 400; }
+/* The one timeline (Brett's pick B, Dec 1) */
+.otl { display: grid; gap: var(--sp-1); max-width: 900px; }
+.otl-tools { margin-bottom: var(--sp-2); }
+.otl-ev { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: var(--sp-2); align-items: start; padding: var(--sp-1) 0; font-size: var(--fs-sm); }
+.otl-ev::before { content: ""; position: absolute; left: 10px; top: 26px; bottom: calc(-1 * var(--sp-1)); width: 1px; background: var(--line); }
+.otl-ev:last-child::before { content: none; }
+.otl-mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 600 var(--fs-xs)/1 var(--sans); background: var(--violet-soft, var(--surface-3)); color: var(--violet, var(--muted)); }
+.otl-mark.you { background: var(--amber-soft); color: var(--amber); }
+.otl-words { min-width: 0; overflow-wrap: anywhere; padding-top: 2px; }
+.otl-when { color: var(--faint); font-size: var(--fs-xs); white-space: nowrap; padding-top: 3px; }
 .rm-dec-doc { margin: 0; }
 .rm-dec-form { margin: 0; }
 .rm-dec-opts { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: flex-start; }

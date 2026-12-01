@@ -696,7 +696,9 @@ def test_a_review_from_a_page_left_open_sends_at_once_once_nothing_waits(db, adm
     db.expire_all()
     assert it.review_at is None and not db.scalar(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.held.is_(True)))
     assert "Steps later." in {a["words"]["quoted"] for a in api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()["additions"]}
-    assert "Brett sent his review (1 draft): scope looks right" in admin.get(f"/manage/roadmap/{it.id}?tab=history").text
+    from app.fft import views
+    ev = db.scalar(select(FftEvent).where(FftEvent.kind == "item_review", FftEvent.thing_id == it.id))
+    assert "Brett sent his review (1 draft): scope looks right" in views.event_words(ev)  # (the timeline folds it with its minute's other events)
 
 
 def test_comments_are_threads_open_until_every_message_is_answered(db, admin, api):
