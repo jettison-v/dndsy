@@ -1,5 +1,16 @@
 [
  {
+  "title": "Workshop Text and Facts",
+  "kind": "design",
+  "status": "Your picks",
+  "state": "waiting",
+  "date": "Dec 1",
+  "what": "Roadmap item 14: Workshop's own design system, its first two foundations: the text roles every Backstage page uses (page title, section heading, fact label, fact value, body, note) and Facts, the one way to show a label beside its value, as a list and a row, drawn in four real places, with four picks.",
+  "line": "Workshop's design system: text roles and Facts",
+  "source": "docs/mockups/workshop-design-system/index.html",
+  "link": "https://claude.ai/artifact/GgBaA6n7R7hjwJppwZjYyZ"
+ },
+ {
   "title": "Roadmap item 55: aligned to The Roadmap Module",
   "kind": "plan",
   "status": "Building",
