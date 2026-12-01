@@ -1,9 +1,20 @@
 [
  {
-  "title": "Roadmap item 55, piece 1: the plan",
+  "title": "Roadmap item 55, piece 2: the plan",
   "kind": "plan",
   "status": "Building",
   "state": "building",
+  "date": "Dec 1",
+  "what": "How piece 2 of Roadmap item 55 is built: Send now or Start a review, drafts only Brett sees, and the review bar that sends them with his verdict.",
+  "line": "The Roadmap item page's second piece: how it's built",
+  "source": "docs/plans/2026-12-01-roadmap-item-piece-2.md",
+  "link": ""
+ },
+ {
+  "title": "Roadmap item 55, piece 1: the plan",
+  "kind": "plan",
+  "status": "Shipped (pull request 612)",
+  "state": "done",
   "date": "Dec 1",
   "what": "How piece 1 of Roadmap item 55 is built: decisions on items (the data), the item's page with Needs you and its tabs, and the checks.",
   "line": "The Roadmap item page's first piece: how it's built",
