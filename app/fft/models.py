@@ -29,6 +29,7 @@ class FftItem(_Stamped, Base):
     place: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     section: Mapped[str] = mapped_column(String(10), default="next", server_default="next")  # now, next, later, shipped, not_doing
     standing: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    review_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # (Brett's review started on it: piece 2)
     next_step: Mapped[str] = mapped_column(String(200), default="", server_default="")
     next_whose: Mapped[str] = mapped_column(String(10), default="", server_default="")  # "brett" (skipped by R15), "claude", ""
     # The Roadmap in askdnd (Brett's picks, Nov 20): why it matters, its size (S, M, L), a status line saying where it
@@ -421,6 +422,10 @@ class FftQuestion(_Stamped, Base):
     # whose open question it was, if it came from one
     item_id: Mapped[int | None] = mapped_column(ForeignKey("fft_items.id", ondelete="SET NULL"), nullable=True, index=True)
     from_scope: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # A draft answer while a review is open on its item (piece 2: sent with the review, never counted as answered)
+    draft_choice: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    draft_text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    draft_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class FftEvent(Base):
