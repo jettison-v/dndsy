@@ -354,3 +354,24 @@ def test_in_the_quiet_hours_a_page_is_late_after_ninety_minutes(api, db, monkeyp
     assert not _late(db)  # (past the hourly look, inside its slack)
     monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=91))
     assert _late(db)
+
+
+def test_ongoing_work_on_a_page_never_puts_its_look_off(api, db, monkeypatch):
+    """The review of #608: counted from the newest thing on a page, a page worked on every 20 minutes was never late;
+    it counts from the first thing after its read."""
+    from datetime import datetime
+
+    from app.fft.models import FftDocComment
+
+    monkeypatch.setattr(rules, "UNREAD_GAPS", True)
+    _asked(db)
+    t = datetime(2026, 12, 1, 18, 0, tzinfo=UTC)
+    monkeypatch.setattr(rules, "now", lambda: t)
+    rules.doc_read(db, DOC)
+    for m in (20, 45):
+        db.add(FftDocComment(doc=DOC, n=m, x=0.5, y=0.5, words=f"at {m}", origin="askdnd", created_at=t + timedelta(minutes=m)))
+    db.flush()
+    monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=46))
+    assert not _late(db)  # (30 minutes from the first comment after the read: due at 10:50)
+    monkeypatch.setattr(rules, "now", lambda: t + timedelta(minutes=51))
+    assert _late(db)

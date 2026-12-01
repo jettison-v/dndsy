@@ -1062,10 +1062,10 @@ def docs_in(body=web.JsonBody, x_fft_key: str | None = Header(default=None), db:
     if p and not isinstance(p.get("picks"), list):  # (claude.ai's store, one value per question: labels from the page itself)
         from app.fft import store_picks
 
-        try:  # (the page as the library names it, a folder's main board for a design: issue 283; one it can't read gives
+        try:  # (the page as the library names it, every board of a design's folder: issue 283; one it can't read gives
             # bare labels, never a failed sync: the review of #599)
-            boards = documents.pages_of(documents.find(documents.doc_id(doc)))
-            page = documents.read(db, boards[0]) if boards else None
+            boards = [documents.read(db, b) for b in documents.pages_of(documents.find(documents.doc_id(doc)))]
+            page = b"\n".join(b for b in boards if b) or None  # (every board: the picks block may be on any of them)
         except (OSError, TypeError, KeyError):
             page = None
         p = store_picks.from_store(p, page.decode("utf-8", "replace") if page else None)
@@ -1260,7 +1260,8 @@ def review_move(run_id: int, body=web.JsonBody, x_fft_key: str | None = Header(d
 
     actor = keys.require(db, x_fft_key, "write")
     body = body if isinstance(body, dict) else {}
-    run = db.get(FftReviewRun, run_id)
+    db.execute(func.pg_advisory_xact_lock(rules.REVIEW_LOCK))  # (one move at a time with a pick-up: a run its session finishes as
+    run = db.get(FftReviewRun, run_id)  # `review next` starts it can't overwrite each other; the review of #608)
     if run is None:
         raise HTTPException(404, "No such run.")
     do = _str(body, "do", 10, need=True)

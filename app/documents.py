@@ -257,7 +257,7 @@ def pages_of(entry: dict) -> list[str]:
     found = {p.relative_to(DOCS).as_posix() for p in (DOCS / folder).rglob("*.html")
              if not any(x.startswith(".") for x in p.relative_to(DOCS).parts)} if inside_docs(folder.rstrip("/")) else set()
     found |= {f for f in sent if f.startswith(folder) and f.endswith(".html")}
-    return sorted(found, key=lambda f: (Path(f).stem.lower() not in ("main", "index"), f.removeprefix(folder).lower()))
+    return sorted(found, key=lambda f: (Path(f).name.split(".")[0].lower() not in ("main", "index"), f.removeprefix(folder).lower()))  # (Main.dc.html too)
 
 
 def _signer() -> URLSafeTimedSerializer:

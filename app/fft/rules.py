@@ -2936,8 +2936,9 @@ def docs_to_check(db: Session, every: bool = False) -> list[dict]:
                                                                   FftQuestion.created_at >= since))))
     recent |= set(db.scalars(select(FftSentDoc.source).where(FftSentDoc.sent_at >= since)))
     recent |= set(db.scalars(select(FftDocComment.doc).where(FftDocComment.created_at >= since)))  # (made on claude.ai or in askdnd)
-    came = _in_play_at(db, recent)
     reads = doc_reads(db)
+    began = min(reads.values()) if reads else None  # (a page never read: what came after the sweep's first look)
+    came = _in_play_at(db, recent, {d: reads.get(d, began) for d in recent if reads.get(d, began)})
     out = []
     for e in documents.library():
         if e.get("link") and (every or e["source"] in recent):
@@ -2949,18 +2950,22 @@ def docs_to_check(db: Session, every: bool = False) -> list[dict]:
     return out
 
 
-def _in_play_at(db: Session, docs: set[str]) -> dict[str, datetime]:
-    """When each page last came into play: its newest question asked or answered, version sent or comment made (issue 282:
-    a page is due a look counted from then, never from a read before it was in play)."""
+def _in_play_at(db: Session, docs: set[str], after: dict[str, datetime]) -> dict[str, datetime]:
+    """When each page came into play since it was last read (`after`: its read, or when the sweep began for one never
+    read): the first question asked or answered, version sent or comment made after it (issue 282). The first, not the
+    newest, so ongoing work on a page never keeps putting its look off (the review of #608); none after it, and the
+    page counts from its read."""
     if not docs:
         return {}
+    since = now() - timedelta(days=IN_PLAY_DAYS)
     out: dict[str, datetime] = {}
-    for q in (select(FftQuestion.doc_path, func.max(FftQuestion.created_at)).where(FftQuestion.doc_path.in_(docs)).group_by(FftQuestion.doc_path),
-              select(FftQuestion.doc_path, func.max(FftQuestion.answered_at)).where(FftQuestion.doc_path.in_(docs)).group_by(FftQuestion.doc_path),
-              select(FftSentDoc.source, func.max(FftSentDoc.sent_at)).where(FftSentDoc.source.in_(docs)).group_by(FftSentDoc.source),
-              select(FftDocComment.doc, func.max(FftDocComment.created_at)).where(FftDocComment.doc.in_(docs)).group_by(FftDocComment.doc)):
+    for q in (select(FftQuestion.doc_path, FftQuestion.created_at).where(FftQuestion.doc_path.in_(docs), FftQuestion.created_at >= since),
+              select(FftQuestion.doc_path, FftQuestion.answered_at).where(FftQuestion.doc_path.in_(docs), FftQuestion.answered_at >= since),
+              select(FftSentDoc.source, FftSentDoc.sent_at).where(FftSentDoc.source.in_(docs), FftSentDoc.sent_at >= since),
+              select(FftDocComment.doc, FftDocComment.created_at).where(FftDocComment.doc.in_(docs), FftDocComment.created_at >= since)):
         for doc, at in db.execute(q):
-            if at is not None and (doc not in out or at > out[doc]):
+            floor = after.get(doc)
+            if at is not None and (floor is None or at > floor) and (doc not in out or at < out[doc]):
                 out[doc] = at
     return out
 
@@ -3214,6 +3219,12 @@ def start_review(db: Session, actor: str, session: bool = False) -> FftReviewRun
             continue  # (it waits for a session: the hourly task can't run it)
         if db.scalar(select(FftReviewRun.id).where(FftReviewRun.review == run.review, FftReviewRun.state.in_(reviews.LIVE)).limit(1)):
             continue  # (one of its own still waits on Brett: never two runs of a review at once, the review of #594)
+        if run.started_at is not None:  # (begun, then answered while another ran: its own session may still be on it, so
+            # it's begun again only once quiet as long as a running one is let run; the review of #608)
+            last = db.scalar(select(func.max(FftEvent.at)).where(FftEvent.thing == "review", FftEvent.thing_id == run.id))
+            limit = timedelta(minutes=int((reviews.review(run.review) or {}).get("limit") or 60))
+            if last is not None and now() - last < limit + REVIEW_STALE:
+                continue
         _review_state(db, actor, run, "starting")
         return run
     return None
