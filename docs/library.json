@@ -1,5 +1,16 @@
 [
  {
+  "title": "The Item Page, Round 3",
+  "kind": "design",
+  "status": "Asked: two picks",
+  "state": "waiting",
+  "date": "Dec 1",
+  "what": "Roadmap item 55, round 3 (your local try of pieces 1 and 2): the Build tab (one column of steps then plans, or two columns with plans only when there are some) and the Scope tab (one document with comments threaded on their lines, or the document with a compact side column), each drawn beside today's; two picks.",
+  "line": "A Roadmap item's Build and Scope tabs, round 3",
+  "source": "docs/mockups/roadmap-item-round-3/index.html",
+  "link": ""
+ },
+ {
   "title": "Roadmap item 55, piece 2: the plan",
   "kind": "plan",
   "status": "Building",

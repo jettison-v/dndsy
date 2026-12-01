@@ -574,6 +574,7 @@ def test_a_review_keeps_comments_and_answers_as_drafts_until_its_send(db, admin,
     assert db.get(FftQuestion, d.id).answered_at is None and db.get(FftQuestion, d.id).draft_choice == 0
     page = admin.get(f"/manage/roadmap/{it.id}").text
     assert "data-review-bar" in page and 'data-drafts="3"' in page and 'data-do="add-to-review"' in page and "data-draft-answer" in page
+    assert "Looks right, with my comments" in page  # (named for what it does: Brett's pick on Q68)
     line = page[page.index('data-line="in:0"'):page.index('data-line="in:1"')]
     assert "data-draft=" in line and "One long list?" in line
     assert 'data-answer-in-review' in page and 'data-answer-scope' not in page  # (the verdicts move to the bar)
@@ -595,8 +596,9 @@ def test_a_review_keeps_comments_and_answers_as_drafts_until_its_send(db, admin,
     assert draft.words == "Sections, please." and draft.held and db.get(FftAddition, whole.id) is None
     sent = {a["words"]["quoted"] for a in api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()["additions"]}
     assert "Steps are fine." in sent and "Sections, please." not in sent
-    admin.post(f"/manage/roadmap/{it.id}", data={"do": "review_send"})
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "review_send", "verdict": "", "words": "And one for the whole."})  # (the panel's comment goes in it)
     db.expire_all()
+    assert "And one for the whole." in {a["words"]["quoted"] for a in api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()["additions"]}
     assert not draft.held and db.get(FftQuestion, d.id).answered_at is not None and it.review_at is None
     assert db.scalar(select(FftEvent).where(FftEvent.kind == "item_review", FftEvent.thing_id == it.id)) is not None
     assert "data-review-bar" not in admin.get(f"/manage/roadmap/{it.id}").text

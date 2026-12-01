@@ -16,6 +16,22 @@
   <div class="title-row"><h1><a href="/manage/roadmap" class="crumb">Roadmap ›</a> <span class="dt-id" data-item-mark>{{ mark("r" ~ it.id) }}</span> {{ it.title }}</h1>{# (its number, as everywhere else: issue 202) #}
     {% if it.section not in ("shipped", "not_doing") %}
     {% if r.owed %}{{ state_word("Yours · " ~ r.owed ~ (" to do" if r.owed > 1 else " thing"), "ask", ' data-owed="' ~ r.owed ~ '"') }}{% elif r.next[0] == "claude" %}{{ state_word("Claude's", "claude", ' data-turn="claude"') }}{% endif %}{# (whose turn; its stage is in the facts line) #}
+    {% if review %}{# His review (piece 2, his pick B on Q67, GitHub's Finish your review): a button with its count, opening
+       a small panel: an optional comment on the whole scope, then the verdict that sends every draft with it. #}
+    {% set n = review.comments + review.answers %}
+    <details class="rm-review" data-review-bar>
+      <summary class="btn title-action rm-review-btn" data-do="review-open">Your review {{ count_pill(n) }}</summary>
+      <div class="rm-review-panel" role="group" aria-labelledby="rm-review-h">
+        <p class="rm-review-what"><b id="rm-review-h">Your review of R{{ it.id }}</b><span class="note" data-drafts="{{ n }}">{{ n }} draft{{ "s" if n != 1 }}{% if n %} ({% if review.comments %}{{ review.comments }} comment{{ "s" if review.comments != 1 }}{% endif %}{% if review.comments and review.answers %} and {% endif %}{% if review.answers %}{{ review.answers }} answer{{ "s" if review.answers != 1 }}{% endif %}){% endif %} · only you see them until you send</span></p>
+        <form method="post" action="/manage/roadmap/{{ it.id }}" class="rm-review-form"><input type="hidden" name="do" value="review_send">{% if latest %}<input type="hidden" name="seen" value="{{ latest.version }}">{% endif %}
+          {% call field("A comment on the whole scope (optional)") %}<textarea name="words" rows="2" maxlength="8000"></textarea>{% endcall %}
+          <div class="row tight">{% if waits and latest %}<button class="btn primary small" type="submit" name="verdict" value="agree" data-do="review-agree">{{ "Looks right, with my comments" if review.comments else "Scope looks right" }}</button>{# (his comments go as notes for the build, the scope agreed: Brett's pick on Q68) #}
+            <button class="btn small" type="submit" name="verdict" value="changes" data-do="review-changes">Needs changes</button>{% endif %}
+            <button class="btn small{{ ' primary' if not (waits and latest) }}" type="submit" name="verdict" value="" data-do="review-send">Send{% if n %} {{ n }}{% endif %}</button></div>
+        </form>
+        <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline" data-confirm="Discard your review? Its {{ n }} draft{{ 's' if n != 1 }} go, unsent."><input type="hidden" name="do" value="review_discard"><button class="btn link small" type="submit" data-do="review-discard">Discard</button></form>
+      </div>
+    </details>{% endif %}
     <button class="btn title-action" type="button" data-modal-url="/manage/roadmap/{{ it.id }}/discuss" data-do="discuss">New chat about R{{ it.id }} ↗</button>{# (a fresh chat, said honestly: issue 309) #}
     {% call more_menu("More for " ~ it.title) %}
       {% for k in sections if k != it.section %}<form method="post" action="/manage/roadmap/{{ it.id }}"><input type="hidden" name="do" value="move"><input type="hidden" name="section" value="{{ k }}"><button type="submit" data-move="{{ k }}">Move to {{ section_said[k] }}</button></form>{% endfor %}
@@ -42,7 +58,7 @@
       {% if doc %}<p class="row tight rm-dec-doc"><b>{{ doc.title }}</b><a class="btn small" href="{{ doc.href }}" data-modal-url="{{ doc.href }}?part=1&amp;decision={{ d.id }}" data-modal-size="full" data-open-doc>Open mockup</a></p>{% endif %}
       {{ decision_form(d, "/manage/roadmap/" ~ it.id, offer=waits, reviewing=review is not none) }}
     </div>{% endfor %}
-    {% if waits and latest %}<div class="rm-dec" data-decision="scope"><p class="rm-dec-q">OK scope version {{ latest.version }} <span class="note">· {% if decisions %}last, once the decisions above are made · {% endif %}read it on the <a href="?tab=scope" data-tab-link="t-scope">Scope</a> tab, then {% if review %}Scope looks right or Needs changes… in your review's bar at the bottom{% else %}Scope looks right or Needs changes… at its end{% endif %}</span></p></div>{% endif %}
+    {% if waits and latest %}<div class="rm-dec" data-decision="scope"><p class="rm-dec-q">OK scope version {{ latest.version }} <span class="note">· {% if decisions %}last, once the decisions above are made · {% endif %}read it on the <a href="?tab=scope" data-tab-link="t-scope">Scope</a> tab, then {% if review %}Scope looks right or Needs changes under Your review, at the top{% else %}Scope looks right or Needs changes… at its end{% endif %}</span></p></div>{% endif %}
   </section>{% endif %}
   {% set lines = (it.result or "").splitlines() | map("trim") | select | list %}
   {% if lines %}{# (what it changed, with its numbers: Brett, Nov 20; its first line the headline) #}
@@ -114,7 +130,7 @@
         <div class="rm-lines">{% for q in shown.questions %}<div class="rm-q" data-question="{{ loop.index0 }}"><span class="rm-line-text">{{ q }}</span></div>{% endfor %}</div>
         {% if can and waits %}<p class="note">Each is a decision under Needs you, at the top of the page.</p>{% endif %}</div>{% endif %}
       {% if can and waits and review %}
-      <p class="note rm-foot" data-answer-in-review>Scope looks right and Needs changes… are in your review's bar, at the bottom: they send your drafts with them.</p>
+      <p class="note rm-foot" data-answer-in-review>Scope looks right and Needs changes are under Your review, at the top: they send your drafts with them.</p>
       {% elif can and waits %}
       <div class="rm-foot" data-answer-scope>
         <div class="row tight">
@@ -226,23 +242,5 @@
       {% else %}{{ empty_state("Nothing has happened to it yet.") }}{% endfor %}</div>
     </section>
   </div>
-  {% if review %}{# His review of the item (piece 2, his pick 1A, GitHub's way): kept in view at the bottom; Send posts every
-     draft, Needs changes… and Scope looks right post them with the verdict, Discard drops them unsent. #}
-  {% set n = review.comments + review.answers %}
-  <section class="rm-review-bar" data-review-bar aria-labelledby="rm-review-h">
-    <div class="rm-review-line">
-      <p class="rm-review-what"><b id="rm-review-h">Your review of R{{ it.id }}</b> <span class="note" data-drafts="{{ n }}">· {{ n }} draft{{ "s" if n != 1 }}<span class="rm-review-more">{% if n %} ({% if review.comments %}{{ review.comments }} comment{{ "s" if review.comments != 1 }}{% endif %}{% if review.comments and review.answers %} and {% endif %}{% if review.answers %}{{ review.answers }} answer{{ "s" if review.answers != 1 }}{% endif %}){% endif %} · only you see them until you send</span></span></p>
-      <div class="row tight">
-        {% if waits and latest %}<form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="review_send"><input type="hidden" name="verdict" value="agree"><input type="hidden" name="seen" value="{{ latest.version }}"><button class="btn primary small" type="submit" data-do="review-agree">Scope looks right</button></form>
-        <button class="btn small" type="button" data-show="rm-review-changes" data-do="review-changes">Needs changes…</button>{% endif %}
-        <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="review_send"><button class="btn small{{ ' primary' if not (waits and latest) }}" type="submit" data-do="review-send"{% if not n %} disabled{% endif %}>Send{% if n %} {{ n }}{% endif %}</button></form>
-        <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline" data-confirm="Discard your review? Its {{ n }} draft{{ 's' if n != 1 }} go, unsent."><input type="hidden" name="do" value="review_discard"><button class="btn link small" type="submit" data-do="review-discard">Discard</button></form>
-      </div>
-    </div>
-    {% if waits and latest %}<form method="post" action="/manage/roadmap/{{ it.id }}" class="composer fb-fold" id="rm-review-changes" hidden><input type="hidden" name="do" value="review_send"><input type="hidden" name="verdict" value="changes"><input type="hidden" name="seen" value="{{ latest.version }}">
-      {% set fld_name %}What's missing or wrong{% if commented %} (beyond your comments){% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="2" maxlength="8000"{% if not commented %} required{% endif %}></textarea>{% endcall %}
-      <div class="row tight"><button class="btn primary small" type="submit" data-do="review-send-changes">Send with your review</button><button class="btn link small" type="button" data-cancel="rm-review-changes">Cancel</button></div>
-    </form>{% endif %}
-  </section>{% endif %}
 </main>
 {% endblock %}

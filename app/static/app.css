@@ -1852,14 +1852,13 @@ label.rm-opt { position: relative; }
 .rm-draft > p { margin: 0; }
 .rm-draft-words { white-space: pre-wrap; }
 .rm-add.held .rm-draft { margin-left: 0; }
-.rm-review-bar { position: sticky; bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px)); z-index: 5; display: grid; gap: var(--sp-2); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); background: var(--chrome); border: 1px solid var(--line-strong); border-top: 2px solid var(--amber); border-radius: var(--r-md) var(--r-md) 0 0; box-shadow: 0 -8px 24px var(--shadow); }
-/* (on a short tab the bar still sits at the window's foot, not under the content: Brett's look, Dec 1) */
-main.rm-item:has(> .rm-review-bar) { display: flex; flex-direction: column; min-height: calc(100dvh - var(--stick-top, 62px) - var(--bottom-nav-h)); padding-bottom: 0; }
-main.rm-item:has(> .rm-review-bar) > * { flex: none; }
-main.rm-item > .rm-review-bar { margin-top: auto; }
-.rm-review-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); }
-.rm-review-what { margin: 0; min-width: 0; }
-@media (max-width: 900px) { .rm-review-more { display: none; } .rm-review-bar { padding: var(--sp-2); } }  /* (a phone: the count and the presses, the bar kept short) */
+.rm-review { position: relative; }  /* (his review: a button at the top with its panel, his pick B on Q67) */
+.rm-review > summary { list-style: none; cursor: pointer; border-color: var(--amber); }
+.rm-review > summary::-webkit-details-marker { display: none; }
+.rm-review-panel { position: absolute; z-index: 6; top: calc(100% + 6px); right: 0; width: min(420px, calc(100vw - 2 * var(--sp-4))); display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--lift); }
+.rm-review-what { margin: 0; display: grid; gap: 2px; }
+.rm-review-form { display: grid; gap: var(--sp-2); margin: 0; }
+@media (max-width: 640px) { .rm-review-panel { position: fixed; top: calc(var(--stick-top, 62px) + var(--sp-2)); left: max(var(--sp-4), env(safe-area-inset-left, 0px)); right: max(var(--sp-4), env(safe-area-inset-right, 0px)); width: auto; } }  /* (a phone: the window's width, whichever side the button wrapped to) */
 .rm-on { color: var(--muted); font-size: var(--fs-sm); border-left: 2px solid var(--amber); padding-left: var(--sp-2); }
 .rm-discuss { display: grid; gap: var(--sp-3); }
 .rm-discuss p, .rm-discuss .plabel { margin: 0; }

@@ -1308,6 +1308,8 @@ def send_review(db: Session, actor: str, item: FftItem, verdict: str = "", user_
     looks right; "changes" is Needs changes), in one go. Returns how many drafts went."""
     if verdict not in ("", "agree", "changes"):
         raise RuleError("bad", "Send, Scope looks right or Needs changes.")
+    if words.strip() and verdict != "changes" and latest_scope(db, item) is not None:  # (a comment on the whole scope written in the review's panel: in it; Needs changes takes it as what to change)
+        comment_on_scope(db, actor, item, words, user_id=user_id, draft=True)
     n = _send_drafted_answers(db, actor, item, user_id)
     n += _send_held(db, actor, item)
     if verdict == "agree":

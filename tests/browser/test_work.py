@@ -241,9 +241,9 @@ def test_moving_a_plan_down_a_lane_warns_first_and_keeps_the_reason(people, serv
 
 
 def test_a_review_on_a_roadmap_item_keeps_drafts_until_its_bar_sends_them(people, server, browser_db):
-    """Roadmap item 55, piece 2 (Brett's picks 1A and 2A, GitHub's way): a decision's choice is picked, then Start a
-    review keeps it as a draft, shown picked; the review's bar stays in view at the bottom of a laptop's window and above
-    a phone's bottom menu; its Send sends the drafts and the bar goes."""
+    """Roadmap item 55, piece 2 (Brett's picks 1A and 2A, GitHub's way; B on Q67): a decision's choice is picked, then
+    Start a review keeps it as a draft, shown picked; Your review, a button at the top with its count, opens a panel in
+    the window at a laptop's width and a phone's; its Send sends the drafts and the button goes."""
     from sqlalchemy.orm import Session
 
     from app.fft import rules
@@ -266,16 +266,13 @@ def test_a_review_on_a_roadmap_item_keeps_drafts_until_its_bar_sends_them(people
             page.locator("[data-review-bar]").wait_for()
             assert page.locator(f'[data-decision-form="{decision}"] [data-draft-answer]').count() == 1
             assert page.locator(f'[data-decision-form="{decision}"] .rm-pick:checked').count() == 1  # (shown picked)
-        for tab in ("scope", "history"):  # (a long tab and a short one: at the window's foot either way, Brett's look Dec 1; a phone's menu is a little under --bottom-nav-h)
-            page = admin.open(f"/manage/roadmap/{item}?tab={tab}")
-            bar = page.locator("[data-review-bar]").bounding_box()
-            assert bar["y"] + bar["height"] <= 800 + 1, f"the review's bar is off the window at {width}"
-            floor = min([800] + [n.bounding_box()["y"] for n in page.locator(".bottom-nav").all() if n.is_visible()])
-            assert floor - (bar["y"] + bar["height"]) < 10, f"the review's bar floats above the window's foot on {tab} at {width}"
-        for nav in page.locator(".bottom-nav").all():
-            if nav.is_visible():
-                assert bar["y"] + bar["height"] <= nav.bounding_box()["y"] + 1, "the review's bar is under the phone's bottom menu"
+        page.locator('[data-do="review-open"]').click()
+        panel = page.locator(".rm-review-panel").bounding_box()
+        assert panel["x"] >= 0 and panel["x"] + panel["width"] <= width + 1, f"Your review's panel runs off the window at {width}"
+        assert page.locator('[data-do="review-send"]').is_visible()
+        page.keyboard.press("Escape")
     admin.page.set_viewport_size({"width": 1280, "height": 800})
+    page.locator('[data-do="review-open"]').click()
     page.locator('[data-do="review-send"]').click()
     page.locator("[data-review-bar]").wait_for(state="detached")
     with Session(engine) as db:
