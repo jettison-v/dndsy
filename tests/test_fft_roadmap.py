@@ -768,7 +768,7 @@ def test_for_you_is_one_row_per_item_and_the_roadmap_says_whose_turn_and_the_tab
     assert "data-waiting-on-me" in page
     row = page[page.index(f'data-item="{it.id}"'):]
     row = row[:row.index("</tr>")]
-    assert 'data-whose="brett"' in row and "Yours · 3" in row and '"whose": "Yours"' in row.replace("&#34;", '"')
+    assert 'data-whose="brett"' in row and "You · 3" in row and '"whose": "Yours"' in row.replace("&#34;", '"')
     use = row[row.index("data-use"):]
     assert ">1<" in use  # (the table's one use of Battle)
     ev = admin.get(f"/manage/roadmap/{it.id}?tab=evidence").text
