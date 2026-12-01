@@ -1189,7 +1189,7 @@ def waits_on_brett(sc: FftScope | None) -> bool:
 
 
 def comment_on_scope(db: Session, actor: str, item: FftItem, words: str, on_line: str = "", user_id: int | None = None,
-                     draft: bool = False) -> FftAddition | None:
+                     draft: bool | None = None) -> FftAddition | None:
     """Brett's comment on the latest scope (a line of it, or the whole), or his answer to one of its open questions
     ("q:<n>"). It reaches Claude as he writes it, as an addition does (Roadmap item 51, his scope v4, Nov 30: held until
     he answered, his comment on R51 sat unsent), and stays as he wrote it: Claude may already be answering it, so a
@@ -1206,7 +1206,7 @@ def comment_on_scope(db: Session, actor: str, item: FftItem, words: str, on_line
         if on_line.startswith("q:"):
             return None  # (an empty answer: nothing to send)
         raise RuleError("bad", "Say what to change, or what's missing.")
-    if draft or item.review_at is not None:  # (a review: a draft only Brett sees, sent with it; piece 2, his pick 1A)
+    if draft or (draft is None and item.review_at is not None):  # (a review: a draft only Brett sees, sent with it; piece 2, his pick 1A. Send now: draft=False)
         if item.review_at is None:
             item.review_at = now()
         a = FftAddition(item_id=item.id, words=words.strip()[:8000], where="askdnd", user_id=user_id, on_line=on_line[:12],
@@ -1214,7 +1214,8 @@ def comment_on_scope(db: Session, actor: str, item: FftItem, words: str, on_line
         db.add(a)
         db.flush()
         return a
-    _send_held(db, actor, item)  # (held before this change: out now, ahead of it)
+    if item.review_at is None:
+        _send_held(db, actor, item)  # (held before reviews began: out now, ahead of it; a review's drafts wait for its Send)
     a = FftAddition(item_id=item.id, words=words.strip()[:8000], where="askdnd", user_id=user_id, on_line=on_line[:12],
                     line_text=(text or "")[:2000], on_version=sc.version, held=False)
     db.add(a)
@@ -1228,18 +1229,42 @@ def comment_on_scope(db: Session, actor: str, item: FftItem, words: str, on_line
 # Start a review; once one is started, his comments and answers wait as drafts only he sees, sent together with Send,
 # Needs changes or Scope looks right, or Discarded. Nothing in a draft reaches Claude until it's sent.
 
-def draft_answer(db: Session, q: FftQuestion, choice: int | None = None, text: str = "") -> None:
-    """His answer to a decision, kept as a draft in the item's review."""
+def draft_answer(db: Session, q: FftQuestion, choice: int | None = None, text: str = "", picks: list | None = None) -> None:
+    """His answer to a decision, kept as a draft in the item's review (picks: those on its mockup, saved there)."""
     if q.item_id is None or q.answered_at is not None:
         raise RuleError("stale", "It's already answered, or a newer scope replaced it.")
-    if choice is None and not text.strip():
+    if choice is None and not text.strip() and not picks:
         raise RuleError("bad", "Pick an answer, or say it in words.")
     if choice is not None and not 0 <= choice < len(q.choices or []):
         raise RuleError("bad", "That isn't one of its answers.")
     item = db.get(FftItem, q.item_id)
-    q.draft_choice, q.draft_text, q.draft_at = choice, text.strip()[:4000], now()
+    q.draft_choice, q.draft_text, q.draft_at = choice, text.strip()[:8000], now()
+    if picks is not None:
+        q.draft_picks = picks
     if item.review_at is None:
         item.review_at = now()
+
+
+def unsent(db: Session, item: FftItem) -> int:
+    """How many drafts wait unsent in his review of the item (0 with none open): its Roadmap row and For you say so."""
+    if item.review_at is None:
+        return 0
+    comments, answers = review_drafts(db, item)
+    return len(comments) + len(answers)
+
+
+def edit_draft(db: Session, addition: FftAddition, words: str) -> None:
+    """A draft comment reworded before it's sent (once sent it stays as he wrote it)."""
+    if not addition.held:
+        raise RuleError("bad", "It's been sent to Claude already.")
+    if not words.strip():
+        raise RuleError("bad", "Say what to change, or Delete it.")
+    addition.words = words.strip()[:8000]
+
+
+def clear_draft_answer(db: Session, q: FftQuestion) -> None:
+    """A draft answer taken out of his review: the decision waits again."""
+    q.draft_choice, q.draft_text, q.draft_at, q.draft_picks = None, "", None, []
 
 
 def review_drafts(db: Session, item: FftItem) -> tuple[list[FftAddition], list[FftQuestion]]:
@@ -1253,13 +1278,20 @@ def _send_drafted_answers(db: Session, actor: str, item: FftItem, user_id: int |
     n = 0
     for d in decisions(db, item):
         if d.draft_at is not None:
-            answer(db, actor, d, choice=d.draft_choice, text=d.draft_text, user_id=user_id)
-            d.draft_choice, d.draft_text, d.draft_at = None, "", None
+            text, held = d.draft_text, []
+            if d.draft_picks and d.doc_path:  # (his comments pinned on its mockup go with its picks, as they do sent at once: issue 24)
+                held = held_comments(db, d.doc_path, user_id)
+                text += comments_said(held)
+            answer(db, actor, d, choice=d.draft_choice, text=text[:8000], user_id=user_id, picks=d.draft_picks or None)
+            for c in held:
+                c.question_id, c.sent_at = d.id, now()
+            d.draft_choice, d.draft_text, d.draft_at, d.draft_picks = None, "", None, []
             n += 1
     return n
 
 
-def send_review(db: Session, actor: str, item: FftItem, verdict: str = "", user_id: int | None = None, seen: int | None = None) -> int:
+def send_review(db: Session, actor: str, item: FftItem, verdict: str = "", user_id: int | None = None, seen: int | None = None,
+                words: str = "") -> int:
     """The review sent: every draft answer, then every draft comment, then his verdict ("" just sends; "agree" is Scope
     looks right; "changes" is Needs changes), in one go. Returns how many drafts went."""
     if verdict not in ("", "agree", "changes"):
@@ -1269,7 +1301,7 @@ def send_review(db: Session, actor: str, item: FftItem, verdict: str = "", user_
     if verdict == "agree":
         agree_scope(db, actor, item, user_id, seen)
     elif verdict == "changes":
-        ask_changes(db, actor, item, "", user_id, seen)
+        ask_changes(db, actor, item, words, user_id, seen)
     elif not n:
         raise RuleError("bad", "Nothing in your review yet.")
     item.review_at = None
@@ -1283,7 +1315,7 @@ def discard_review(db: Session, item: FftItem) -> None:
     for a in comments:
         db.delete(a)
     for d in answers:
-        d.draft_choice, d.draft_text, d.draft_at = None, "", None
+        d.draft_choice, d.draft_text, d.draft_at, d.draft_picks = None, "", None, []
     item.review_at = None
     db.flush()
 

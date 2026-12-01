@@ -238,3 +238,45 @@ def test_moving_a_plan_down_a_lane_warns_first_and_keeps_the_reason(people, serv
     row().locator('[data-lane-pick="careful"]').click()  # (up: straight through, no window)
     page.locator(f'tr.wk-plan[data-area="{first}"] [data-lane-tag="careful"]').wait_for()
     assert not admin.errors, admin.errors
+
+
+def test_a_review_on_a_roadmap_item_keeps_drafts_until_its_bar_sends_them(people, server, browser_db):
+    """Roadmap item 55, piece 2 (Brett's picks 1A and 2A, GitHub's way): a decision's choice is picked, then Start a
+    review keeps it as a draft, shown picked; the review's bar stays in view at the bottom of a laptop's window and above
+    a phone's bottom menu; its Send sends the drafts and the bar goes."""
+    from sqlalchemy.orm import Session
+
+    from app.fft import rules
+
+    engine = create_engine(browser_db[0])
+    with Session(engine) as db:
+        it = rules.new_idea(db, "claude", "A reviewed idea", "Why it matters.", where="chat", section="next")
+        rules.write_scope(db, "claude", it, what="What it is.", inside=["One line", "Another"], questions=["Which way?"], suggested=["This way"])
+        db.commit()
+        item, decision = it.id, rules.decisions(db, it)[0].id
+    admin = people("admin")
+    for width in (1280, 375):
+        admin.page.set_viewport_size({"width": width, "height": 800})
+        page = admin.open(f"/manage/roadmap/{item}")
+        if width == 1280:
+            form = page.locator(f'[data-decision-form="{decision}"]')
+            assert not form.locator("[data-dec-send]").is_visible()  # (nothing picked yet: nothing to send)
+            form.locator('[data-choice="0"]').click()
+            form.locator('[data-do="start-review"]').click()
+            page.locator("[data-review-bar]").wait_for()
+            assert page.locator(f'[data-decision-form="{decision}"] [data-draft-answer]').count() == 1
+            assert page.locator(f'[data-decision-form="{decision}"] .rm-pick:checked').count() == 1  # (shown picked)
+        bar = page.locator("[data-review-bar]").bounding_box()
+        assert bar["y"] + bar["height"] <= 800 + 1, f"the review's bar is off the window at {width}"
+        for nav in page.locator(".bottom-nav").all():
+            if nav.is_visible():
+                assert bar["y"] + bar["height"] <= nav.bounding_box()["y"] + 1, "the review's bar is under the phone's bottom menu"
+    admin.page.set_viewport_size({"width": 1280, "height": 800})
+    page.locator('[data-do="review-send"]').click()
+    page.locator("[data-review-bar]").wait_for(state="detached")
+    with Session(engine) as db:
+        from app.fft.models import FftQuestion
+
+        assert db.get(FftQuestion, decision).answered_at is not None
+    engine.dispose()
+    assert not admin.errors, admin.errors

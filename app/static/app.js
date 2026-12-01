@@ -690,6 +690,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       e.preventDefault();
       const form = document.getElementById(cancel.dataset.cancel);
       form.hidden = true;
+      if (cancel.hasAttribute('data-reset')) cancel.closest('form').reset();  // (and its picks back as they were: a decision's choice before it's sent)
       (cancel.dataset.restore || '').split(' ').filter(Boolean).forEach(id => { const el = document.getElementById(id); if (el) el.hidden = false; });
       const toggle = document.querySelector(`[data-show="${CSS.escape(form.id)}"]`);  // (back to what opened it, for the keyboard)
       if (toggle && toggle.hasAttribute('aria-expanded')) toggle.setAttribute('aria-expanded', 'false');

@@ -306,7 +306,16 @@ def document_page(request: Request, did: str, page: str = "", part: int = 0, dec
 
         d = db.get(FftQuestion, decision) if decision else None  # (a decision's mockup: its question at the window's foot, Roadmap item 55)
         d = d if d is not None and d.item_id and d.doc_path == entry["source"] and d.answered_at is None else None
-        return templates.TemplateResponse(request, "_document_window.html", {"e": entry, "body": body, "frame": None if body else file_url(current), "d": d})
+        offer = reviewing = False
+        if d is not None:  # (while its scope waits on Brett, picked then sent: Start a review or Send now; piece 2)
+            from app.fft import rules
+            from app.fft.models import FftItem
+
+            owner = db.get(FftItem, d.item_id)
+            offer = owner is not None and owner.section in rules.ROADMAP_SECTIONS and rules.waits_on_brett(rules.latest_scope(db, owner))
+            reviewing = offer and owner.review_at is not None
+        return templates.TemplateResponse(request, "_document_window.html", {"e": entry, "body": body, "frame": None if body else file_url(current), "d": d,
+                                                                             "offer": offer, "reviewing": reviewing})
     return templates.TemplateResponse(request, "manage_document.html", {
         "e": entry, "pages": pages, "current": current, "body": body, "frame": None if body else file_url(current),
         "label": lambda p: Path(p).name.removesuffix(".dc.html").removesuffix(".html")})

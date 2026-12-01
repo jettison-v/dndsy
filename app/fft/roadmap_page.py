@@ -78,7 +78,7 @@ def row(db: Session, it: FftItem) -> dict:
     owed = len(open_decisions) + (1 if s == "scoping" else 0) + sum(1 for x in steps if x.done_at is None and x.whose == "brett")
     since = min([d.created_at for d in open_decisions] + ([scope.created_at] if s == "scoping" and scope else []), default=None)
     return {"it": it, "stage": s, "stage_said": STAGE[s], "scope": scope, "steps": len(steps), "done": sum(1 for x in steps if x.done_at),
-            "next": nxt, "last": last, "status": it.status, "owed": owed, "since": since}
+            "next": nxt, "last": last, "status": it.status, "owed": owed, "since": since, "unsent": rules.unsent(db, it)}
 
 
 def items(db: Session, history: bool = False) -> list[dict]:
@@ -188,6 +188,7 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
             lines.setdefault(a.on_line, []).append(a)
     answers = {int(a.on_line[2:]): a for a in reversed(on_latest) if a.on_line.startswith("q:") and a.on_line[2:].isdigit()}
     held = [a for a in adds if a.held]
+    line_drafts = [a.id for x in lines.values() for a in x if a.held]  # (a line's draft shows on its line, not again beside it)
     steps = list(db.scalars(select(FftStep).where(FftStep.item_id == it.id).order_by(FftStep.place, FftStep.id)))
     pick, frozen = rules.pick_next(db), rules.freeze_state(db)["on"]
     plans = [work_page.plan_row(db, a, pick, frozen)
@@ -214,6 +215,7 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
     ev_rows = [(e, own.sub("", views.event_words(e)), work_page._who(db, e.actor, who), next((k for k, kinds in HISTORY.items() if e.kind in kinds), "other"), day(e.at))
                for e in events]
     decided = [d for d in rules.decisions(db, it, open_only=False) if d.answered_at is not None]
+    draft_comments, draft_answers = rules.review_drafts(db, it) if it.review_at else ([], [])  # (his review's bar: piece 2)
     db.commit()
     return templates.TemplateResponse(request, "fft_roadmap_item.html", {
         "decisions": rules.decisions(db, it) if it.section in rules.ROADMAP_SECTIONS else [], "decided": decided,
@@ -221,16 +223,18 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
         "docs": {d.doc_path: views.doc_of(d.doc_path) for d in decided + rules.decisions(db, it) if d.doc_path},
         "usage": {"so_far": so_far, "estimate": estimate} if so_far is not None or estimate else None,
         "it": it, "r": r, "tab": tab, "tabs": TABS, "scopes": scopes, "shown": shown, "latest": latest,
-        "line_comments": lines, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": waits,
+        "line_comments": lines, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "line_drafts": line_drafts, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": waits,
         "open": it.section in rules.ROADMAP_SECTIONS,
         "adds": adds, "steps": steps, "plans": plans, "pages": pages(db, it), "page_answers": page_answers(db, it), "section_said": SECTION_SAID, "sections": rules.ROADMAP_SECTIONS,
         "events": [x[:3] for x in ev_rows],
+        "review": {"comments": len(draft_comments), "answers": len(draft_answers)} if it.review_at else None,
         "toast": request.session.pop("toast", None)})
 
 
 @router.post("/manage/roadmap/{item_id:int}")
 def change(request: Request, item_id: int, do: str = Form(...), words: str = Form(""), section: str = Form(""), step: int = Form(0),
-           seen: int = Form(0), on: str = Form(""), addition: int = Form(0), back: str = Form(""), db: Session = Depends(get_db)):
+           seen: int = Form(0), on: str = Form(""), addition: int = Form(0), back: str = Form(""), mode: str = Form(""),
+           verdict: str = Form(""), question: int = Form(0), db: Session = Depends(get_db)):
     """Brett's presses on an item: a comment on its scope (a line, the whole, an answer to a question), Scope looks right,
     Needs changes…, take back a comment not sent, tick a step of his, Scope it (or Not now), move it, ship it."""
     user, denied = _admin(request)
@@ -241,20 +245,38 @@ def change(request: Request, item_id: int, do: str = Form(...), words: str = For
         raise HTTPException(404)
     me = views.person(db, user)
     actor = f"user:{me['id']}"
-    asked, back = back, f"{ROADMAP}/{it.id}" + ("?tab=scope" if do in ("comment", "drop", "changes", "agree", "scope_it", "not_now", "add") else "")  # (a press on the scope comes back to it: the review of #612)
+    asked, back = back, f"{ROADMAP}/{it.id}" + ("?tab=scope" if do in ("comment", "drop", "changes", "agree", "scope_it", "not_now", "add", "review_send", "review_discard", "draft_edit") else "")  # (a press on the scope comes back to it: the review of #612)
     try:
         if do == "add":
             rules.add_to_item(db, actor, it, words, user_id=me["id"])
             said = "Added: Claude answers it here and writes the scope's next version"
-        elif do == "comment":
-            a = rules.comment_on_scope(db, actor, it, words, on[:12], user_id=me["id"])
-            said = "Answer taken back" if a is None else "Sent to Claude: it answers here"
+        elif do == "comment":  # (Send now, or Start a review / Add to review: a draft only Brett sees; piece 2)
+            a = rules.comment_on_scope(db, actor, it, words, on[:12], user_id=me["id"], draft={"review": True, "now": False}.get(mode))
+            said = "Answer taken back" if a is None else "Added to your review: it goes when you send it" if a.held else "Sent to Claude: it answers here"
+        elif do == "review_send":  # (the review bar: Send, Needs changes or Scope looks right, every draft with it)
+            n = rules.send_review(db, actor, it, verdict if verdict in ("agree", "changes") else "", user_id=me["id"], seen=seen or None, words=words)
+            said = {"agree": "Scope looks right: sent with your review", "changes": "Needs changes: sent with your review"}.get(verdict, f"Sent your review: {n} to Claude")
+        elif do == "review_discard":
+            rules.discard_review(db, it)
+            said = "Review discarded: nothing was sent"
         elif do == "drop":
             a = db.get(FftAddition, addition)
             if a is None or a.item_id != it.id:
                 raise HTTPException(404)
             rules.drop_held(db, a)
-            said = "Taken back"
+            said = "Draft deleted" if it.review_at else "Taken back"
+        elif do == "draft_edit":  # (a draft comment reworded before its review is sent: piece 2)
+            a = db.get(FftAddition, addition)
+            if a is None or a.item_id != it.id:
+                raise HTTPException(404)
+            rules.edit_draft(db, a, words)
+            said = "Draft saved"
+        elif do == "undraft":  # (a draft answer taken out of the review: the decision waits again)
+            q = db.get(FftQuestion, question)
+            if q is None or q.item_id != it.id:
+                raise HTTPException(404)
+            rules.clear_draft_answer(db, q)
+            said = "Draft answer deleted"
         elif do == "changes":
             sc = rules.ask_changes(db, actor, it, words, user_id=me["id"], seen=seen or None)
             said = f"Sent to Claude: it answers each comment here and writes version {sc.version + 1}"

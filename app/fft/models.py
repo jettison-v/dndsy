@@ -426,6 +426,7 @@ class FftQuestion(_Stamped, Base):
     draft_choice: Mapped[int | None] = mapped_column(Integer, nullable=True)
     draft_text: Mapped[str] = mapped_column(Text, default="", server_default="")
     draft_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    draft_picks: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")  # (picks on its mockup, as a draft)
 
 
 class FftEvent(Base):

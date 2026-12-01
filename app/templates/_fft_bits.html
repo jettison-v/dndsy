@@ -93,13 +93,28 @@
   <span>Waits on: <b>{{ row.waits }}</b></span></p>
 {%- endmacro %}
 
-{# A decision's answer (Roadmap item 55: one decision per ask, owned by its item): its choices as buttons, Claude's
-   suggestion marked, and Something else… in words. Under the item's Needs you and at the foot of its mockup's window:
-   the same answer either way, coming back to `back`. #}
-{% macro decision_form(d, back) -%}
-<form method="post" action="/manage/testing/questions/{{ d.id }}" class="rm-dec-form" data-decision-form="{{ d.id }}"><input type="hidden" name="back" value="{{ back }}">
-  <div class="rm-dec-opts">{% for c in d.choices %}<button class="rm-opt{{ ' sug' if d.mine == loop.index0 }}" type="submit" name="choice" value="{{ loop.index0 }}" data-choice="{{ loop.index0 }}"><b>{{ c.label }}</b>{% if c.detail %}<small>{{ c.detail }}</small>{% endif %}{% if d.mine == loop.index0 %}<small class="rm-mine">Claude suggests</small>{% endif %}</button>{% endfor %}
-    <button class="rm-opt" type="button" data-show="rm-else-{{ d.id }}" aria-expanded="false" data-in-words><b>{{ "Something else…" if d.choices else "Answer…" }}</b><small>In your words</small></button></div>
-  <div class="rm-else-body" id="rm-else-{{ d.id }}" hidden><textarea name="text" rows="2" maxlength="4000" aria-label="Your answer in words"></textarea><button class="btn primary small" type="submit" data-do="answer-words">Send answer</button><button class="btn link small" type="button" data-cancel="rm-else-{{ d.id }}">Cancel</button></div>{# (it stays in the row, marked open; the box opens below: Brett's look, Dec 1) #}
+{# How something Brett writes on a Roadmap item goes (Roadmap item 55, piece 2; his pick 1A, GitHub's way): while a scope
+   waits on him, Start a review (or Add to review, once one is open) keeps it as a draft only he sees, sent with the
+   review's bar; Send now sends it at once. When nothing waits on him, it sends at once: `plain` is that button. #}
+{% macro review_buttons(offer, reviewing, plain="", plain_do="comment", drafted=False) -%}
+{% if offer %}<button class="btn primary small" type="submit" name="mode" value="review" data-do="{{ 'add-to-review' if reviewing else 'start-review' }}">{{ "Update draft" if drafted else "Add to review" if reviewing else "Start a review" }}</button><button class="btn small" type="submit" name="mode" value="now" data-do="send-now">Send now</button>
+{%- else %}<button class="btn primary small" type="submit" data-do="{{ plain_do }}">{{ plain }}</button>{% endif %}
+{%- endmacro %}
+
+{# A decision's answer (Roadmap item 55: one decision per ask, owned by its item): its choices, Claude's suggestion
+   marked, and Something else… in words. Under the item's Needs you and at the foot of its mockup's window: the same
+   answer either way, coming back to `back`. While its scope waits on Brett (`offer`), a choice is picked first and then
+   sent: Start a review / Add to review keeps it as a draft, shown picked (piece 2, his pick 2A), or Send now; otherwise a
+   choice sends at once. Send answer and Cancel sit under the box, at its left (issue 314). #}
+{% macro decision_form(d, back, offer=False, reviewing=False) -%}
+{% set drafted = offer and d.draft_at %}
+<form method="post" action="/manage/testing/questions/{{ d.id }}" class="rm-dec-form{{ ' rm-dec-pick' if offer }}" data-decision-form="{{ d.id }}"{% if drafted %} data-drafted{% endif %}><input type="hidden" name="back" value="{{ back }}">
+  <div class="rm-dec-opts">{% for c in d.choices %}{% if offer %}<label class="rm-opt{{ ' sug' if d.mine == loop.index0 }}" data-choice="{{ loop.index0 }}"><input class="rm-pick" type="radio" name="choice" value="{{ loop.index0 }}"{% if drafted and d.draft_choice == loop.index0 %} checked{% endif %}><b>{{ c.label }}</b>{% if c.detail %}<small>{{ c.detail }}</small>{% endif %}{% if d.mine == loop.index0 %}<small class="rm-mine">Claude suggests</small>{% endif %}</label>
+    {%- else %}<button class="rm-opt{{ ' sug' if d.mine == loop.index0 }}" type="submit" name="choice" value="{{ loop.index0 }}" data-choice="{{ loop.index0 }}"><b>{{ c.label }}</b>{% if c.detail %}<small>{{ c.detail }}</small>{% endif %}{% if d.mine == loop.index0 %}<small class="rm-mine">Claude suggests</small>{% endif %}</button>{% endif %}{% endfor %}
+    <button class="rm-opt" type="button" data-show="rm-else-{{ d.id }}" aria-expanded="{{ 'true' if drafted and d.draft_text else 'false' }}" data-in-words><b>{{ "Something else…" if d.choices else "Answer…" }}</b><small>In your words</small></button></div>
+  <div class="rm-else-body" id="rm-else-{{ d.id }}"{% if not (drafted and d.draft_text) %} hidden{% endif %}><textarea name="text" rows="2" maxlength="4000" aria-label="Your answer in words">{{ d.draft_text if drafted }}</textarea>
+    {% if not offer %}<div class="row tight"><button class="btn primary small" type="submit" data-do="answer-words">Send answer</button><button class="btn link small" type="button" data-cancel="rm-else-{{ d.id }}">Cancel</button></div>{% endif %}</div>{# (it stays in the row, marked open; the box opens below: Brett's look, Dec 1) #}
+  {% if offer %}<div class="row tight rm-dec-send" data-dec-send>{{ review_buttons(True, reviewing, drafted=drafted) }}<button class="btn link small" type="button" data-cancel="rm-else-{{ d.id }}" data-reset>Cancel</button>
+    {% if drafted %}<span class="note" data-draft-answer>A draft in your review</span><input type="hidden" name="question" value="{{ d.id }}"><button class="btn link small" type="submit" formaction="/manage/roadmap/{{ d.item_id }}" name="do" value="undraft" data-do="undraft">Delete draft</button>{% endif %}</div>{% endif %}
 </form>
 {%- endmacro %}

@@ -318,11 +318,13 @@ def for_you(db: Session, device: str) -> list[dict]:
     for it in db.scalars(select(FftItem).where(FftItem.standing.is_(False), FftItem.section.in_(rules.ROADMAP_SECTIONS))
                          .order_by(rules.item_rank(), FftItem.place, FftItem.id)):  # (a scope waiting for his OK, or a step of his: Nov 20)
         sc = rules.latest_scope(db, it)
+        n = rules.unsent(db, it)
+        unsent = f" · {n} draft{'s' if n != 1 else ''} unsent in your review" if n else ""  # (his review left open: piece 2)
         if rules.waits_on_brett(sc):
-            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "scope", "sub": f"Scope version {sc.version} waits for your OK",
+            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "scope", "sub": f"Scope version {sc.version} waits for your OK{unsent}",
                                                 "from": it.section.capitalize()})
         elif it.next_whose == "brett":
-            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "roadmap", "sub": it.next_step or "Its next step is yours",
+            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "roadmap", "sub": (it.next_step or "Its next step is yours") + unsent,
                                                 "from": it.section.capitalize()})
     return sorted((groups[k] for k in order), key=lambda g: SECTION_ORDER[g["section"]])  # (in the page's order: ↑ ↓ follow it)
 
@@ -1110,7 +1112,8 @@ def change(request: Request, try_id: int, result: str = Form(...), why: str = Fo
 
 
 @router.post("/manage/testing/questions/{question_id:int}")
-def answer(request: Request, question_id: int, choice: str = Form(""), text: str = Form(""), back: str = Form(""), db: Session = Depends(get_db)):
+def answer(request: Request, question_id: int, choice: str = Form(""), text: str = Form(""), back: str = Form(""), mode: str = Form(""),
+           db: Session = Depends(get_db)):
     user, denied = _admin(request)
     if denied:
         return denied
@@ -1118,8 +1121,13 @@ def answer(request: Request, question_id: int, choice: str = Form(""), text: str
     me = views.person(db, user)
     picked = int(choice) if choice.isdigit() else None
     home = f"/manage/roadmap/{q.item_id}"  # (a decision answered on its item, or its mockup, comes back to the item: Roadmap item 55)
+    owner = db.get(FftItem, q.item_id) if q.item_id else None
+    drafting = owner is not None and mode != "now" and (mode == "review" or owner.review_at is not None)  # (a review open on its item: a draft; piece 2)
     try:
-        rules.answer(db, f"user:{me['id']}", q, choice=picked, text=text, user_id=me["id"])
+        if drafting:
+            rules.draft_answer(db, q, choice=picked, text=text)
+        else:
+            rules.answer(db, f"user:{me['id']}", q, choice=picked, text=text, user_id=me["id"])
     except rules.RuleError as e:
         if q.item_id and back == home:  # (said on the item, whatever the reason: a new version may have superseded it)
             words = e.words if e.code == "bad" else ("A newer scope replaced it: see what it asks now" if (q.answer_text or "").startswith("Withdrawn:") else e.words)
@@ -1130,7 +1138,7 @@ def answer(request: Request, question_id: int, choice: str = Form(""), text: str
             return RedirectResponse(f"{FOR_YOU}?open=q{q.id}", status_code=303)
         raise HTTPException(409, e.words) from e
     db.commit()
-    request.session["toast"] = "Answered: Claude reads it"
+    request.session["toast"] = "Added to your review: it goes when you send it" if drafting else "Answered: Claude reads it"
     return RedirectResponse(home if q.item_id and back == home else FOR_YOU, status_code=303)
 
 
@@ -1149,6 +1157,8 @@ def picks_read(request: Request, doc: str = "", db: Session = Depends(get_db)):
     if denied:
         return denied
     asked = _doc_question(db, doc, open_only=True)
+    if asked is not None and asked.draft_at is not None and asked.draft_picks:  # (a draft in his review: shown as he left them; piece 2)
+        return {"open": True, "picks": asked.draft_picks, "notes": rules.answer_notes(asked.draft_text), "at": asked.draft_at.isoformat(), "draft": True}
     done = db.scalar(select(FftQuestion).where(FftQuestion.doc_path == doc, func.jsonb_array_length(FftQuestion.picks) > 0).order_by(FftQuestion.answered_at.desc()))
     return {"open": asked is not None, "picks": done.picks if done else [], "notes": rules.answer_notes(done.answer_text) if done else "",  # (his notes alone: never the picks line or the comments)
             "at": done.answered_at.isoformat() if done and done.answered_at else ""}
@@ -1169,6 +1179,14 @@ def picks_save(request: Request, body=web.JsonBody, db: Session = Depends(get_db
     if q is None:
         raise HTTPException(409, "There's no open question about this mockup: its picks are already in. Send a note to change one.")
     me = views.person(db, user)
+    owner = db.get(FftItem, q.item_id) if q.item_id else None
+    if owner is not None and owner.review_at is not None:  # (a review open on its item: his picks wait in it, his comments with them; piece 2)
+        try:
+            rules.draft_answer(db, q, text=(_picks_said(picks) + (f"\n\n{notes}" if notes else ""))[:8000], picks=picks)
+        except rules.RuleError as e:
+            raise HTTPException(409 if e.code == "stale" else 400, e.words) from e
+        db.commit()
+        return {"ok": True, "at": q.draft_at.isoformat(), "draft": True, "comments": 0}
     held = _held_comments(db, doc, me["id"])  # (his comments on the mockup go with his picks: issue 24, Brett's pick 3)
     said = _picks_said(picks) + (f"\n\n{notes}" if notes else "") + _comments_said(held)
     try:

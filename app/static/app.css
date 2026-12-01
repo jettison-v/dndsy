@@ -1767,9 +1767,15 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .rm-opt .rm-mine { color: var(--blue); }
 .rm-opt:hover, .rm-opt:focus-visible { border-color: var(--faint); }
 .rm-opt[aria-expanded="true"] { border-color: var(--blue); background: var(--selected-bg); }  /* (Something else… open: shown as chosen, Brett Dec 1) */
-.rm-else-body { display: flex; gap: var(--sp-2); align-items: flex-end; margin-top: var(--sp-1); max-width: 80ch; }
-.rm-else-body textarea { flex: 1; min-width: 0; min-height: 2.6em; }
-.rm-else-body .btn { flex: none; }
+.rm-else-body { display: flex; flex-direction: column; gap: var(--sp-1); align-items: flex-start; margin-top: var(--sp-1); max-width: 80ch; }  /* (Send answer and Cancel under the box, at its left: issue 314) */
+.rm-else-body textarea { width: 100%; min-height: 2.6em; }
+/* A choice picked before it's sent, while its scope waits (piece 2): the radio is the button's own state */
+.rm-opt .rm-pick { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+label.rm-opt { position: relative; }
+.rm-opt:has(.rm-pick:checked) { border-color: var(--blue); background: var(--selected-bg); }
+.rm-opt:has(.rm-pick:focus-visible) { outline: 2px solid var(--blue); outline-offset: 1px; }
+.rm-dec-send { display: none; margin-top: var(--sp-1); }
+.rm-dec-form:has(.rm-pick:checked) .rm-dec-send, .rm-dec-form:has(.rm-else-body:not([hidden])) .rm-dec-send, .rm-dec-form[data-drafted] .rm-dec-send { display: flex; }
 .rm-foot-q { display: grid; gap: var(--sp-2); width: 100%; }
 .rm-two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
 .rm-decided { display: grid; gap: 2px; padding: var(--sp-1) var(--sp-3); border-left: 3px solid var(--green); overflow-wrap: anywhere; }
@@ -1841,6 +1847,15 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .rm-turn > span:last-child { flex: 1; min-width: 0; }
 .rm-general { display: grid; gap: var(--sp-1); }
 .rm-add.held { box-shadow: inset 0 0 0 1px var(--amber); }
+/* His review of a Roadmap item (piece 2): drafts on their lines, and the review's bar kept in view at the bottom */
+.rm-draft { display: grid; gap: var(--sp-1); margin: var(--sp-1) 0 0 var(--sp-3); padding: var(--sp-1) 0 var(--sp-1) var(--sp-3); border-left: 2px solid var(--amber); }
+.rm-draft > p { margin: 0; }
+.rm-draft-words { white-space: pre-wrap; }
+.rm-add.held .rm-draft { margin-left: 0; }
+.rm-review-bar { position: sticky; bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px)); z-index: 5; display: grid; gap: var(--sp-2); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); background: var(--chrome); border: 1px solid var(--line-strong); border-top: 2px solid var(--amber); border-radius: var(--r-md) var(--r-md) 0 0; box-shadow: 0 -8px 24px var(--shadow); }
+.rm-review-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); }
+.rm-review-what { margin: 0; min-width: 0; }
+@media (max-width: 767px) { .rm-review-more { display: none; } .rm-review-bar { padding: var(--sp-2); } }  /* (a phone: the count and the presses, the bar kept short) */
 .rm-on { color: var(--muted); font-size: var(--fs-sm); border-left: 2px solid var(--amber); padding-left: var(--sp-2); }
 .rm-discuss { display: grid; gap: var(--sp-3); }
 .rm-discuss p, .rm-discuss .plabel { margin: 0; }
