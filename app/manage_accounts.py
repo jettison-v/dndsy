@@ -99,7 +99,7 @@ def rename_window(request: Request, email: str = "", db: Session = Depends(get_d
     if u is None:
         return web.not_found(request)
     # (your own name is in the menu bar too, outside what a Save redraws: renaming yourself reloads the page; issue 311)
-    yours = (me or {}).get("email", "").lower() == u.email
+    yours = ((me or {}).get("email") or "").lower() == u.email
     return templates.TemplateResponse(request, "_account_rename.html", {"u": u, "yours": yours})
 
 
