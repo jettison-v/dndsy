@@ -353,3 +353,17 @@ def test_records_name_a_person_as_askdnd_has_them(env, monkeypatch, db):
     assert suggestions._author(google)["author_name"] == "Pat Lee"
     assert access.shown_name({"email": "new@example.com", "name": "New"}) == "New"
     assert access.shown_name({"email": "new@example.com"}) == "new@example.com" and access.shown_name(None) == ""
+
+
+def test_workshop_takes_askdnds_first_name_and_never_an_email(env, monkeypatch, db):
+    """Issue 276; a standing rule (T2, docs/mockups/found-fixed-tried/): Workshop shows a first name, never an email."""
+    from app.fft import views
+
+    owner, _ = sign_in(monkeypatch, "owner@example.com")
+    sign_in(monkeypatch, "player@example.com")
+    google = {"email": "player@example.com", "name": "Player Person"}
+    owner.post("/manage/accounts/name", data={"email": "player@example.com", "name": "Pat Lee"})
+    assert views.person(db, google)["first_name"] == "Pat"
+    db.scalar(select(User).where(User.email == "player@example.com")).name = "player@example.com"
+    db.flush()
+    assert views.person(db, google)["first_name"] == "Player"

@@ -289,7 +289,7 @@ def person(db: Session, user: dict | None) -> dict | None:
     row = host.account(db, user)
     admin = host.level(email) == host.ADMIN
     role = "admin" if admin else (host.role(email) or "member")
-    name = first_name((row.name if row else "") or user.get("name") or "")  # (T2: never an email, never a full name)
+    name = first_name(row.name if row else "") or first_name(user.get("name") or "")  # (askdnd's name first, issue 276; T2: never an email, never a full name)
     return {"row": row, "id": row.id if row else None, "email": email, "first_name": name or "Someone", "role": role, "admin": admin}
 
 

@@ -104,6 +104,11 @@ def _committed(db: Session) -> None:
         invalidate()
 
 
+@event.listens_for(Session, "after_rollback")
+def _rolled_back(db: Session) -> None:
+    db.info.pop("access_changed", None)  # (nothing changed after all)
+
+
 def _load() -> None:
     gen = _cache["gen"]
     try:
