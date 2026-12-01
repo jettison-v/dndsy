@@ -64,6 +64,7 @@ h1 { margin: 0; font-size: 22px; font-weight: 600; color: var(--strong); }
 
 /* the places they're drawn in */
 .place { display: grid; gap: 10px; }
+.place.wide { grid-column: 1 / -1; }
 .place .where { font-size: 12px; color: var(--faint); }
 .pop { position: relative; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; padding: 14px 16px; box-shadow: 0 8px 24px rgba(0,0,0,.35); max-width: 380px; }
 .win { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
@@ -182,7 +183,7 @@ textarea { width: 100%; min-height: 64px; background: var(--bg); color: var(--te
         </div>
       </div>
 
-      <div class="place">
+      <div class="place wide">
         <span class="where">Row · a plan's page, under its title</span>
         <div class="pagehead">
           <span class="r-title">Feedback and Testing</span>
@@ -203,13 +204,13 @@ textarea { width: 100%; min-height: 64px; background: var(--bg); color: var(--te
     <p class="say">Today's ways of showing a label and its value, each folded into Facts in the build that follows your picks. Lists that aren't facts (the Sheet's traits grid, a table's keys) stay as they are, and belong to askdnd's design system.</p>
     <div class="panel">
       <ul class="gone">
-        <li><code>dl.mech</code><span>Becomes Facts' List (13 places: a check's Context, a note's details, the DM guide's words…)</span></li>
-        <li><code>rm-info-list</code><span>An item's Details: Facts' List</span></li>
-        <li><code>plan_facts</code> and Development's status line<span>Facts' Row</span></li>
-        <li><code>fb-ctx</code>, <code>ib-facts</code>, <code>br-now</code><span>Feedback's context, the item browser's facts, the bridge's status: Facts' List</span></li>
-        <li><code>.plabel</code>, <code>.rd-sec-label</code>, uppercase labels<span>Section heading, one style</span></li>
-        <li>Bold values, mixed weights<span>Fact value: plain text; a state is its pill</span></li>
-        <li>A new <code>&lt;dl class=…&gt;</code> on a Backstage page<span>Refused by the design-system test: use Facts</span></li>
+        <li><span class="what"><code>dl.mech</code></span><span>Becomes Facts' List (13 places: a check's Context, a note's details, the DM guide's words…)</span></li>
+        <li><span class="what"><code>rm-info-list</code></span><span>An item's Details: Facts' List</span></li>
+        <li><span class="what"><code>plan_facts</code> and Development's status line</span><span>Facts' Row</span></li>
+        <li><span class="what"><code>fb-ctx</code>, <code>ib-facts</code>, <code>br-now</code></span><span>Feedback's context, the item browser's facts, the bridge's status: Facts' List</span></li>
+        <li><span class="what"><code>.plabel</code>, <code>.rd-sec-label</code>, uppercase labels</span><span>Section heading, one style</span></li>
+        <li><span class="what">Bold values, mixed weights</span><span>Fact value: plain text; a state is its pill</span></li>
+        <li><span class="what">A new <code>&lt;dl class=…&gt;</code> on a Backstage page</span><span>Refused by the design-system test: use Facts</span></li>
       </ul>
     </div>
   </section>
