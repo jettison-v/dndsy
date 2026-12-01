@@ -201,3 +201,4 @@ def test_one_group_of_filters_shows_open_and_several_fold():
     two = str(macro([{"key": "kind", "label": "Show only", "values": ["Spells"]}, {"key": "lvl", "label": "Level", "values": ["1st"]}]))
     assert "data-ls-above-one" in one and "data-ls-above-toggle" not in one and 'data-ls-value="Items"' in one
     assert "data-ls-above-toggle" in two and "data-ls-above-body" in two and "data-ls-above-one" not in two
+    assert not str(macro([{"key": "kind", "label": "Kind", "values": ["People"]}])).strip()  # (one choice filters nothing)
