@@ -70,7 +70,7 @@
   {% else %}
   <section class="tbx{{ ' is-empty' if not events }}" data-table="timeline" aria-labelledby="tbx-h-timeline">
     <header class="tbx-head"><h2 class="tbx-name" id="tbx-h-timeline">Timeline{{ count_pill(events | length) }}</h2></header>
-    {% if events %}{{ timeline_box(timeline, TIMELINE_KINDS, "plan-tl") }}{% else %}<div class="tbx-empty">{{ empty_state("Nothing has happened in this plan yet.") }}</div>{% endif %}
+    {% if events %}{{ timeline_box(timeline, key="plan-tl-" ~ a.id) }}{% else %}<div class="tbx-empty">{{ empty_state("Nothing has happened in this plan yet.") }}</div>{% endif %}
   </section>{# (the one timeline, Brett's pick B, Dec 1: who acted, folded by the minute, with search and filters) #}
   {% endif %}
 </main>

@@ -195,3 +195,14 @@ def test_product_areas_page_and_where_it_stands_show_the_list(db, admin):
 def test_product_areas_is_for_admins(db, dm, player):
     for who in (dm, player):
         assert "pa-cards" not in who.get("/manage/product-areas").text
+
+
+def test_every_use_name_is_one_feature_use_counts():
+    """A Feature's use names count the table's use on a Roadmap item's Evidence (Roadmap item 55, piece 3): each is a
+    feature as Backstage › Feature use names it, or "page:<name>" for a page, so none silently counts 0 (the review of #613)."""
+    from app import usage
+    from app.fft import taxonomy
+
+    known = {usage._family(name) for _, name in usage.FEATURES} | {f"page:{name}" for _, name in usage.PAGES}
+    unknown = [(f.key, n) for a in taxonomy.areas() for f in a.features for n in f.use if n not in known]
+    assert not unknown

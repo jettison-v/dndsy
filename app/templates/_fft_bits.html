@@ -1,7 +1,7 @@
 {# Found, Fixed, Tried's shared pieces (app/fft; Backstage › Global › Design system › Admin): a note as evidence, a line of
    conversation, an issue's history. Imported `with context` (they read `me_id`). #}
 {% from "_admin_bits.html" import state_word %}
-{% from "_lists.html" import count_pill %}
+{% from "_lists.html" import count_pill, empty_state %}
 
 {# A note as evidence (screens 10, 13): who sent it and when, from which page, its words, then its safe pictures in a part
    of their own. `unjoin`: the issue's change address, for a note joined to it by mistake. #}
@@ -34,9 +34,9 @@
 {%- endmacro %}
 
 {# An issue's history, a folded section (screen 13; Brett's pick A): every change, newest first. #}
-{% macro history(events, rows) -%}
+{% macro history(events, rows, key="") -%}
 {% if events %}<details class="rd-sec rd-sec-fold fft-history" data-history data-sec="history"><summary class="rd-sec-h"><h3 class="rd-sec-label">History</h3>{{ count_pill(events | length) }}<span class="rd-sec-show note">Show</span></summary>
-  <div class="rd-sec-in">{{ timeline(rows, TIMELINE_KINDS, "issue-tl") }}</div></details>{% endif %}
+  <div class="rd-sec-in">{{ timeline(rows, key="issue-tl-" ~ key) }}</div></details>{% endif %}
 {%- endmacro %}
 
 {# A question Claude asked about the issue, in its conversation (Brett, Nov 17: "this should also have been added to the
@@ -123,16 +123,15 @@
    acted (a person amber, Claude and askdnd violet), the time at the right, grouped by day, what the same one did in the same
    minute folded into one line. Search past 8 lines and filters when it holds more than one kind ("where helpful"), on the
    list machinery. `rows`: dicts with at, mine, who, words, kind, day, event, and maybe more, struck (views.timeline). #}
-{% macro timeline(rows, kinds, key) -%}
+{% macro timeline(rows, kinds=(("said", "Said"), ("build", "Build"), ("change", "Changes")), key="timeline") -%}
 {%- set present = [] %}{% for k, label in kinds if rows | selectattr("kind", "equalto", k) | list %}{% set _ = present.append((k, label)) %}{% endfor %}
-<section class="otl" data-timeline data-list="{{ key }}">
+<section class="otl" data-timeline data-list="{{ key }}" data-default-sort="default">
   {% if rows | length > 8 or present | length > 1 %}<div class="row tight otl-tools">{% if rows | length > 8 %}<span class="ls-search"><input type="search" placeholder="Search" aria-label="Search the timeline" data-ls-search></span>{% endif %}
-    {% if present | length > 1 %}<span class="rm-hfilters" role="group" aria-label="Show only">{% for k, label in present %}<button type="button" class="ls-chip" data-ls-group="kind" data-ls-value="{{ label }}" aria-pressed="false">{{ label }}</button>{% endfor %}</span>{% endif %}</div>{% endif %}
-  <div data-ls-rows>{% set day = namespace(v="") %}{% for r in rows %}
-    {% if r.day != day.v %}{% set day.v = r.day %}<p class="rm-hday">{{ r.day }}</p>{% endif %}
-    <div class="otl-ev" data-ls-row data-event="{{ r.event }}" data-f='{{ {"kind": (kinds | selectattr(0, "equalto", r.kind) | map(attribute=1) | first) or ""} | tojson }}'>
+    {% if present | length > 1 %}<span class="rm-hfilters" role="group" aria-label="Show only">{% for k, label in present %}<button type="button" class="ls-chip" data-ls-group="kind" data-ls-value="{{ k }}" aria-pressed="false">{{ label }}</button>{% endfor %}</span>{% endif %}</div>{% endif %}
+  <div data-ls-rows>{% for r in rows %}{# (its days are the list's own group headings, drawn only over lines that show) #}
+    <div class="otl-ev" data-ls-row data-group-label="{{ r.day }}" data-sort-default="{{ loop.index }}" data-event="{{ r.event }}" data-f='{{ {"kind": r.kind} | tojson }}' data-name="{{ ([r.who, r.words, r.struck or ""] + (r.folded or [])) | join(" ") | lower }}">
       <span class="otl-mark {{ 'you' if r.mine else 'claude' }}" title="{{ r.who }}" aria-label="{{ r.who }}">{{ (r.who or "?")[:1] }}</span>
-      <span class="otl-words">{% if r.struck %}<s>{{ r.words }}</s> · {{ r.struck }}{% else %}{{ r.words }}{% endif %}{% if r.more %} <span class="note">and {{ r.more }} more</span>{% endif %}</span>
+      <span class="otl-words">{% if r.struck %}<s>{{ r.words }}</s> · {{ r.struck }}{% else %}{{ r.words }}{% endif %}{% if r.more %} <span class="note" title="{{ r.folded | join(' · ') }}">and {{ r.more }} more</span>{% endif %}</span>
       <time class="otl-when" datetime="{{ r.at.isoformat() }}">{{ r.at | clock }}</time></div>
   {% else %}{{ empty_state("Nothing has happened yet.") }}{% endfor %}</div>
   {% if rows | length > 8 %}<p class="note" data-ls-empty hidden>Nothing matches.</p>{% endif %}

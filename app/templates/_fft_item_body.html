@@ -41,7 +41,7 @@
     {% if v %}{{ walkthrough({"id": c.id, "steps": picked.steps}) }}{% endif %}
     {% if v and v.expect %}<div class="cc-exp"><b>You should see</b>{{ v.expect }}</div>{% endif %}{% endcall %}
   <details class="fold fft-history" data-history><summary class="note">History · every try, fix and change</summary>
-    {{ timeline(picked.history, TIMELINE_KINDS, "check-tl") }}</details>
+    {{ timeline(picked.history, key="check-tl-" ~ c.id) }}</details>
 </article>
 
 {% elif picked.kind == "question" %}{% set q = picked.q %}
@@ -174,7 +174,7 @@
   </form>
   {% endif %}
   {% endcall %}
-  {{ history(v.events, v.timeline) }}
+  {{ history(v.events, v.timeline, v.i.id) }}
 </article>
 
 {% elif picked.kind == "idea" %}{% set d = picked.d %}

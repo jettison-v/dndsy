@@ -793,3 +793,43 @@ def test_your_roadmap_step_is_marked_done_in_for_you_not_on_build(db, admin):
     assert r.headers["location"] == "/manage/for-you"
     db.expire_all()
     assert db.get(FftStep, st.id).done_at is not None
+
+
+def test_a_draft_is_reworded_never_replied_to(db, admin):
+    """A draft in his review has no Reply (the review of #613): deleting the draft would take a reply sent with it."""
+    it = _scoped(db)
+    db.commit()
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "Sections?", "mode": "review"})
+    draft = db.scalar(select(FftAddition).where(FftAddition.words == "Sections?"))
+    assert draft.held
+    page = admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
+    assert f'data-show="rm-r-{draft.id}"' not in page
+    with pytest.raises(rules.RuleError):
+        rules.reply(db, "user:1", it, draft, "And this?", draft=False)
+
+
+def test_build_lists_every_plan_and_a_step_done_by_mistake_comes_back(db, admin):
+    """The Build tab (the review of #613): every plan shows, not only the one on Claude's next step, and a step in Done
+    has Not done; with no steps and no history the Activity timeline still draws."""
+    it = _scoped(db)
+    rules.agree_scope(db, "user:1", it, 1, None)
+    one, two = rules.new_area(db, "claude", it, "The build"), rules.new_area(db, "claude", it, "The polish")
+    mine = rules.add_step(db, "claude", it, "Try it on the laptop", whose="brett")
+    db.commit()
+    page = admin.get(f"/manage/roadmap/{it.id}?tab=build").text
+    assert f'data-plan="{one.id}"' in page and f'data-plan="{two.id}"' in page  # (his step is first: neither is on a Claude step)
+    rules.tick_step(db, "user:1", mine)
+    db.commit()
+    assert 'data-do="step-undo"' in admin.get(f"/manage/roadmap/{it.id}?tab=build").text
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "untick", "step": mine.id})
+    db.expire_all()
+    assert mine.done_at is None
+
+
+def test_the_one_timeline_draws_with_nothing_in_it():
+    """The one timeline with no rows says so, from any page that imports it (the review of #613: it needed the caller's
+    empty_state)."""
+    from app.templating import templates
+
+    html = templates.env.from_string('{% from "_fft_bits.html" import timeline %}{{ timeline([], key="t") }}').render()
+    assert "data-timeline" in html and "data-empty" in html and "otl-ev" not in html

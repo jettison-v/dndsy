@@ -98,7 +98,7 @@
   {% macro thread(a, can, quote=False) %}
   <div class="rm-thread" data-thread="{{ a.id }}"{% if a.id in resolved %} data-resolved{% endif %}>
     {% for m in [a] + replies.get(a.id, []) %}{{ draft(m) if m.held else said(m, quote=quote and loop.first) }}{% endfor %}
-    {% if can and open %}<button class="btn link small rm-reply" type="button" data-show="rm-r-{{ a.id }}" data-do="reply">Reply</button>
+    {% if can and open and not a.held %}<button class="btn link small rm-reply" type="button" data-show="rm-r-{{ a.id }}" data-do="reply">Reply</button>
     <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer fb-fold" id="rm-r-{{ a.id }}" hidden><input type="hidden" name="do" value="reply"><input type="hidden" name="addition" value="{{ a.id }}">
       {% call field("Your reply") %}<textarea name="words" rows="2" required maxlength="8000"></textarea>{% endcall %}
       <div class="row tight">{{ review_buttons(waits and latest, review is not none, "Reply") }}<button class="btn link small" type="button" data-cancel="rm-r-{{ a.id }}">Cancel</button></div>
@@ -198,8 +198,12 @@
             {% elif first and s.id == first.id and plans %}{% set p = plans | first %}<span class="rm-step-sub" data-plan="{{ p.a.id }}"><a href="/manage/work/{{ p.a.id }}">Its plan</a>{% if plan_pulls.get(p.a.id) %} · pull requests {{ plan_pulls.get(p.a.id) }}{% endif %}{% if p.checks %} · checks {{ p.passed }} of {{ p.checks }} passed{% endif %}</span>{% endif %}{# (the plan is how this step is built: on the step, no table of its own; Brett, Dec 1) #}</span>
           {% if first and s.id == first.id %}{{ state_word("Next", "ask" if s.whose == "brett" else "claude", ' data-next-step="' ~ s.id ~ '"') }}{% endif %}
         </li>{% endfor %}</ol>{% endif %}{% endfor %}
+      {% set on_step = (plans | first).a.id if plans and first and first.whose != "brett" else none %}{% set rest = plans | rejectattr("a.id", "equalto", on_step) | list %}
+      {% if rest %}<h3 class="plabel">{{ "Plans" if rest | length > 1 else "Its plan" }}</h3><ul class="plain rm-plans">{% for p in rest %}{# (every plan the next step doesn't already name: the review of #613) #}
+        <li data-plan="{{ p.a.id }}"><a href="/manage/work/{{ p.a.id }}">{{ p.a.title }}</a><span class="note">{% if plan_pulls.get(p.a.id) %} · pull requests {{ plan_pulls.get(p.a.id) }}{% endif %}{% if p.checks %} · checks {{ p.passed }} of {{ p.checks }} passed{% endif %}</span></li>{% endfor %}</ul>{% endif %}
       {% if finished %}<details class="rm-done-steps"><summary class="note">Done · {{ finished | length }}</summary><ol class="rm-steps">{% for s in finished %}
-        <li class="rm-step done" data-step="{{ s.id }}" data-whose="{{ s.whose }}"><span class="rm-box" aria-hidden="true">✓</span><span class="rm-step-text">{{ with_links(s.text) }}</span></li>{% endfor %}</ol></details>{% endif %}
+        <li class="rm-step done" data-step="{{ s.id }}" data-whose="{{ s.whose }}"><span class="rm-box" aria-hidden="true">✓</span><span class="rm-step-text">{{ with_links(s.text) }}</span>
+          <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="untick"><input type="hidden" name="step" value="{{ s.id }}"><button type="submit" class="btn link small" data-do="step-undo">Not done</button></form></li>{% endfor %}</ol></details>{% endif %}{# (a step marked done by mistake comes back: the review of #613) #}
       {% if not steps %}{{ empty_state("Steps come from the scope once you've said it looks right.") }}{% endif %}
     </section>
 
@@ -247,7 +251,7 @@
       {% else %}{{ empty_state("Nothing decided on it yet: each decision you make shows here, saying what you chose.") }}{% endfor %}
     </section>
     </div>
-    {{ timeline_box(timeline, (("version", "Versions"), ("decision", "Decisions"), ("comment", "Comments"), ("build", "Build")), "rm-history") }}
+    {{ timeline_box(timeline, (("version", "Versions"), ("decision", "Decisions"), ("comment", "Comments"), ("build", "Build")), "rm-history-" ~ it.id) }}
   </div>
 </main>
 {% endblock %}

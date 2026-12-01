@@ -1239,6 +1239,8 @@ def reply(db: Session, actor: str, item: FftItem, to: FftAddition, words: str, u
     root = db.get(FftAddition, to.reply_to) if to.reply_to else to
     if root is None or root.item_id != item.id:
         raise RuleError("bad", "That comment isn't on this item.")
+    if root.held:  # (a draft is reworded, not answered: deleting it would take its replies too; the review of #613)
+        raise RuleError("bad", "It's still a draft in your review: change it instead.")
     if not words.strip():
         raise RuleError("bad", "Write your reply first.")
     sc = latest_scope(db, item)
@@ -1358,7 +1360,7 @@ def discard_review(db: Session, item: FftItem) -> None:
     for a in comments:
         db.delete(a)
     for d in answers:
-        d.draft_choice, d.draft_text, d.draft_at, d.draft_picks = None, "", None, []
+        clear_draft_answer(db, d)
     item.review_at = None
     db.flush()
 
@@ -2921,7 +2923,7 @@ def send_page(db: Session, actor: str, entry: dict, files: dict[str, bytes]) -> 
     whole = hashlib.sha256(b"".join(p.encode() + b"\0" + hashlib.sha256(files[p]).digest() for p in sorted(files))).hexdigest()
     last = db.scalar(select(FftDocVersion).where(FftDocVersion.doc == source).order_by(FftDocVersion.n.desc()))
     if last is None or last.digest != whole:  # (a send that changes it is its next version, kept: piece 3)
-        db.add(FftDocVersion(doc=source, n=(last.n if last else 0) + 1, digest=whole, body=files.get(rel), sent_at=at))
+        db.add(FftDocVersion(doc=source, n=(last.n if last else 0) + 1, digest=whole, body=files.get(rel) or files.get(rel + "index.html"), sent_at=at))  # (a folder's: its index page)
     db.flush()
     _event(db, actor, "page_sent", "page", doc.id, source=source, title=clean["title"], files=sorted(files))
     documents.invalidate()
@@ -3045,7 +3047,7 @@ def comments_in(db: Session, actor: str, doc: str, comments: list[dict]) -> int:
     asked = doc_question(db, doc, open_only=True)
     seen = set(db.scalars(select(FftDocComment.ext_id).where(FftDocComment.doc == doc, FftDocComment.origin == "claude.ai")))
     n = db.scalar(select(func.max(FftDocComment.n)).where(FftDocComment.doc == doc)) or 0
-    added = 0
+    added, version = 0, doc_version(db, doc)  # (the version they were made on, read once)
     for c in comments:
         ext, words = str(c.get("ext_id") or "")[:64], str(c.get("words") or "").strip()[:2000]
         if not ext or not words or ext in seen:
@@ -3054,7 +3056,7 @@ def comments_in(db: Session, actor: str, doc: str, comments: list[dict]) -> int:
         n += 1
         made = _made_at(c.get("at"))
         row = FftDocComment(doc=doc, page=str(c.get("page") or "")[:300], n=n, x=0.0, y=0.0, near=str(c.get("near") or "").strip()[:200],
-                            words=words, user_id=None, origin="claude.ai", ext_id=ext, made_at=made, doc_version=doc_version(db, doc))
+                            words=words, user_id=None, origin="claude.ai", ext_id=ext, made_at=made, doc_version=version)
         if asked is None:
             row.sent_at = now()
             last = doc_question(db, doc, open_only=False)

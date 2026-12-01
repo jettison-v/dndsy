@@ -666,11 +666,9 @@ def mark(key: str) -> Markup:
 
 # ------------------------------------------------------------------ the one timeline (Brett's pick B on docs/mockups/timeline/, Dec 1)
 
-TIMELINE_KINDS = (("said", "Said"), ("build", "Build"), ("change", "Changes"))  # (an issue's, a plan's and a check's filters)
-
-
 def timeline_kind(kind: str) -> str:
-    """Which filter an event sits under on an issue, a plan or a check: what someone said, the build, or a change."""
+    """Which filter an event sits under on an issue, a plan or a check: what someone said, the build, or a change (the
+    keys of `_fft_bits.html` `timeline`'s filters)."""
     if kind.startswith(("line_", "note_", "question_")):
         return "said"
     if kind.startswith(("pull_", "area_", "check_", "try_")) or kind in ("issue_pr", "issue_live", "issue_back"):
@@ -707,6 +705,7 @@ def fold_timeline(rows: list[dict]) -> list[dict]:
         if last and last["mine"] == r["mine"] and last["who"] == r["who"] and last["kind"] == r["kind"] \
                 and last["at"].replace(second=0, microsecond=0) == r["at"].replace(second=0, microsecond=0):
             last["more"] = last.get("more", 0) + 1
+            last.setdefault("folded", []).append(r["words"])  # (what it holds: its search and its hover say it)
             continue
         out.append(dict(r))
     return out

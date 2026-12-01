@@ -1800,15 +1800,10 @@ label.rm-opt { position: relative; }
 .rm-progress progress::-webkit-progress-value { background: var(--green); }
 .rm-progress progress::-moz-progress-bar { background: var(--green); }
 .rm-dot { width: 8px; height: 8px; margin-left: 5px; border-radius: 50%; background: var(--violet); }
-.rm-plans { display: grid; border-top: 1px solid var(--line-soft); }
-.rm-plan-row { display: grid; grid-template-columns: minmax(0, 1.6fr) 7em minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-3); align-items: baseline; padding: var(--sp-2) var(--sp-1); border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sm); }
-.rm-plan-head { color: var(--faint); font-size: var(--fs-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
-@media (max-width: 900px) { .rm-plan-row { grid-template-columns: minmax(0, 1fr) auto; } .rm-plan-row > :nth-child(n+3) { grid-column: 1 / -1; color: var(--muted); } .rm-plan-head { display: none; }
-  .rm-plan-row > [data-label]::before { content: attr(data-label) " · "; color: var(--faint); } }  /* (a phone: each number says what it is) */
+.rm-plans { display: grid; gap: var(--sp-1); margin: 0 0 var(--sp-3); }
 .rm-stat { display: grid; gap: 2px; padding: var(--sp-2) 0; }
 .rm-stat b { font-size: var(--fs-lg); color: var(--text-strong); }
 .rm-hfilters { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.rm-hday { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
 .rm-hrow { display: grid; grid-template-columns: 9em 8em minmax(0, 1fr); gap: var(--sp-3); align-items: baseline; padding: var(--sp-1) 0; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sm); }
 .rm-done-steps summary { cursor: pointer; margin-top: var(--sp-2); }
 @media (max-width: 900px) {
@@ -5119,3 +5114,4 @@ main.dm-guide [role=tabpanel] > .section { max-width: calc(75ch + 2 * var(--sp-5
 .rm-mock-picks { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* (one line; the whole answer opens with the mockup) */
 .dtable .rm-idtag { font-size: var(--fs-xs); vertical-align: baseline; margin-right: 0; }  /* (a list's ID at the label size; the title's tag stays small beside it) */
 .dtable .rm-since { display: block; color: var(--muted); font-size: var(--fs-xs); }  /* (when the next step became yours, under it) */
+.otl .ls-grouphead { padding: var(--sp-3) 0 var(--sp-1); font-weight: 700; color: var(--faint); }  /* (its days: drawn by the list, only over lines that show) */

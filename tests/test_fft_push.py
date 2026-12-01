@@ -261,3 +261,16 @@ def test_with_only_a_players_phone_left_what_piles_up_isnt_new_to_an_admin_who_s
     assert push.check(db) == "nobody" and db.get(ToolSetting, push.KEY) is None  # (the seen list goes, as with no phone)
     monkeypatch.setattr(config, "ADMIN_EMAILS", parse_allowlist("admin@example.com,pusher@example.com"))
     assert push.check(db) == "first" and not pushed  # (an admin's phone again: what came meanwhile isn't new)
+
+
+def test_his_own_drafts_and_answers_never_push_a_roadmap_row(db):
+    """A Roadmap row is new to his phone for a new scope version, a new step of his or a new decision, never for a draft he
+    saved or a count that moved (the review of #613: the row's line holds his counts)."""
+    from app.fft import push
+
+    row = {"key": "r7", "kind": "scope", "item": 7, "version": 3, "step": None, "newest": 12, "sub": "2 decisions · OK scope v3"}
+    same = row | {"kind": "scope", "sub": "1 decision · OK scope v3 · 2 drafts unsent"}
+    assert push.sig(row) == push.sig(same) == push.sig(row | {"kind": "roadmap"})
+    assert push.sig(row) != push.sig(row | {"version": 4})
+    assert push.sig(row) != push.sig(row | {"newest": 13})
+    assert push.sig(row) != push.sig(row | {"step": 40})

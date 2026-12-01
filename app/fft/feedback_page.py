@@ -569,7 +569,6 @@ def line_approve(request: Request, line_id: int, do: str = Form(""), db: Session
 
 
 templates.env.globals["event_words"] = views.event_words
-templates.env.globals["TIMELINE_KINDS"] = views.TIMELINE_KINDS
 templates.env.globals["talk"] = views.talk
 templates.env.filters["local_href"] = views.local_href
 templates.env.filters["note_title"] = views.title_of

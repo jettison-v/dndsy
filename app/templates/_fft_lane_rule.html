@@ -19,6 +19,6 @@
   {% call field("On", tag="div", key="on") %}<label class="check"><input type="checkbox" name="on" value="1"{% if not r or r.on %} checked{% endif %}> Pick lanes by this rule</label>{% endcall %}
   {% call field("Why", help="Optional, kept in its History.", key="why") %}<input name="why" maxlength="300">{% endcall %}
   {% if r %}{% call rd_section("Its changes", count=changes | length, attrs=' data-lane-rule-history') %}
-    {% if changes %}{{ timeline(changes, TIMELINE_KINDS, "rule-tl") }}
+    {% if changes %}{{ timeline(changes, key="rule-tl-" ~ r.key) }}
     {% else %}<p class="note">None yet: it's as askdnd started.</p>{% endif %}{% endcall %}{% endif %}
 {% endcall %}

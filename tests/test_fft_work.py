@@ -126,7 +126,7 @@ def test_a_plans_page_has_its_issues_test_round_and_timeline(db, admin):
     assert work_page.listed_keys(db, f"round:{battle.id}:passed") == [f"c{passed_before.id}"]
     assert work_page.listed_keys(db, f"plan:{battle.id}:closed") == [f"i{old.id}"]
     timeline = admin.get(f"/manage/work/{battle.id}?tab=timeline").text
-    assert "data-timeline" in timeline and 'data-list="plan-tl"' in timeline  # (the one timeline: Brett's pick B, Dec 1)
+    assert "data-timeline" in timeline and f'data-list="plan-tl-{battle.id}"' in timeline  # (the one timeline: Brett's pick B, Dec 1)
     assert re.search(r"and \d+ more", timeline)  # (Claude's changes in the same minute fold into one line)
     rows = views.timeline(db, list(db.scalars(select(FftEvent).where(FftEvent.area_id == battle.id))))
     assert sum(1 + r.get("more", 0) for r in rows) == db.scalar(select(func.count()).select_from(FftEvent).where(FftEvent.area_id == battle.id))

@@ -12,7 +12,9 @@ by the migration that turns the new tool on, and safe to run again (it carries n
   A player's Does it work now? stays with its note (done), and a passed one stays behind.
 - Claude's inbox starts after the carry-over (the read mark moves past it): `feedback.py areas` and `issues` list it all."""
 
-from sqlalchemy import func, insert, select
+import sqlalchemy as sa
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from app.fft import rules
@@ -28,7 +30,6 @@ from app.fft.models import (
     FftListener,
     FftNote,
     FftPicture,
-    FftQuestion,
 )
 from app.models import Area, Check, Feedback, FeedbackPicture
 
@@ -58,9 +59,9 @@ def carry_over(db: Session) -> dict:
     done = {"areas": 0, "notes": 0, "issues": 0, "ideas": 0, "questions": 0, "checks": 0}
     item_id = db.scalar(select(FftItem.id).where(FftItem.standing.is_(True)))  # (its id alone: it runs inside an old migration, before later columns exist)
     if item_id is None:  # (named columns only, for the same reason)
-        item_id = db.scalar(insert(FftItem.__table__).values(title="Fixes and polish", section="now", standing=True,
-                                                            place=(db.scalar(select(func.max(FftItem.place))) or 0) + 1)
-                            .returning(FftItem.__table__.c.id))
+        items = sa.table("fft_items", sa.column("id"), sa.column("title"), sa.column("section"), sa.column("standing"), sa.column("place"))
+        item_id = db.scalar(sa.insert(items).values(title="Fixes and polish", section="now", standing=True,
+                                                   place=(db.scalar(select(func.max(FftItem.place))) or 0) + 1).returning(items.c.id))
     areas = {}
     for a in db.scalars(select(Area).order_by(Area.place, Area.id)):
         new = FftArea(item_id=item_id, title=a.title[:80], place=a.place)
@@ -114,8 +115,10 @@ def carry_over(db: Session) -> dict:
             ask = next((m for m in reversed(fb.thread or []) if m.get("who") == "claude" and m.get("to") != "sender" and not m.get("kind")), None)
             if ask is not None:
                 choices = [{"label": c.get("label", "")[:120], "detail": (c.get("detail") or "")[:300]} for c in ((ask.get("ask") or {}).get("choices") or [])]
-                db.execute(insert(FftQuestion.__table__).values(about="issue", about_id=issues[fb.id].id, text=str(ask.get("text") or "")[:4000],
-                                                                choices=choices, mine=(ask.get("ask") or {}).get("mine")))
+                questions = sa.table("fft_questions", sa.column("about"), sa.column("about_id"), sa.column("text"), sa.column("choices", JSONB),
+                                     sa.column("mine"))  # (only these columns: a model's later ones, and their Python defaults, don't exist yet here)
+                db.execute(sa.insert(questions).values(about="issue", about_id=issues[fb.id].id, text=str(ask.get("text") or "")[:4000],
+                                                       choices=choices, mine=(ask.get("ask") or {}).get("mine")))
                 # (named columns only: it runs inside an old migration, before later columns exist; the review of #613)
                 issues[fb.id].state = "asks"
                 done["questions"] += 1

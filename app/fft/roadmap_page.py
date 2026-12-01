@@ -102,13 +102,6 @@ def items(db: Session, history: bool = False) -> list[dict]:
     q = select(FftItem).where(FftItem.standing.is_(False))
     q = q.where(FftItem.section.not_in(open_)) if history else q.where(FftItem.section.in_(open_))
     rows = [row(db, it) for it in db.scalars(q.order_by(rules.item_rank(), FftItem.place, FftItem.id))]
-    if not history:  # (how much the table used each item's Product Areas in 4 weeks, from Feature use: piece 3)
-        from app.fft import host
-
-        used = host.table_use(db)
-        for r in rows:
-            r["areas"] = [taxonomy.area(k).title for k in product_areas(db, r["it"])]
-            r["use"] = sum(area_use(used, k) for k in product_areas(db, r["it"])) if r["areas"] else None
     if history:
         rows.sort(key=lambda r: r["it"].shipped_at or r["it"].created_at, reverse=True)
     return rows

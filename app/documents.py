@@ -362,8 +362,9 @@ def document_file(key: str, rel: str, v: int = 0, db=Depends(get_db)):
 
         from app.fft.models import FftDocVersion
 
-        data = db.scalar(select(FftDocVersion.body).where(FftDocVersion.doc == "docs/" + rel, FftDocVersion.n == v))
-        data = bytes(data) if data is not None else None
+        mine = ["docs/" + rel] + (["docs/" + rel.removesuffix("index.html")] if rel.endswith("/index.html") else [])  # (a folder's version is its index page)
+        old = db.scalar(select(FftDocVersion.body).where(FftDocVersion.doc.in_(mine), FftDocVersion.n == v))
+        data = bytes(old) if old is not None else data  # (a design's other boards and its files are only kept as they are now)
     if data is None:
         return Response("Not found", status_code=404)
     headers = {"Content-Security-Policy": SANDBOX, "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",

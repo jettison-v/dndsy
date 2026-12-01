@@ -340,7 +340,8 @@ def for_you(db: Session, device: str) -> list[dict]:
             put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "scope" if ds or waits or n else "roadmap",
                                                 "sub": " · ".join(x for x in owes if x) if (ds or waits or n) else (it.next_step or "Its next step is yours"),
                                                 "unsent": n, "decisions": len(ds), "from": it.section.capitalize(),
-                                                "step": mine.id if mine and not (ds or waits or n) else None, "item": it.id})
+                                                "step": mine.id if mine else None, "step_text": mine.text if mine else "", "item": it.id,
+                                                "version": sc.version if waits else None, "newest": max((d.id for d in ds), default=0)})  # (his step's Done whatever else waits: the review of #613)
     return sorted((groups[k] for k in order), key=lambda g: SECTION_ORDER[g["section"]])  # (in the page's order: ↑ ↓ follow it)
 
 
@@ -1232,11 +1233,11 @@ def _comments_rail(request: Request, db: Session, doc: str, user_id: int | None)
                            .order_by(FftDocComment.sent_at.is_(None), FftDocComment.n)))
     held = sum(1 for c in rows if c.sent_at is None and c.user_id == user_id)  # (his own waiting: Send now shows while there are any)
     now_v = rules.doc_version(db, doc)  # (comments on an earlier version list under it, never pinned to the new one: piece 3)
-    current = [c for c in rows if (c.doc_version or 0) >= now_v]
+    current = [c for c in rows if c.doc_version is None or c.doc_version >= now_v]  # (one made before versions were kept stays where it is: the review of #613)
     earlier: dict[int, list] = {}
     for c in rows:
-        if (c.doc_version or 0) < now_v:
-            earlier.setdefault(c.doc_version or 0, []).append(c)
+        if c.doc_version is not None and c.doc_version < now_v:
+            earlier.setdefault(c.doc_version, []).append(c)
     return templates.TemplateResponse(request, "_doc_comments.html", {"doc": doc, "comments": current, "open": True, "asked": asked is not None, "held": held,
                                                                       "version": now_v, "earlier": sorted(earlier.items(), reverse=True), "count": len(rows),
                                                                       "pins": [{"n": c.n, "x": c.x, "y": c.y, "page": c.page, "held": c.sent_at is None, "near": c.near if c.origin == "claude.ai" else ""}
