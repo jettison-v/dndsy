@@ -72,7 +72,7 @@ def rows_from(db) -> dict[str, dict]:
     from app.dice import prefs
 
     out: dict = {u.email.lower(): {"id": u.id, "access": u.access, "roles": roles.get(u.id, {}), "current": u.current_campaign_id,
-                                   "dice": prefs(u), "feedback": u.feedback, "emails": u.emails or {}} for u in db.scalars(select(User))}
+                                   "dice": prefs(u), "feedback": u.feedback, "emails": u.emails or {}, "name": u.name or ""} for u in db.scalars(select(User))}
     from app.dice import tuning_from
 
     out[TUNING] = tuning_from(db)
@@ -171,6 +171,11 @@ def current_campaign(email: str | None = None, rows: dict | None = None) -> dict
 def current_campaign_id(email: str | None = None) -> int | None:
     c = current_campaign(email)
     return c["id"] if c else None
+
+
+def name_of(email: str | None) -> str:
+    """Their name in askdnd (Manage › Accounts' Rename; Google's only fills an empty one at sign-in), "" if none."""
+    return (_rows().get((email or "").lower()) or {}).get("name") or ""
 
 
 def user_id(email: str | None) -> int | None:

@@ -265,8 +265,10 @@ def test_an_admin_renames_an_account_and_google_leaves_it_alone(env, monkeypatch
     owner.post("/manage/accounts/name", data={"email": "player@example.com", "name": "  Pat   Lee "})
     u = db.scalar(select(User).where(User.email == "player@example.com"))
     assert u.name == "Pat Lee" and "<b>Pat Lee</b>" in owner.get("/manage/accounts").text
-    sign_in(monkeypatch, "player@example.com")  # Google says "Player" again
+    pat, _ = sign_in(monkeypatch, "player@example.com")  # Google says "Player" again
     assert u.name == "Pat Lee"
+    head = pat.get("/your-notes").text.split('data-item="me"')[1].split("</div>")[0]
+    assert "<b>Pat Lee</b>" in head  # (under their picture too, never the sign-in's name: issue 275)
     owner.post("/manage/accounts/name", data={"email": "player@example.com", "name": "  "})
     assert u.name == "Pat Lee"
 
