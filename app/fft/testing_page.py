@@ -201,28 +201,32 @@ def _context_docs(db: Session, c: FftCheck, issues: list[FftIssue], area_ids: li
 
 
 def history(db: Session, c: FftCheck) -> list[dict]:
-    """Every try, version and fix, newest first (screen 7). A corrected try is struck through with what replaced it."""
+    """Every try, version and fix, newest first (screen 7), as the one timeline's rows (Brett's pick B, Dec 1). A corrected
+    try is struck through with what replaced it."""
     out = []
     for t in db.scalars(select(FftTry).where(FftTry.check_id == c.id)):
         n = len(list(db.scalars(select(FftTryIssue.issue_id).where(FftTryIssue.try_id == t.id))))
-        who = "the Mac Mini" if t.actor == "mini" else "you"
         what = {"passed": "Passed", "failed": "Failed", "cant": {"later": "Later", "blocked": "Blocked", "wrong": "The check is wrong"}.get(t.cant_kind, "Can't try"),
                 "untried": "Back to try"}[t.result]
-        line = f"{what} by {who} · {DEVICE_NAME.get(t.device, t.device)} · v{t.version}" + (f" · {n} issue{'s' if n != 1 else ''}" if n else "") \
+        line = f"{what} · {DEVICE_NAME.get(t.device, t.device)} · v{t.version}" + (f" · {n} issue{'s' if n != 1 else ''}" if n else "") \
             + (f" · {t.where}" if t.where != "live" else "")
+        why = t.why if t.result in ("cant", "untried") or t.replaces_id else ""
         replaced_by = db.scalar(select(FftTry).where(FftTry.replaces_id == t.id))
-        out.append({"at": t.created_at, "line": line, "why": t.why if t.result in ("cant", "untried") or t.replaces_id else "",
-                    "struck": t.replaced, "replaced": f"replaced by “{replaced_by.result}”" + (f": {replaced_by.why}" if replaced_by and replaced_by.why else "") if replaced_by else "",
-                    "tone": "failed" if t.result == "failed" else "passed" if t.result == "passed" else "quiet"})
+        out.append({"at": t.created_at, "mine": t.actor != "mini", "who": "Mac Mini" if t.actor == "mini" else "You", "kind": "build",
+                    "words": line + (f": {why}" if why and not t.replaced else ""), "event": f"try_{t.result}",
+                    "struck": (f"replaced by “{replaced_by.result}”" + (f": {replaced_by.why}" if replaced_by.why else "")) if t.replaced and replaced_by else ""})
     for v in db.scalars(select(FftCheckVersion).where(FftCheckVersion.check_id == c.id)):
-        out.append({"at": v.created_at, "line": f"{'Written' if v.version == 1 else 'Version ' + str(v.version)} by Claude · v{v.version}"
-                    + (f" · {v.why}" if v.why and v.version > 1 else ""), "why": "", "struck": False, "replaced": "", "tone": "claude"})
+        out.append({"at": v.created_at, "mine": False, "who": "Claude", "kind": "change", "event": "check_version",
+                    "words": f"{'Written' if v.version == 1 else 'Version ' + str(v.version)} · v{v.version}" + (f" · {v.why}" if v.why and v.version > 1 else "")})
     issue_ids = list(db.scalars(select(FftCheckIssue.issue_id).where(FftCheckIssue.check_id == c.id)))
     for e in db.scalars(select(FftEvent).where(FftEvent.thing == "issue", FftEvent.thing_id.in_(issue_ids or [0]), FftEvent.kind == "issue_live")):
         issue = db.get(FftIssue, e.thing_id)
-        out.append({"at": e.at, "line": f"Fixed by Claude, live · “{issue.title if issue else ''}”" + (f" ({issue.pr.rsplit('/', 1)[-1]})" if issue and issue.pr else ""),
-                    "why": "", "struck": False, "replaced": "", "tone": "claude"})
-    return sorted(out, key=lambda x: x["at"] or rules.now(), reverse=True)
+        out.append({"at": e.at, "mine": False, "who": "Claude", "kind": "build", "event": "issue_live",
+                    "words": f"Fixed, live · “{issue.title if issue else ''}”" + (f" ({issue.pr.rsplit('/', 1)[-1]})" if issue and issue.pr else "")})
+    out.sort(key=lambda x: x["at"] or rules.now(), reverse=True)
+    for x in out:
+        x["day"] = views.timeline_day(x["at"] or rules.now())
+    return out
 
 
 # ------------------------------------------------------------------ For you: everything that's Brett's turn

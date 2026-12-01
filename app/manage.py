@@ -411,7 +411,24 @@ def design_page(request: Request):
                                        "notes": {"spell:Shield": "Save it for the big hit"}}}
     return templates.TemplateResponse(request, "design.html", {"colors": COLOR_TOKENS, "sizes": TEXT_SIZES, "space": SPACE,
                                                                "corners": CORNERS, "sample_moments": sample_moments(),
-                                                               "plain": Linker(None, {}), **demo, **board_sample()})
+                                                               "plain": Linker(None, {}), "timeline_sample": timeline_sample(), **demo, **board_sample()})
+
+
+def timeline_sample() -> list[dict]:
+    """The one timeline's sample on the design system page (Brett's pick B, Dec 1): made-up events, two days, one fold."""
+    from datetime import timedelta
+
+    from app.fft import rules, views
+
+    now = rules.now()
+    ev = lambda mins, mine, who, kind, words, more=0: {"at": now - timedelta(minutes=mins), "mine": mine, "who": who, "kind": kind,
+                                                      "words": words, "event": "sample", "more": more}
+    rows = [ev(5, False, "Claude", "build", "Pull request 12 opened"), ev(40, True, "You", "said", "Something's wrong: the name didn't change"),
+            ev(42, False, "Claude", "change", "Moved to Building", more=2), ev(60 * 26, True, "You", "said", "Renaming yourself should show at once"),
+            ev(60 * 27, False, "Claude", "build", "Live on askdnd.ai")]
+    for r in rows:
+        r["day"] = views.timeline_day(r["at"])
+    return rows
 
 
 def board_sample() -> dict:

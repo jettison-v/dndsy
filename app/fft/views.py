@@ -662,3 +662,60 @@ def mark(key: str) -> Markup:
     """The short mark as the pages show it: <abbr> with the full word on hover, marked for tests and pages."""
     short, said = mark_of(key)
     return Markup('<abbr class="mark" title="{}" data-mark="{}">{}</abbr>').format(said, key, short)
+
+
+# ------------------------------------------------------------------ the one timeline (Brett's pick B on docs/mockups/timeline/, Dec 1)
+
+TIMELINE_KINDS = (("said", "Said"), ("build", "Build"), ("change", "Changes"))  # (an issue's, a plan's and a check's filters)
+
+
+def timeline_kind(kind: str) -> str:
+    """Which filter an event sits under on an issue, a plan or a check: what someone said, the build, or a change."""
+    if kind.startswith(("line_", "note_", "question_")):
+        return "said"
+    if kind.startswith(("pull_", "area_", "check_", "try_")) or kind in ("issue_pr", "issue_live", "issue_back"):
+        return "build"
+    return "change"
+
+
+def who_of(db: Session, actor: str, said: dict | None = None) -> str:
+    """A person's first name, or Claude, askdnd, the Mac Mini: who acted, on every timeline."""
+    if said is not None and actor in said:
+        return said[actor]
+    if actor.startswith("user:") and actor[5:].isdigit():
+        out = first_name_of(db, int(actor[5:])) or "An admin"
+    else:
+        out = {"claude": "Claude", "askdnd": "askdnd", "mini": "Mac Mini"}.get(actor, actor or "Someone")
+    if said is not None:
+        said[actor] = out
+    return out
+
+
+def timeline_day(at: datetime) -> str:
+    """The table's day an event happened on, as the timeline groups them: Today, Yesterday, then Nov 30."""
+    today = config.table_today()
+    d = at.astimezone(config.TABLE_TIME).date()
+    return "Today" if d == today else "Yesterday" if d == today - timedelta(days=1) else f"{d:%b} {d.day}"
+
+
+def fold_timeline(rows: list[dict]) -> list[dict]:
+    """The one timeline's rows, newest first: what the same one did in the same minute folds into one line, saying how many
+    more it holds (Brett's "folded into one", Dec 1)."""
+    out: list[dict] = []
+    for r in rows:
+        last = out[-1] if out else None
+        if last and last["mine"] == r["mine"] and last["who"] == r["who"] and last["kind"] == r["kind"] \
+                and last["at"].replace(second=0, microsecond=0) == r["at"].replace(second=0, microsecond=0):
+            last["more"] = last.get("more", 0) + 1
+            continue
+        out.append(dict(r))
+    return out
+
+
+def timeline(db: Session, events, kind_of=timeline_kind, words=None) -> list[dict]:
+    """Events as the one timeline's rows (`_fft_bits.html` `timeline`), newest first and folded."""
+    said: dict = {}
+    rows = [{"at": e.at, "mine": (e.actor or "").startswith("user:"), "who": who_of(db, e.actor or "", said),
+             "words": words(e) if words else event_words(e), "kind": kind_of(e.kind), "day": timeline_day(e.at), "event": e.kind}
+            for e in sorted(events, key=lambda e: (e.at, e.id), reverse=True)]
+    return fold_timeline(rows)

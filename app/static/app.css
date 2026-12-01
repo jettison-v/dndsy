@@ -4734,13 +4734,6 @@ body:has(.dice-throw.on) .roll-win:not(:hover) { opacity: .45; }
 .act-menu button, .act-menu > a { font: inherit; font-size: var(--fs-sm); text-align: left; background: none; border: 0; color: var(--text); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); cursor: pointer; text-decoration: none; }
 .act-menu button:hover, .act-menu > a:hover { background: var(--surface-2); }
 .act-menu button.danger { color: var(--link); }  /* (Remove in a ⋯ is quiet red, as everywhere: the end-of-day review) */  /* (an item that goes somewhere is a link, looking the same: + Add session, SS1) */
-.timeline { flex: 1 1 100%; min-width: 0; }  /* (in a row, it takes the row: its lines never squeeze) */
-.timeline > summary { list-style: none; cursor: pointer; }
-.timeline > summary::-webkit-details-marker { display: none; }
-.tl-badge { display: inline-block; font-size: var(--fs-xs); font-weight: 600; padding: 3px 9px; border-radius: var(--r-pill); background: var(--surface-3); color: var(--muted); }
-.tl-badge::before { content: "▸ "; }
-.timeline[open] .tl-badge::before { content: "▾ "; }
-.tl { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; font-size: var(--fs-sm); }
 .tl li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: var(--sp-2); align-items: start; padding-bottom: var(--sp-2); position: relative; }
 .tl li::before { content: ""; width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--line-strong); }
 .tl li:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 17px; bottom: 0; width: 2px; background: var(--line-soft); }
@@ -4936,7 +4929,6 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
 .fft-opt:has(input:checked) { border-color: var(--blue); background: var(--blue-soft); }
 .fft-opt.btn-plain { grid-template-columns: minmax(0, 1fr); }
 .fft-unjoin { margin: 0; }
-.fft-history .tl { margin: 0; padding-left: var(--sp-4); display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
 @media (max-width: 640px) { .fft-pic { width: 100%; height: auto; max-height: 180px; } }
 
 /* Testing (Found, Fixed, Tried, screens 1–8): For you's groups by area, a check's devices and problems, what the card
@@ -4948,7 +4940,6 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
 .fft-group form { display: contents; }
 .fft-devices { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-sm); color: var(--muted); }
 .fft-devices b { color: var(--text); }
-.fft-tl s { color: var(--muted); }
 .cc-foot { justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); }
 .fft-keys kbd { font-size: var(--fs-xs); }
 .fft-card-failed { border-top-color: var(--red); }
@@ -5111,3 +5102,4 @@ main.dm-guide [role=tabpanel] > .section { max-width: calc(75ch + 2 * var(--sp-5
 /* Your order holds only what's left for Claude (issue 200): a plan waiting only on Brett stays in the page, out of sight,
    so a drag keeps its place; it shows again in that place once Claude has work in it */
 .tbx[data-table="queue"] tr[data-his] { display: none; }
+.otl-words s { color: var(--muted); }  /* (a corrected try, struck, with what replaced it) */

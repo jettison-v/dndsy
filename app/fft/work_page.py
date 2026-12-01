@@ -507,15 +507,7 @@ def how(db: Session) -> dict:
 
 
 def _who(db: Session, actor: str, said: dict | None = None) -> str:
-    if said is not None and actor in said:
-        return said[actor]
-    if actor.startswith("user:") and actor[5:].isdigit():
-        out = views.first_name_of(db, int(actor[5:])) or "An admin"
-    else:
-        out = {"claude": "Claude", "askdnd": "askdnd", "mini": "Mac Mini"}.get(actor, actor or "Someone")
-    if said is not None:
-        said[actor] = out
-    return out
+    return views.who_of(db, actor, said)
 
 
 # ------------------------------------------------------------------ the pages
@@ -626,10 +618,9 @@ def lane_rule_window(request: Request, key: str, db: Session = Depends(get_db)):
         return HTMLResponse("There's no such rule.", status_code=404)
     changes = []
     if r is not None:
-        who: dict = {}
         evs = [e for e in db.scalars(select(FftEvent).where(FftEvent.kind == "lane_rule").order_by(FftEvent.at.desc(), FftEvent.id.desc()).limit(200))
                if (e.data or {}).get("key") == key][:10]
-        changes = [(e, views.event_words(e) + (f" · {e.data['why']}" if (e.data or {}).get("why") else ""), _who(db, e.actor, who)) for e in evs]
+        changes = views.timeline(db, evs, words=lambda e: views.event_words(e) + (f" · {e.data['why']}" if (e.data or {}).get("why") else ""))
     return templates.TemplateResponse(request, "_fft_lane_rule.html", {"r": r, "changes": changes, "lane_said": rules.LANE_SAID})
 
 
@@ -725,14 +716,13 @@ def plan(request: Request, area_id: int, tab: str = "overview", history: int = 0
               if e.thing != "pull" or views.pull_worth_saying(e)]
     questions = list(db.scalars(select(FftQuestion).where(FftQuestion.answered_at.is_(None), FftQuestion.about == "issue",
                                                           FftQuestion.about_id.in_([i.id for i in issues] or [0]))))
-    who: dict = {}
     order = _above(db)
     at = order.index(a.id) + 1 if a.id in order else 0
     db.commit()
     return templates.TemplateResponse(request, "fft_plan.html", {
         "a": a, "item": db.get(FftItem, a.item_id), "row": row, "col": on_board(board(db)).get(f"a{a.id}"), "tab": tab, "tabs": PLAN_TABS, "issues": shown_issues, "closed_issues": closed_issues,
         "open_n": sum(1 for i in issues if i.state != "closed"), "checks": now_, "before": before, "now_n": len(now_), "devices": devices, "device_name": DEVICE_NAME,
-        "events": [(e, views.event_words(e), _who(db, e.actor, who)) for e in events], "questions": questions,
+        "events": events, "timeline": views.timeline(db, events), "questions": questions,
         "issue_word": views.ISSUE_WORD, "closed_word": views.CLOSED_WORD, "lane_said": rules.LANE_SAID, "lanes": rules.LANES,
         "at": at, "of": len(order), "paths": {i.id: taxonomy.path(i.feature) for i in issues},
         "turns": {i.id: views.turn_pill(*views.issue_turn(db, i)) for i in issues if i.state != "closed"},

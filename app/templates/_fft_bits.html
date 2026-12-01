@@ -34,9 +34,9 @@
 {%- endmacro %}
 
 {# An issue's history, a folded section (screen 13; Brett's pick A): every change, newest first. #}
-{% macro history(events) -%}
+{% macro history(events, rows) -%}
 {% if events %}<details class="rd-sec rd-sec-fold fft-history" data-history data-sec="history"><summary class="rd-sec-h"><h3 class="rd-sec-label">History</h3>{{ count_pill(events | length) }}<span class="rd-sec-show note">Show</span></summary>
-  <div class="rd-sec-in"><ol class="tl">{% for e in events %}<li><span>{{ event_words(e) }}</span> <span class="note tl-when"><time datetime="{{ e.at.isoformat() }}" data-clock="date">{{ e.at | ago }}</time></span></li>{% endfor %}</ol></div></details>{% endif %}
+  <div class="rd-sec-in">{{ timeline(rows, TIMELINE_KINDS, "issue-tl") }}</div></details>{% endif %}
 {%- endmacro %}
 
 {# A question Claude asked about the issue, in its conversation (Brett, Nov 17: "this should also have been added to the
@@ -119,20 +119,22 @@
 </form>
 {%- endmacro %}
 
-
-{# The one timeline (Brett's pick B on docs/mockups/timeline/, Dec 1): a line with a mark for who acted (you, or Claude),
-   the time at the right, grouped by day, the same minute and person folded; search and filters on the list machinery.
-   `rows`: dicts with at, mine, who, words, kind, day, event, more (roadmap_page.fold_events). #}
+{# The one timeline (Brett's pick B on docs/mockups/timeline/, Dec 1; Design system › Timeline): a line with a mark for who
+   acted (a person amber, Claude and askdnd violet), the time at the right, grouped by day, what the same one did in the same
+   minute folded into one line. Search past 8 lines and filters when it holds more than one kind ("where helpful"), on the
+   list machinery. `rows`: dicts with at, mine, who, words, kind, day, event, and maybe more, struck (views.timeline). #}
 {% macro timeline(rows, kinds, key) -%}
+{%- set present = [] %}{% for k, label in kinds if rows | selectattr("kind", "equalto", k) | list %}{% set _ = present.append((k, label)) %}{% endfor %}
 <section class="otl" data-timeline data-list="{{ key }}">
-  <div class="row tight otl-tools"><span class="ls-search"><input type="search" placeholder="Search" aria-label="Search the timeline" data-ls-search></span>
-    <span class="rm-hfilters" role="group" aria-label="Show only">{% for k, label in kinds if rows | selectattr("kind", "equalto", k) | list %}<button type="button" class="ls-chip" data-ls-group="kind" data-ls-value="{{ label }}" aria-pressed="false">{{ label }}</button>{% endfor %}</span></div>
+  {% if rows | length > 8 or present | length > 1 %}<div class="row tight otl-tools">{% if rows | length > 8 %}<span class="ls-search"><input type="search" placeholder="Search" aria-label="Search the timeline" data-ls-search></span>{% endif %}
+    {% if present | length > 1 %}<span class="rm-hfilters" role="group" aria-label="Show only">{% for k, label in present %}<button type="button" class="ls-chip" data-ls-group="kind" data-ls-value="{{ label }}" aria-pressed="false">{{ label }}</button>{% endfor %}</span>{% endif %}</div>{% endif %}
   <div data-ls-rows>{% set day = namespace(v="") %}{% for r in rows %}
     {% if r.day != day.v %}{% set day.v = r.day %}<p class="rm-hday">{{ r.day }}</p>{% endif %}
     <div class="otl-ev" data-ls-row data-event="{{ r.event }}" data-f='{{ {"kind": (kinds | selectattr(0, "equalto", r.kind) | map(attribute=1) | first) or ""} | tojson }}'>
       <span class="otl-mark {{ 'you' if r.mine else 'claude' }}" title="{{ r.who }}" aria-label="{{ r.who }}">{{ (r.who or "?")[:1] }}</span>
-      <span class="otl-words">{{ r.words }}{% if r.more %} <span class="note">and {{ r.more }} more</span>{% endif %}</span>
+      <span class="otl-words">{% if r.struck %}<s>{{ r.words }}</s> · {{ r.struck }}{% else %}{{ r.words }}{% endif %}{% if r.more %} <span class="note">and {{ r.more }} more</span>{% endif %}</span>
       <time class="otl-when" datetime="{{ r.at.isoformat() }}">{{ r.at | clock }}</time></div>
   {% else %}{{ empty_state("Nothing has happened yet.") }}{% endfor %}</div>
+  {% if rows | length > 8 %}<p class="note" data-ls-empty hidden>Nothing matches.</p>{% endif %}
 </section>
 {%- endmacro %}

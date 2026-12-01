@@ -40,9 +40,8 @@ Brett went with the recommendation, A: 14px body, 13px meta, 12px labels, 20px t
 Done on `a35-roadmap-review` (pull request 613): five tabs, ID tag, no crumb, Details behind i, Why and Decided on
 Activity; Build one list (plan on its step, Brett's steps done in For you, For you's Done); Evidence before and after;
 the Roadmap list's ID, Item, Stage, Who, Next; decisions in regular weight; the one timeline (`_fft_bits.html`
-`timeline`, `roadmap_page.fold_events`) on Activity; Backstage at 14px with steps-of-4 spacing.
-Left: the one timeline on an issue's conversation, a plan's Timeline and a check's tries (the old `.tl` in app.css);
-the Mockups tab's version, picks and comment count per mockup; the layout tests at laptop widths and visual_compare on
+`timeline`, `views.timeline`) on Activity, an issue's History, a plan's Timeline, a check's tries and a lane rule's changes, and in the Design system (Brett: "the timeline should go into the design system"); Backstage at 14px with steps-of-4 spacing.
+Left: the Mockups tab's version, picks and comment count per mockup; the layout tests at laptop widths and visual_compare on
 the new type scale; both reviews; a local look on real data (`scripts/pull_beta.sh` from the main checkout, then
 `alembic upgrade head` from the worktree; preview "web-a35" on 8006 needs its launch.json entry again); Brett's local
 try (Careful); merge; deploy_check; Roadmap item 55's steps 160 and 161 ticked and its result written.

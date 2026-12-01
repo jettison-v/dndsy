@@ -6,7 +6,7 @@
 {% from "_admin_bits.html" import state_word, state_line, more_menu, rd_section, kind_word %}
 {% from "_lists.html" import empty_state, count_pill %}
 {% from "_check_steps.html" import walkthrough, goal %}
-{% from "_fft_bits.html" import report, convo_line, history, asked_bub, its_checks, page_answers, plan_facts with context %}
+{% from "_fft_bits.html" import report, convo_line, history, asked_bub, its_checks, page_answers, plan_facts, timeline with context %}
 {% if picked.kind == "check" %}{% set c = picked.c %}{% set v = picked.v %}
 {# ---- a check (screens 1, 4, 7) #}
 <article class="reader-article fb-read" data-fft-check="{{ c.id }}" data-state="{{ picked.state.state }}">
@@ -41,7 +41,7 @@
     {% if v %}{{ walkthrough({"id": c.id, "steps": picked.steps}) }}{% endif %}
     {% if v and v.expect %}<div class="cc-exp"><b>You should see</b>{{ v.expect }}</div>{% endif %}{% endcall %}
   <details class="fold fft-history" data-history><summary class="note">History · every try, fix and change</summary>
-    <ol class="tl fft-tl">{% for h in picked.history %}<li class="tl-{{ h.tone }}"><span>{% if h.struck %}<s>{{ h.line }}</s> · {{ h.replaced }}{% else %}{{ h.line }}{% if h.why %}: {{ h.why }}{% endif %}{% endif %}</span> <span class="note tl-when"><time datetime="{{ h.at.isoformat() }}" data-clock="date">{{ h.at | ago }}</time></span></li>{% endfor %}</ol></details>
+    {{ timeline(picked.history, TIMELINE_KINDS, "check-tl") }}</details>
 </article>
 
 {% elif picked.kind == "question" %}{% set q = picked.q %}
@@ -174,7 +174,7 @@
   </form>
   {% endif %}
   {% endcall %}
-  {{ history(v.events) }}
+  {{ history(v.events, v.timeline) }}
 </article>
 
 {% elif picked.kind == "idea" %}{% set d = picked.d %}

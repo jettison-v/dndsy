@@ -5,6 +5,7 @@
 {% from "_window.html" import window %}
 {% from "_form_bits.html" import field, pick_chips %}
 {% from "_admin_bits.html" import rd_section %}
+{% from "_fft_bits.html" import timeline with context %}
 {% set w_foot %}<button class="btn primary" type="submit" data-do="lane-rule-save">{{ "Save" if r else "Add the rule" }}</button><button class="btn link peek-close" type="button">Cancel</button>
   {%- if r %}<button class="btn link danger end" type="submit" name="do" value="remove" formnovalidate data-do="lane-rule-remove" data-confirm="Remove “{{ r.name }}”? Plans its files would raise aren't moved; History keeps the rule.">Remove</button>{% endif %}{% endset %}
 {% set w_head %} data-lane-rule="{{ r.key if r else 'new' }}"{% endset %}
@@ -18,6 +19,6 @@
   {% call field("On", tag="div", key="on") %}<label class="check"><input type="checkbox" name="on" value="1"{% if not r or r.on %} checked{% endif %}> Pick lanes by this rule</label>{% endcall %}
   {% call field("Why", help="Optional, kept in its History.", key="why") %}<input name="why" maxlength="300">{% endcall %}
   {% if r %}{% call rd_section("Its changes", count=changes | length, attrs=' data-lane-rule-history') %}
-    {% if changes %}<ol class="tl fft-tl">{% for e, words, who in changes %}<li><span>{{ who }}: {{ words }}</span> <span class="note tl-when"><time datetime="{{ e.at.isoformat() }}" data-clock="date">{{ e.at | ago }}</time></span></li>{% endfor %}</ol>
+    {% if changes %}{{ timeline(changes, TIMELINE_KINDS, "rule-tl") }}
     {% else %}<p class="note">None yet: it's as askdnd started.</p>{% endif %}{% endcall %}{% endif %}
 {% endcall %}

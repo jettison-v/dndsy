@@ -184,7 +184,6 @@
 
   </div>
 
-
   <div id="t-build" role="tabpanel" class="rm-build"{% if tab != "build" %} hidden{% endif %}>{# (one column: steps by whose, the next one marked in its list, then the plans: Brett's pick 1A on round 3, docs/mockups/roadmap-item-round-3/) #}
     {% set open_steps = steps | rejectattr("done_at") | list %}{% set finished = steps | selectattr("done_at") | list %}{% set first = open_steps | first %}
     <section class="rm-sect" data-steps>

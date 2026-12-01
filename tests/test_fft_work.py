@@ -7,7 +7,7 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app import config
 from app.db import get_db
@@ -126,7 +126,10 @@ def test_a_plans_page_has_its_issues_test_round_and_timeline(db, admin):
     assert work_page.listed_keys(db, f"round:{battle.id}:passed") == [f"c{passed_before.id}"]
     assert work_page.listed_keys(db, f"plan:{battle.id}:closed") == [f"i{old.id}"]
     timeline = admin.get(f"/manage/work/{battle.id}?tab=timeline").text
-    assert "data-timeline" in timeline and f"Issue {old.id}: To fix → Closed" in timeline
+    assert "data-timeline" in timeline and 'data-list="plan-tl"' in timeline  # (the one timeline: Brett's pick B, Dec 1)
+    assert re.search(r"and \d+ more", timeline)  # (Claude's changes in the same minute fold into one line)
+    rows = views.timeline(db, [e for e in db.scalars(select(FftEvent).where(FftEvent.area_id == battle.id))])
+    assert sum(1 + r.get("more", 0) for r in rows) == db.scalar(select(func.count()).select_from(FftEvent).where(FftEvent.area_id == battle.id))
     assert admin.get("/manage/work/999999").status_code == 404
 
 

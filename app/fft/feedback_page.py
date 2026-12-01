@@ -212,7 +212,7 @@ def issue_view(db: Session, issue: FftIssue, viewer_id: int | None) -> dict:
             "area": db.get(FftArea, issue.area_id) if issue.area_id else None, "feature": taxonomy.feature(issue.feature),
             "pa": taxonomy.area(taxonomy.feature(issue.feature).area) if taxonomy.feature(issue.feature) else None, "notes": [note_view(db, n, viewer_id) for n in notes],
             "senders": senders(notes), "lines": list(db.scalars(select(FftLine).where(FftLine.issue_id == issue.id).order_by(FftLine.id))),
-            "may_merge": rules.may_merge(db, issue), "events": events, "listening": views.listening(db),
+            "may_merge": rules.may_merge(db, issue), "events": events, "timeline": views.timeline(db, events), "listening": views.listening(db),
             "checks": views.issue_checks(db, issue), "found": found_on_checks(db, issue), **new_since(db, issue, viewer_id, asked)}
 
 
@@ -569,6 +569,7 @@ def line_approve(request: Request, line_id: int, do: str = Form(""), db: Session
 
 
 templates.env.globals["event_words"] = views.event_words
+templates.env.globals["TIMELINE_KINDS"] = views.TIMELINE_KINDS
 templates.env.globals["talk"] = views.talk
 templates.env.filters["local_href"] = views.local_href
 templates.env.filters["note_title"] = views.title_of

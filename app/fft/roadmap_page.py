@@ -81,19 +81,6 @@ def row(db: Session, it: FftItem) -> dict:
             "next": nxt, "last": last, "status": it.status, "owed": owed, "since": since, "unsent": rules.unsent(db, it)}
 
 
-def fold_events(rows: list[dict]) -> list[dict]:
-    """The one timeline's rows (Brett's pick B on docs/mockups/timeline/, Dec 1), newest first: events by the same person in
-    the same minute fold into one, saying how many more it holds."""
-    out: list[dict] = []
-    for r in rows:
-        last = out[-1] if out else None
-        if last and last["mine"] == r["mine"] and last["who"] == r["who"] and last["at"].replace(second=0, microsecond=0) == r["at"].replace(second=0, microsecond=0):
-            last["more"] = last.get("more", 0) + 1
-            continue
-        out.append(dict(r))
-    return out
-
-
 def product_areas(db: Session, it: FftItem) -> list[str]:
     """The Product Areas an item's work touches: the Features of the issues in its plans (Roadmap item 55, piece 3)."""
     keys: list[str] = []
@@ -250,22 +237,12 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
     who: dict = {}
     so_far = None if it.section == "not_doing" else rules.usage_shares(db).get(it.id)
     estimate = rules.usage_estimate(db, it.size) if it.size and it.section in rules.ROADMAP_SECTIONS else None
-    from datetime import timedelta
-
-    from app import config
-
-    today = config.table_today()
-
-    def day(at) -> str:  # (History groups by the table's day: Brett's pick)
-        d = at.astimezone(config.TABLE_TIME).date()
-        return "Today" if d == today else "Yesterday" if d == today - timedelta(days=1) else f"{d:%b} {d.day}"
     import re
 
     own = re.compile(rf"^(Roadmap item|R){it.id}:\s*")  # (on its own page, its name needn't open every line)
-    ev_rows = [(e, own.sub("", views.event_words(e)), work_page._who(db, e.actor, who), next((k for k, kinds in HISTORY.items() if e.kind in kinds), "other"), day(e.at))
-               for e in events]
-    timeline = fold_events([{"at": e.at, "mine": (e.actor or "").startswith("user:"), "who": w, "words": words, "kind": kind, "day": d, "event": e.kind}
-                            for e, words, w, kind, d in ev_rows])  # (the one timeline, Brett's pick B, same minute and person folded: Dec 1)
+    ev_rows = [(e, own.sub("", views.event_words(e)), work_page._who(db, e.actor, who)) for e in events]
+    timeline = views.timeline(db, events, kind_of=lambda k: next((x for x, kinds in HISTORY.items() if k in kinds), "other"),
+                              words=lambda e: own.sub("", views.event_words(e)))  # (the one timeline, Brett's pick B: Dec 1)
     decided = [d for d in rules.decisions(db, it, open_only=False) if d.answered_at is not None]
     from app.fft import host
     from app.fft.host import documents as _docs
@@ -289,14 +266,14 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
     db.commit()
     return templates.TemplateResponse(request, "fft_roadmap_item.html", {
         "decisions": rules.decisions(db, it) if it.section in rules.ROADMAP_SECTIONS else [], "decided": decided,
-        "timeline": timeline, "history": ev_rows, "history_counts": {k: sum(1 for x in ev_rows if x[3] == k) for k in HISTORY},
+        "timeline": timeline, "history": ev_rows,
         "docs": {d.doc_path: views.doc_of(d.doc_path) for d in decided + rules.decisions(db, it) if d.doc_path},
         "usage": {"so_far": so_far, "estimate": estimate} if so_far is not None or estimate else None,
         "it": it, "r": r, "tab": tab, "tabs": TABS, "scopes": scopes, "shown": shown, "latest": latest,
         "line_comments": lines if shown is latest else {}, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "on_lines_ids": on_lines_ids, "replies": replies, "resolved": resolved, "fresh": fresh, "seen": seen, "margin": margin, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": waits,
         "open": it.section in rules.ROADMAP_SECTIONS,
         "adds": adds, "steps": steps, "plans": plans, "pages": pages(db, it), "page_answers": page_answers(db, it), "section_said": SECTION_SAID, "sections": rules.ROADMAP_SECTIONS,
-        "events": [x[:3] for x in ev_rows],
+        "events": ev_rows,
         "use": evidence_use, "plan_pulls": plan_pulls, "lane_said": rules.LANE_SAID, "with_links": documents_with_links,
         "review": {"comments": len(draft_comments), "answers": len(draft_answers)} if it.review_at else None,
         "toast": request.session.pop("toast", None)})

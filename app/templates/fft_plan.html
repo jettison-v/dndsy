@@ -2,7 +2,7 @@
 {% from "_admin_bits.html" import state_word, kind_word %}
 {% from "_tables.html" import table_box %}
 {% from "_lists.html" import empty_state, count_pill %}
-{% from "_fft_bits.html" import plan_facts with context %}
+{% from "_fft_bits.html" import plan_facts, timeline as timeline_box with context %}
 {% block title %}{{ a.title }} · Development · Backstage · askdnd{% endblock %}
 {% block content %}
 {# A plan's page (app/fft/work_page.py `plan`; The Work Pages, Nov 20): everything of its batch. Overview (its stage, lane,
@@ -68,11 +68,10 @@
   {% endcall %}
 
   {% else %}
-  {% call table_box("timeline", "Timeline", events | length, "", [("When", "dt-w3"), ("Who", "dt-w2"), ("What", "")], "Nothing has happened in this plan yet.", attrs=' data-timeline' | safe) %}
-    {% for e, words, who in events %}
-      <tr data-event="{{ e.kind }}"><td><time datetime="{{ e.at.isoformat() }}" data-clock="ago">{{ e.at | ago }}</time></td><td>{{ who }}</td><td class="dt-title">{{ words }}</td></tr>
-    {% endfor %}
-  {% endcall %}
+  <section class="tbx{{ ' is-empty' if not events }}" data-table="timeline" aria-labelledby="tbx-h-timeline">
+    <header class="tbx-head"><h2 class="tbx-name" id="tbx-h-timeline">Timeline{{ count_pill(events | length) }}</h2></header>
+    {% if events %}{{ timeline_box(timeline, TIMELINE_KINDS, "plan-tl") }}{% else %}<div class="tbx-empty">{{ empty_state("Nothing has happened in this plan yet.") }}</div>{% endif %}
+  </section>{# (the one timeline, Brett's pick B, Dec 1: who acted, folded by the minute, with search and filters) #}
   {% endif %}
 </main>
 {% endblock %}
