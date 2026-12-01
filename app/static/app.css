@@ -1836,7 +1836,7 @@ label.rm-opt { position: relative; }
 .rm-ev-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3); align-items: baseline; padding: var(--sp-2) var(--sp-1); border-bottom: 1px solid var(--line-soft); }
 .rm-step-sub { display: block; color: var(--muted); font-size: var(--fs-sm); }
 .rm-box.yours { border-style: dashed; }
-.rm-idtag .dt-id, .rm-idtag { font: 500 0.6em/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--faint); vertical-align: 0.25em; margin-right: var(--sp-2); }  /* (the ID set apart from the title: Brett, Dec 1) */
+.rm-idtag .dt-id, .rm-idtag { font: 500 0.6em/1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: .02em; color: var(--faint); vertical-align: 0.25em; margin-right: var(--sp-2); }  /* (the ID set apart from the title: Brett, Dec 1) */
 .rm-info { display: inline-block; position: relative; vertical-align: 0.2em; }
 .rm-info > summary { list-style: none; cursor: pointer; width: 22px; height: 22px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); font: 500 var(--fs-xs)/1 var(--sans); }
 .rm-info > summary::-webkit-details-marker { display: none; }
