@@ -325,13 +325,15 @@ def for_you(db: Session, device: str) -> list[dict]:
         n = rules.unsent(db, it)
         ds = rules.decisions(db, it)
         waits = rules.waits_on_brett(sc)
-        steps = db.scalar(select(func.count(FftStep.id)).where(FftStep.item_id == it.id, FftStep.whose == "brett", FftStep.done_at.is_(None))) or 0
+        mine = db.scalar(select(FftStep).where(FftStep.item_id == it.id, FftStep.whose == "brett", FftStep.done_at.is_(None)).order_by(FftStep.place, FftStep.id))
+        steps = 1 if mine else 0
         owes = [f"{len(ds)} decision{'s' if len(ds) != 1 else ''}" if ds else "", f"OK scope v{sc.version}" if waits else "",
                 f"{n} draft{'s' if n != 1 else ''} unsent" if n else "", "step" if (steps or it.next_whose == "brett") and not (ds or waits or n) else ""]
         if any(owes):  # (one row per item, everything it owes you: Roadmap item 55, piece 3, Brett's pick 5A on docs/mockups/roadmap-item-page-2/)
             put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "scope" if ds or waits or n else "roadmap",
                                                 "sub": " · ".join(x for x in owes if x) if (ds or waits or n) else (it.next_step or "Its next step is yours"),
-                                                "unsent": n, "decisions": len(ds), "from": it.section.capitalize()})
+                                                "unsent": n, "decisions": len(ds), "from": it.section.capitalize(),
+                                                "step": mine.id if mine and not (ds or waits or n) else None, "item": it.id})
     return sorted((groups[k] for k in order), key=lambda g: SECTION_ORDER[g["section"]])  # (in the page's order: ↑ ↓ follow it)
 
 

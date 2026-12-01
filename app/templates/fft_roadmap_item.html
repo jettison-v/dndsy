@@ -193,27 +193,17 @@
       {% if mine %}<h3 class="plabel">{{ label }} <span class="note">· {{ mine | length }}</span></h3>
       <ol class="rm-steps" data-whose-group="{{ whose }}">{% for s in mine %}
         <li class="rm-step{{ ' next' if first and s.id == first.id }}" data-step="{{ s.id }}" data-whose="{{ s.whose }}">
-          {% if s.whose == "brett" %}<form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="tick"><input type="hidden" name="step" value="{{ s.id }}"><button class="rm-box" type="submit" aria-pressed="false" aria-label="Done: {{ s.text }}" data-do="tick"></button></form>
-          {% else %}<span class="rm-dot" aria-hidden="true"></span>{% endif %}
-          <span class="rm-step-text">{{ with_links(s.text) }}</span>
+          {% if s.whose == "brett" %}<span class="rm-box yours" aria-hidden="true"></span>{% else %}<span class="rm-dot" aria-hidden="true"></span>{% endif %}
+          <span class="rm-step-text">{{ with_links(s.text) }}
+            {% if s.whose == "brett" %}<span class="rm-step-sub" data-done-in="for-you">Yours: you mark it done in <a href="/manage/for-you">For you</a></span>{# (one place to act: Brett, Dec 1) #}
+            {% elif first and s.id == first.id and plans %}{% set p = plans | first %}<span class="rm-step-sub" data-plan="{{ p.a.id }}"><a href="/manage/work/{{ p.a.id }}">Its plan</a>{% if plan_pulls.get(p.a.id) %} · pull requests {{ plan_pulls.get(p.a.id) }}{% endif %}{% if p.checks %} · checks {{ p.passed }} of {{ p.checks }} passed{% endif %}</span>{% endif %}{# (the plan is how this step is built: on the step, no table of its own; Brett, Dec 1) #}</span>
           {% if first and s.id == first.id %}{{ state_word("Next", "ask" if s.whose == "brett" else "claude", ' data-next-step="' ~ s.id ~ '"') }}{% endif %}
         </li>{% endfor %}</ol>{% endif %}{% endfor %}
       {% if finished %}<details class="rm-done-steps"><summary class="note">Done · {{ finished | length }}</summary><ol class="rm-steps">{% for s in finished %}
-        <li class="rm-step done" data-step="{{ s.id }}" data-whose="{{ s.whose }}">{% if s.whose == "brett" %}<form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="untick"><input type="hidden" name="step" value="{{ s.id }}"><button class="rm-box" type="submit" aria-pressed="true" aria-label="Not done: {{ s.text }}" data-do="untick">✓</button></form>{% else %}<span class="rm-box" aria-hidden="true">✓</span>{% endif %}<span class="rm-step-text">{{ with_links(s.text) }}</span></li>{% endfor %}</ol></details>{% endif %}
+        <li class="rm-step done" data-step="{{ s.id }}" data-whose="{{ s.whose }}"><span class="rm-box" aria-hidden="true">✓</span><span class="rm-step-text">{{ with_links(s.text) }}</span></li>{% endfor %}</ol></details>{% endif %}
       {% if not steps %}{{ empty_state("Steps come from the scope once you've said it looks right.") }}{% endif %}
     </section>
-    {% if plans %}<section class="rm-sect" data-plans>
-      <h3 class="plabel">Plans <span class="note">· {{ plans | length }}</span></h3>
-      {% if plans %}<div class="rm-plans">
-        <div class="rm-plan-row rm-plan-head" aria-hidden="true"><span>Plan</span><span>Lane</span><span>Fixed</span><span>Pull requests</span><span>Checks</span></div>
-        {% for p in plans %}<div class="rm-plan-row" data-area="{{ p.a.id }}"><span><a href="/manage/work/{{ p.a.id }}"><b>{{ p.a.title }}</b></a> {{ state_word(p.stage_said[0], p.stage_said[1]) }}</span>
-          <span>{{ state_word(lane_said[p.lane], "quiet") if p.lane else "—" }}</span>
-          <span data-label="Fixed">{% if p.issues %}{{ p.fixed }} of {{ p.issues }}{% else %}—{% endif %}</span>
-          <span data-label="Pull requests">{{ plan_pulls.get(p.a.id) or "—" }}</span>
-          <span data-label="Checks">{% if p.checks %}{{ p.passed }} of {{ p.checks }} passed{% else %}—{% endif %}</span></div>{% endfor %}
-      </div>
-      {% endif %}
-    </section>{% endif %}{# (none yet: nothing shown, the fresh-eyes pass) #}
+
   </div>
 
   <div id="t-mockups" role="tabpanel"{% if tab != "mockups" %} hidden{% endif %}>

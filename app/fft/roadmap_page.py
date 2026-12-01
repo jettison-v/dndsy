@@ -351,7 +351,7 @@ def change(request: Request, item_id: int, do: str = Form(...), words: str = For
                 raise HTTPException(404)
             rules.tick_step(db, actor, st, do == "tick")
             said = "Done" if do == "tick" else "Not done after all"
-            back += "?tab=steps"
+            back = "/manage/for-you" if asked == "/manage/for-you" else back + "?tab=build"  # (your step's Done is pressed in For you: back there; Brett, Dec 1)
         elif do in ("scope_it", "not_now"):  # (Scope it, Brett's pick Nov 21: first in Claude's queue, or back)
             rules.ask_scope(db, actor, it, do == "scope_it")
             said = "First in Claude's queue: its scope comes to For you for your OK" if do == "scope_it" else "Back in its place: Claude scopes it when it's next"

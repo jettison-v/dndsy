@@ -773,3 +773,22 @@ def test_for_you_is_one_row_per_item_and_the_roadmap_says_whose_turn_and_the_tab
     assert ">1<" in use  # (the table's one use of Battle)
     ev = admin.get(f"/manage/roadmap/{it.id}?tab=evidence").text
     assert "data-table-use" in ev and "Hit points 1" in ev
+
+
+def test_your_roadmap_step_is_marked_done_in_for_you_not_on_build(db, admin):
+    """Brett, Dec 1 (The Roadmap Module): one place to act. Build shows his step as his, to mark done in For you; For
+    you's row for the item has its Done, which ticks the step and comes back to For you."""
+    from app.fft.models import FftStep
+
+    it = _scoped(db)
+    rules.agree_scope(db, "user:1", it)
+    st = rules.add_step(db, "claude", it, "Buy the domain", whose="brett")
+    db.commit()
+    build = admin.get(f"/manage/roadmap/{it.id}?tab=build").text
+    assert 'data-done-in="for-you"' in build and 'data-do="tick"' not in build
+    page = admin.get("/manage/for-you").text
+    assert f'data-row="r{it.id}"' in page and 'data-do="step-done"' in page
+    r = admin.post(f"/manage/roadmap/{it.id}", data={"do": "tick", "step": st.id, "back": "/manage/for-you"}, follow_redirects=False)
+    assert r.headers["location"] == "/manage/for-you"
+    db.expire_all()
+    assert db.get(FftStep, st.id).done_at is not None
