@@ -1,5 +1,27 @@
 [
  {
+  "title": "Roadmap item 55: aligned to The Roadmap Module",
+  "kind": "plan",
+  "status": "Building",
+  "state": "building",
+  "date": "Dec 1",
+  "what": "How pull request 613 is changed to match The Roadmap Module mockup and Brett's 10 comments on it: the item page, the Roadmap list, For you, text and spacing.",
+  "line": "The Roadmap item page's build, aligned to its mockup",
+  "source": "docs/plans/2026-12-01-roadmap-module-align.md",
+  "link": ""
+ },
+ {
+  "title": "One Timeline",
+  "kind": "design",
+  "status": "Your pick",
+  "state": "waiting",
+  "date": "Dec 1",
+  "what": "Roadmap item 55: the one timeline askdnd's histories would share, drawn three ways (a log, a line with who, what was said in line) in the four places it appears: a Roadmap item's Activity, an issue's conversation, a plan in Development, a check's tries; real events.",
+  "line": "One timeline in every place, three ways",
+  "source": "docs/mockups/timeline/index.html",
+  "link": "https://claude.ai/artifact/SWmBfECzbQdaKZLjMgJf24"
+ },
+ {
   "title": "The Roadmap Module",
   "kind": "design",
   "status": "Your comments",

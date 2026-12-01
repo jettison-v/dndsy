@@ -1,0 +1,242 @@
+<title>One Timeline</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* The Roadmap module as one working mockup: askdnd's dark Backstage, today's real data, every part of the module,
+   with switches for text size and spacing. Mockup controls sit above the app, set apart by a dashed edge. */
+:root {
+  --bg: #15171a; --surface: #1f2226; --surface-2: #272b30; --surface-3: #30353b; --line: #34383e; --line-soft: #2a2e34; --line-strong: #4a4f57;
+  --chrome: #0f1113; --text: #ebe7df; --strong: #ffffff; --muted: #a29d93; --faint: #8a857c; --link: #f08a8a;
+  --red-btn: #d64545; --green: #5bbf7f; --amber: #e8b34b; --amber-soft: rgba(232,179,75,.14); --violet: #b9a3e3; --violet-soft: rgba(185,163,227,.14);
+  --blue: #7ea6e0; --blue-soft: rgba(126,166,224,.15);
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+.wrap { max-width: 1480px; margin: 0 auto; padding-block: 20px 60px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px; }
+button { font: inherit; color: inherit; }
+a { color: var(--link); }
+
+/* the mockup's own controls */
+.ctl { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; font-size: 13px; color: var(--muted); }
+.ctl h1 { font-size: 15px; margin: 0; color: var(--strong); font-weight: 600; }
+.seg { display: inline-flex; gap: 2px; align-items: center; }
+.seg > span { margin-right: 6px; }
+.seg button { border: 1px solid var(--line); background: none; padding: 3px 9px; border-radius: 6px; cursor: pointer; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); color: var(--strong); }
+.ctl .hint { flex-basis: 100%; font-size: 12.5px; }
+
+/* askdnd, with the text and spacing the switches choose */
+.app { --t-body: 14px; --t-read: 14px; --t-meta: 13px; --t-small: 12px; --t-title: 20px; --t-head: 15px; --g1: 4px; --g2: 8px; --g3: 12px; --g4: 20px;
+  border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; background: var(--bg); font-size: var(--t-body); }
+.app.tb { --t-body: 13.5px; --t-read: 13.5px; --t-meta: 12px; --t-small: 12px; --t-title: 22px; --t-head: 16px; }
+.app.tt { --t-body: 13.5px; --t-read: 15px; --t-meta: 11.5px; --t-small: 12.5px; --t-title: 22px; --t-head: 13.5px; }
+.app.roomy { --g1: 6px; --g2: 10px; --g3: 16px; --g4: 28px; }
+.bar { display: flex; align-items: center; gap: 16px; background: var(--chrome); border-bottom: 2px solid var(--red-btn); padding: 9px 16px; font-size: 13px; color: var(--muted); }
+.bar .logo { width: 22px; height: 22px; border-radius: 6px; background: var(--red-btn); }
+.bar b { color: var(--strong); }
+.bar .sp { flex: 1; }
+.bar .av { width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); display: grid; place-items: center; color: var(--strong); font-weight: 600; font-size: 12px; }
+.shell { display: grid; grid-template-columns: 180px minmax(0, 1fr); min-height: 720px; }
+.side { border-right: 1px solid var(--line-soft); padding: 14px 10px; display: grid; gap: 2px; align-content: start; font-size: 13px; color: var(--muted); }
+.side .h { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding: 12px 9px 4px; }
+.side a { color: inherit; text-decoration: none; padding: 5px 9px; border-radius: 7px; display: flex; justify-content: space-between; cursor: pointer; }
+.side a.on { background: var(--surface-2); color: var(--strong); font-weight: 600; }
+.side i { font-style: normal; background: var(--red-btn); color: #fff; border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 700; }
+.page { padding: var(--g3) 28px 40px; display: grid; gap: var(--g4); align-content: start; min-width: 0; }
+.quiet { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: var(--t-meta); color: var(--faint); }
+.quiet .live { color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.quiet .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.quiet a { color: var(--muted); }
+.title { display: flex; gap: var(--g2); align-items: flex-start; flex-wrap: wrap; }
+.title h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--t-title); line-height: 1.3; font-weight: 600; color: var(--strong); text-wrap: balance; }
+.title h2 .crumb { color: var(--muted); font-weight: 500; }
+.why { color: var(--muted); font-size: var(--t-body); margin: calc(var(--g4) * -0.6) 0 0; }
+.pill { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; font-size: var(--t-small); font-weight: 600; white-space: nowrap; }
+.pill.you { background: var(--amber-soft); color: var(--amber); }
+.pill.cl { background: var(--surface-3); color: var(--muted); }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: var(--t-small); font-weight: 600; cursor: pointer; white-space: nowrap; color: var(--text); }
+.btn.go { background: var(--red-btn); border-color: var(--red-btn); color: #fff; }
+.btn.link { border: 0; background: none; color: var(--link); padding: 0 2px; height: auto; font-weight: 500; }
+.btn.rv { border-color: var(--amber); }
+.btn .n { background: var(--amber); color: #1b1408; border-radius: 999px; padding: 0 6px; font-size: 11px; }
+.needs { border: 1px solid var(--amber); border-radius: 10px; padding: var(--g3) 14px; display: grid; gap: var(--g3); }
+.needs > b { color: var(--amber); font-size: var(--t-head); }
+.dec { display: grid; gap: var(--g2); }
+.dec .q { font-weight: 400; color: var(--strong); }
+.mcard { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); width: fit-content; max-width: 100%; }
+.mcard .thumb { width: 72px; aspect-ratio: 16/10; border-radius: 5px; background: repeating-linear-gradient(135deg, var(--surface-3) 0 6px, var(--surface-2) 6px 12px); flex: none; }
+.mcard div { display: grid; font-size: var(--t-meta); min-width: 0; }
+.mcard b { font-size: var(--t-body); color: var(--strong); }
+.opts { display: flex; gap: var(--g2); flex-wrap: wrap; }
+.opt { border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 11px; background: var(--bg); cursor: pointer; text-align: left; display: grid; max-width: 520px; font-weight: 400; }
+.opt b { font-weight: 400; }
+.opt small { color: var(--muted); font-size: var(--t-small); }
+.opt.sug { border-color: var(--blue); }
+.opt.sug .mine { color: var(--blue); }
+.ok { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.ok b { color: var(--strong); }
+.ok span { color: var(--muted); font-size: var(--t-meta); }
+.tabs { display: flex; gap: var(--g4); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tabs button { background: none; border: 0; padding: var(--g2) 0; color: var(--muted); cursor: pointer; font-size: var(--t-body); }
+.tabs button[aria-selected="true"] { color: var(--strong); box-shadow: inset 0 -2px 0 var(--red-btn); }
+.tabs .c { color: var(--faint); margin-left: 4px; }
+.vbar { display: flex; gap: var(--g3); align-items: baseline; flex-wrap: wrap; font-size: var(--t-meta); color: var(--muted); }
+.vers { display: inline-flex; gap: 4px; }
+.vers button { border: 1px solid var(--line); background: none; border-radius: 6px; padding: 0 7px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.vers button[aria-pressed="true"] { border-color: var(--blue); color: var(--strong); }
+.doc { display: grid; gap: var(--g4); }
+.doc.margin { grid-template-columns: minmax(0, 1fr); }
+.sec { display: grid; gap: var(--g2); }
+.sec h3 { margin: 0; font-size: var(--t-head); font-weight: 600; color: var(--strong); }
+.ln { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--g3) 28px; font-size: var(--t-read); line-height: 1.55; }
+.doc.margin .ln { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+.ln .t { position: relative; padding-left: 16px; }
+.ln .t::before { content: "•"; position: absolute; left: 2px; color: var(--faint); }
+.sec.what .ln .t { padding-left: 0; }
+.sec.what .ln .t::before { content: none; }
+.ln .t .cb { margin-left: 8px; font-size: var(--t-small); color: var(--faint); visibility: hidden; cursor: pointer; }
+.ln:hover .t .cb { visibility: visible; }
+.side-c { display: grid; gap: var(--g2); align-content: start; }
+.cm { border-left: 2px solid var(--line-strong); padding: 2px 0 2px 10px; display: grid; gap: 2px; font-size: var(--t-meta); line-height: 1.45; }
+.cm.draft { border-left-color: var(--amber); }
+.cm .w { color: var(--text); font-size: var(--t-body); }
+.cm .by { color: var(--faint); font-size: var(--t-small); }
+.cm .a { color: var(--muted); }
+.cm .a b { color: var(--text); font-weight: 600; }
+.cm .acts { display: flex; gap: 10px; font-size: var(--t-small); }
+.cm .acts a { color: var(--link); cursor: pointer; }
+.foot { display: flex; gap: var(--g2); align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: var(--g3); }
+.earlier { font-size: var(--t-meta); color: var(--muted); }
+.earlier summary { cursor: pointer; }
+.earlier .cm { margin-top: var(--g2); }
+.rv-wrap { position: relative; }
+.panel { position: absolute; right: 0; top: calc(100% + 6px); width: min(400px, 90vw); z-index: 5; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; padding: 14px; display: grid; gap: 10px; box-shadow: 0 18px 40px rgba(0,0,0,.5); font-size: var(--t-body); }
+.panel .note { color: var(--muted); font-size: var(--t-meta); }
+.box { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-height: 56px; padding: 8px 10px; color: var(--faint); font-size: var(--t-body); }
+.row { display: flex; gap: var(--g2); flex-wrap: wrap; align-items: center; }
+.details { font-size: var(--t-meta); color: var(--muted); }
+.details summary { cursor: pointer; width: fit-content; }
+.details p { margin: 6px 0 0; display: flex; gap: 16px; flex-wrap: wrap; }
+.details b { color: var(--text); font-weight: 500; }
+.list { display: grid; }
+.lrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: var(--g2) 2px; border-bottom: 1px solid var(--line-soft); }
+.lrow .s { color: var(--muted); font-size: var(--t-meta); }
+.steps .lrow { grid-template-columns: 20px minmax(0, 1fr) auto; }
+.tick { width: 15px; height: 15px; border: 1.5px solid var(--line-strong); border-radius: 4px; display: inline-block; transform: translateY(2px); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--violet); display: inline-block; margin-left: 4px; transform: translateY(-1px); }
+.lrow.next { box-shadow: inset 3px 0 0 var(--amber); padding-left: 8px; }
+.lrow.done { color: var(--faint); }
+.grp { font-size: var(--t-small); font-weight: 600; color: var(--faint); padding-top: var(--g3); }
+table.t { width: 100%; border-collapse: collapse; font-size: var(--t-body); }
+table.t th { text-align: left; font-size: var(--t-small); font-weight: 600; color: var(--faint); padding: 0 8px 8px; border-bottom: 1px solid var(--line); }
+table.t td { padding: var(--g2) 8px; border-bottom: 1px solid var(--line-soft); vertical-align: baseline; }
+table.t td.n { color: var(--faint); font-size: var(--t-small); white-space: nowrap; }
+table.t td .s { display: block; color: var(--muted); font-size: var(--t-meta); }
+table.t tr.gr td { font-size: var(--t-small); font-weight: 600; color: var(--faint); padding-top: var(--g3); }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: var(--t-small); background: none; cursor: pointer; color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); color: var(--strong); }
+.card { border: 1px solid var(--line); border-radius: 10px; padding: var(--g3) 14px; display: grid; gap: var(--g2); }
+.card > .h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.card > .h b { font-size: var(--t-head); color: var(--strong); }
+.card > .h span { color: var(--muted); font-size: var(--t-meta); }
+.hday { font-size: var(--t-small); font-weight: 600; color: var(--faint); padding-top: var(--g3); }
+.hrow { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line-soft); font-size: var(--t-meta); }
+.hrow span:first-child { color: var(--faint); font-variant-numeric: tabular-nums; }
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.6); z-index: 8; display: grid; place-items: center; padding: 30px; }
+.mwin { width: min(1100px, 100%); height: min(640px, 100%); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+.mwin .mh { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: var(--t-meta); color: var(--muted); }
+.mwin .mh b { color: var(--strong); font-size: var(--t-body); }
+.mwin .mh .sp { flex: 1; }
+.mwin .mb { display: grid; grid-template-columns: minmax(0, 1fr) 260px; min-height: 0; }
+.mwin .frame { background: repeating-linear-gradient(135deg, #191b1e 0 10px, #1c1f23 10px 20px); display: grid; place-items: center; color: var(--faint); font-size: 13px; text-align: center; padding: 20px; }
+.mwin .rail { border-left: 1px solid var(--line); padding: 12px; display: grid; gap: 10px; align-content: start; overflow: auto; font-size: var(--t-meta); }
+.mwin .mf { border-top: 1px solid var(--line); padding: 10px 14px; display: grid; gap: 8px; background: var(--chrome); }
+.appbox { position: relative; }
+.rid { font: 500 0.78em/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--faint); border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; vertical-align: 0.15em; margin-right: 6px; white-space: nowrap; }
+.info { position: relative; display: inline-block; }
+.info > button { border: 1px solid var(--line); background: none; border-radius: 50%; width: 22px; height: 22px; color: var(--muted); cursor: pointer; font-size: 12px; vertical-align: 0.2em; }
+.info .pop { position: absolute; left: 0; top: 28px; z-index: 6; width: 280px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; font-size: var(--t-meta); font-weight: 400; color: var(--muted); box-shadow: 0 14px 30px rgba(0,0,0,.5); }
+.info .pop b { color: var(--text); font-weight: 500; }
+.tl { display: grid; }
+.tl.b .ev { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 6px 0; position: relative; font-size: var(--t-meta); }
+.tl.b .ev::before { content: ""; position: absolute; left: 10px; top: 24px; bottom: -6px; width: 1px; background: var(--line); }
+.tl.b .ev:last-child::before { content: none; }
+.tl .ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--surface-3); color: var(--muted); }
+.tl .ic.you { background: var(--amber-soft); color: var(--amber); }
+.tl .ic.cl { background: var(--violet-soft); color: var(--violet); }
+.tl .when { color: var(--faint); font-size: var(--t-small); white-space: nowrap; }
+.tl.c .ev { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 6px 0; font-size: var(--t-meta); }
+.tl.c .say { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface); display: grid; gap: 2px; }
+.stages { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--t-meta); color: var(--muted); }
+.stg { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: var(--t-small); font-weight: 600; white-space: nowrap; background: var(--surface-3); color: var(--muted); }
+.stg.you { background: var(--amber-soft); color: var(--amber); }
+.stg.go { background: var(--blue-soft); color: var(--blue); }
+.stg.done { background: rgba(91,191,127,.14); color: var(--green); }
+.grip { color: var(--faint); cursor: grab; letter-spacing: -2px; }
+.prline { display: block; color: var(--muted); font-size: var(--t-meta); }
+.notes { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 12px 16px; font-size: 13px; color: var(--muted); }
+.notes h2 { margin: 0 0 6px; font-size: 14px; color: var(--strong); font-weight: 600; }
+.notes ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.notes b { color: var(--text); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); } .side { display: none; } .doc.margin .ln { grid-template-columns: minmax(0, 1fr); } .mwin .mb { grid-template-columns: minmax(0, 1fr); } .mwin .rail { display: none; } .page { padding-inline: 16px; } }
+</style>
+<style>
+.places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.place { border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); overflow: hidden; display: grid; align-content: start; }
+.place .ph { padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--chrome); display: grid; gap: 2px; }
+.place .ph b { color: var(--strong); font-size: 14px; }
+.place .ph span { color: var(--muted); font-size: 12.5px; }
+.place .pb { padding: 12px 16px 16px; display: grid; gap: 4px; }
+.ev.a { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+.ev.a .when { color: var(--faint); }
+.say .w { color: var(--text); font-size: 14px; }
+.kindtag { font-size: 11px; color: var(--faint); text-transform: lowercase; }
+@media (max-width: 900px) { .places { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<div class="wrap">
+  <div class="ctl" role="group" aria-label="Mockup controls"><h1>One timeline, in every place</h1>
+    <span class="seg" data-ctl="tl"><span>Timeline</span><button data-v="a">A · a log</button><button data-v="b">B · a line with who</button><button data-v="c">C · what was said, in line</button></span>
+    <span class="seg" data-ctl="fold"><span>Same minute, same person</span><button data-v="one">Folded into one</button><button data-v="each">Each on its own</button></span>
+    <p class="hint">The same timeline drawn in the four places askdnd keeps a history: a Roadmap item, an issue's conversation, a plan in Development, and a check's tries. Real events from askdnd.ai (R14's are from this morning). Days group the events; filters (versions, decisions, comments, build) sit above it in each place.</p></div>
+  <div class="places" id="places"></div>
+  <section class="notes"><h2>What each option is for</h2><ul>
+    <li><b>A · a log:</b> one line per event, time then words. The densest; who did it is in the words.</li>
+    <li><b>B · a line with who (my pick):</b> a vertical line with a small mark for who acted (you, amber; Claude, violet), the time at the right. Scans fastest for "what did I do, what did Claude do", and works the same everywhere.</li>
+    <li><b>C · what was said, in line:</b> what someone wrote shows as a card in the line (an issue's conversation, a check's "Something's wrong"); everything else stays one line. Best where words matter, like issues, at the cost of length.</li>
+    <li>Whichever you pick replaces each place's own history today: Activity on an item, the issue's conversation and Timeline, a plan's Timeline, a check's tries.</li></ul></section>
+</div>
+<script>
+const P = {"item": {"label": "A Roadmap item › Activity", "where": "R14 The kit for your next project", "events": [{"day": "Nov 30", "time": "12:50 PM", "who": "claude", "kind": "comment", "text": "Claude answered an addition: in scope"}, {"day": "Nov 30", "time": "12:50 PM", "who": "you", "kind": "comment", "text": "Brett added to it (said in chat)"}, {"day": "Nov 30", "time": "12:17 PM", "who": "claude", "kind": "comment", "text": "Claude answered an addition: in scope"}, {"day": "Nov 30", "time": "12:16 PM", "who": "you", "kind": "comment", "text": "Brett added to it (said in chat)"}, {"day": "Nov 30", "time": "12:10 PM", "who": "claude", "kind": "comment", "text": "Claude answered an addition: in scope"}, {"day": "Nov 30", "time": "12:10 PM", "who": "you", "kind": "comment", "text": "Brett added to it (said in chat)"}, {"day": "Nov 30", "time": "11:56 AM", "who": "claude", "kind": "version", "text": "Claude wrote scope version 5"}, {"day": "Nov 30", "time": "11:56 AM", "who": "claude", "kind": "comment", "text": "Claude answered an addition: in scope"}, {"day": "Nov 30", "time": "11:21 AM", "who": "you", "kind": "comment", "text": "Brett added to it (said in chat)"}, {"day": "Nov 30", "time": "11:20 AM", "who": "claude", "kind": "version", "text": "Claude wrote scope version 4"}, {"day": "Nov 30", "time": "11:20 AM", "who": "claude", "kind": "comment", "text": "Claude answered an addition: in scope"}, {"day": "Nov 30", "time": "11:20 AM", "who": "claude", "kind": "comment", "text": "Claude answered an addition: in scope"}, {"day": "Nov 30", "time": "11:19 AM", "who": "you", "kind": "version", "text": "Brett asked for changes to scope version 3"}, {"day": "Nov 30", "time": "11:19 AM", "who": "you", "kind": "comment", "text": "Brett's 1 comment on its scope"}]}, "issue": {"label": "An issue's conversation (Feedback)", "where": "Issue 311 · Renaming yourself shows at once", "events": [{"day": "Nov 30", "time": "4:12 PM", "who": "you", "kind": "comment", "text": "I had to perform a page refresh for the name to change. It is not a big issue, but I wanted to check if it should be fixed to be dynamic or is that adding unnecessary complexity considering the action will be done so infrequently.", "said": true}, {"day": "Nov 30", "time": "4:20 PM", "who": "claude", "kind": "comment", "text": "Go: it's worth fixing, and it's one line in the way askdnd already does it. Renaming yourself will reload the whole page; renaming anyone else stays a quick redraw.", "said": true}, {"day": "Nov 30", "time": "5:02 PM", "who": "claude", "kind": "build", "text": "Pull request 611 opened: Renaming yourself on Accounts reloads the page"}, {"day": "Nov 30", "time": "5:40 PM", "who": "you", "kind": "build", "text": "Your local try: looks good"}, {"day": "Nov 30", "time": "5:44 PM", "who": "claude", "kind": "comment", "text": "Thanks: merging now that your local try looked good. Check 191 reaches your For you once it's live.", "said": true}, {"day": "Dec 1", "time": "9:10 AM", "who": "claude", "kind": "build", "text": "Live on askdnd.ai"}, {"day": "Dec 1", "time": "10:05 AM", "who": "you", "kind": "decision", "text": "Check 191 passed: closed"}]}, "plan": {"label": "A plan in Development", "where": "Plan 35 · The Roadmap item page", "events": [{"day": "Dec 1", "time": "9:30 AM", "who": "claude", "kind": "build", "text": "Claimed: piece 1"}, {"day": "Dec 1", "time": "11:40 AM", "who": "claude", "kind": "build", "text": "Pull request 612 opened (Careful lane)"}, {"day": "Dec 1", "time": "12:55 PM", "who": "claude", "kind": "build", "text": "Reviews done: 7 findings fixed"}, {"day": "Dec 1", "time": "1:30 PM", "who": "you", "kind": "decision", "text": "Your local try: looks good"}, {"day": "Dec 1", "time": "1:36 PM", "who": "claude", "kind": "build", "text": "Merged; live 1:49 PM"}, {"day": "Dec 1", "time": "2:20 PM", "who": "claude", "kind": "build", "text": "Pull request 613 opened: pieces 2 and 3"}]}, "check": {"label": "A check's tries", "where": "Check 187 · Rename on askdnd.ai", "events": [{"day": "Nov 29", "time": "8:02 PM", "who": "claude", "kind": "build", "text": "Written for issue 311, tried by Claude first: passed"}, {"day": "Nov 30", "time": "9:15 AM", "who": "you", "kind": "decision", "text": "Tried on the laptop: Something's wrong", "said": true, "words": "I had to refresh for the name to change."}, {"day": "Nov 30", "time": "9:16 AM", "who": "claude", "kind": "build", "text": "Became issue 311 with your words"}, {"day": "Dec 1", "time": "10:05 AM", "who": "you", "kind": "decision", "text": "Tried again on the laptop: Passed"}]}};
+const st = { tl: "b", fold: "one" };
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function fold(evs) {
+  if (st.fold !== "one") return evs;
+  const out = [];
+  for (const e of evs) { const last = out[out.length - 1];
+    if (last && !e.said && !last.said && last.day === e.day && last.time === e.time && last.who === e.who) { last.n = (last.n || 1) + 1; continue; }
+    out.push({ ...e }); }
+  return out;
+}
+function draw(p) {
+  let h = "", day = "";
+  for (const e of fold(p.events)) {
+    if (e.day !== day) { day = e.day; h += `<div class="hday">${esc(day)}</div>`; }
+    const more = e.n > 1 ? ` <span class="kindtag">and ${e.n - 1} more</span>` : "";
+    const ic = `<span class="ic ${e.who === "you" ? "you" : "cl"}">${e.who === "you" ? "B" : "C"}</span>`;
+    if (st.tl === "a") h += `<div class="ev a"><span class="when">${esc(e.time)}</span><span>${e.who === "you" ? "You: " : "Claude: "}${esc(e.text)}${e.words ? ` “${esc(e.words)}”` : ""}${more}</span></div>`;
+    else if (st.tl === "b") h += `<div class="ev">${ic}<span>${esc(e.text)}${e.words ? ` <span style="color:var(--muted)">“${esc(e.words)}”</span>` : ""}${more}</span><span class="when">${esc(e.time)}</span></div>`;
+    else h += e.said ? `<div class="ev">${ic}<span class="say"><span style="color:var(--faint);font-size:12px">${e.who === "you" ? "You" : "Claude"} · ${esc(e.time)}</span><span class="w">${esc(e.words || e.text)}</span></span></div>`
+                     : `<div class="ev">${ic}<span style="color:var(--muted)">${esc(e.text)}${more} <span class="when">· ${esc(e.time)}</span></span></div>`;
+  }
+  return `<div class="place"><div class="ph"><b>${esc(p.label)}</b><span>${esc(p.where)}</span></div><div class="pb"><div class="tl ${st.tl}">${h}</div></div></div>`;
+}
+function render() {
+  document.querySelectorAll("[data-ctl]").forEach(g => g.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(st[g.dataset.ctl] === b.dataset.v))));
+  document.getElementById("places").innerHTML = Object.values(P).map(draw).join("");
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-ctl] button"); if (!b) return; st[b.closest("[data-ctl]").dataset.ctl] = b.dataset.v; render(); });
+render();
+</script>

@@ -1,0 +1,38 @@
+# Roadmap item 55: the build aligned to The Roadmap Module mockup
+
+Brett, Dec 1: "we are ready to use this mockup to adjust what has been built so far". The mockup
+(`docs/mockups/roadmap-module/index.html`, https://claude.ai/artifact/DpZG2yTLeF9Wg7h4Z65LVu, v2) is the spec; its
+notes list his 10 comments and what each changed. Built on pull request 613's branch (`a35-roadmap-review`).
+Standing rules for it: show only what the task needs (memory show-only-what-the-task-needs); each comment folded into
+the whole (memory feedback-holistically); nothing asked in Workshop while the Roadmap workflow is worked out in chat.
+
+## The item page
+- Title: the ID as a small muted fixed-width tag (one `id_tag` piece, used everywhere IDs show: Roadmap, For you,
+  issues, checks), the title, an i button opening Details (section, size, waiting since, came from), one whose-turn
+  pill, Your review (when open), New chat, ⋯. No "Roadmap ›" crumb. Why: one line under the title, full width.
+- Needs you: decisions (question in regular weight, mockup card, choices in regular weight, Claude's suggestion marked
+  by a word), then the scope's OK.
+- Tabs: Scope, Mockups, Evidence, Build, Activity (Why's points and Decided move to Activity / under the title).
+- Scope: versions and what changed on one line; the document; comments in the margin only while one is open; earlier
+  versions' comments folded at the end; Scope looks right / Needs changes… at its foot (Your review's panel while a
+  review is open).
+- Mockups: each linked mockup with its version, your picks and comment count; Open shows it large with comments and,
+  for a decision's mockup, the question at its foot.
+- Evidence: before building, the case (who asked, issues it settles, the table's use of what it touches, likely
+  effort from items its size); after launch, how it performs (use, issues and notes since).
+- Build: one list. Steps by whose, the next marked; the plan's pull request and checks on the step that builds it (no
+  separate Plans table); Brett's steps read-only here, "yours: you mark it done in For you".
+- Activity: Decided, then the one timeline (its form from docs/mockups/timeline/, Brett's pick pending).
+
+## The Roadmap list
+Columns: drag handle, ID, Item, Stage (every stage: Idea, Claude scopes it next, Scope: your OK, Claude writes the
+next version, Scope agreed, Building, Paused, Shipped, Not doing), Who (You / Claude), Next. Waiting on me filter.
+Use and Size leave the list (Evidence and Details hold them).
+
+## For you
+Decide: one row per item saying what it owes, opening the item; a Roadmap step of Brett's is marked Done from its row.
+Try stays its own table.
+
+## Text and spacing
+The mockup's switch (A 14/13/12/20, B 13.5/12/16/22, today's). Brett's pick pending; then a Backstage type scale in
+the design system, every Global page at once.
