@@ -1,0 +1,402 @@
+<title>A Roadmap Item's Page</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* askdnd's mockups: dark, in askdnd's own tokens; laptop first, one column on a phone. Roadmap item 55: Brett's eight
+   notes on a Roadmap item's page, Dec 1 (issues 303 to 310), drawn as one page. */
+:root {
+  --bg: #15171a; --surface: #1f2226; --surface-2: #272b30; --surface-3: #30353b; --line: #34383e; --line-soft: #2c3036; --line-strong: #4a4f57;
+  --chrome: #0f1113; --text: #ebe7df; --strong: #ffffff; --muted: #a29d93; --faint: #8f8a81; --link: #f08a8a;
+  --red: #f08a8a; --red-btn: #d64545; --green: #5bbf7f; --green-soft: rgba(91, 191, 127, .15); --amber: #e8b34b; --amber-soft: rgba(232, 179, 75, .15);
+  --blue: #7ea6e0; --blue-soft: rgba(126, 166, 224, .16); --violet: #b9a3e3; --violet-soft: rgba(185, 163, 227, .15);
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cond: "Roboto Condensed", "Arial Narrow", sans-serif;
+  --ctl: 32px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
+.wrap { max-width: 1440px; margin: 0 auto; padding-block: 28px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 22px; }
+h1, h2, h3 { color: var(--strong); margin: 0; text-wrap: balance; }
+h1 { font: 600 2rem/1.15 var(--serif); }
+h2 { font: 600 1.3rem/1.25 var(--serif); }
+p { margin: 0; }
+b { color: var(--strong); font-weight: 600; }
+a { color: var(--link); }
+button { font: inherit; color: inherit; }
+.lbl { font: 700 .74rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--red); }
+.meta { color: var(--muted); font-size: .92rem; max-width: 100ch; }
+.note { color: var(--muted); font-size: .84rem; }
+header.top { display: grid; gap: 10px; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; }
+.notes div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: .84rem; display: grid; gap: 2px; }
+.notes .n { font: 700 .68rem/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--amber); }
+
+.shots { display: flex; flex-wrap: wrap; gap: 6px; }
+.shot { display: inline-flex; gap: 6px; align-items: center; min-height: 34px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: 600 .84rem/1 var(--sans); cursor: pointer; }
+.shot[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); color: var(--strong); }
+.why-box { display: grid; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+.why-box p { font-size: .92rem; max-width: 110ch; }
+.why-box .tag { font: 700 .7rem/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--amber); }
+
+/* askdnd's Backstage */
+.app { border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; background: var(--bg); }
+.mbar { display: flex; align-items: center; gap: 14px; background: var(--chrome); border-bottom: 2px solid var(--red-btn); padding: 9px 14px; font-size: .86rem; color: var(--muted); flex-wrap: wrap; }
+.mbar .logo { width: 22px; height: 22px; border-radius: 6px; background: var(--red-btn); }
+.mbar b { color: var(--strong); }
+.mbar .sp { flex: 1; }
+.mbar .av { width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); display: inline-grid; place-items: center; color: var(--strong); font-weight: 700; font-size: .78rem; }
+.shell { display: grid; grid-template-columns: 160px minmax(0, 1fr); }
+.side { border-right: 1px solid var(--line-soft); padding: 14px 10px; display: grid; gap: 2px; align-content: start; font-size: .84rem; color: var(--muted); }
+.side span { padding: 5px 9px; border-radius: 7px; }
+.side span.on { background: var(--surface-2); color: var(--strong); font-weight: 600; }
+.side .h { font: 700 .66rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); padding: 12px 9px 4px; }
+.page { padding: 16px 20px 24px; display: grid; gap: 14px; min-width: 0; align-content: start; }
+.hl { outline: 2px dashed var(--amber); outline-offset: 4px; border-radius: 8px; }
+
+/* 303: the title row: one height, one baseline */
+.title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.title-row h3 { font: 700 1.35rem/1.25 var(--sans); flex: 1; min-width: 0; }
+.title-row .crumb { color: var(--muted); font-weight: 600; }
+.title-row .id { font: 600 .8rem/1 var(--sans); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; margin-right: 4px; vertical-align: 3px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--ctl); padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-2); font: 600 .84rem/1 var(--sans); cursor: pointer; white-space: nowrap; }
+.btn.icon { width: var(--ctl); padding: 0; }
+.btn.go { background: var(--red-btn); border-color: var(--red-btn); color: #fff; }
+.btn.quiet { background: transparent; }
+.btn.small { height: 28px; font-size: .8rem; }
+.btn.link { border: 0; background: none; color: var(--link); padding: 0 4px; }
+
+/* 306: the facts, steady widths; Next step and Where it stands, each a box */
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.fact { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; display: grid; gap: 3px; min-width: 0; }
+.fact dt, .card .h { font: 700 .66rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+.fact dd { margin: 0; color: var(--strong); font-weight: 600; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.word { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 600; }
+.word.ask { background: var(--amber-soft); color: var(--amber); }
+.word.claude { background: var(--violet-soft); color: var(--violet); }
+.word.ok { background: var(--green-soft); color: var(--green); }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.card p { font-size: .9rem; overflow-wrap: anywhere; }
+.card .row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+
+/* 304: Why is the first tab */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tab { padding: 9px 12px; color: var(--muted); font-weight: 500; font-size: .9rem; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; background: none; border: 0; cursor: pointer; }
+.tab.on { color: var(--strong); box-shadow: inset 0 -2px 0 var(--red-btn); }
+.count { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.45em; padding: 0 .45em; border-radius: 999px; background: var(--surface-3); color: var(--text); font: 600 .74rem/1 var(--sans); }
+.count.amber { background: var(--amber-soft); color: var(--amber); }
+
+.split { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 12px; min-width: 0; }
+.panel.inset { background: var(--bg); }
+.plabel { font: 700 .7rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--amber); }
+.vers { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.ver { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: .78rem; color: var(--muted); }
+.ver.on { border-color: var(--blue); color: var(--strong); background: var(--blue-soft); }
+.lines { display: grid; gap: 6px; }
+.ln { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; font-size: .9rem; }
+.ln .c { flex: none; font-size: .78rem; color: var(--link); }
+.ln.has .c { color: var(--amber); }
+ul.pts { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .92rem; }
+
+/* 307: Open questions, a box of its own; the decision at the end */
+.qbox { border: 1px solid var(--blue); background: rgba(126, 166, 224, .06); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; }
+.qbox .plabel { color: var(--blue); }
+.q { display: grid; gap: 6px; font-size: .9rem; }
+.input { height: var(--ctl); border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--faint); padding: 0 10px; display: flex; align-items: center; font-size: .86rem; }
+.sug { font-size: .84rem; color: var(--muted); }
+.sug b { color: var(--violet); font-weight: 600; }
+.decide { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 8px; }
+.decide .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.decide .t { font-weight: 600; color: var(--strong); }
+
+/* 305: the comment box starts as one line */
+.compose { display: grid; gap: 6px; }
+.box { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 0 10px; height: var(--ctl); display: flex; align-items: center; color: var(--faint); font-size: .86rem; cursor: text; }
+.box.open { height: auto; min-height: 92px; align-items: flex-start; padding: 8px 10px; color: var(--text); border-color: var(--blue); }
+.compose .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* 308: send now, or hold */
+.tray { border: 1px solid var(--amber); background: rgba(232, 179, 75, .07); border-radius: 12px; padding: 10px 14px; display: grid; gap: 8px; }
+.tray .top { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.tray .top b { color: var(--amber); }
+.held { font-size: .86rem; display: flex; gap: 8px; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--line-soft); padding-top: 6px; }
+.held .on { color: var(--muted); font-size: .78rem; display: block; }
+.add { background: var(--bg); border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; font-size: .86rem; }
+.add .w { color: var(--strong); }
+.add .a { color: var(--muted); }
+
+/* 310: mockups and use */
+.docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.doc { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 6px; font-size: .84rem; }
+.doc .thumb { aspect-ratio: 16 / 9; border-radius: 6px; background: linear-gradient(135deg, var(--surface-3), var(--surface-2)); max-width: 100%; }
+.bars { display: grid; gap: 6px; }
+.bar { display: grid; grid-template-columns: 160px minmax(0, 1fr) 48px; gap: 10px; align-items: center; font-size: .84rem; }
+.bar i { display: block; height: 10px; border-radius: 4px; background: var(--blue); }
+.bar span:last-child { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* the picks */
+form.decide-form { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 14px; max-width: 920px; }
+fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 12px; display: grid; gap: 8px; margin: 0; }
+legend { font-weight: 700; color: var(--strong); padding: 0 6px; }
+label.opt { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: start; cursor: pointer; }
+label.opt input { margin-top: 5px; }
+label.opt small { grid-column: 2; color: var(--muted); font-size: .84rem; }
+.mine { color: var(--amber); font: 700 .66rem/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; margin-left: 6px; }
+textarea { width: 100%; min-height: 70px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; font-size: 16px; }
+.sendline { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.saved { color: var(--muted); font-size: .86rem; }
+.saved.ok { color: var(--green); }
+@media (max-width: 960px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .side { display: none; }
+  .split, .cards { grid-template-columns: minmax(0, 1fr); }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bar { grid-template-columns: 110px minmax(0, 1fr) 40px; }
+}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <span class="lbl">Roadmap item 55 · issues 303 to 310</span>
+    <h1>A Roadmap item's page</h1>
+    <p class="meta">Your eight notes on a Roadmap item's page (Backstage › Roadmap, then any item), drawn as one page. The example is R14, The kit for your next project, with its scope waiting for your OK. Each change is marked with a dashed amber outline. The picks at the bottom are the four places where there's a real choice. Everything else is drawn the way your notes asked.</p>
+    <div class="notes">
+      <div><span class="n">303</span>Discuss with Claude and ⋯ share one height and line up with the title.</div>
+      <div><span class="n">304</span>Why is the first tab, not a block above the tab bar.</div>
+      <div><span class="n">305</span>A comment box is one line until you click in it.</div>
+      <div><span class="n">306</span>The facts keep steady widths and cut long words short. Next step and Where it stands each get a box of their own.</div>
+      <div><span class="n">307</span>Open questions sit in a box of their own. Scope looks right and Needs changes… sit where you decide.</div>
+      <div><span class="n">308</span>Send a comment now, or hold several and send them together.</div>
+      <div><span class="n">309</span>Discuss with Claude still opens a fresh chat. That waits on the Claude app (Hold).</div>
+      <div><span class="n">310</span>The item carries its mockups and how its Product Area is used.</div>
+    </div>
+  </header>
+
+  <div class="shots" role="group" aria-label="Screens">
+    <button class="shot" type="button" data-shot="scope">Scope, waiting for your OK</button>
+    <button class="shot" type="button" data-shot="hold">Holding comments</button>
+    <button class="shot" type="button" data-shot="why">Why</button>
+    <button class="shot" type="button" data-shot="evidence">Mockups and use</button>
+  </div>
+  <div class="why-box"><span class="tag" id="why-tag"></span><p id="why-text"></p></div>
+
+  <div class="app" aria-label="askdnd's Roadmap item page, drawn">
+    <div class="mbar"><span class="logo"></span><b>askdnd</b><span>Campaign</span><span>Table</span><span>Party ▾</span><span class="sp"></span><span>Search ⌘F</span><b>Backstage ▾</b><span class="av">B</span></div>
+    <div class="shell">
+      <nav class="side" aria-label="Backstage"><span class="h">Workshop</span><span>For you</span><span>Feedback</span><span class="on">Roadmap</span><span>Development</span><span class="h">General</span><span>Overview</span><span>Product areas</span><span>Documents</span><span>Usage</span></nav>
+      <div class="page">
+        <div class="title-row hl">
+          <h3><span class="crumb">Roadmap ›</span> <span class="id">R14</span> The kit for your next project: askdnd's admin side, ready to reuse</h3>
+          <button class="btn" type="button">Discuss with Claude ↗</button><button class="btn icon" type="button" aria-label="More">⋯</button>
+        </div>
+
+        <dl class="facts hl" style="margin:0">
+          <div class="fact"><dt>Section</dt><dd>Next</dd></div>
+          <div class="fact"><dt>Size</dt><dd>L</dd></div>
+          <div class="fact"><dt>Likely to use</dt><dd title="About 2% of a week, from 1 shipped item of size L">About 2% of a week</dd></div>
+          <div class="fact"><dt>Stage</dt><dd><span class="word ask">Scope: your OK</span></dd></div>
+        </dl>
+        <div class="cards hl">
+          <div class="card"><span class="h">Next step</span><div class="row"><span class="word ask">Yours</span><p>OK its scope (version 5), or ask for changes</p></div></div>
+          <div class="card"><span class="h">Where it stands</span><p>After the testing work. Version 5 answers where the kit lives: Workshop hosted at workshop-vibes.com, the in-app pieces as a package.</p></div>
+        </div>
+
+        <div class="tabs hl" role="tablist">
+          <button class="tab" type="button" data-tab="why">Why</button>
+          <button class="tab" type="button" data-tab="scope">Scope <span class="count amber">v5</span></button>
+          <button class="tab" type="button" data-tab="steps">Steps <span class="count">4</span></button>
+          <button class="tab" type="button" data-tab="plans">Plans <span class="count">1</span></button>
+          <button class="tab" type="button" data-tab="evidence">Mockups and use <span class="count">3</span></button>
+          <button class="tab" type="button" data-tab="updates">Updates <span class="count">29</span></button>
+        </div>
+
+        <!-- Why -->
+        <section data-pane="why" class="panel" style="max-width:860px">
+          <span class="plabel">Why</span>
+          <p><b>Package askdnd's admin side so a new project has it on day one.</b></p>
+          <ul class="pts"><li>The pieces: Feedback, For you, checks and rounds, Claude's inbox and listening, questions and picks, View as, the Mac Mini's live runs</li><li>The Roadmap is one of them: it moved into askdnd on Nov 20</li><li>How: a mockup first for your picks, then each piece in its own folder and tables behind one small adapter</li><li>docs/toolkit.md: the steps to bring the kit into a new project</li></ul>
+          <p class="note">Your request, Nov 17: after the testing work is done.</p>
+        </section>
+
+        <!-- Scope (and Holding comments) -->
+        <div data-pane="scope" class="split">
+          <section class="panel">
+            <div class="vers"><span class="ver">v1</span><span class="ver">v2</span><span class="ver">v3</span><span class="ver">v4</span><span class="ver on">v5</span><span class="note">Latest · waits for your OK</span></div>
+            <p class="note"><b>What changed in v5:</b> Answered where it lives: Workshop hosted at workshop-vibes.com, the in-app pieces as a package; how projects connect; your setup steps; the cost.</p>
+            <span class="plabel">What it is</span>
+            <div class="ln"><span>askdnd's whole admin side made reusable in two parts: Workshop, hosted once at workshop-vibes.com for every project, and the in-app pieces, one package each project installs on day one.</span><span class="c">Comment</span></div>
+            <span class="plabel">In scope</span>
+            <div class="lines">
+              <div class="ln"><span>Workshop at workshop-vibes.com (its own GitHub repository, Railway service and database)</span><span class="c">Comment</span></div>
+              <div class="ln has" data-on-held><span>The in-app package: Overview, version history, the design system page, backups and the restore drill…</span><span class="c" data-c-label>Comment</span></div>
+              <div class="ln" data-line-open><span>How they talk: each project sends Workshop its notes, pull requests and deploys with a key of its own</span><span class="c">Comment</span></div>
+              <div class="compose hl" data-line-compose hidden>
+                <div class="box open">Should the key be one per project, or one per person in it?</div>
+                <div class="row"><button class="btn small go" type="button">Send now</button><button class="btn small" type="button">Hold</button><button class="btn small link" type="button">Cancel</button><span class="note">Hold keeps it with your other held comments, to send together.</span></div>
+              </div>
+              <div class="ln"><span>The test kit: layout checks at every width, visual compare, the fire drill, mutation testing</span><span class="c">Comment</span></div>
+            </div>
+            <span class="plabel">Not now</span>
+            <div class="ln"><span>askdnd's own pages: Campaigns, Rule books, Tool corrections, Dice tuning, the D&amp;D Beyond bridge, Sync</span><span class="c">Comment</span></div>
+
+            <div class="qbox hl">
+              <span class="plabel">Open questions · 1</span>
+              <div class="q">
+                <span>Split it this way: Workshop hosted at workshop-vibes.com for every project, and the in-app pieces as a package each project installs?</span>
+                <div class="input">Your answer, or leave it: Claude asks again in the next version</div>
+                <div class="sug">Claude suggests: <b>Yes: one Workshop means one For you across every project.</b> <button class="btn small" type="button">Use it</button> <button class="btn small" type="button">Send answer</button></div>
+              </div>
+            </div>
+
+            <div class="decide hl">
+              <span class="t">Your call on version 5</span>
+              <div class="row"><button class="btn go" type="button">Scope looks right</button><button class="btn" type="button">Needs changes…</button><span class="note" data-goes-with hidden>Your 2 held comments go with either.</span></div>
+              <span class="note">Needs changes… is only for saying the scope as a whole isn't right. Comments don't need it.</span>
+            </div>
+          </section>
+
+          <aside class="panel" aria-label="Comments and additions">
+            <span class="plabel">Comments and additions · 9</span>
+            <div class="tray hl" data-tray hidden>
+              <div class="top"><b>Held · 2</b><span class="row" style="display:flex;gap:6px"><button class="btn small go" type="button">Send 2 to Claude</button></span></div>
+              <div class="held"><span>“Is the restore drill part of the package or askdnd's own?”<span class="on">On: The in-app package…</span></span><button class="btn small link" type="button">Take back</button></div>
+              <div class="held"><span>“Let's name the hub later; workshop-vibes.com is a placeholder.”<span class="on">On the whole scope</span></span><button class="btn small link" type="button">Take back</button></div>
+            </div>
+            <div class="compose hl" data-general>
+              <div class="box" data-box>A comment on the whole scope, or something to add</div>
+              <div class="row" data-box-buttons hidden><button class="btn small go" type="button">Send now</button><button class="btn small" type="button">Hold</button><span class="note">Send now reaches Claude at once.</span></div>
+            </div>
+            <div class="add"><span class="note">In chat · Yesterday, 12:50 PM · v5</span><span class="w">“Can the pushing of the updated package be managed from a central place?”</span><span class="a"><span class="word ok">In scope</span> Yes: the kit's own GitHub repository is the central place…</span></div>
+            <div class="add"><span class="note">In chat · Yesterday, 12:16 PM · v5</span><span class="w">“Let's draw an artifact for the 3 options…”</span><span class="a"><span class="word ok">In scope</span> Drawn: Kit or Hub, the three options…</span></div>
+          </aside>
+        </div>
+
+        <!-- Mockups and use -->
+        <section data-pane="evidence" class="panel hl">
+          <span class="plabel">Its mockups</span>
+          <div class="docs">
+            <div class="doc"><div class="thumb"></div><b>Kit or Hub</b><span class="note">Waiting on you · Nov 30</span></div>
+            <div class="doc"><div class="thumb"></div><b>Naming the tool behind Our Work</b><span class="note">Decided · Nov 24</span></div>
+            <div class="doc"><div class="thumb"></div><b>The queue of our collaboration</b><span class="note">Decided · Nov 22</span></div>
+          </div>
+          <span class="plabel">How its Product Area is used · last 4 weeks</span>
+          <p class="note">From Backstage › Feature use, for the Product Areas this item touches (Feedback and Testing), by who used each piece and how often.</p>
+          <div class="bars">
+            <div class="bar"><span>For you</span><i style="width:92%"></i><span>214</span></div>
+            <div class="bar"><span>Feedback</span><i style="width:61%"></i><span>142</span></div>
+            <div class="bar"><span>Roadmap</span><i style="width:44%"></i><span>103</span></div>
+            <div class="bar"><span>Development</span><i style="width:30%"></i><span>70</span></div>
+            <div class="bar"><span>Checks and rounds</span><i style="width:18%"></i><span>41</span></div>
+          </div>
+          <p class="note">Later, beside these: what players and the DM said about the area (their notes, by feature), to help order the Roadmap.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <form class="decide-form" aria-label="Your picks">
+    <h2>Your picks</h2>
+    <fieldset><legend>1 · Sending comments (issue 308)</legend>
+      <label class="opt"><input type="radio" name="send" value="each"><span>A · Send now or Hold on every comment <span class="mine">my pick</span></span><small>Each comment box (a line's, the whole scope's, an answer) has Send now and Hold. Held ones collect in a Held tray at the top of the comments, with Send them all and Take back. Needs changes… isn't needed to send anything.</small></label>
+      <label class="opt"><input type="radio" name="send" value="switch"><span>B · One Hold my comments switch</span><small>Comments send at once unless you turn on Hold my comments at the top. Then everything waits until you press Send.</small></label>
+    </fieldset>
+    <fieldset><legend>2 · Where Scope looks right and Needs changes… go (issue 307)</legend>
+      <label class="opt"><input type="radio" name="decide" value="end"><span>A · At the end of the scope, as Your call on version 5 <span class="mine">my pick</span></span><small>You read the scope and its open questions, then decide. Set apart by a line, with what goes with it.</small></label>
+      <label class="opt"><input type="radio" name="decide" value="top"><span>B · In the scope's top bar, beside the versions</span><small>Always in view, but you decide before you've read it.</small></label>
+    </fieldset>
+    <fieldset><legend>3 · Which tab the page opens on (issue 304)</legend>
+      <label class="opt"><input type="radio" name="opens" value="scope"><span>A · Scope while it waits for your OK, Why otherwise <span class="mine">my pick</span></span><small>From For you you land on what needs you. Otherwise you start with why it's on the Roadmap.</small></label>
+      <label class="opt"><input type="radio" name="opens" value="why"><span>B · Always Why</span><small>The same first tab every time.</small></label>
+    </fieldset>
+    <fieldset><legend>4 · Mockups and use on the item (issue 310)</legend>
+      <label class="opt"><input type="radio" name="evidence" value="now"><span>A · A Mockups and use tab now, other things later <span class="mine">my pick</span></span><small>Its mockups from Documents and its Product Area's use from Feature use, both already kept. Feedback by area and more come later.</small></label>
+      <label class="opt"><input type="radio" name="evidence" value="later"><span>B · Later, as a Roadmap item of its own</span><small>This build fixes only the page. The tab gets scoped separately.</small></label>
+    </fieldset>
+    <label><b>Anything else</b> <span class="note">(a word you'd say differently, what's missing)</span><textarea name="notes" placeholder="Optional"></textarea></label>
+    <div class="sendline"><button class="btn go" type="submit">Save my picks</button><span class="saved" aria-live="polite"></span></div>
+  </form>
+</div>
+
+<script>
+(() => {
+  const WHY = {
+    scope: ["Scope, waiting for your OK", "The title row's buttons share one height (303). The facts keep steady widths, and Next step and Where it stands each get a box (306). Why is a tab (304). Open questions get a box of their own, and Scope looks right and Needs changes… close the scope as Your call on version 5 (307). The comment box is one line until you click it; try it (305). Press Comment on the third In scope line to see Send now and Hold (308)."],
+    hold: ["Holding comments", "With two comments held: they wait in the Held tray at the top of the comments, each with Take back. Send 2 to Claude sends them together, and so do Scope looks right and Needs changes…. Send now on any box still sends that one comment at once (308)."],
+    why: ["Why", "Why as the first tab, read on its own, no longer a block above the tab bar (304). Which tab the page opens on is pick 3."],
+    evidence: ["Mockups and use", "The item's mockups, from Documents, and how its Product Area is used, from Feature use, both already kept by askdnd (310). Pick 4 says whether it comes now or later."],
+  };
+  const shots = document.querySelectorAll(".shot"), tabs = document.querySelectorAll(".tab");
+  const tray = document.querySelector("[data-tray]"), goes = document.querySelector("[data-goes-with]");
+  const show = pane => {
+    document.querySelectorAll("[data-pane]").forEach(p => { p.hidden = p.dataset.pane !== pane; });
+    tabs.forEach(t => t.classList.toggle("on", t.dataset.tab === pane));
+  };
+  const go = name => {
+    shots.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.shot === name)));
+    show(name === "hold" ? "scope" : name);
+    tray.hidden = goes.hidden = name !== "hold";
+    document.getElementById("why-tag").textContent = WHY[name][0];
+    document.getElementById("why-text").textContent = WHY[name][1];
+  };
+  shots.forEach(b => b.addEventListener("click", () => go(b.dataset.shot)));
+  tabs.forEach(t => t.addEventListener("click", () => { if (document.querySelector(`[data-pane="${t.dataset.tab}"]`)) show(t.dataset.tab); }));
+  const box = document.querySelector("[data-box]"), boxRow = document.querySelector("[data-box-buttons]");
+  box.addEventListener("click", () => { box.classList.add("open"); box.textContent = ""; boxRow.hidden = false; });
+  document.querySelector("[data-line-open] .c").addEventListener("click", () => { const c = document.querySelector("[data-line-compose]"); c.hidden = !c.hidden; });
+  go("scope");
+})();
+(() => {
+  // Your picks save where you are: inside askdnd (Documents, or Open mockup in For you), askdnd keeps them as your answer
+  // to this mockup's question; on claude.ai, in the page's own store. Either way they're shown when you come back.
+  const form = document.querySelector("form.decide-form");
+  const said = form.querySelector(".saved"), btn = form.querySelector("button[type=submit]");
+  const NAMES = ["send", "decide", "opens", "evidence"];
+  let db = null, inAskdnd = false;
+  const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  const show = (text, ok, state) => { said.textContent = text; said.classList.toggle("ok", !!ok); said.dataset.state = state || ""; };  // (state: what a test reads, never the words)
+  const picks = () => NAMES.map(n => { const v = form.querySelector(`input[name=${n}]:checked`); const lab = v && v.closest("label").querySelector("span");
+    return { name: n, value: v ? v.value : "", label: lab ? (form.querySelector(`input[name=${n}]`).closest("fieldset").querySelector("legend").textContent.split("·")[0].trim() + " " + lab.firstChild.textContent.trim()) : "" }; });
+  const fill = (list, notes) => { (list || []).forEach(p => form.querySelectorAll(`input[name=${p.name}]`).forEach(i => { i.checked = i.value === p.value; })); form.querySelector("textarea").value = notes || ""; };
+  form.addEventListener("input", () => show("Not saved yet"));
+  addEventListener("message", e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.askdnd !== "picks") return;
+    inAskdnd = true;
+    if (d.loaded) {
+      if (d.picks && d.picks.length) { fill(d.picks, d.notes); show("Saved in askdnd " + when(d.at) + " · these are your picks", true, "loaded"); }
+      else show(d.open ? "Nothing saved yet: Save my picks answers its question in askdnd" : "Nothing saved yet", false, "none");
+    } else if (d.saved) { show("Saved in askdnd " + when(d.at) + " · Claude reads it now", true, "saved"); btn.disabled = false; }
+    else { show(d.said || "Couldn't save it. Try again."); btn.disabled = false; }
+  });
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const list = picks(), notes = form.querySelector("textarea").value.trim();
+    if (!list.some(p => p.value)) { show("Pick something first."); return; }
+    if (inAskdnd) { btn.disabled = true; show("Saving…"); parent.postMessage({ askdnd: "picks-save", picks: list, notes }, "*"); return; }
+    if (!db) { show("Open this page in askdnd (For you, or Manage › Documents) or on claude.ai, signed in, to save."); return; }
+    btn.disabled = true;
+    const at = new Date().toISOString(), doc = { notes, at };
+    list.forEach(p => { doc[p.name] = p.value; });
+    try { await db.collection("answers").doc("verdict").set(doc); show("Saved on claude.ai " + when(at) + " · it reaches askdnd at Claude's next check-in, within about 10 minutes", true); }
+    catch (err) { show("Couldn't save it. Try again."); }
+    btn.disabled = false;
+  });
+  if (parent !== window) parent.postMessage({ askdnd: "picks-load" }, "*");
+  (async () => {
+    try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
+    if (!db) { if (!inAskdnd && parent === window) show("Open this page in askdnd or on claude.ai, signed in, to save."); return; }
+    try {
+      const d = await db.collection("answers").doc("verdict").get();
+      if (!d.exists) { show("Nothing saved yet"); return; }
+      const a = d.data();
+      fill(NAMES.map(n => ({ name: n, value: a[n] })), a.notes);
+      show("Saved " + when(a.at) + " · change anything and Save again", true);
+    } catch (err) { show("Nothing saved yet"); }
+  })();
+})();
+</script>
