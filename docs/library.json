@@ -1,9 +1,20 @@
 [
  {
+  "title": "The Roadmap Module, Round 4",
+  "kind": "design",
+  "status": "Asked: three picks",
+  "state": "waiting",
+  "date": "Dec 1",
+  "what": "Roadmap item 55, round 4: your comments on the fresh-eyes pass drawn (five tabs with a short Why under the title, whose turn once, the Roadmap list's four columns, For you with Decide by item and Try apart, a quiet line with Claude is listening), the type and spacing drawn three ways, and what GitHub, Jira, Linear and Notion do, with sources; three picks.",
+  "line": "The Roadmap module with your answers, and its type and spacing",
+  "source": "docs/mockups/roadmap-module-round-4/index.html",
+  "link": ""
+ },
+ {
   "title": "A Simpler Roadmap Module",
   "kind": "design",
-  "status": "Asked: six picks",
-  "state": "waiting",
+  "status": "Superseded by round 4: your comments taken in",
+  "state": "done",
   "date": "Dec 1",
   "what": "Roadmap item 55, the fresh-eyes pass: two reviewers' cuts to the Roadmap module once pieces 1 to 3 were built; the cuts that only remove repetition done, six that reverse earlier picks or touch every Backstage page asked (tabs, whose turn, the Roadmap list, For you, text sizes and spacing, the status bar).",
   "line": "Cuts to the Roadmap module, after pieces 1 to 3",
