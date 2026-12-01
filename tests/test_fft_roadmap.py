@@ -812,7 +812,7 @@ def test_build_lists_every_plan_and_a_step_done_by_mistake_comes_back(db, admin)
     """The Build tab (the review of #613): every plan shows, not only the one on Claude's next step, and a step in Done
     has Not done; with no steps and no history the Activity timeline still draws."""
     it = _scoped(db)
-    rules.agree_scope(db, "user:1", it, 1, None)
+    rules.agree_scope(db, "claude", it, None, None)
     one, two = rules.new_area(db, "claude", it, "The build"), rules.new_area(db, "claude", it, "The polish")
     mine = rules.add_step(db, "claude", it, "Try it on the laptop", whose="brett")
     db.commit()
