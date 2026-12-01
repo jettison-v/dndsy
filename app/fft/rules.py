@@ -2225,6 +2225,7 @@ def _settled(db: Session, actor: str, q: FftQuestion) -> None:
         if c is not None:
             c.asks = False
     if q.about == "review" and q.about_id:  # (a review that waited on him carries on: Roadmap item 46)
+        db.execute(func.pg_advisory_xact_lock(REVIEW_LOCK))  # (one move at a time with its session's own: issue 287)
         run = db.get(FftReviewRun, q.about_id)
         if run is not None and run.state == "waiting" and run.question_id == q.id:
             from app.fft import reviews
