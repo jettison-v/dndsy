@@ -1107,7 +1107,7 @@ def change(request: Request, try_id: int, result: str = Form(...), why: str = Fo
 
 
 @router.post("/manage/testing/questions/{question_id:int}")
-def answer(request: Request, question_id: int, choice: str = Form(""), text: str = Form(""), db: Session = Depends(get_db)):
+def answer(request: Request, question_id: int, choice: str = Form(""), text: str = Form(""), back: str = Form(""), db: Session = Depends(get_db)):
     user, denied = _admin(request)
     if denied:
         return denied
@@ -1123,7 +1123,8 @@ def answer(request: Request, question_id: int, choice: str = Form(""), text: str
         raise HTTPException(409, e.words) from e
     db.commit()
     request.session["toast"] = "Answered: Claude reads it"
-    return RedirectResponse(FOR_YOU, status_code=303)
+    home = f"/manage/roadmap/{q.item_id}"  # (a decision answered on its item, or its mockup, comes back to the item: Roadmap item 55)
+    return RedirectResponse(home if q.item_id and back == home else FOR_YOU, status_code=303)
 
 
 # Picks made on a mockup opened inside askdnd (Brett's round, Nov 18: they could only save on claude.ai, so his were

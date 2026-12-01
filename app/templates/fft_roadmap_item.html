@@ -3,7 +3,7 @@
 {% from "_admin_bits.html" import state_word, more_menu %}
 {% from "_tables.html" import table_box %}
 {% from "_lists.html" import empty_state, count_pill %}
-{% from "_fft_bits.html" import page_answers as answers_box with context %}
+{% from "_fft_bits.html" import page_answers as answers_box, decision_form with context %}
 {% block title %}{{ it.title }} · Roadmap · Backstage · askdnd{% endblock %}
 {% block content %}
 {# A Roadmap item's page (app/fft/roadmap_page.py `item`; The Roadmap in askdnd, Nov 20): Scope (its versions, Brett's
@@ -15,7 +15,8 @@
   {% include "_manage_head.html" %}
   <div class="title-row"><h1><a href="/manage/roadmap" class="crumb">Roadmap ›</a> <span class="dt-id" data-item-mark>{{ mark("r" ~ it.id) }}</span> {{ it.title }}</h1>{# (its number, as everywhere else: issue 202) #}
     {% if it.section not in ("shipped", "not_doing") %}
-    <button class="btn title-action" type="button" data-modal-url="/manage/roadmap/{{ it.id }}/discuss" data-do="discuss">Discuss with Claude ↗</button>
+    {% if r.owed %}{{ state_word("Yours · " ~ r.owed ~ (" to do" if r.owed > 1 else " thing"), "ask", ' data-owed="' ~ r.owed ~ '"') }}{% else %}{{ state_word(r.stage_said[0], r.stage_said[1], ' data-stage-word="' ~ r.stage ~ '"') }}{% endif %}
+    <button class="btn title-action" type="button" data-modal-url="/manage/roadmap/{{ it.id }}/discuss" data-do="discuss">New chat about R{{ it.id }} ↗</button>{# (a fresh chat, said honestly: issue 309) #}
     {% call more_menu("More for " ~ it.title) %}
       {% for k in sections if k != it.section %}<form method="post" action="/manage/roadmap/{{ it.id }}"><input type="hidden" name="do" value="move"><input type="hidden" name="section" value="{{ k }}"><button type="submit" data-move="{{ k }}">Move to {{ section_said[k] }}</button></form>{% endfor %}
       <form method="post" action="/manage/roadmap/{{ it.id }}"><input type="hidden" name="do" value="ship"><button type="submit" data-do="ship">Shipped</button></form>
@@ -23,21 +24,26 @@
     {% endcall %}
     {% else %}<form method="post" action="/manage/roadmap/{{ it.id }}"><input type="hidden" name="do" value="move"><input type="hidden" name="section" value="next"><button class="btn title-action" type="submit" data-do="reopen">Back on the Roadmap</button></form>{% endif %}</div>
   {% set done = it.section in ("shipped", "not_doing") %}
-  <dl class="rm-facts" data-facts>
-    {% if not done %}<div><dt>Section</dt><dd data-section="{{ it.section }}">{{ section_said[it.section] }}</dd></div>{% endif %}
-    {% if it.size %}<div><dt>Size</dt><dd>{{ it.size }}</dd></div>{% endif %}
-    {% if usage %}<div><dt>{{ "Used so far" if usage.so_far is not none else "Likely to use" }}</dt><dd class="rm-fact-words" data-usage-share>{% if usage.so_far is not none %}About {{ "%.0f" | format(usage.so_far) }}% of a week of Claude's plan{% endif %}{% if usage.estimate %}{{ " · " if usage.so_far is not none }}{{ "about" if usage.so_far is not none else "About" }} {{ "%.0f" | format(usage.estimate[0]) }}% of a week, from {{ usage.estimate[1] }} shipped item{{ "s" if usage.estimate[1] != 1 }} of size {{ it.size }}{% endif %}</dd></div>{% endif %}{# (Usage Limit Awareness, Roadmap item 34: an estimate, never a promise) #}
-    <div><dt>Stage</dt><dd>{{ state_word(r.stage_said[0], r.stage_said[1], ' data-stage-word="' ~ r.stage ~ '"') }}</dd></div>
-    {% if r.next[1] %}<div><dt>Next step</dt><dd data-next="{{ r.next[0] }}">{{ state_word("Yours" if r.next[0] == "brett" else "Claude's", "ask" if r.next[0] == "brett" else "claude") }} <span>{{ r.next[1] }}</span></dd></div>{% endif %}
-    {% if r.status %}<div><dt>Where it stands</dt><dd class="rm-fact-words">{{ r.status }}</dd></div>{% endif %}
-    {% if pages %}<div><dt>{{ "Pages" if pages | length > 1 else "Page" }}</dt><dd class="rm-fact-words" data-pages>{% for p in pages %}<a href="{{ p.href }}" data-page="{{ p.id }}">{{ p.title }}</a>{{ " · " if not loop.last }}{% endfor %}</dd></div>{% endif %}
-  </dl>
   {% set why = (it.why or "").splitlines() | map("trim") | select | list %}
-  {% if why or it.why_from %}{# (its first line the headline, each line after it a point; the decisions behind it a quiet line) #}
-  <section class="rm-why" data-why aria-labelledby="rm-why-h"><h2 class="plabel" id="rm-why-h">Why</h2>
-    {% if why %}<p class="rm-why-line">{{ why[0] }}</p>{% endif %}
-    {% if why | length > 1 %}<ul>{% for x in why[1:] %}<li>{{ x | trim("-• ") }}</li>{% endfor %}</ul>{% endif %}
-    {% if it.why_from %}<p class="note rm-why-from" data-why-from>{{ it.why_from }}</p>{% endif %}
+  {% if why %}<p class="rm-sub" data-why-line>{{ why[0] }}</p>{% endif %}
+  <p class="rm-factline" data-facts>{# (one quiet line of facts, steady at any length: issue 306) #}
+    {% if not done %}<span data-section="{{ it.section }}">{{ section_said[it.section] }}</span>{% endif %}
+    {% if it.size %}<span>Size <b>{{ it.size }}</b></span>{% endif %}
+    <span>{{ state_word(r.stage_said[0], r.stage_said[1], ' data-stage-word="' ~ r.stage ~ '"') }}</span>
+    {% if r.since %}<span data-waiting>Waiting on you <b><time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time></b></span>{% endif %}
+    {% if r.status %}<span class="rm-fact-words">{{ r.status }}</span>{% endif %}
+  </p>
+  {% if decisions or waits %}{# (what needs Brett, first: each decision on the item, then the scope's OK; Roadmap item 55) #}
+  <section class="rm-needs" data-needs aria-labelledby="rm-needs-h">
+    <h2 class="rm-needs-h" id="rm-needs-h">Needs you <span class="note">· {{ decisions | length + (1 if waits else 0) }}</span></h2>
+    {% for d in decisions %}{% set doc = docs.get(d.doc_path) %}
+    <div class="rm-dec" data-decision="{{ d.id }}">
+      <p class="rm-dec-q">{{ d.text }}{% if d.from_scope %} <span class="note">· from scope version {{ d.from_scope }}</span>{% endif %}</p>
+      {% if doc %}<p class="row tight rm-dec-doc"><b>{{ doc.title }}</b><a class="btn small" href="{{ doc.href }}" data-modal-url="{{ doc.href }}?part=1&amp;decision={{ d.id }}" data-modal-size="full" data-open-doc>Open mockup</a></p>{% endif %}
+      {{ decision_form(d, "/manage/roadmap/" ~ it.id) }}
+    </div>{% endfor %}
+    {% if waits and latest %}<div class="rm-dec" data-decision="scope"><p class="rm-dec-q">OK scope version {{ latest.version }}{% if decisions %} <span class="note">· last, once the decisions above are made</span>{% endif %}</p>
+      <p class="note">Read it on the <a href="?tab=scope" data-tab-link="t-scope">Scope</a> tab: Scope looks right and Needs changes… are at its end.</p></div>{% endif %}
   </section>{% endif %}
   {% set lines = (it.result or "").splitlines() | map("trim") | select | list %}
   {% if lines %}{# (what it changed, with its numbers: Brett, Nov 20; its first line the headline) #}
@@ -49,7 +55,7 @@
   {% elif it.section == "shipped" %}<p class="note" data-result="none">Claude hasn't written its result yet.</p>{% endif %}
 
   <div class="tabbar" role="tablist" data-tab-param aria-label="{{ it.title }}">
-    {% for key, label in tabs %}<button type="button" role="tab" aria-selected="{{ 'true' if key == tab else 'false' }}" data-tab="t-{{ key }}">{{ label }}{% if key == "steps" %}{{ count_pill(steps | rejectattr("done_at") | list | length) }}{% elif key == "plans" %}{{ count_pill(plans | length) }}{% else %}{{ count_pill(events | length) }}{% endif %}</button>{% endfor %}
+    {% for key, label in tabs %}<button type="button" role="tab" aria-selected="{{ 'true' if key == tab else 'false' }}" data-tab="t-{{ key }}">{{ label }}{% if key == "build" %}{{ count_pill(steps | rejectattr("done_at") | list | length) }}{% elif key == "mockups" %}{{ count_pill(pages | length) }}{% elif key == "history" %}{{ count_pill(history | length) }}{% endif %}</button>{% endfor %}
   </div>
 
   <div id="t-scope" role="tabpanel"{% if tab != "scope" %} hidden{% endif %}>
@@ -90,20 +96,9 @@
       <div><h3 class="plabel">What it is</h3>{{ line("what", shown.what, can, line_comments) }}</div>
       <div><h3 class="plabel">In scope</h3><div class="rm-lines">{% for x in shown.inside %}{{ line("in:" ~ loop.index0, x, can, line_comments) }}{% endfor %}</div></div>
       {% if shown.not_now %}<div><h3 class="plabel">Not now</h3><div class="rm-lines">{% for x in shown.not_now %}{{ line("not:" ~ loop.index0, x, can, line_comments) }}{% endfor %}</div></div>{% endif %}
-      {% if shown.questions %}<div><h3 class="plabel">Open questions</h3>
-        <div class="rm-lines">{% for q in shown.questions %}{% set n = loop.index0 %}{% set a = answers.get(n) if can else none %}{% set sug = (shown.suggested or [])[n] if (shown.suggested or []) | length > n else "" %}
-        <div class="rm-q" data-question="{{ n }}">
-          <span class="rm-line-text">{{ q }}</span>
-          {% if can and waits %}{% set sent = a and not a.held %}{# (issue 207: an answer goes to Claude at once since #589; it reads as sent, the box empty for a new one) #}
-          {% if sent %}<p class="note" data-answered data-sent>Sent to Claude: {{ a.words }}</p>{% endif %}
-          <form method="post" action="/manage/roadmap/{{ it.id }}" class="rm-answer"><input type="hidden" name="do" value="comment"><input type="hidden" name="on" value="q:{{ n }}">
-            {% set fld_name %}{% if sent %}A new answer{% else %}Your answer{% if a %} · not sent yet{% endif %}{% endif %}{% endset %}{% call field(fld_name) %}<input type="text" name="words" maxlength="2000" value="{{ a.words if a and not sent else '' }}" placeholder="{{ 'It replaces the one Claude has' if sent else 'Or leave it: Claude asks again in the next version' }}">{% endcall %}
-            <div class="row tight"><button class="btn small" type="submit" data-do="answer">{{ "Send a new answer" if sent else "Change answer" if a else "Save answer" }}</button>
-              {% if sug and not a %}<span class="note rm-sug">Claude suggests: <b>{{ sug }}</b></span><button class="btn small" type="submit" name="words" value="{{ sug }}" data-do="use-suggestion">Use it</button>{% endif %}</div>
-          </form>
-          {% elif a %}<p class="note" data-answered>Your answer: {{ a.words }}</p>
-          {% elif sug %}<p class="note">Claude suggested: {{ sug }}</p>{% endif %}
-        </div>{% endfor %}</div></div>{% endif %}
+      {% if shown.questions %}<div><h3 class="plabel">Open questions</h3>{# (each a decision on the item now, answered under Needs you: Roadmap item 55) #}
+        <div class="rm-lines">{% for q in shown.questions %}<div class="rm-q" data-question="{{ loop.index0 }}"><span class="rm-line-text">{{ q }}</span></div>{% endfor %}</div>
+        {% if can and waits %}<p class="note">Each is a decision under Needs you, at the top of the page.</p>{% endif %}</div>{% endif %}
       {% if can and waits %}
       <div class="rm-foot" data-answer-scope>
         <div class="row tight">
@@ -144,35 +139,74 @@
 
   </div>
 
-  <div id="t-steps" role="tabpanel"{% if tab != "steps" %} hidden{% endif %}>
-  {% if not steps %}{{ empty_state("Steps come from the scope once you've said it looks right.") }}{% else %}
-  <ol class="rm-steps" data-steps>
-    {% set first = steps | rejectattr("done_at") | first %}
-    {% for s in steps %}
-    <li class="rm-step{{ ' done' if s.done_at }}{{ ' next' if first and s.id == first.id }}" data-step="{{ s.id }}" data-whose="{{ s.whose }}">
-      {% if s.whose == "brett" %}<form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="{{ 'untick' if s.done_at else 'tick' }}"><input type="hidden" name="step" value="{{ s.id }}"><button class="rm-box" type="submit" aria-pressed="{{ 'true' if s.done_at else 'false' }}" aria-label="{{ 'Not done' if s.done_at else 'Done' }}: {{ s.text }}" data-do="tick">{{ "✓" if s.done_at }}</button></form>
-      {% else %}<span class="rm-box" aria-hidden="true">{{ "✓" if s.done_at }}</span>{% endif %}
-      <span class="rm-step-text">{{ s.text }}{% if first and s.id == first.id %} <span class="note">· next</span>{% endif %}</span>
-      {{ state_word("Yours" if s.whose == "brett" else "Claude's", "ask" if s.whose == "brett" else "claude") }}
-    </li>{% endfor %}
-  </ol>{% endif %}
-
+  <div id="t-why" role="tabpanel" class="rm-two"{% if tab != "why" %} hidden{% endif %}>{# (Why, the first tab: Brett's pick on docs/mockups/roadmap-item-tabs/) #}
+    <section class="panel rm-why" data-why>
+      <h2 class="plabel">Why</h2>
+      {% if why %}<p class="rm-why-line">{{ why[0] }}</p>{% else %}{{ empty_state("Its why comes with its first scope.") }}{% endif %}
+      {% if why | length > 1 %}<ul>{% for x in why[1:] %}<li>{{ x | trim("-• ") }}</li>{% endfor %}</ul>{% endif %}
+      {% if it.why_from %}<h3 class="plabel">Where it came from</h3><p class="rm-why-from" data-why-from>{{ it.why_from }}</p>{% endif %}
+    </section>
+    <section class="panel" data-decided aria-labelledby="rm-decided-h">
+      <h2 class="plabel" id="rm-decided-h">Decided</h2>
+      {% for d in decided | reverse %}<div class="rm-decided" data-decided-one="{{ d.id }}"><b>{% if d.answer_choice is not none and d.choices | length > d.answer_choice %}{{ d.choices[d.answer_choice].label }}{% else %}{{ d.answer_text }}{% endif %}</b>
+        <span class="note">{{ d.text }} · <time datetime="{{ d.answered_at.isoformat() }}" data-clock="when">{{ d.answered_at | ago }}</time></span></div>
+      {% else %}{{ empty_state("Nothing decided on it yet: each decision you make shows here, saying what you chose.") }}{% endfor %}
+    </section>
   </div>
 
-  <div id="t-plans" role="tabpanel"{% if tab != "plans" %} hidden{% endif %}>
-  {% call table_box("plans", "Its plans", plans | length, "", [("Plan", ""), ("Stage", "dt-w3"), ("Fixed", "num dt-w2"), ("Passed", "num dt-w2")],
-                    "No plan yet: Claude makes one in Development when it starts building.", attrs=' data-plans' | safe, search=false) %}
-    {% for p in plans %}
-      <tr data-panel-url="/manage/item/a{{ p.a.id }}" data-area="{{ p.a.id }}" tabindex="0"><td class="dt-title"><a href="/manage/work/{{ p.a.id }}">{{ p.a.title }}</a></td>
-        <td>{{ state_word(p.stage_said[0], p.stage_said[1]) }}</td><td class="num">{% if p.issues %}{{ p.fixed }} of {{ p.issues }}{% else %}—{% endif %}</td><td class="num">{% if p.checks %}{{ p.passed }} of {{ p.checks }}{% else %}—{% endif %}</td></tr>
-    {% endfor %}
-  {% endcall %}
+  <div id="t-build" role="tabpanel" class="rm-two"{% if tab != "build" %} hidden{% endif %}>{# (Steps and Plans as one Build tab, steps by whose: Brett's picks) #}
+    <section class="panel" data-steps>
+      {% set first = steps | rejectattr("done_at") | first %}
+      {% if first %}<div class="rm-nextup" data-next-step="{{ first.id }}"><span class="plabel">Next up · {{ "Yours" if first.whose == "brett" else "Claude's" }}</span><b>{{ first.text }}</b></div>{% endif %}
+      {% for whose, label in (("brett", "Yours"), ("claude", "Claude's")) %}{% set mine = steps | selectattr("whose", "equalto", whose) | rejectattr("done_at") | list %}
+      {% if mine %}<h3 class="plabel">{{ label }} · {{ mine | length }}</h3>
+      <ol class="rm-steps" data-whose-group="{{ whose }}">{% for s in mine %}
+        <li class="rm-step{{ ' next' if first and s.id == first.id }}" data-step="{{ s.id }}" data-whose="{{ s.whose }}">
+          {% if s.whose == "brett" %}<form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="tick"><input type="hidden" name="step" value="{{ s.id }}"><button class="rm-box" type="submit" aria-pressed="false" aria-label="Done: {{ s.text }}" data-do="tick"></button></form>
+          {% else %}<span class="rm-box" aria-hidden="true"></span>{% endif %}
+          <span class="rm-step-text">{{ s.text }}</span>
+        </li>{% endfor %}</ol>{% endif %}{% endfor %}
+      {% set finished = steps | selectattr("done_at") | list %}
+      {% if finished %}<details class="rm-done-steps"><summary class="note">Done · {{ finished | length }}</summary><ol class="rm-steps">{% for s in finished %}
+        <li class="rm-step done" data-step="{{ s.id }}" data-whose="{{ s.whose }}">{% if s.whose == "brett" %}<form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="untick"><input type="hidden" name="step" value="{{ s.id }}"><button class="rm-box" type="submit" aria-pressed="true" aria-label="Not done: {{ s.text }}" data-do="untick">✓</button></form>{% else %}<span class="rm-box" aria-hidden="true">✓</span>{% endif %}<span class="rm-step-text">{{ s.text }}</span></li>{% endfor %}</ol></details>{% endif %}
+      {% if not steps %}{{ empty_state("Steps come from the scope once you've said it looks right.") }}{% endif %}
+    </section>
+    <section class="panel" data-plans>
+      <h2 class="plabel">Plans · {{ plans | length }}</h2>
+      {% for p in plans %}<div class="rm-plan" data-area="{{ p.a.id }}"><p class="row tight"><a href="/manage/work/{{ p.a.id }}"><b>{{ p.a.title }}</b></a>{{ state_word(p.stage_said[0], p.stage_said[1]) }}</p>
+        <p class="note">{% if p.issues %}Fixed {{ p.fixed }} of {{ p.issues }}{% endif %}{% if p.issues and p.checks %} · {% endif %}{% if p.checks %}checks passed {{ p.passed }} of {{ p.checks }}{% endif %}</p></div>
+      {% else %}{{ empty_state("No plan yet: Claude makes one in Development when it starts building.") }}{% endfor %}
+    </section>
   </div>
 
-  <div id="t-updates" role="tabpanel"{% if tab != "updates" %} hidden{% endif %}>
-  {% call table_box("updates", "Updates", events | length, "", [("When", "dt-w3"), ("Who", "dt-w2"), ("What", "")], "Nothing has happened to it yet.", attrs=' data-timeline' | safe) %}
-    {% for e, words, who in events %}<tr data-event="{{ e.kind }}"><td><time datetime="{{ e.at.isoformat() }}" data-clock="ago">{{ e.at | ago }}</time></td><td>{{ who }}</td><td class="dt-title">{{ words }}</td></tr>{% endfor %}
-  {% endcall %}
+  <div id="t-mockups" role="tabpanel"{% if tab != "mockups" %} hidden{% endif %}>
+    <section class="panel" data-pages>
+      {% for p in pages %}<p class="row tight rm-page" data-page="{{ p.id }}"><a href="{{ p.href }}" data-modal-url="{{ p.href }}?part=1" data-modal-size="full" data-open-doc>{{ p.title }}</a></p>
+      {% else %}{{ empty_state("No mockups for it yet.") }}{% endfor %}
+      {{ answers_box(page_answers) }}
+    </section>
+  </div>
+
+  <div id="t-evidence" role="tabpanel"{% if tab != "evidence" %} hidden{% endif %}>
+    <section class="panel" data-evidence>
+      {% if usage %}<div class="rm-stat"><span class="plabel">{{ "Claude's time so far" if usage.so_far is not none else "Likely Claude's time" }}</span>
+        <b data-usage-share>{% if usage.so_far is not none %}About {{ "%.0f" | format(usage.so_far) }}% of a week{% elif usage.estimate %}About {{ "%.0f" | format(usage.estimate[0]) }}% of a week{% endif %}</b>
+        {% if usage.estimate %}<span class="note">similar items: about {{ "%.0f" | format(usage.estimate[0]) }}%, from {{ usage.estimate[1] }} shipped of size {{ it.size }}</span>{% endif %}</div>{% endif %}
+      {% set open_issues = plans | sum(attribute="issues") - plans | sum(attribute="fixed") %}
+      <div class="rm-stat"><span class="plabel">Open issues in its plans</span><b>{{ open_issues }}</b></div>
+      <p class="note">How the table uses its Product Area comes with the next piece, from Feature use.</p>
+    </section>
+  </div>
+
+  <div id="t-history" role="tabpanel"{% if tab != "history" %} hidden{% endif %}>{# (History: grouped by day, with filters; Brett's pick) #}
+    <section class="panel" data-timeline data-list="rm-history">
+      <div class="rm-hfilters" role="group" aria-label="Show only">{% for k, label in (("version", "Versions"), ("decision", "Decisions"), ("comment", "Comments"), ("build", "Build")) %}<button type="button" class="ls-chip" data-ls-group="kind" data-ls-value="{{ label }}" aria-pressed="false">{{ label }} <span class="ls-n" data-ls-n>{{ history_counts[k] }}</span></button>{% endfor %}</div>
+      <div data-ls-rows>{% set day = namespace(v="") %}{% for e, words, who, kind, d in history %}
+        {% if d != day.v %}{% set day.v = d %}<p class="rm-hday">{{ d }}</p>{% endif %}
+        <div class="rm-hrow" data-ls-row data-event="{{ e.kind }}" data-f='{{ {"kind": {"version": "Versions", "decision": "Decisions", "comment": "Comments", "build": "Build"}.get(kind, "")} | tojson }}'>
+          <time datetime="{{ e.at.isoformat() }}" data-clock="when">{{ e.at | ago }}</time><span class="note">{{ who }}</span><span>{{ words }}</span></div>
+      {% else %}{{ empty_state("Nothing has happened to it yet.") }}{% endfor %}</div>
+    </section>
   </div>
 </main>
 {% endblock %}

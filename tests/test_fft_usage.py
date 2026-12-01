@@ -175,8 +175,9 @@ def test_an_items_page_says_what_it_used_and_what_one_its_size_usually_takes(adm
     db.flush()
     rules.ship_item(db, "claude", done, result="Built it")
     db.commit()
-    page = admin.get(f"/manage/roadmap/{idea.id}").text
-    assert "About 3% of a week of Claude's plan" in page and "about 8% of a week, from 1 shipped item of size M" in page
+    page = admin.get(f"/manage/roadmap/{idea.id}?tab=evidence").text  # (on the Evidence tab since Roadmap item 55)
+    ev = page[page.index("data-evidence"):]
+    assert "About 3% of a week" in ev and "similar items: about 8%, from 1 shipped of size M" in ev
 
 
 def test_a_pause_for_the_5_hour_window_ends_on_the_bar_once_it_has_reset(db):

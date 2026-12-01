@@ -1141,6 +1141,15 @@ def write_scope(db: Session, actor: str, item: FftItem, *, what: str, inside: li
     db.add(sc)
     db.flush()
     _event(db, actor, "item_scope", "item", item.id, version=sc.version)
+    # (its open questions are decisions on the item, under Needs you; an earlier version's still open are superseded:
+    # nothing that will change waits on Brett)
+    for old_q in db.scalars(select(FftQuestion).where(FftQuestion.item_id == item.id, FftQuestion.from_scope.is_not(None),
+                                                      FftQuestion.answered_at.is_(None))):
+        withdraw(db, actor, old_q, f"Superseded by scope version {sc.version}")
+    for n, text in enumerate(sc.questions):
+        sug = sc.suggested[n] if len(sc.suggested) > n else ""
+        ask(db, actor, about="item", about_id=item.id, text=text, choices=[{"label": sug[:120], "detail": ""}] if sug else [],
+            mine=0 if sug else None, from_scope=sc.version)
     return sc
 
 
@@ -2140,13 +2149,25 @@ def pick_next(db: Session) -> Pick:
 
 
 def ask(db: Session, actor: str, *, about: str, about_id: int | None, text: str, choices: list[dict] | None = None,
-        mine: int | None = None, doc_path: str = "", doc_version: str = "") -> FftQuestion:
-    if about not in ("issue", "check", "area", "document", "review"):
-        raise RuleError("bad", "About an issue, a check, an area, a document, or a review's run.")
+        mine: int | None = None, doc_path: str = "", doc_version: str = "", item_id: int | None = None,
+        from_scope: int | None = None) -> FftQuestion:
+    """A question for Brett. One about a Roadmap item, or naming one (`item_id`), is a decision on that item (Roadmap item
+    55: one decision per ask, owned by its item): asked once, answered once, shown under its Needs you. A decision may
+    offer a single choice (Claude's suggestion) or none, since it can always be answered in words."""
+    if about not in ("issue", "check", "area", "document", "review", "item"):
+        raise RuleError("bad", "About an issue, a check, an area, a document, a review's run, or a Roadmap item.")
     if not text.strip():
         raise RuleError("bad", "Ask something.")
+    if about == "item":
+        item_id = about_id
+    if about == "area" and about_id and item_id is None:  # (an area of a Roadmap build: a decision on its item)
+        area = db.get(FftArea, about_id)
+        owner = db.get(FftItem, area.item_id) if area is not None and area.item_id else None
+        item_id = owner.id if owner is not None and not owner.standing else None
+    if item_id is not None and db.get(FftItem, item_id) is None:
+        raise RuleError("bad", "There's no such Roadmap item.")
     choices = choices or []
-    if choices and not 2 <= len(choices) <= 4:
+    if choices and not (1 if item_id else 2) <= len(choices) <= 4:
         raise RuleError("bad", "Two to four answers to tap.")
     if mine is not None and not 0 <= mine < len(choices):
         raise RuleError("bad", "Your pick is one of the answers.")
@@ -2158,7 +2179,8 @@ def ask(db: Session, actor: str, *, about: str, about_id: int | None, text: str,
         sent = db.scalar(select(FftSentDoc.id).where(FftSentDoc.source == doc_path))  # (sent this moment: before the list's cache sees it)
         if find(doc_id(doc_path)) is None and sent is None:
             raise RuleError("bad", "That document isn't in docs/library.json, nor sent to askdnd (feedback.py page send).")
-    q = FftQuestion(about=about, about_id=about_id, text=text.strip(), choices=choices, mine=mine, doc_path=doc_path, doc_version=doc_version)
+    q = FftQuestion(about=about, about_id=about_id, text=text.strip(), choices=choices, mine=mine, doc_path=doc_path, doc_version=doc_version,
+                    item_id=item_id, from_scope=from_scope)
     db.add(q)
     db.flush()
     if about == "issue" and about_id:
@@ -2169,8 +2191,17 @@ def ask(db: Session, actor: str, *, about: str, about_id: int | None, text: str,
         c = db.get(FftCheck, about_id)
         if c is not None:
             c.asks = True
-    _event(db, actor, "question_asked", "question", q.id, about=about, about_id=about_id)
+    _event(db, actor, "question_asked", "question", q.id, about=about, about_id=about_id, item=item_id)
     return q
+
+
+def decisions(db: Session, item: FftItem, open_only: bool = True) -> list[FftQuestion]:
+    """An item's decisions, oldest first: the open ones (Needs you), or all of them (the Why tab's Decided). A withdrawn
+    one is never shown."""
+    q = select(FftQuestion).where(FftQuestion.item_id == item.id).order_by(FftQuestion.id)
+    if open_only:
+        q = q.where(FftQuestion.answered_at.is_(None))
+    return [x for x in db.scalars(q) if not (x.answer_text or "").startswith("Withdrawn:")]
 
 
 def answer(db: Session, actor: str, q: FftQuestion, *, choice: int | None, text: str = "", user_id: int | None = None,

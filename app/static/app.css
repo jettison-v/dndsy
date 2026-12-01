@@ -1745,17 +1745,43 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 /* The Roadmap (app/fft/roadmap_page.py, fft_roadmap.html, fft_roadmap_item.html; The Roadmap in askdnd, Nov 20) */
 /* A Roadmap item's page, laid out for a laptop (issues 60, 61, Brett's picks Nov 21, docs/mockups/roadmap-item-page/): a
    labelled strip of its facts, the why as a line and points, the scope and comments side by side at reading size */
-.rm-facts { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; margin: var(--sp-3) 0 var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
-.rm-facts > div { display: grid; gap: 2px; align-content: start; padding: var(--sp-2) var(--sp-4); border-left: 1px solid var(--line); min-width: 0; }
-.rm-facts > div:first-child { border-left: 0; }
-.rm-facts dt { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
-.rm-facts dd { margin: 0; display: flex; flex-wrap: wrap; gap: 2px var(--sp-2); align-items: baseline; font-size: var(--fs-lg); color: var(--text-strong); }
-.rm-facts dd > span:not(.state-word), .rm-facts .rm-fact-words { font-size: var(--fs-md); color: var(--muted); }
-@media (max-width: 640px) {
-  .rm-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-  .rm-facts > div { border-left: 0; border-top: 1px solid var(--line); }
-  .rm-facts > div:nth-child(-n+2) { border-top: 0; }
-  .rm-facts > div:nth-child(2n) { border-left: 1px solid var(--line); }
+/* Roadmap item 55 (Brett's picks, docs/mockups/roadmap-item-page-2/ and roadmap-item-tabs/): the Why's headline under
+   the title, one quiet line of facts, Needs you first, then the tabs */
+.rm-sub { margin: 0 0 var(--sp-1); max-width: 110ch; color: var(--muted); }
+.rm-factline { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); align-items: baseline; margin: 0 0 var(--sp-4); font-size: var(--fs-sm); color: var(--muted); }
+.rm-factline b { color: var(--text); font-weight: 600; }
+.rm-fact-words { min-width: 0; overflow-wrap: anywhere; }
+.rm-needs { display: grid; gap: var(--sp-3); margin: 0 0 var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--amber); border-radius: var(--r-md); background: var(--amber-soft); }
+.rm-needs-h { margin: 0; font-size: var(--fs-md); color: var(--amber); }
+.rm-dec { display: grid; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
+.rm-dec-q { margin: 0; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
+.rm-dec-doc { margin: 0; }
+.rm-dec-form { margin: 0; }
+.rm-dec-opts { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: flex-start; }
+.rm-opt { display: grid; gap: 1px; min-height: var(--control-h); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer; list-style: none; }
+.rm-opt::-webkit-details-marker { display: none; }
+.rm-opt small { color: var(--muted); font-size: var(--fs-xs); }
+.rm-opt.sug { border-color: var(--blue); }
+.rm-opt .rm-mine { color: var(--blue); }
+.rm-opt:hover, .rm-opt:focus-visible { border-color: var(--faint); }
+.rm-else[open] { flex-basis: 100%; }
+.rm-else-body { display: grid; gap: var(--sp-2); margin-top: var(--sp-2); max-width: 70ch; }
+.rm-else-body textarea { width: 100%; }
+.rm-else-body .btn { justify-self: start; }
+.rm-two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.rm-decided { display: grid; gap: 2px; padding: var(--sp-1) var(--sp-3); border-left: 3px solid var(--green); overflow-wrap: anywhere; }
+.rm-nextup { display: grid; gap: 2px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--amber); border-radius: var(--r-md); background: var(--amber-soft); }
+.rm-plan { display: grid; gap: 2px; padding: var(--sp-2) 0; border-top: 1px solid var(--line-soft); }
+.rm-plan p { margin: 0; }
+.rm-stat { display: grid; gap: 2px; padding: var(--sp-2) 0; }
+.rm-stat b { font-size: var(--fs-lg); color: var(--text-strong); }
+.rm-hfilters { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.rm-hday { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+.rm-hrow { display: grid; grid-template-columns: 9em 8em minmax(0, 1fr); gap: var(--sp-3); align-items: baseline; padding: var(--sp-1) 0; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sm); }
+.rm-done-steps summary { cursor: pointer; margin-top: var(--sp-2); }
+@media (max-width: 900px) {
+  .rm-two { grid-template-columns: minmax(0, 1fr); }
+  .rm-hrow { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 .rm-why { margin: 0 0 var(--sp-4); max-width: 72ch; display: grid; gap: var(--sp-1); }
 .rm-why .plabel, .rm-why p, .rm-why ul { margin: 0; }

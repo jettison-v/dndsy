@@ -235,30 +235,55 @@ def test_comments_on_a_scope_reach_claude_at_once_then_needs_changes_is_claudes_
     assert not any(g["kind"] == "scope_changes" for g in views.gaps(db)) and 'data-do="changes"' in admin.get(f"/manage/roadmap/{it.id}").text
 
 
-def test_open_questions_are_answered_in_place_and_go_with_the_ok(db, admin, api):
-    """Issue 54: an answer under each open question, Claude's suggestion a press away; each answer reaches Claude as he
-    writes it and stays as written (Roadmap item 51, scope v4: Claude may already be answering it), an empty one sends
-    nothing."""
+def test_a_scopes_open_questions_are_decisions_on_the_item_answered_under_needs_you(db, admin, api):
+    """Roadmap item 55 (Brett's picks: one decision per ask, owned by its item; Needs you first): a scope's open questions
+    become decisions on the item, shown first under Needs you with Claude's suggestion marked and an answer in words;
+    an answer comes back to the item and shows under Why's Decided; a new version supersedes those still open."""
+    from app.fft.models import FftQuestion
+
     it = rules.new_idea(db, "claude", "Usage limits", section="now")
     api.post(f"/api/fft/roadmap/{it.id}", headers=H, json={"do": "scope", "what": "Stop before a limit.", "inside": ["A setting"],
                                                            "questions": ["Which limit?", "Pause or stop?"], "suggest": ["85% of the week", ""]})
+    ds = rules.decisions(db, it)
+    assert [(d.text, d.from_scope, [c["label"] for c in d.choices], d.mine) for d in ds] == [("Which limit?", 1, ["85% of the week"], 0), ("Pause or stop?", 1, [], None)]
     page = admin.get(f"/manage/roadmap/{it.id}").text
-    assert 'data-question="1"' in page and 'value="85% of the week"' in page and page.count('data-do="use-suggestion"') == 1
-    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "q:0", "words": "85% of the week"})
-    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "q:0", "words": "80% of the week"})
-    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "q:1", "words": "Pause"})
-    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "q:1", "words": ""})
-    answers = list(db.scalars(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.on_line.like("q:%"))))
-    assert [(a.on_line, a.words, a.held) for a in answers] == [("q:0", "85% of the week", False), ("q:0", "80% of the week", False), ("q:1", "Pause", False)]  # (each sent as written, never edited after: Claude may be answering it)
-    page = admin.get(f"/manage/roadmap/{it.id}").text  # (issue 207: a sent answer reads as sent, its box empty for a new one)
-    assert page.count("data-sent") == 2 and "Sent to Claude: 80% of the week" in page and 'value="80% of the week"' not in page
-    admin.post(f"/manage/roadmap/{it.id}", data={"do": "agree", "seen": 1})
-    assert rules.latest_scope(db, it).agreed_at is not None
+    needs = page[page.index("data-needs"):page.index("</section>", page.index("data-needs"))]
+    assert f'data-decision="{ds[0].id}"' in needs and f'data-decision="{ds[1].id}"' in needs and 'data-decision="scope"' in needs
+    assert needs.count("rm-mine") == 1 and needs.count("data-in-words") == 2 and 'data-owed="3"' in page
+    r = admin.post(f"/manage/testing/questions/{ds[0].id}", data={"choice": "0", "back": f"/manage/roadmap/{it.id}"}, follow_redirects=False)
+    assert r.headers["location"] == f"/manage/roadmap/{it.id}"  # (back to the item it was answered on)
+    admin.post(f"/manage/testing/questions/{ds[1].id}", data={"text": "Pause", "back": "/elsewhere"}, follow_redirects=False)
+    db.expire_all()
+    assert rules.decisions(db, it) == [] and db.get(FftQuestion, ds[1].id).answer_text == "Pause"
+    why = admin.get(f"/manage/roadmap/{it.id}?tab=why").text
+    decided = why[why.index("data-decided"):]
+    assert "85% of the week" in decided and "Pause" in decided
+    rules.write_scope(db, "claude", it, what="Stop before a limit.", inside=["A setting"], questions=["Warn first?"])
+    rules.write_scope(db, "claude", it, what="Stop before a limit.", inside=["A setting"], questions=["Warn at 80%?"])
+    db.flush()
+    assert [d.text for d in rules.decisions(db, it)] == ["Warn at 80%?"]  # (the earlier version's open one superseded)
     got = api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()
-    assert got["scopes"][0]["suggested"] == ["85% of the week", ""] and any(a["on"] == "q:0" for a in got["additions"])
-    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "words": "One more thing."})  # (after his OK: straight to Claude)
-    assert not db.scalar(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.held.is_(True)))
+    assert got["scopes"][0]["suggested"] == ["85% of the week", ""]
 
+
+def test_a_question_about_a_builds_area_is_a_decision_on_its_item_but_not_fixes_and_polish(db):
+    """Roadmap item 55: a question about a Roadmap build's area is a decision on that item; one about a Product Area's
+    batch (the standing Fixes and polish) stays a question of its own; an item's decision may offer one choice or none."""
+    it = _scoped(db, "A build")
+    area = rules.new_area(db, "claude", it, "The build")
+    from app.fft.models import FftArea
+
+    standing = rules.new_item(db, "claude", "Fixes", standing=True)
+    db.flush()
+    batch = FftArea(item_id=standing.id, title="A batch", key="batch")
+    db.add(batch)
+    db.flush()
+    q1 = rules.ask(db, "claude", about="area", about_id=area.id, text="Which way?", choices=[{"label": "A"}, {"label": "B"}])
+    q2 = rules.ask(db, "claude", about="area", about_id=batch.id, text="Which way?", choices=[{"label": "A"}, {"label": "B"}])
+    q3 = rules.ask(db, "claude", about="item", about_id=it.id, text="Name it?", choices=[{"label": "Yes"}], mine=0)
+    assert (q1.item_id, q2.item_id, q3.item_id) == (it.id, None, it.id)
+    with pytest.raises(rules.RuleError):
+        rules.ask(db, "claude", about="area", about_id=batch.id, text="One?", choices=[{"label": "Only"}])  # (two to four, off an item)
 
 def test_a_comment_held_from_before_goes_out_with_the_next_one(db, admin):
     """The review of #589: comments held under the old rule (until Scope looks right or Needs changes…) go to Claude with
@@ -366,10 +391,13 @@ def test_an_items_why_is_a_line_then_points_with_the_decisions_behind_it(db, adm
     api.post(f"/api/fft/roadmap/{it.id}", json={"do": "set", "why": "Make homebrew items easy.\n- Start from a weapon\n- Give one to a character",
                                                 "why_from": "From your picks on Item Builder.", "size": "M"}, headers=H)
     page = admin.get(f"/manage/roadmap/{it.id}").text
-    why = page[page.index("data-why "):page.index("</section>", page.index("data-why "))]
+    why = page[page.index("data-why>"):page.index("</section>", page.index("data-why>"))]
     assert why.count("<li>") == 2 and "homebrew items easy" in why.split("<li>")[0] and "data-why-from" in why
-    assert page.count("<dt>") == 4 and 'data-next="claude"' in page  # (Section, Size, Stage, Next step)
-    assert 'role="tablist"' in page and 'id="t-steps"' in page
+    facts = page[page.index("data-facts"):page.index("</p>", page.index("data-facts"))]  # (one quiet line of facts: issue 306)
+    assert 'data-section="' in facts and "Size <b>M</b>" in facts and "data-stage-word" in facts
+    assert 'role="tablist"' in page and all(f'id="t-{t}"' in page for t in ("why", "scope", "build", "mockups", "evidence", "history"))
+    assert page.index('data-tab="t-why"') < page.index('data-tab="t-scope"')  # (Why the first tab: issue 304)
+    assert admin.get(f"/manage/roadmap/{it.id}?tab=steps").text.count('aria-selected="true" data-tab="t-build"') == 1  # (an old tab's link opens its new one)
 
 
 def test_an_items_pages_open_in_askdnd_from_its_window_and_page(db, admin):
@@ -388,7 +416,7 @@ def test_an_items_pages_open_in_askdnd_from_its_window_and_page(db, admin):
     window = admin.get(f"/manage/item/r{it.id}").text
     assert all(w in window for w in want) and 'data-sec="pages"' in window and "NotInTheLibrary" not in window.split('data-sec="pages"')[1].split("</section>")[0]
     page = admin.get(f"/manage/roadmap/{it.id}").text
-    assert all(w in page for w in want) and "data-pages" in page
+    assert all(w in page for w in want) and "data-page=" in page
     stepped = _scoped(db, "A step names it")  # (item 38's page was named only in Brett's step)
     rules.add_step(db, "claude", stepped, f"Read the comparison: {entry['link']}", whose="brett")
     db.flush()
@@ -398,7 +426,7 @@ def test_an_items_pages_open_in_askdnd_from_its_window_and_page(db, admin):
     db.flush()
     assert want[1] in admin.get(f"/manage/item/r{added.id}").text
     bare = _scoped(db, "No pages")
-    assert 'data-sec="pages"' not in admin.get(f"/manage/item/r{bare.id}").text and "data-pages" not in admin.get(f"/manage/roadmap/{bare.id}").text
+    assert 'data-sec="pages"' not in admin.get(f"/manage/item/r{bare.id}").text and "data-page=" not in admin.get(f"/manage/roadmap/{bare.id}").text
 
 
 def test_an_item_ships_only_once_every_step_is_ticked_or_removed(db):

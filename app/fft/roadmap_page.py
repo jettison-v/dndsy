@@ -15,13 +15,13 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app import config, web
 from app.db import get_db
 from app.fft import rules, testing_page, views, work_page
-from app.fft.models import FftAddition, FftArea, FftEvent, FftItem, FftScope, FftStep
+from app.fft.models import FftAddition, FftArea, FftEvent, FftItem, FftQuestion, FftScope, FftStep
 from app.templating import templates
 
 router = APIRouter()
@@ -30,7 +30,10 @@ SECTION_SAID = {"now": "Now", "next": "Next", "later": "Later", "paused": "Pause
 STAGE = {"idea": ("Idea", "quiet"), "asked": ("Scoping", "claude"), "scoping": ("Scope: your OK", "ask"), "revising": ("Scope: Claude's", "claude"), "agreed": ("Scope agreed", "claude"),
          "building": ("Building", "claude"), "paused": ("Paused", "quiet"), "shipped": ("Shipped", "passed"),
          "not_doing": ("Not doing", "quiet")}
-TABS = (("scope", "Scope"), ("steps", "Steps"), ("plans", "Plans"), ("updates", "Updates"))
+TABS = (("why", "Why"), ("scope", "Scope"), ("build", "Build"), ("mockups", "Mockups"), ("evidence", "Evidence"), ("history", "History"))
+OLD_TABS = {"steps": "build", "plans": "build", "updates": "history"}  # (a link to one of the old tabs opens its new one)
+HISTORY = {"version": ("item_scope", "item_agreed", "item_changes", "item_scope_asked"), "decision": ("question_asked", "question_answered", "question_withdrawn"),
+           "comment": ("item_addition", "item_comments", "item_answered"), "build": ("item_step", "item_step_done", "item_step_open", "item_step_removed", "item_next")}  # (History's filters, Roadmap item 55)
 
 
 def _admin(request: Request):
@@ -54,7 +57,10 @@ def row(db: Session, it: FftItem) -> dict:
     s = stage(db, it, scope)
     steps = list(db.scalars(select(FftStep).where(FftStep.item_id == it.id).order_by(FftStep.place, FftStep.id)))
     first = next((x for x in steps if x.done_at is None), None)
-    if s == "scoping":
+    open_decisions = rules.decisions(db, it) if it.section in rules.ROADMAP_SECTIONS else []
+    if open_decisions:  # (a decision first: the scope's OK is the last thing it asks, Roadmap item 55)
+        nxt = ("brett", f"Decide: {open_decisions[0].text}" if len(open_decisions) == 1 else f"{len(open_decisions)} decisions, then the rest")
+    elif s == "scoping":
         nxt = ("brett", f"OK its scope (version {scope.version})")
     elif s == "revising":
         nxt = ("claude", f"Answer your comments, write version {scope.version + 1}")
@@ -69,8 +75,10 @@ def row(db: Session, it: FftItem) -> dict:
     last = it.created_at
     for ev_at in db.scalars(select(FftEvent.at).where(FftEvent.thing == "item", FftEvent.thing_id == it.id).order_by(FftEvent.at.desc()).limit(1)):
         last = ev_at
+    owed = len(open_decisions) + (1 if s == "scoping" else 0) + sum(1 for x in steps if x.done_at is None and x.whose == "brett")
+    since = min([d.created_at for d in open_decisions] + ([scope.created_at] if s == "scoping" and scope else []), default=None)
     return {"it": it, "stage": s, "stage_said": STAGE[s], "scope": scope, "steps": len(steps), "done": sum(1 for x in steps if x.done_at),
-            "next": nxt, "last": last, "status": it.status}
+            "next": nxt, "last": last, "status": it.status, "owed": owed, "since": since}
 
 
 def items(db: Session, history: bool = False) -> list[dict]:
@@ -158,15 +166,17 @@ def new(request: Request, title: str = Form(...), words: str = Form(""), section
 
 
 @router.get("/manage/roadmap/{item_id:int}")
-def item(request: Request, item_id: int, tab: str = "scope", ver: int = 0, db: Session = Depends(get_db)):
+def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Session = Depends(get_db)):
     user, denied = _admin(request)
     if denied:
         return denied
     it = db.get(FftItem, item_id)
     if it is None or it.standing:
         return HTMLResponse("This Roadmap item isn't here any more.", status_code=404)
-    tab = tab if tab in dict(TABS) else "scope"
     r = row(db, it)
+    waits = rules.waits_on_brett(rules.latest_scope(db, it)) and it.section in rules.ROADMAP_SECTIONS
+    tab = OLD_TABS.get(tab, tab)
+    tab = tab if tab in dict(TABS) else ("scope" if waits else "why")  # (it opens on what waits on Brett, else its Why: his pick)
     scopes = list(db.scalars(select(FftScope).where(FftScope.item_id == it.id).order_by(FftScope.version)))
     shown = next((s for s in scopes if s.version == ver), scopes[-1] if scopes else None)
     adds = list(db.scalars(select(FftAddition).where(FftAddition.item_id == it.id).order_by(FftAddition.held.desc(), FftAddition.id.desc())))
@@ -182,18 +192,36 @@ def item(request: Request, item_id: int, tab: str = "scope", ver: int = 0, db: S
     pick, frozen = rules.pick_next(db), rules.freeze_state(db)["on"]
     plans = [work_page.plan_row(db, a, pick, frozen)
              for a in db.scalars(select(FftArea).where(FftArea.item_id == it.id, FftArea.archived.is_(False)).order_by(FftArea.place, FftArea.id))]
-    events = list(db.scalars(select(FftEvent).where(FftEvent.thing == "item", FftEvent.thing_id == it.id).order_by(FftEvent.at.desc()).limit(200)))
+    asked = [q.id for q in db.scalars(select(FftQuestion).where(FftQuestion.item_id == it.id))]
+    events = list(db.scalars(select(FftEvent).where(or_(and_(FftEvent.thing == "item", FftEvent.thing_id == it.id),
+                                                        and_(FftEvent.thing == "question", FftEvent.thing_id.in_(asked or [0]))))
+                             .order_by(FftEvent.at.desc()).limit(200)))  # (its decisions' too: History's Decisions filter)
     who: dict = {}
     so_far = None if it.section == "not_doing" else rules.usage_shares(db).get(it.id)
     estimate = rules.usage_estimate(db, it.size) if it.size and it.section in rules.ROADMAP_SECTIONS else None
+    from datetime import timedelta
+
+    from app import config
+
+    today = config.table_today()
+
+    def day(at) -> str:  # (History groups by the table's day: Brett's pick)
+        d = at.astimezone(config.TABLE_TIME).date()
+        return "Today" if d == today else "Yesterday" if d == today - timedelta(days=1) else f"{d:%b} {d.day}"
+    ev_rows = [(e, views.event_words(e), work_page._who(db, e.actor, who), next((k for k, kinds in HISTORY.items() if e.kind in kinds), "other"), day(e.at))
+               for e in events]
+    decided = [d for d in rules.decisions(db, it, open_only=False) if d.answered_at is not None]
     db.commit()
     return templates.TemplateResponse(request, "fft_roadmap_item.html", {
+        "decisions": rules.decisions(db, it) if it.section in rules.ROADMAP_SECTIONS else [], "decided": decided,
+        "history": ev_rows, "history_counts": {k: sum(1 for x in ev_rows if x[3] == k) for k in HISTORY},
+        "docs": {d.doc_path: views.doc_of(d.doc_path) for d in decided + rules.decisions(db, it) if d.doc_path},
         "usage": {"so_far": so_far, "estimate": estimate} if so_far is not None or estimate else None,
         "it": it, "r": r, "tab": tab, "tabs": TABS, "scopes": scopes, "shown": shown, "latest": latest,
-        "line_comments": lines, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": rules.waits_on_brett(latest) and it.section in rules.ROADMAP_SECTIONS,
+        "line_comments": lines, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": waits,
         "open": it.section in rules.ROADMAP_SECTIONS,
         "adds": adds, "steps": steps, "plans": plans, "pages": pages(db, it), "page_answers": page_answers(db, it), "section_said": SECTION_SAID, "sections": rules.ROADMAP_SECTIONS,
-        "events": [(e, views.event_words(e), work_page._who(db, e.actor, who)) for e in events],
+        "events": [x[:3] for x in ev_rows],
         "toast": request.session.pop("toast", None)})
 
 
