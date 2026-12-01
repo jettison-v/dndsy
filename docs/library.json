@@ -2,8 +2,8 @@
  {
   "title": "A Roadmap Item's Page",
   "kind": "design",
-  "status": "Waiting on you",
-  "state": "waiting",
+  "status": "Decided: all five A",
+  "state": "done",
   "date": "Dec 1",
   "what": "Roadmap item 55, version 2: your eight notes (issues 303 to 310) and the flow around a Roadmap item thought through whole, with three outside reviews: one decision per ask on its item (mockups beside their decision), a GitHub-style review (Send now or Start a review, a bar that sends drafts with your verdict), Needs you first, threads, For you one row per item, and the Roadmap list's waiting and use; five picks.",
   "line": "A Roadmap item's page and the flow around it, version 2",
