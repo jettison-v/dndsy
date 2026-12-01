@@ -394,7 +394,7 @@ def test_an_items_why_is_a_line_then_points_with_the_decisions_behind_it(db, adm
     why = page[page.index("data-why>"):page.index("</section>", page.index("data-why>"))]
     assert why.count("<li>") == 2 and "homebrew items easy" in why.split("<li>")[0] and "data-why-from" in why
     facts = page[page.index("data-facts"):page.index("</p>", page.index("data-facts"))]  # (one quiet line of facts: issue 306)
-    assert 'data-section="' in facts and "Size <b>M</b>" in facts and "data-stage-word" in facts
+    assert 'data-section="' in facts and "Size</span> <b>M</b>" in facts and "data-stage-word" in facts
     assert 'role="tablist"' in page and all(f'id="t-{t}"' in page for t in ("why", "scope", "build", "mockups", "evidence", "history"))
     assert page.index('data-tab="t-why"') < page.index('data-tab="t-scope"')  # (Why the first tab: issue 304)
     assert admin.get(f"/manage/roadmap/{it.id}?tab=steps").text.count('aria-selected="true" data-tab="t-build"') == 1  # (an old tab's link opens its new one)

@@ -26,12 +26,12 @@
   {% set done = it.section in ("shipped", "not_doing") %}
   {% set why = (it.why or "").splitlines() | map("trim") | select | list %}
   {% if why %}<p class="rm-sub" data-why-line>{{ why[0] }}</p>{% endif %}
-  <p class="rm-factline" data-facts>{# (one quiet line of facts, steady at any length: issue 306) #}
-    {% if not done %}<span data-section="{{ it.section }}">{{ section_said[it.section] }}</span>{% endif %}
-    {% if it.size %}<span>Size <b>{{ it.size }}</b></span>{% endif %}
-    <span>{{ state_word(r.stage_said[0], r.stage_said[1], ' data-stage-word="' ~ r.stage ~ '"') }}</span>
-    {% if r.since %}<span data-waiting>Waiting on you since <b><time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time></b></span>{% endif %}
-    {% if r.status %}<span class="rm-fact-words">{{ r.status }}</span>{% endif %}
+  <p class="rm-factline" data-facts>{# (one line of labelled facts, steady at any length: issues 306 and Brett's look, Dec 1) #}
+    {% if not done %}<span class="rm-fact"><span class="rm-k">Section</span> <b data-section="{{ it.section }}">{{ section_said[it.section] }}</b></span>{% endif %}
+    {% if it.size %}<span class="rm-fact"><span class="rm-k">Size</span> <b>{{ it.size }}</b></span>{% endif %}
+    <span class="rm-fact"><span class="rm-k">Stage</span> {{ state_word(r.stage_said[0], r.stage_said[1], ' data-stage-word="' ~ r.stage ~ '"') }}</span>
+    {% if r.since %}<span class="rm-fact" data-waiting><span class="rm-k">Waiting on you since</span> <b><time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time></b></span>{% endif %}
+    {% if r.status %}<span class="rm-fact rm-fact-words"><span class="rm-k">Where it stands</span> {{ r.status }}</span>{% endif %}
   </p>
   {% if decisions or waits %}{# (what needs Brett, first: each decision on the item, then the scope's OK; Roadmap item 55) #}
   <section class="rm-needs" data-needs aria-labelledby="rm-needs-h">

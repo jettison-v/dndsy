@@ -1750,6 +1750,9 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .rm-sub { margin: 0 0 var(--sp-1); max-width: 110ch; color: var(--muted); }
 .rm-factline { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); align-items: baseline; margin: 0 0 var(--sp-4); font-size: var(--fs-sm); color: var(--muted); }
 .rm-factline b { color: var(--text); font-weight: 600; }
+.rm-fact { display: inline-flex; gap: var(--sp-1); align-items: baseline; }
+.rm-fact + .rm-fact { padding-left: var(--sp-4); border-left: 1px solid var(--line); }
+.rm-k { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
 .rm-fact-words { min-width: 0; overflow-wrap: anywhere; }
 .rm-needs { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--amber); border-radius: var(--r-md); background: var(--amber-soft); }
 .rm-needs-h { margin: 0; font-size: var(--fs-md); color: var(--amber); }
