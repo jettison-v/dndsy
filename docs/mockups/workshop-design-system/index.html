@@ -63,7 +63,7 @@ h1 { margin: 0; font-size: 22px; font-weight: 600; color: var(--strong); }
 .ds.row-dot .factrow > div + div::before { content: "·"; color: var(--faint); margin: 0 10px; }
 
 /* the places they're drawn in */
-.place { display: grid; gap: 10px; }
+.place { display: grid; gap: 10px; align-content: start; }
 .place.wide { grid-column: 1 / -1; }
 .place .where { font-size: 12px; color: var(--faint); }
 .pop { position: relative; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; padding: 14px 16px; box-shadow: 0 8px 24px rgba(0,0,0,.35); max-width: 380px; }
