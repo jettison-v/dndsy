@@ -129,7 +129,7 @@ def set_role(db: Session, user: User, campaign_id: int, role: str | None) -> Non
     elif m.role != role:
         m.role = Role(role)
     db.flush()
-    access.invalidate()
+    access.invalidate(db)
 
 
 def account(db: Session, email: str, name: str = "") -> User:
@@ -139,11 +139,11 @@ def account(db: Session, email: str, name: str = "") -> User:
         u = User(email=email, name=name or email, access=access.MEMBER)
         db.add(u)
         db.flush()
-        access.invalidate()
+        access.invalidate(db)
     elif u.access is None and access.level(email) is None:
         u.access = access.MEMBER  # imported, never invited: adding them to a campaign invites them (removed people stay removed)
         db.flush()
-        access.invalidate()
+        access.invalidate(db)
     return u
 
 

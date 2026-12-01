@@ -43,7 +43,7 @@
   {% set more = mine | rejectattr("menu") | list %}{% if more %}<p class="menu-more">{% for p in more %}<a href="{{ p.href }}" data-item="{{ p.key }}" class="{{ 'active' if p.here }}" title="{{ p.about }}">{{ p.label }}</a>{% endfor %}</p>{% endif %}
   {% endfor %}
 {% endmacro %}
-{% macro avatar_of(u) %}<span class="me-av" aria-hidden="true">{% if u.picture %}<img src="{{ u.picture }}" alt="" referrerpolicy="no-referrer">{% else %}{{ (u.name or u.email)[:1] | upper }}{% endif %}</span>{% endmacro %}
+{% macro avatar_of(u, name) %}<span class="me-av" aria-hidden="true">{% if u.picture %}<img src="{{ u.picture }}" alt="" referrerpolicy="no-referrer">{% else %}{{ name[:1] | upper }}{% endif %}</span>{% endmacro %}
 {# Your picture's door: the same on every campaign, a player's short (Your notes, Email, Help); the DM's and a
    reviewer's Email says whether the Inbox digest is on, and they add the DM guide (Email for everyone: Brett's pick on
    question 39, Nov 27, issue 136). Your dice live in Table rolls' Roll window. #}
@@ -130,7 +130,7 @@
     <div class="account" data-tour="help">
       <button type="button" class="avatar" data-menu="account-menu" aria-label="Account">{% if user.picture %}<img src="{{ user.picture }}" alt="" referrerpolicy="no-referrer">{% else %}{{ my_name()[:1] | upper }}{% endif %}<span class="notes-dot-badge" data-notes-count hidden></span></button>
       <div class="menu" id="account-menu" data-door="account" hidden>
-        <div class="menu-head me" data-item="me">{{ avatar_of(user) }}<b>{{ my_name() }}</b><span>Signed in with Google</span></div>
+        <div class="menu-head me" data-item="me">{{ avatar_of(user, my_name()) }}<b>{{ my_name() }}</b><span>Signed in with Google</span></div>
         {{ account_items() }}
         <form method="post" action="/logout" data-item="signout" class="menu-last"><button type="submit">Sign out</button></form>
       </div>

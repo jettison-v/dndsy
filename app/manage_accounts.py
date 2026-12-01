@@ -61,7 +61,7 @@ def _save(db: Session, email: str, tool: str, name: str = "") -> User:
         u.name = name
     u.access = tool
     db.flush()
-    access.invalidate()
+    access.invalidate(db)
     return u
 
 
@@ -114,6 +114,7 @@ def rename(request: Request, email: str = Form(...), name: str = Form(""), db: S
     else:
         u.name = new
         db.commit()
+        access.invalidate()  # (the menu under their picture shows it at once: issue 280)
         request.session["toast"] = f"Renamed {new}"
     return RedirectResponse(BACK, status_code=303)
 

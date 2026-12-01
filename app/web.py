@@ -38,8 +38,9 @@ def base(c: dict | Campaign | None = None) -> str:
 
 
 def person_name(user: dict | None) -> str:
-    """How someone is named where we record who wrote something (a description, a recap)."""
-    return ((user or {}).get("name") or (user or {}).get("email") or "someone")[:200]
+    """How someone is named where we record who wrote something (a description, a recap, a suggestion, a review
+    question): askdnd's name for them, never Google's over a Rename (access.shown_name, issue 276)."""
+    return (access.shown_name(user) or "someone")[:200]
 
 
 def message(request: Request, title: str, text: str, status: int = 200):

@@ -13,7 +13,7 @@ import anthropic
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
-from app import spending
+from app import spending, web
 from app.extraction import MODEL, ExtractionError, _cost, _norm, session_label, timeline
 from app.models import (
     NEW_CHARACTER,
@@ -61,7 +61,7 @@ def add_fact(db: Session, entity: Entity, text: str, user: dict, kind: str = "ad
         entity_id=entity.id,
         kind="correction" if kind == "correction" else "addition",
         text=text,
-        author_name=(user.get("name") or user.get("email") or "")[:200],
+        author_name=web.person_name(user),
         author_email=(user.get("email") or "")[:320],
         status="merged" if merged else "pending",
     )
