@@ -128,9 +128,9 @@
     </div>
     {% endif %}
     <div class="account" data-tour="help">
-      <button type="button" class="avatar" data-menu="account-menu" aria-label="Account">{% if user.picture %}<img src="{{ user.picture }}" alt="" referrerpolicy="no-referrer">{% else %}{{ (user.name or user.email)[:1] | upper }}{% endif %}<span class="notes-dot-badge" data-notes-count hidden></span></button>
+      <button type="button" class="avatar" data-menu="account-menu" aria-label="Account">{% if user.picture %}<img src="{{ user.picture }}" alt="" referrerpolicy="no-referrer">{% else %}{{ my_name()[:1] | upper }}{% endif %}<span class="notes-dot-badge" data-notes-count hidden></span></button>
       <div class="menu" id="account-menu" data-door="account" hidden>
-        <div class="menu-head me" data-item="me">{{ avatar_of(user) }}<b>{{ user.name or user.email }}</b><span>Signed in with Google</span></div>
+        <div class="menu-head me" data-item="me">{{ avatar_of(user) }}<b>{{ my_name() }}</b><span>Signed in with Google</span></div>
         {{ account_items() }}
         <form method="post" action="/logout" data-item="signout" class="menu-last"><button type="submit">Sign out</button></form>
       </div>
