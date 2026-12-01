@@ -208,7 +208,10 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
     def day(at) -> str:  # (History groups by the table's day: Brett's pick)
         d = at.astimezone(config.TABLE_TIME).date()
         return "Today" if d == today else "Yesterday" if d == today - timedelta(days=1) else f"{d:%b} {d.day}"
-    ev_rows = [(e, views.event_words(e), work_page._who(db, e.actor, who), next((k for k, kinds in HISTORY.items() if e.kind in kinds), "other"), day(e.at))
+    import re
+
+    own = re.compile(rf"^(Roadmap item|R){it.id}:\s*")  # (on its own page, its name needn't open every line)
+    ev_rows = [(e, own.sub("", views.event_words(e)), work_page._who(db, e.actor, who), next((k for k, kinds in HISTORY.items() if e.kind in kinds), "other"), day(e.at))
                for e in events]
     decided = [d for d in rules.decisions(db, it, open_only=False) if d.answered_at is not None]
     db.commit()

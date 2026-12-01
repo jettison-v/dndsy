@@ -30,7 +30,7 @@
     {% if not done %}<span data-section="{{ it.section }}">{{ section_said[it.section] }}</span>{% endif %}
     {% if it.size %}<span>Size <b>{{ it.size }}</b></span>{% endif %}
     <span>{{ state_word(r.stage_said[0], r.stage_said[1], ' data-stage-word="' ~ r.stage ~ '"') }}</span>
-    {% if r.since %}<span data-waiting>Waiting on you <b><time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time></b></span>{% endif %}
+    {% if r.since %}<span data-waiting>Waiting on you since <b><time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time></b></span>{% endif %}
     {% if r.status %}<span class="rm-fact-words">{{ r.status }}</span>{% endif %}
   </p>
   {% if decisions or waits %}{# (what needs Brett, first: each decision on the item, then the scope's OK; Roadmap item 55) #}
@@ -204,7 +204,7 @@
       <div data-ls-rows>{% set day = namespace(v="") %}{% for e, words, who, kind, d in history %}
         {% if d != day.v %}{% set day.v = d %}<p class="rm-hday">{{ d }}</p>{% endif %}
         <div class="rm-hrow" data-ls-row data-event="{{ e.kind }}" data-f='{{ {"kind": {"version": "Versions", "decision": "Decisions", "comment": "Comments", "build": "Build"}.get(kind, "")} | tojson }}'>
-          <time datetime="{{ e.at.isoformat() }}" data-clock="when">{{ e.at | ago }}</time><span class="note">{{ who }}</span><span>{{ words }}</span></div>
+          {{ e.at | clock }}<span class="note">{{ who }}</span><span>{{ words }}</span></div>
       {% else %}{{ empty_state("Nothing has happened to it yet.") }}{% endfor %}</div>
     </section>
   </div>
