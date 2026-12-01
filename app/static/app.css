@@ -2218,7 +2218,6 @@ a.sheet-ref { text-decoration-style: dotted; }
 .rw-log-warn a { color: var(--amber); font-weight: 600; white-space: nowrap; }
 .roll-win.nat20 { border-color: var(--green); } .roll-win.nat1, .roll-win.failed { border-color: var(--red); }
 /* An item on Battle (Brett, 2026-10-30): its section in a column, its button, its window */
-.seeall.items-all { margin-top: 0; }
 .items-head { margin: 10px 0 0; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .item-go { color: var(--text); }
 .item-go:disabled { color: var(--faint); cursor: default; border-color: var(--line); }
@@ -2784,8 +2783,8 @@ body:has(.peek.open:not(.modal) .peek-foot) .cards { bottom: calc(14px + env(saf
 .ls-above-row .ls-clear { margin-left: auto; }
 .ls-above-body { display: grid; gap: var(--sp-2); min-width: 0; padding: 0 var(--sp-1) var(--sp-1); }
 .ls-above-body[hidden] { display: none; }
-.ls-above-body .ls-label { font-size: var(--fs-xs); }
-.ls-above-body .ls-chip { font-size: var(--fs-xs); padding: 0 10px; }
+.ls-above-body .ls-label, .ls-above-one .ls-label { font-size: var(--fs-xs); }
+.ls-above-body .ls-chip, .ls-above-one .ls-chip { font-size: var(--fs-xs); padding: 0 10px; }
 .ls-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .ls-toolbar > .note:first-child { margin-right: auto; }
 .ls-toolbar > .ls-search { flex: 1 1 16rem; max-width: 400px; }  /* (the views or filters, then the search: History, Documents; the end-of-day review) */

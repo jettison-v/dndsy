@@ -21,6 +21,11 @@
    pills, each with its × (two at most, then "+1", which opens it), and Clear at the end: two lines at most, never wider
    than its column. Open or closed is remembered per list (app.js "Lists"). Beside a list, filter_column below. #}
 {% macro filters_above(groups) -%}
+{% if groups | length == 1 %}{# (one group: nothing to choose between, so it shows open; folded only when there are several, issue 53) #}
+<div class="ls-above ls-above-one" data-ls-above-one>
+  <div class="ls-above-row">{{ chip_group(groups[0]) }}{{ clear_filters() }}</div>
+</div>
+{% else %}
 <div class="ls-above" data-ls-above>
   <div class="ls-above-row">
     <button type="button" class="ls-above-btn" data-ls-above-toggle aria-expanded="false">Filters <span class="ls-above-n" data-ls-fold-count hidden></span> <span class="ls-above-chev" aria-hidden="true"></span></button>
@@ -28,6 +33,7 @@
   </div>
   <div class="ls-above-body" data-ls-above-body hidden>{% for g in groups %}{{ chip_group(g) }}{% endfor %}</div>
 </div>
+{% endif %}
 {%- endmacro %}
 
 {# The left filter column: the main groups, then More filters. On phones it folds into "Filters (N)", with Clear. #}

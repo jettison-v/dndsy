@@ -189,3 +189,15 @@ def test_workshop_and_your_notes_build_their_fields_from_the_one_field():
     pages = [p for p in root.rglob("*.html") if p.name.startswith(("fft_", "_fft_", "your_notes", "manage_document"))]
     made = [f"{p.name}:{n}" for p in pages for n, line in enumerate(p.read_text().splitlines(), 1) if 'class="field' in line]
     assert pages and not made, f"Use {{% call field(name) %}} from _form_bits.html: {made}"
+
+
+def test_one_group_of_filters_shows_open_and_several_fold():
+    """Issue 53 (Brett's pick A on docs/mockups/battle-all-items/, Dec 1): with one group of filters there's nothing to
+    choose between, so it shows open; it folds behind Filters only when there are several."""
+    from app.templating import templates
+
+    macro = templates.env.get_template("_lists.html").module.filters_above
+    one = str(macro([{"key": "kind", "label": "Show only", "values": ["Spells", "Items"]}]))
+    two = str(macro([{"key": "kind", "label": "Show only", "values": ["Spells"]}, {"key": "lvl", "label": "Level", "values": ["1st"]}]))
+    assert "data-ls-above-one" in one and "data-ls-above-toggle" not in one and 'data-ls-value="Items"' in one
+    assert "data-ls-above-toggle" in two and "data-ls-above-body" in two and "data-ls-above-one" not in two

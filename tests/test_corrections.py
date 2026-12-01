@@ -165,12 +165,11 @@ def test_no_action_needed_is_its_own_section_that_follows_pinning(admin, player,
     cole = refreshed(db, sheet)
     player.post(f"/characters/{cole.id}/items/{fid}/kind", data={"kind": "Gem"})
     page = player.get(f"/characters/{cole.id}/battle").text
-    assert "No action needed" in page and f"/characters/{cole.id}/all/none?items=1" in page
-    assert 'All items</span> <span class="count" data-count="1">' in page.split("No action needed", 1)[1]
+    assert "No action needed" in page and f'data-panel-url="/characters/{cole.id}/all/none"' in page  # (its See all, its items too: issue 52)
     assert "you can teleport" not in page  # not pinned, so not listed
     picks.toggle(db, cole, "star", f"item:{fid}", "Focus")
     db.commit()
     section = player.get(f"/characters/{cole.id}/battle").text.split("No action needed", 1)[1]
     assert "Dragon-Touched Focus (Stirring)" in section and "teleport" in section
-    assert "Dragon-Touched Focus" in player.get(f"/characters/{cole.id}/all/none?items=1").text
+    assert "Dragon-Touched Focus" in player.get(f"/characters/{cole.id}/all/none").text
     assert correct(admin, cole, "item:Potion of Healing", "No action", "everyone").status_code == 200

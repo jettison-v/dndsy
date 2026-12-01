@@ -619,6 +619,15 @@ def test_filters_above_a_list_stay_in_their_column_whatever_is_on(people, server
             above = page.locator(".ls-above:visible").first
             above.wait_for()
             where = f"{name} at {width}px"
+            if above.get_attribute("data-ls-above-one") is not None:  # (one group: shown open, never folded; issue 53)
+                chips = above.locator("[data-ls-group]")
+                assert chips.count() >= 2 and above.locator(".ls-above-btn").count() == 0, where
+                for k in range(chips.count()):
+                    chips.nth(k).click()
+                found += [f"{where}, all on: {o}" for o in above.evaluate(SPILL)["out"]] + problems(page, f"{where}, all on")
+                above.locator("[data-ls-clear-filters]").click()
+                assert chips.evaluate_all("cs => cs.filter(c => c.getAttribute('aria-pressed') === 'true').length") == 0, where
+                continue
             if above.locator("[data-ls-above-body]").is_hidden():
                 above.locator(".ls-above-btn").click()
             chips = above.locator("[data-ls-group]")
