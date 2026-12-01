@@ -160,11 +160,26 @@ ul.pts { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .92r
 .rbar .verdicts { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* a decision's mockup opened beside it */
-.app.docked .page { padding-right: 600px; }  /* (the mockup docks on the right; the page, Needs you included, stays in view on the left) */
-.peek { position: absolute; top: 46px; right: 0; bottom: 58px; width: min(580px, 70%); background: var(--surface); border-left: 1px solid var(--line-strong); box-shadow: -18px 0 40px rgba(0,0,0,.45); padding: 14px 16px; display: grid; gap: 10px; align-content: start; z-index: 3; }
-.peek .frame { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 12px; display: grid; gap: 10px; }
-.peek .cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.peek .cols3 div { border: 1px solid var(--line-soft); border-radius: 8px; padding: 8px; font-size: .8rem; display: grid; gap: 4px; min-height: 120px; align-content: start; }
+.scrim { position: absolute; inset: 46px 0 0 0; background: rgba(0,0,0,.55); z-index: 3; }
+.mwin { position: absolute; inset: 62px 28px 16px 28px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.55); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; z-index: 4; overflow: hidden; }
+.mwin .mh { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.mwin .mh span { color: var(--muted); font-size: .84rem; }
+.mwin .body { overflow: auto; padding: 18px 22px; background: #121417; display: grid; gap: 14px; align-content: start; }
+.mwin .body h4 { margin: 0; font: 600 1.4rem/1.2 var(--serif); color: var(--strong); }
+.mwin .cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.mwin .opt-card { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 12px; display: grid; gap: 8px; align-content: start; font-size: .84rem; }
+.mwin .diagram { display: grid; gap: 6px; padding: 10px; border-radius: 8px; background: var(--bg); border: 1px dashed var(--line-strong); }
+.mwin .box2 { border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px 8px; font-size: .76rem; text-align: center; background: var(--surface-2); }
+.mwin .box2.hub { border-color: var(--blue); color: var(--blue); }
+.mwin .arrows { text-align: center; color: var(--faint); font-size: .76rem; }
+.mwin ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+.mwin .pro { color: var(--green); }
+.mwin .con { color: var(--red); }
+.mwin .cost { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; font-size: .82rem; }
+.mwin .cost div { border-top: 1px solid var(--line); padding-top: 6px; }
+.mwin .pin { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--red); color: #15171a; font: 700 .7rem/1 var(--sans); margin-right: 6px; }
+.mwin .foot { border-top: 1px solid var(--line); padding: 10px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--chrome); }
+.mwin .foot b { margin-right: 6px; }
 
 /* the picks */
 form.decide-form { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 14px; max-width: 940px; }
@@ -187,9 +202,8 @@ textarea { width: 100%; min-height: 70px; background: var(--bg); color: var(--te
   .frow { grid-template-columns: 44px minmax(0, 1fr); }
   .frow > :nth-child(n+3) { grid-column: 2; }
   .rbar { left: 0; }
-  .peek { width: 100%; }
-  .app.docked .page { padding-right: 20px; }
-  .peek .cols3 { grid-template-columns: minmax(0, 1fr); }
+  .mwin { inset: 52px 6px 6px 6px; }
+  .mwin .cols3, .mwin .cost { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
 
@@ -236,7 +250,7 @@ textarea { width: 100%; min-height: 70px; background: var(--bg); color: var(--te
           <div class="top"><b>Needs you · 2</b><span class="note">Each is one decision on this item; answering one here is the only place it's asked.</span></div>
           <div class="dec">
             <div class="q"><b>Where does the kit's Workshop live?</b><span class="word quiet">From scope v5 · with its mockup</span></div>
-            <div class="mock"><span class="thumb"></span><div><b>Kit or Hub</b><span class="note">Three options drawn, with pros, cons and cost</span><button class="btn small" type="button" data-open-mockup>Open beside this</button></div></div>
+            <div class="mock"><span class="thumb"></span><div><b>Kit or Hub</b><span class="note">Three options drawn, with pros, cons and cost</span><button class="btn small" type="button" data-open-mockup>Open mockup</button></div></div>
             <div class="opts">
               <button class="opt" type="button"><b>Install only</b><small>Each project its own Workshop</small></button>
               <button class="opt" type="button"><b>Hub now</b><small>workshop-vibes.com, $5-15 a month</small></button>
@@ -346,16 +360,30 @@ textarea { width: 100%; min-height: 70px; background: var(--bg); color: var(--te
         <div class="verdicts"><button class="btn" type="button">Send</button><button class="btn" type="button">Needs changes</button><button class="btn go" type="button">Scope looks right</button><button class="btn link small" type="button">Discard</button></div>
       </div>
 
-      <!-- 3: a decision's mockup, opened beside it -->
-      <aside class="peek hl" data-peek hidden>
-        <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="note">R14 · Where does the kit's Workshop live?</span><button class="btn icon small" type="button" data-close-peek aria-label="Close">✕</button></div>
-        <b>Kit or Hub</b>
-        <div class="frame">
-          <div class="cols3"><div><b>1 · Install only</b><span class="note">Each project runs its own Workshop. No hosting; no one For you across projects.</span></div><div><b>2 · Hub now</b><span class="note">workshop-vibes.com for every project. One For you; $5-15 a month from day one.</span></div><div><b>3 · Install now, hub later</b><span class="note">The package now, named and keyed per project; the hub when there's a second project.</span></div></div>
-          <p class="note">The mockup itself, as Documents shows it, with its own pin comments.</p>
+      <!-- 3: a decision's mockup, opened large over the page -->
+      <div class="scrim" data-scrim hidden></div>
+      <div class="mwin hl" data-peek hidden role="dialog" aria-label="Kit or Hub">
+        <div class="mh"><span>R14 · the mockup for “Where does the kit's Workshop live?”</span><button class="btn icon small" type="button" data-close-peek aria-label="Close">✕</button></div>
+        <div class="body">
+          <h4>Kit or Hub</h4>
+          <p class="note">Where the kit's Workshop lives. Three options, each drawn, with what it costs.</p>
+          <div class="cols3">
+            <div class="opt-card"><b>1 · Install only</b>
+              <div class="diagram"><span class="box2">askdnd + its own Workshop</span><span class="box2">Next project + its own Workshop</span><span class="arrows">no link between them</span></div>
+              <ul><li class="pro">Nothing to host or pay for</li><li class="con">A For you per project; no one place</li></ul></div>
+            <div class="opt-card"><b>2 · Hub now</b>
+              <div class="diagram"><span class="box2 hub">Workshop at workshop-vibes.com</span><span class="arrows">↑ notes, pull requests, deploys ↑</span><span class="box2">askdnd</span><span class="box2">Next project</span></div>
+              <ul><li class="pro">One For you across every project</li><li class="con">$5-15 a month from day one</li></ul></div>
+            <div class="opt-card"><b>3 · Install now, hub later</b>
+              <div class="diagram"><span class="box2">askdnd + the package, named and keyed</span><span class="arrows">later: ↑ to a hub, moved over once ↑</span><span class="box2 hub">Workshop hub, when there's a 2nd project</span></div>
+              <ul><li class="pro">No cost until it's useful</li><li class="pro">Nothing redone later</li><li class="con">A one-time move when the hub comes</li></ul></div>
+          </div>
+          <div class="cost"><div><b>Cost</b><br>$0</div><div><b>Cost</b><br>$10-15 a year domain + $5-15 a month</div><div><b>Cost</b><br>$0 now; the hub's cost later</div></div>
+          <p class="note"><span class="pin">1</span>Your pin comments sit on the mockup, as in Documents today.</p>
         </div>
-        <p class="note">Only the mockup to read, with its own pin comments. You pick on the left, under Needs you, which stays in view beside it: one place to answer, no second set of buttons.</p>
-      </aside>
+        <div class="foot"><b>Where does the kit's Workshop live?</b>
+          <button class="opt" type="button"><b>Install only</b></button><button class="opt" type="button"><b>Hub now</b></button><button class="opt sug picked" type="button"><b>Install now, hub later</b><small>Your pick · a draft</small></button><button class="opt" type="button"><b>Something else…</b></button></div>
+      </div>
     </div>
   </div>
 
@@ -392,7 +420,7 @@ textarea { width: 100%; min-height: 70px; background: var(--bg); color: var(--te
   const WHY = {
     item: ["1 · An item: Needs you first", "The header is one row: title, whose turn with a count, New chat about R14 and ⋯, all one height (303). The Why is a line under the title and a tab (304). The facts are one quiet line, with Waiting on you and since when, in place of six boxes (306). Needs you comes first: the decision about where the Workshop lives, with its mockup and Claude's suggestion, then the scope's OK (307). The scope marks in green what changed since you last reviewed. The conversation is threads, Open by default (305: its box is one line until you click it)."],
     review: ["2 · Reviewing: drafts and the bar", "You pressed Comment on a line and chose Start a review. That comment, the answer you picked under Needs you and a second comment are drafts only you see, marked on their lines. The bar at the bottom holds them and sends them all with your verdict: Send (comments only), Needs changes, or Scope looks right. Discard drops them (308). Try the comment box in the conversation: once a review is open it offers Add to review."],
-    mockup: ["3 · A decision's mockup", "Open beside this docks the decision's mockup on the right, to read its drawn options, pros and cons, and to pin comments on it. The page moves over, so Needs you stays in view on the left, and you pick there: one place to answer, never a second set of buttons. There's no separate picks form and no second question in For you."],
+    mockup: ["3 · A decision's mockup", "Open mockup opens the whole mockup large over the page: the drawn options, their pros, cons and cost, and your pin comments on it, which the short choices under Needs you can't show. Its question stays at the foot of the window, so you pick while you look, and that pick is the same answer as under Needs you, not a second one. There's no separate picks form and no second question in For you."],
     roadmap: ["4 · The Roadmap", "Each row says whose turn it is, how many things wait and since when. Waiting on me filters to yours. Unsent drafts show on their row (R14). Use, 4 weeks is how much the table used the item's Product Area, from Feature use, as evidence for your order (310)."],
     foryou: ["5 · For you", "One row per Roadmap item, with everything it owes you, in your order. It opens the item at Needs you. Decide keeps only questions that aren't about an item, and Try is unchanged."],
   };
@@ -407,7 +435,7 @@ textarea { width: 100%; min-height: 70px; background: var(--bg); color: var(--te
     if (!["roadmap", "foryou"].includes(name)) document.querySelector('[data-nav="roadmap"]').classList.add("on");
     const reviewing = name === "review" || name === "mockup";
     rbar.hidden = !reviewing; draft.hidden = !reviewing; first.hidden = true; peek.hidden = name !== "mockup";
-    document.querySelector(".app").classList.toggle("docked", name === "mockup");
+    document.querySelector("[data-scrim]").hidden = name !== "mockup";
     badge.textContent = reviewing ? "1 draft" : "Comment";
     pickOpt.classList.toggle("picked", reviewing);
     decState.textContent = reviewing ? "Your answer: Install now, hub later · a draft in your review" : "Not answered yet";
