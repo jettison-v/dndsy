@@ -697,6 +697,11 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (toggle && (!toggle.checkVisibility || toggle.checkVisibility())) toggle.focus();
     }
   });
+  // Words folded to a few lines (data-clamp: Claude's answer in a Roadmap item's thread, piece 3): a press opens them, another folds them
+  document.addEventListener('click', e => {
+    const c = e.target.closest && e.target.closest('[data-clamp]');
+    if (c && !e.target.closest('a, button')) c.setAttribute('aria-expanded', String(c.getAttribute('aria-expanded') !== 'true'));
+  });
   // A submit button that needs a field filled only for itself (data-require="<field name>"; Your review's Needs changes,
   // Roadmap item 55: the other buttons of the form send without it)
   document.addEventListener('click', e => {

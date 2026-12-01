@@ -43,6 +43,7 @@ from app.fft.models import (
     FftNote,
     FftPull,
     FftQuestion,
+    FftStep,
     FftTry,
     FftTryIssue,
 )
@@ -278,7 +279,10 @@ def for_you(db: Session, device: str) -> list[dict]:
         for need in needs_of(c, cv["mine"]):
             rows.append(((NEED_ORDER[need], *area_key(c.area_id)), c.area_id, {"key": f"c{c.id}", "title": c.title, "kind": "check", "need": need,
                                                                                "here": NEED_DEVICE[need] == device, "sub": goal, "minutes": c.minutes}))
+    on_roadmap = {it.id for it in items.values() if not it.standing and it.section in rules.ROADMAP_SECTIONS}
     for q in db.scalars(select(FftQuestion).where(FftQuestion.answered_at.is_(None)).order_by(FftQuestion.id)):
+        if q.item_id in on_roadmap:
+            continue  # (a decision on a Roadmap item is in its item's one row: Roadmap item 55, piece 3, Brett's pick on For you)
         aid = None
         if q.about == "issue" and q.about_id and (i := db.get(FftIssue, q.about_id)):
             aid = i.area_id
@@ -319,13 +323,15 @@ def for_you(db: Session, device: str) -> list[dict]:
                          .order_by(rules.item_rank(), FftItem.place, FftItem.id)):  # (a scope waiting for his OK, or a step of his: Nov 20)
         sc = rules.latest_scope(db, it)
         n = rules.unsent(db, it)
-        unsent = f" · {n} draft{'s' if n != 1 else ''} unsent in your review" if n else ""  # (his review left open: piece 2)
-        if rules.waits_on_brett(sc):
-            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "scope", "sub": f"Scope version {sc.version} waits for your OK{unsent}", "unsent": n,
-                                                "from": it.section.capitalize()})
-        elif it.next_whose == "brett":
-            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "roadmap", "sub": (it.next_step or "Its next step is yours") + unsent, "unsent": n,
-                                                "from": it.section.capitalize()})
+        ds = rules.decisions(db, it)
+        waits = rules.waits_on_brett(sc)
+        steps = db.scalar(select(func.count(FftStep.id)).where(FftStep.item_id == it.id, FftStep.whose == "brett", FftStep.done_at.is_(None))) or 0
+        owes = [f"{len(ds)} decision{'s' if len(ds) != 1 else ''}" if ds else "", f"OK scope v{sc.version}" if waits else "",
+                f"{n} draft{'s' if n != 1 else ''} unsent" if n else "", "step" if (steps or it.next_whose == "brett") and not (ds or waits or n) else ""]
+        if any(owes):  # (one row per item, everything it owes you: Roadmap item 55, piece 3, Brett's pick 5A on docs/mockups/roadmap-item-page-2/)
+            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "scope" if ds or waits or n else "roadmap",
+                                                "sub": " · ".join(x for x in owes if x) if (ds or waits or n) else (it.next_step or "Its next step is yours"),
+                                                "unsent": n, "decisions": len(ds), "from": it.section.capitalize()})
     return sorted((groups[k] for k in order), key=lambda g: SECTION_ORDER[g["section"]])  # (in the page's order: ↑ ↓ follow it)
 
 
@@ -1216,9 +1222,16 @@ def _comments_rail(request: Request, db: Session, doc: str, user_id: int | None)
                                                        | (FftDocComment.origin == "claude.ai"))
                            .order_by(FftDocComment.sent_at.is_(None), FftDocComment.n)))
     held = sum(1 for c in rows if c.sent_at is None and c.user_id == user_id)  # (his own waiting: Send now shows while there are any)
-    return templates.TemplateResponse(request, "_doc_comments.html", {"doc": doc, "comments": rows, "open": True, "asked": asked is not None, "held": held,
+    now_v = rules.doc_version(db, doc)  # (comments on an earlier version list under it, never pinned to the new one: piece 3)
+    current = [c for c in rows if (c.doc_version or 0) >= now_v]
+    earlier: dict[int, list] = {}
+    for c in rows:
+        if (c.doc_version or 0) < now_v:
+            earlier.setdefault(c.doc_version or 0, []).append(c)
+    return templates.TemplateResponse(request, "_doc_comments.html", {"doc": doc, "comments": current, "open": True, "asked": asked is not None, "held": held,
+                                                                      "version": now_v, "earlier": sorted(earlier.items(), reverse=True), "count": len(rows),
                                                                       "pins": [{"n": c.n, "x": c.x, "y": c.y, "page": c.page, "held": c.sent_at is None, "near": c.near if c.origin == "claude.ai" else ""}
-                                                                               for c in rows]})
+                                                                               for c in current]})
 
 
 @router.get("/manage/testing/comments")

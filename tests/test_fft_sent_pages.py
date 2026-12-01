@@ -178,3 +178,34 @@ def test_picks_on_a_later_board_come_in_whatever_the_first_board_holds(api, db):
     got = api.post("/api/fft/docs/in", headers={"X-Fft-Key": CLAUDE},
                    json={"doc": "docs/mockups/sent-page/", "comments": [], "picks": {"q": "a", "at": "2026-11-24T15:47:00Z"}})
     assert got.json()["picks"] == "answered" and q.picks == [{"name": "q", "value": "a", "label": "Q A · Keep it"}]
+
+
+def test_a_mockup_keeps_its_versions_and_comments_say_which(api, db, admin):
+    """Roadmap item 55, piece 3 ("Mockups keep their versions"): each send that changes a page is its next version, kept;
+    a pinned comment records the version it was made on, and once a newer one is sent it lists under its version
+    instead of pinning to the new page; an earlier version opens again from the page's versions."""
+    from sqlalchemy import select
+
+    from app.documents import doc_id
+    from app.fft import rules
+    from app.fft.models import FftDocComment
+
+    src = "docs/mockups/sent-page/index.html"
+    assert _send(api).status_code == 200
+    assert _send(api).status_code == 200  # (the same again: no new version)
+    assert rules.doc_version(db, src) == 1
+    rules.comment_add(db, "user:1", src, None, page="", x=0.5, y=40, near="sent", words="Tighter.")
+    db.commit()
+    assert db.scalar(select(FftDocComment).where(FftDocComment.words == "Tighter.")).doc_version == 1
+    rail = admin.get(f"/manage/testing/comments?doc={src}").text
+    assert '"n": 1' in rail.replace("&#34;", '"') and "data-earlier-version" not in rail
+    assert _send(api, files={"mockups/sent-page/index.html": PAGE.replace("sent, not merged", "version two").encode()}).status_code == 200
+    assert rules.doc_version(db, src) == 2
+    rail = admin.get(f"/manage/testing/comments?doc={src}").text
+    assert 'data-earlier-version="1"' in rail and "Tighter." in rail and "data-pins=\"[]\"" in rail  # (listed under v1, not pinned to v2)
+    did = doc_id(src)
+    page = admin.get(f"/manage/documents/{did}").text
+    assert 'data-version="1"' in page and 'data-version="2"' in page
+    old = admin.get(f"/manage/documents/{did}?v=1").text
+    src1 = re.search(r'<iframe class="doc-frame" src="([^"]+)"', old).group(1).replace("&amp;", "&")
+    assert "sent, not merged" in admin.get(src1).text and "version two" in _frame(admin, did).text

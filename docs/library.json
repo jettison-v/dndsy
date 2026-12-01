@@ -1,5 +1,16 @@
 [
  {
+  "title": "A Simpler Roadmap Module",
+  "kind": "design",
+  "status": "Asked: six picks",
+  "state": "waiting",
+  "date": "Dec 1",
+  "what": "Roadmap item 55, the fresh-eyes pass: two reviewers' cuts to the Roadmap module once pieces 1 to 3 were built; the cuts that only remove repetition done, six that reverse earlier picks or touch every Backstage page asked (tabs, whose turn, the Roadmap list, For you, text sizes and spacing, the status bar).",
+  "line": "Cuts to the Roadmap module, after pieces 1 to 3",
+  "source": "docs/mockups/roadmap-module-simpler/index.html",
+  "link": ""
+ },
+ {
   "title": "The Item Page, Round 3",
   "kind": "design",
   "status": "Asked: two picks",

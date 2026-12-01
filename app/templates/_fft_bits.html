@@ -73,7 +73,7 @@
 {% from "_admin_bits.html" import rd_section %}
 {% if list %}{% call rd_section("Your answers behind it", attrs=' data-sec="page-answers"') %}
 {% for a in list %}<div class="fft-page-answer" data-page-answer="{{ a.q.id }}">
-  <p class="note">On <a href="{{ a.page.href }}" data-no-peek>{{ a.page.title }}</a> · Q{{ a.q.id }} · {{ a.where }}, <time datetime="{{ a.q.answered_at.isoformat() }}" data-clock="ago">{{ a.q.answered_at | ago }}</time></p>
+  <p class="note">On <a href="{{ a.page.href }}" data-no-peek>{{ a.page.title }}</a>{% if a.q.picked_version %} · version {{ a.q.picked_version }}{% endif %} · Q{{ a.q.id }} · {{ a.where }}, <time datetime="{{ a.q.answered_at.isoformat() }}" data-clock="ago">{{ a.q.answered_at | ago }}</time></p>
   {% if a.picks %}<ul class="fft-picks-list">{% for p in a.picks %}<li>{{ p.label or p.value }}</li>{% endfor %}</ul>{% endif %}
   {% if a.words %}<p class="fft-answer-words">{{ a.words }}</p>{% endif %}
 </div>{% endfor %}

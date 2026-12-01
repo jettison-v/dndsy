@@ -51,7 +51,7 @@ def test_an_idea_is_scoped_in_versions_and_brett_says_it_looks_right(db, admin):
     rules.answer_addition(db, "claude", add, "in", "Its own page in Our work.", scope_version=2)
     db.flush()
     page = admin.get(f"/manage/roadmap/{it.id}").text
-    assert 'data-version="2"' in page and 'data-ver="1"' in page and "What changed in v2" in page and 'data-answer="in"' in page
+    assert 'data-version="2"' in page and 'data-ver="1"' in page and "data-changed" in page and 'data-answer="in"' in page
     assert 'data-do="agree"' in page
     assert "v1" in admin.get(f"/manage/roadmap/{it.id}?ver=1").text
     r = admin.post(f"/manage/roadmap/{it.id}", data={"do": "agree", "seen": 1}, follow_redirects=False)  # (read an old version: refused)
@@ -696,3 +696,79 @@ def test_a_review_from_a_page_left_open_sends_at_once_once_nothing_waits(db, adm
     assert it.review_at is None and not db.scalar(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.held.is_(True)))
     assert "Steps later." in {a["words"]["quoted"] for a in api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()["additions"]}
     assert "Brett sent his review (1 draft): scope looks right" in admin.get(f"/manage/roadmap/{it.id}?tab=history").text
+
+
+def test_comments_are_threads_open_until_every_message_is_answered(db, admin, api):
+    """Roadmap item 55, piece 3 ("The conversation as threads, Open or Resolved"): a reply joins its comment's thread on
+    the same line and reaches Claude; a thread resolves once Claude has answered every message in or later, and hides
+    until Show resolved; a reply waits in an open review like any comment."""
+    it = _scoped(db)
+    db.commit()
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "Sections?", "mode": "now"})
+    root = db.scalar(select(FftAddition).where(FftAddition.words == "Sections?"))
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "reply", "addition": root.id, "words": "Or one list?", "mode": "now"})
+    db.expire_all()
+    reply = db.scalar(select(FftAddition).where(FftAddition.words == "Or one list?"))
+    assert reply.reply_to == root.id and reply.on_line == "in:0" and not reply.held
+    got = {a["words"]["quoted"]: a for a in api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()["additions"]}
+    assert got["Or one list?"]["reply_to"] == root.id  # (Claude reads it in its thread)
+    page = admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
+    line = page[page.index('data-line="in:0"'):page.index('data-line="in:1"')]
+    assert f'data-thread="{root.id}"' in line and "Or one list?" in line and "data-resolved" not in line and "data-show-resolved" not in page
+    rules.answer_addition(db, "claude", root, "in", "Sections, in v2.", scope_version=2)
+    db.commit()
+    assert f'data-thread="{root.id}" data-resolved' not in admin.get(f"/manage/roadmap/{it.id}?tab=scope").text  # (its reply still waits)
+    rules.answer_addition(db, "claude", reply, "later", "One list later.", scope_version=2)
+    db.commit()
+    page = admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
+    assert f'data-thread="{root.id}" data-resolved' in page and "data-show-resolved" in page
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "reply", "addition": reply.id, "words": "Fine.", "mode": "review"})  # (a reply to a reply joins the same thread)
+    db.expire_all()
+    fine = db.scalar(select(FftAddition).where(FftAddition.words == "Fine."))
+    assert fine.held and fine.reply_to == root.id and rules.unsent(db, it) == 1
+
+
+def test_a_scope_marks_what_changed_since_brett_last_reviewed_it(db, admin):
+    """Piece 3 ("A scope marks what changed since you last reviewed it"): the lines not in the version he last agreed or
+    asked changes on are marked new; the first version, or one he never answered before, marks nothing."""
+    it = _scoped(db)  # (v1: Items by section, Steps)
+    db.commit()
+    assert "data-new" not in admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "changes", "seen": 1, "words": "Add plans."})
+    rules.write_scope(db, "claude", it, what="Roadmap items inside askdnd.", inside=["Items by section", "Plans"], not_now=["Players"])
+    db.commit()
+    page = admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
+    assert 'data-new-since="1"' in page and page.count("data-new>") == 1
+    line = page[page.index('data-line="in:1"'):]
+    assert line.index("data-new") < line.index("Plans")
+
+
+def test_for_you_is_one_row_per_item_and_the_roadmap_says_whose_turn_and_the_tables_use(db, admin, api):
+    """Piece 3: For you shows a Roadmap item once, saying everything it owes (its decisions, the scope's OK, unsent
+    drafts), and its decisions leave Decide; the Roadmap list says whose turn, how many and since when, filters to
+    Waiting on me, and counts the table's use of the item's Product Areas in 4 weeks, as Evidence does."""
+    from app.fft import taxonomy
+    from app.fft.models import FftArea, FftIssue
+    from app.models import UsageEvent
+
+    it = rules.new_idea(db, "claude", "Usage limits", section="now")
+    rules.write_scope(db, "claude", it, what="Stop before a limit.", inside=["A setting"], questions=["Which limit?", "Pause?"])
+    area = FftArea(item_id=it.id, title="Limits build", place=1)
+    db.add(area)
+    db.flush()
+    hp = next(f for a in taxonomy.areas() for f in a.features if f.key == "hp")
+    db.add(FftIssue(area_id=area.id, title="Damage rounds wrong", state="to_fix", feature="hp"))
+    db.add(UsageEvent(user_id=None, campaign_id=None, feature=hp.use[0], page="battle", at=rules.now()))
+    db.commit()
+    rows = [r for g in testing_page.for_you(db, "laptop") for r in g["rows"]]
+    mine = [r for r in rows if r["key"] == f"r{it.id}"]
+    assert len(mine) == 1 and mine[0]["decisions"] == 2 and not any(r["key"].startswith("q") for r in rows)
+    page = admin.get("/manage/roadmap").text
+    assert "data-waiting-on-me" in page
+    row = page[page.index(f'data-item="{it.id}"'):]
+    row = row[:row.index("</tr>")]
+    assert 'data-whose="brett"' in row and "Yours · 3" in row and '"whose": "Yours"' in row.replace("&#34;", '"')
+    use = row[row.index("data-use"):]
+    assert ">1<" in use  # (the table's one use of Battle)
+    ev = admin.get(f"/manage/roadmap/{it.id}?tab=evidence").text
+    assert "data-table-use" in ev and "Hit points 1" in ev

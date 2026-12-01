@@ -1822,16 +1822,25 @@ label.rm-opt { position: relative; }
 .rm-result .plabel, .rm-result-head, .rm-result ul { margin: 0; }
 .rm-result-head { font-weight: 600; }
 .rm-scope { display: grid; gap: var(--sp-4); max-width: 900px; }  /* (one document at reading width: Brett's pick 2A on round 3) */
-.rm-thread { grid-column: 1 / -1; display: grid; gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-2) var(--sp-3); padding-left: var(--sp-3); border-left: 2px solid var(--line-strong); }
+.rm-thread { grid-column: 1 / -1; display: grid; gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-2) var(--sp-3); padding-left: var(--sp-3); border-left: 1px solid var(--line); }
 .rm-thread .rm-draft { margin: 0; }
 .rm-said { display: grid; gap: 2px; }
 .rm-said p { margin: 0; }
 .rm-said-words { color: var(--text-strong); white-space: pre-wrap; }
 .rm-said-ans { color: var(--muted); font-size: var(--fs-sm); }
 .rm-rows { display: grid; }
-.rm-rows > .rm-said { padding: var(--sp-2) var(--sp-1); border-bottom: 1px solid var(--line-soft); }
-.rm-rows > .rm-said.held .rm-draft { margin: 0; }
-.rm-answered summary { cursor: pointer; margin-top: var(--sp-1); }
+.rm-rows > .rm-thread { margin: 0; padding: var(--sp-2) var(--sp-1); border-left: 0; border-bottom: 1px solid var(--line-soft); }
+.rm-scope [data-resolved] { display: none; }  /* (open threads by default; Show resolved shows the rest: piece 3) */
+.rm-scope:has([data-show-resolved]:checked) [data-resolved] { display: grid; opacity: .75; }
+.rm-show-resolved { display: inline-flex; gap: var(--sp-1); align-items: center; margin-left: auto; cursor: pointer; }
+.rm-thread .rm-said + .rm-said { padding-left: var(--sp-3); }  /* (a reply under the comment that began it) */
+.rm-reply { justify-self: start; padding: 0; visibility: hidden; }  /* (Reply on hover, as GitHub does: the fresh-eyes pass) */
+.rm-unanswered { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--violet); vertical-align: 1px; }
+.rm-said-ans b { color: var(--text); font-weight: 600; }
+.rm-thread:hover .rm-reply, .rm-thread:focus-within .rm-reply { visibility: visible; }
+@media (hover: none) { .rm-reply { visibility: visible; } }
+.rm-said-ans[data-clamp] { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }  /* (Claude's answer folded to two lines; a press opens it) */
+.rm-said-ans[data-clamp][aria-expanded="true"] { display: block; }
 .rm-qline { border-top: 1px solid var(--line); padding-top: var(--sp-3); }
 .rm-doc { display: grid; gap: var(--sp-3); }
 .rm-doc ul { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; }
@@ -1841,6 +1850,10 @@ label.rm-opt { position: relative; }
 .rm-vers { display: flex; gap: var(--sp-1); flex-wrap: wrap; }
 .rm-vers a { padding: 1px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); text-decoration: none; font-size: var(--fs-xs); }
 .rm-vers a.on { color: var(--text-strong); border-color: var(--blue); }
+.doc-versions { display: inline-flex; gap: var(--sp-1); flex-wrap: wrap; }  /* (a mockup's versions: piece 3) */
+.doc-versions a { padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); text-decoration: none; font-size: var(--fs-xs); }
+.doc-versions a.on { color: var(--text-strong); border-color: var(--blue); }
+.doc-earlier summary { cursor: pointer; margin-top: var(--sp-2); }
 .rm-changed { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
 .rm-changed.panel { padding: var(--sp-2) var(--sp-3); }
 .rm-adds { display: grid; gap: var(--sp-2); }
@@ -1850,6 +1863,8 @@ label.rm-opt { position: relative; }
 .rm-lines .rm-line, .rm-lines .rm-q { position: relative; padding-left: calc(var(--sp-2) + 1em); }
 .rm-lines .rm-line::before, .rm-lines .rm-q::before { content: "•"; position: absolute; left: var(--sp-2); top: 2px; color: var(--muted); }
 .rm-line:hover { background: var(--surface-2); }
+.rm-line.new { box-shadow: inset 2px 0 0 var(--green); }  /* (new since he last reviewed it: piece 3) */
+.rm-new-key { color: var(--green); }
 .rm-cbtn { visibility: hidden; padding: 0 var(--sp-1); }  /* (no taller than the line's words: issue 57) */
 .rm-line:hover .rm-cbtn, .rm-line:focus-within .rm-cbtn, .rm-line.has .rm-cbtn { visibility: visible; }
 @media (hover: none) { .rm-cbtn { visibility: visible; } }

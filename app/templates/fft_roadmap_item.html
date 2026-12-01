@@ -81,24 +81,36 @@
   {% set can = shown and latest and shown.version == latest.version and open %}
   {% macro line(key, text, can, on_lines) %}
   {% set mine = on_lines.get(key, []) | sort(attribute="id") %}
-  <div class="rm-line{{ ' has' if mine }}" data-line="{{ key }}">
+  <div class="rm-line{{ ' has' if mine }}{{ ' new' if key in fresh }}" data-line="{{ key }}"{% if key in fresh %} data-new{% endif %}>
     <span class="rm-line-text">{{ text }}</span>
-    {% if can %}<button class="btn link small rm-cbtn" type="button" data-show="rm-c-{{ key | replace(':', '-') }}" data-do="comment-line">{{ "Reply" if mine else "Comment" }}</button>
+    {% if can %}<button class="btn link small rm-cbtn" type="button" data-show="rm-c-{{ key | replace(':', '-') }}" data-do="comment-line">Comment</button>
     <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer fb-fold rm-cform" id="rm-c-{{ key | replace(':', '-') }}" hidden>
       <input type="hidden" name="do" value="comment"><input type="hidden" name="on" value="{{ key }}">
       {% call field("Your comment on this line") %}<textarea name="words" rows="2" required maxlength="8000"></textarea>{% endcall %}
       <div class="row tight">{{ review_buttons(waits, review is not none, "Comment") }}<button class="btn link small" type="button" data-cancel="rm-c-{{ key | replace(':', '-') }}">Cancel</button></div>
     </form>{% endif %}
-    {% if mine %}<div class="rm-thread" data-thread="{{ key }}">{% for a in mine %}{{ draft(a) if a.held else said(a) }}{% endfor %}</div>{% endif %}{# (its comments and Claude's answers under the line they're about: Brett's pick 2A on round 3) #}
+    {% for a in mine if not a.reply_to %}{{ thread(a, can) }}{% endfor %}{# (its comments and Claude's answers under the line they're about: Brett's pick 2A on round 3; each a thread, piece 3) #}
+  </div>
+  {% endmacro %}
+  {# A thread (piece 3): the comment that began it, its replies, Claude's answers folded to two lines, and Reply; a
+     resolved one (every message answered in or later) hides until Show resolved. #}
+  {% macro thread(a, can, quote=False) %}
+  <div class="rm-thread" data-thread="{{ a.id }}"{% if a.id in resolved %} data-resolved{% endif %}>
+    {% for m in [a] + replies.get(a.id, []) %}{{ draft(m) if m.held else said(m, quote=quote and loop.first) }}{% endfor %}
+    {% if can and open %}<button class="btn link small rm-reply" type="button" data-show="rm-r-{{ a.id }}" data-do="reply">Reply</button>
+    <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer fb-fold" id="rm-r-{{ a.id }}" hidden><input type="hidden" name="do" value="reply"><input type="hidden" name="addition" value="{{ a.id }}">
+      {% call field("Your reply") %}<textarea name="words" rows="2" required maxlength="8000"></textarea>{% endcall %}
+      <div class="row tight">{{ review_buttons(waits and latest, review is not none, "Reply") }}<button class="btn link small" type="button" data-cancel="rm-r-{{ a.id }}">Cancel</button></div>
+    </form>{% endif %}
   </div>
   {% endmacro %}
   {# A comment as it was sent, with Claude's answer: under its line, or in the rows after the scope. #}
   {% macro said(a, quote=False) %}
   <div class="rm-said" data-addition="{{ a.id }}">
-    <p class="note">{{ {"chat": "In chat", "discussion": "In a discussion with Claude"}.get(a.where, "You") }} · <time datetime="{{ a.created_at.isoformat() }}" data-clock="when">{{ a.created_at | ago }}</time>{% if a.on_version %} · on v{{ a.on_version }}{% elif a.scope_version %} · v{{ a.scope_version }}{% endif %}</p>
+    <p class="note">{% if not a.answer %}<span class="rm-unanswered" data-answer="none" title="Claude's to answer" aria-label="Claude's to answer"></span>{% endif %}{{ {"chat": "In chat", "discussion": "In a discussion with Claude"}.get(a.where, "You") }} · <time datetime="{{ a.created_at.isoformat() }}" data-clock="when">{{ a.created_at | ago }}</time>{% set v = a.on_version or a.scope_version %}{% if v and not (shown and v == shown.version) %} · on v{{ v }}{% endif %}</p>
     {% if quote and a.on_line %}<p class="rm-on" data-on="{{ a.on_line }}">{{ "Answer to: " if a.on_line.startswith("q:") }}{{ a.line_text }}</p>{% endif %}
     <p class="rm-said-words">“{{ a.words }}”</p>
-    <p class="rm-said-ans">{% if a.answer %}{{ state_word({"in": "In scope", "later": "Later", "question": "A question"}[a.answer], {"in": "passed", "later": "quiet", "question": "ask"}[a.answer], ' data-answer="' ~ a.answer ~ '"') }} {{ a.answer_words }}{% else %}{{ state_word("Claude's to answer", "claude", ' data-answer="none"') }}{% endif %}</p>
+    {% if a.answer %}<p class="rm-said-ans" data-clamp tabindex="0"><b data-answer="{{ a.answer }}">{{ {"in": "In scope", "later": "Later", "question": "A question back"}[a.answer] }}:</b> {{ a.answer_words }}</p>{% endif %}{# (Claude's answer once there is one, folded to two lines; waiting, a dot: the fresh-eyes pass) #}
   </div>
   {% endmacro %}
   {# A draft in his review (piece 2): under its line, or in Comments and additions for the whole scope; only he sees it
@@ -116,9 +128,12 @@
   </div>
   {% endmacro %}
   <div class="rm-scope">{# (the scope as one document at reading width: its version above it, its lines' comments under them, the rest after it; Brett's pick 2A on round 3) #}
+    {% set n_resolved = adds | selectattr("id", "in", resolved) | list | length %}
     {% if shown %}<div class="rm-doc-bar"><span class="rm-vers">{% for s in scopes %}<a href="?tab=scope&amp;ver={{ s.version }}" class="{{ 'on' if s.version == shown.version }}" data-ver="{{ s.version }}">v{{ s.version }}</a>{% endfor %}</span>
-      <span class="note">{% if shown.version != latest.version %}An earlier version{% elif shown.agreed_at %}Agreed <time datetime="{{ shown.agreed_at.isoformat() }}" data-clock="ago">{{ shown.agreed_at | ago }}</time>{% elif shown.changes_at %}Changes asked <time datetime="{{ shown.changes_at.isoformat() }}" data-clock="ago">{{ shown.changes_at | ago }}</time>{% else %}Latest · waits for your OK{% endif %}</span></div>
-    {% if shown.changed %}<p class="rm-changed panel" data-changed><b>What changed in v{{ shown.version }}:</b> {{ shown.changed }}</p>{% endif %}
+      <span class="note">{% if shown.version != latest.version %}An earlier version{% elif shown.agreed_at %}Agreed <time datetime="{{ shown.agreed_at.isoformat() }}" data-clock="ago">{{ shown.agreed_at | ago }}</time>{% elif shown.changes_at %}Changes asked <time datetime="{{ shown.changes_at.isoformat() }}" data-clock="ago">{{ shown.changes_at | ago }}</time>{% else %}Latest · waits for your OK{% endif %}</span>
+      {% if shown.changed %}<span class="note rm-changed" data-changed>· {{ shown.changed }}</span>{% endif %}
+      {% if fresh %}<span class="note rm-new-key" data-new-since="{{ seen.version }}">· green: new since v{{ seen.version }}</span>{% endif %}
+      {% if n_resolved %}<label class="rm-show-resolved note"><input type="checkbox" data-show-resolved> Show resolved · {{ n_resolved }}</label>{% endif %}</div>{# (open threads by default: piece 3) #}
     {{ answers_box(page_answers) }}{# (your picks behind it, where you read and OK the scope: Nov 24) #}{% endif %}
     <section class="rm-doc panel" data-scope{% if shown %} data-version="{{ shown.version }}"{% endif %}>
       {% if not shown and r.stage == "asked" %}
@@ -158,16 +173,15 @@
       {% endif %}
     </section>
     <section class="rm-adds" data-additions aria-labelledby="rm-adds-h">
-      {% set side = adds | rejectattr("id", "in", on_lines_ids) | list %}{% set waiting = side | rejectattr("answer") | list %}{% set answered = side | selectattr("answer") | list %}
+      {% set side = adds | rejectattr("id", "in", on_lines_ids) | rejectattr("reply_to") | list %}
       <h3 class="plabel" id="rm-adds-h">{{ "On the whole scope and the item" if latest else "Added to it" }} <span class="note">· {{ side | length }}</span></h3>
       {% if review and waits %}<p class="note" data-general-in-review>A comment on the whole scope goes in Your review's panel, at the top.</p>
       {% elif open %}
       <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer rm-general" data-general><input type="hidden" name="do" value="comment">
         {% set fld_name %}{% if waits %}A comment on the whole scope, or something to add{% elif not latest %}Something to add, or how you'd like it scoped{% else %}Something to add to this item{% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="2" required maxlength="8000"></textarea>{% endcall %}
-        <div class="row tight">{{ review_buttons(waits and latest, review is not none, "Add") }}{% if not (waits and latest) %}<span class="note">It reaches Claude now.</span>{% endif %}</div>
+        <div class="row tight">{{ review_buttons(waits and latest, review is not none, "Add") }}</div>
       </form>{% endif %}
-      <div class="rm-rows">{% for a in waiting %}{% if a.held %}<div class="rm-said held" data-held>{% if a.on_line %}<p class="rm-on" data-on="{{ a.on_line }}">{{ a.line_text }}</p>{% endif %}{{ draft(a) }}</div>{% else %}{{ said(a, quote=True) }}{% endif %}{% endfor %}</div>
-      {% if answered %}<details class="rm-answered"><summary class="note">Answered · {{ answered | length }}</summary><div class="rm-rows">{% for a in answered %}{{ said(a, quote=True) }}{% endfor %}</div></details>{% endif %}
+      <div class="rm-rows">{% for a in side %}{{ thread(a, latest is not none, quote=True) }}{% endfor %}</div>
       {% if not side %}<p class="note">Nothing yet.</p>{% endif %}
     </section>
   </div>
@@ -206,7 +220,7 @@
         <li class="rm-step done" data-step="{{ s.id }}" data-whose="{{ s.whose }}">{% if s.whose == "brett" %}<form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="untick"><input type="hidden" name="step" value="{{ s.id }}"><button class="rm-box" type="submit" aria-pressed="true" aria-label="Not done: {{ s.text }}" data-do="untick">✓</button></form>{% else %}<span class="rm-box" aria-hidden="true">✓</span>{% endif %}<span class="rm-step-text">{{ with_links(s.text) }}</span></li>{% endfor %}</ol></details>{% endif %}
       {% if not steps %}{{ empty_state("Steps come from the scope once you've said it looks right.") }}{% endif %}
     </section>
-    <section class="rm-sect" data-plans>
+    {% if plans %}<section class="rm-sect" data-plans>
       <h3 class="plabel">Plans <span class="note">· {{ plans | length }}</span></h3>
       {% if plans %}<div class="rm-plans">
         <div class="rm-plan-row rm-plan-head" aria-hidden="true"><span>Plan</span><span>Lane</span><span>Fixed</span><span>Pull requests</span><span>Checks</span></div>
@@ -216,8 +230,8 @@
           <span data-label="Pull requests">{{ plan_pulls.get(p.a.id) or "—" }}</span>
           <span data-label="Checks">{% if p.checks %}{{ p.passed }} of {{ p.checks }} passed{% else %}—{% endif %}</span></div>{% endfor %}
       </div>
-      {% else %}<p class="note" data-plans-none>None yet: Claude makes one when it starts building.</p>{% endif %}
-    </section>
+      {% endif %}
+    </section>{% endif %}{# (none yet: nothing shown, the fresh-eyes pass) #}
   </div>
 
   <div id="t-mockups" role="tabpanel"{% if tab != "mockups" %} hidden{% endif %}>
@@ -235,13 +249,15 @@
         {% if usage.estimate %}<span class="note">similar items: about {{ "%.0f" | format(usage.estimate[0]) }}%, from {{ usage.estimate[1] }} shipped of size {{ it.size }}</span>{% endif %}</div>{% endif %}
       {% set open_issues = plans | sum(attribute="issues") - plans | sum(attribute="fixed") %}
       <div class="rm-stat"><span class="plabel">Open issues in its plans</span><b>{{ open_issues }}</b></div>
-      <p class="note">How the table uses its Product Area comes with the next piece, from Feature use.</p>
+      <div class="rm-stat" data-table-use><span class="plabel">The table's use, 4 weeks</span>{# (players and the DM, from Feature use: piece 3) #}
+        {% for title, n, feats in use %}<p><b>{{ title }}</b> <span class="note">· {{ n }} use{{ "s" if n != 1 }}{% if feats %}: {% for f, k in feats %}{{ f }} {{ k }}{{ ", " if not loop.last }}{% endfor %}{% endif %}</span></p>
+        {% else %}<p class="note">None to show: no issue in its plans names a Feature the table uses yet.</p>{% endfor %}</div>
     </section>
   </div>
 
   <div id="t-history" role="tabpanel"{% if tab != "history" %} hidden{% endif %}>{# (History: grouped by day, with filters; Brett's pick) #}
     <section class="panel" data-timeline data-list="rm-history">
-      <div class="rm-hfilters" role="group" aria-label="Show only">{% for k, label in (("version", "Versions"), ("decision", "Decisions"), ("comment", "Comments"), ("build", "Build")) %}<button type="button" class="ls-chip" data-ls-group="kind" data-ls-value="{{ label }}" aria-pressed="false">{{ label }} <span class="ls-n" data-ls-n>{{ history_counts[k] }}</span></button>{% endfor %}</div>
+      <div class="rm-hfilters" role="group" aria-label="Show only">{% for k, label in (("version", "Versions"), ("decision", "Decisions"), ("comment", "Comments"), ("build", "Build")) if history_counts[k] %}<button type="button" class="ls-chip" data-ls-group="kind" data-ls-value="{{ label }}" aria-pressed="false">{{ label }} <span class="ls-n" data-ls-n>{{ history_counts[k] }}</span></button>{% endfor %}</div>
       <div data-ls-rows>{% set day = namespace(v="") %}{% for e, words, who, kind, d in history %}
         {% if d != day.v %}{% set day.v = d %}<p class="rm-hday">{{ d }}</p>{% endif %}
         <div class="rm-hrow" data-ls-row data-event="{{ e.kind }}" data-f='{{ {"kind": {"version": "Versions", "decision": "Decisions", "comment": "Comments", "build": "Build"}.get(kind, "")} | tojson }}'>

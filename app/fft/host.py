@@ -16,6 +16,18 @@ from app import documents  # noqa: F401  (the page library, Backstage › Docume
 from app.documents import doc_id, find  # noqa: F401  (a page's id in the library, and the page with that id)
 from app.models import ToolSetting  # noqa: F401  (a key and a JSON value: the tool's own small settings)
 
+
+def table_use(db: Session, days: int = 28) -> dict[str, int]:
+    """How often the table used each Feature use name in the last `days` (the players' and the DM's, never admins' or
+    test accounts': app/usage.py `counted`), for a Roadmap item's use of its Product Areas (Roadmap item 55, piece 3)."""
+    from collections import Counter
+    from datetime import timedelta
+
+    from app import usage
+    from app.fft.rules import now
+
+    return dict(Counter(usage._family(e.feature) for e in usage.counted(db, None, since=now() - timedelta(days=days))))
+
 ADMIN = _access.ADMIN
 
 

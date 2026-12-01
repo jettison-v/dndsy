@@ -307,7 +307,7 @@ def library_page(request: Request):
 
 
 @router.get("/manage/documents/{did}")
-def document_page(request: Request, did: str, page: str = "", part: int = 0, decision: int = 0, db=Depends(get_db)):
+def document_page(request: Request, did: str, page: str = "", part: int = 0, decision: int = 0, v: int = 0, db=Depends(get_db)):
     """One document: a plan in the page, anything else in the sealed frame, a design's boards as tabs. `part=1`: the
     page alone in a window nearly as big as the screen (For you's Open mockup, Brett, Nov 17: "a large modal")."""
     _, stop = web.require(request, is_admin, "askdnd's documents are for admins.")
@@ -318,6 +318,13 @@ def document_page(request: Request, did: str, page: str = "", part: int = 0, dec
     if not pages:
         return web.not_found(request, "That document isn't in the library.")
     current = next((p for p in pages if p == page), pages[0])  # (one of its own listed pages, never the address's text)
+    from sqlalchemy import select
+
+    from app.fft.models import FftDocVersion
+
+    versions = list(db.execute(select(FftDocVersion.n, FftDocVersion.sent_at, FftDocVersion.body.is_not(None)).where(FftDocVersion.doc == entry["source"])
+                               .order_by(FftDocVersion.n)).all())  # (each version sent, an earlier one opened again: Roadmap item 55, piece 3)
+    v = v if any(n == v and has for n, _, has in versions[:-1]) else 0
     body = None
     if current.endswith(".md"):
         body = Markup(markdown_to_html((read(db, current) or b"").decode(errors="replace"), lambda _name: None))  # noqa: S704
@@ -334,15 +341,15 @@ def document_page(request: Request, did: str, page: str = "", part: int = 0, dec
             owner = db.get(FftItem, d.item_id)
             offer = owner is not None and owner.section in rules.ROADMAP_SECTIONS and rules.waits_on_brett(rules.latest_scope(db, owner))
             reviewing = offer and owner.review_at is not None
-        return templates.TemplateResponse(request, "_document_window.html", {"e": entry, "body": body, "frame": None if body else file_url(current), "d": d,
-                                                                             "offer": offer, "reviewing": reviewing})
+        return templates.TemplateResponse(request, "_document_window.html", {"e": entry, "body": body, "frame": None if body else file_url(current) + (f"?v={v}" if v else ""), "d": d,
+                                                                             "offer": offer, "reviewing": reviewing, "versions": versions, "v": v})
     return templates.TemplateResponse(request, "manage_document.html", {
-        "e": entry, "pages": pages, "current": current, "body": body, "frame": None if body else file_url(current),
+        "e": entry, "pages": pages, "current": current, "body": body, "frame": None if body else file_url(current) + (f"?v={v}" if v else ""), "versions": versions, "v": v,
         "label": lambda p: Path(p).name.removesuffix(".dc.html").removesuffix(".html")})
 
 
 @router.get("/manage/documents/f/{key}/{rel:path}")
-def document_file(key: str, rel: str, db=Depends(get_db)):
+def document_file(key: str, rel: str, v: int = 0, db=Depends(get_db)):
     """A page or one of its files, for the sealed frame: only under the folder its key was made for, only for an
     hour, never askdnd's origin (the sandbox), never sent on to anyone (no referrer)."""
     try:
@@ -350,6 +357,13 @@ def document_file(key: str, rel: str, db=Depends(get_db)):
     except BadSignature:
         return Response("This link has run out. Open the document again from Backstage › Global › Documents.", status_code=403)
     data = read(db, rel) if (folder == "" or rel.startswith(folder + "/")) and not (folder == "" and "/" in rel) else None
+    if data is not None and v:  # (an earlier version of the page itself, kept when it was sent: piece 3)
+        from sqlalchemy import select
+
+        from app.fft.models import FftDocVersion
+
+        data = db.scalar(select(FftDocVersion.body).where(FftDocVersion.doc == "docs/" + rel, FftDocVersion.n == v))
+        data = bytes(data) if data is not None else None
     if data is None:
         return Response("Not found", status_code=404)
     headers = {"Content-Security-Policy": SANDBOX, "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
