@@ -8,7 +8,7 @@ tested on its own.
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app import extraction, relations
+from app import access, extraction, relations
 from app.characters import campaign_characters
 from app.models import (
     NON_DRAFTING_SOURCES,
@@ -92,7 +92,7 @@ def ask_options(db: Session, campaign_id: int) -> list[tuple[str, str]]:
 
 def names_for(db: Session, user: dict) -> set[str]:
     """Names a deferred question may use for this signed-in person (casefolded):
-    their email, Google name and first name, the player name on characters they
+    their email, Google name and askdnd's, each with its first name, the player name on characters they
     own, and the campaign's DM name if they're the DM."""
     from app.models import Campaign, CampaignMember, Character, Role, User
 
@@ -103,7 +103,10 @@ def names_for(db: Session, user: dict) -> set[str]:
         names.add(full.split()[0].casefold())
     account = db.scalar(select(User).where(User.email == email)) if email else None
     if account:
-        names.add(" ".join(account.name.split()).casefold())
+        mine = " ".join(account.name.split())  # (askdnd's own name, Rename's: issue 276)
+        names.add(mine.casefold())
+        if mine:
+            names.add(mine.split()[0].casefold())
         for ch in db.scalars(select(Character).where(Character.owner_id == account.id)):
             if ch.player_name:
                 names.add(" ".join(ch.player_name.split()).casefold())
@@ -128,7 +131,7 @@ def answer_as_askee(db: Session, correction: Correction, user: dict, answer: str
     if correction.kind != "ask" or " ".join(correction.asked_of.split()).casefold() not in names_for(db, user):
         raise ReviewError("That question isn't waiting on you any more.")
     session = db.get(GameSession, correction.session_id)
-    answer_question(db, session, correction.before, answer, remember, answered_by=user.get("name") or user.get("email", ""))
+    answer_question(db, session, correction.before, answer, remember, answered_by=access.shown_name(user))
     return session
 
 
