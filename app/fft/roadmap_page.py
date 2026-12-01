@@ -239,7 +239,7 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
     estimate = rules.usage_estimate(db, it.size) if it.size and it.section in rules.ROADMAP_SECTIONS else None
     import re
 
-    own = re.compile(rf"^(Roadmap item|R){it.id}:\s*")  # (on its own page, its name needn't open every line)
+    own = re.compile(rf"^(Roadmap item |R){it.id}:\s*")  # (on its own page, its name needn't open every line)
     ev_rows = [(e, own.sub("", views.event_words(e)), work_page._who(db, e.actor, who)) for e in events]
     timeline = views.timeline(db, events, kind_of=lambda k: next((x for x, kinds in HISTORY.items() if k in kinds), "other"),
                               words=lambda e: own.sub("", views.event_words(e)))  # (the one timeline, Brett's pick B: Dec 1)

@@ -722,7 +722,7 @@ def plan(request: Request, area_id: int, tab: str = "overview", history: int = 0
     return templates.TemplateResponse(request, "fft_plan.html", {
         "a": a, "item": db.get(FftItem, a.item_id), "row": row, "col": on_board(board(db)).get(f"a{a.id}"), "tab": tab, "tabs": PLAN_TABS, "issues": shown_issues, "closed_issues": closed_issues,
         "open_n": sum(1 for i in issues if i.state != "closed"), "checks": now_, "before": before, "now_n": len(now_), "devices": devices, "device_name": DEVICE_NAME,
-        "events": events, "timeline": views.timeline(db, events), "questions": questions,
+        "events": events, "timeline": views.timeline(db, events, own=f"Area {a.id}"), "questions": questions,
         "issue_word": views.ISSUE_WORD, "closed_word": views.CLOSED_WORD, "lane_said": rules.LANE_SAID, "lanes": rules.LANES,
         "at": at, "of": len(order), "paths": {i.id: taxonomy.path(i.feature) for i in issues},
         "turns": {i.id: views.turn_pill(*views.issue_turn(db, i)) for i in issues if i.state != "closed"},

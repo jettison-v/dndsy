@@ -203,18 +203,21 @@ def _context_docs(db: Session, c: FftCheck, issues: list[FftIssue], area_ids: li
 def history(db: Session, c: FftCheck) -> list[dict]:
     """Every try, version and fix, newest first (screen 7), as the one timeline's rows (Brett's pick B, Dec 1). A corrected
     try is struck through with what replaced it."""
+    def said(t: FftTry) -> str:
+        return {"passed": "Passed", "failed": "Failed", "cant": {"later": "Later", "blocked": "Blocked", "wrong": "The check is wrong"}.get(t.cant_kind, "Can't try"),
+                "untried": "Back to try"}[t.result]
+
     out = []
     for t in db.scalars(select(FftTry).where(FftTry.check_id == c.id)):
         n = len(list(db.scalars(select(FftTryIssue.issue_id).where(FftTryIssue.try_id == t.id))))
-        what = {"passed": "Passed", "failed": "Failed", "cant": {"later": "Later", "blocked": "Blocked", "wrong": "The check is wrong"}.get(t.cant_kind, "Can't try"),
-                "untried": "Back to try"}[t.result]
+        what = said(t)
         line = f"{what} · {DEVICE_NAME.get(t.device, t.device)} · v{t.version}" + (f" · {n} issue{'s' if n != 1 else ''}" if n else "") \
             + (f" · {t.where}" if t.where != "live" else "")
         why = t.why if t.result in ("cant", "untried") or t.replaces_id else ""
         replaced_by = db.scalar(select(FftTry).where(FftTry.replaces_id == t.id))
         out.append({"at": t.created_at, "mine": t.actor != "mini", "who": "Mac Mini" if t.actor == "mini" else "You", "kind": "build",
                     "words": line + (f": {why}" if why and not t.replaced else ""), "event": f"try_{t.result}",
-                    "struck": (f"replaced by “{replaced_by.result}”" + (f": {replaced_by.why}" if replaced_by.why else "")) if t.replaced and replaced_by else ""})
+                    "struck": (f"replaced by {said(replaced_by)}" + (f": {replaced_by.why}" if replaced_by.why else "")) if t.replaced and replaced_by else ""})
     for v in db.scalars(select(FftCheckVersion).where(FftCheckVersion.check_id == c.id)):
         out.append({"at": v.created_at, "mine": False, "who": "Claude", "kind": "change", "event": "check_version",
                     "words": f"{'Written' if v.version == 1 else 'Version ' + str(v.version)} · v{v.version}" + (f" · {v.why}" if v.why and v.version > 1 else "")})

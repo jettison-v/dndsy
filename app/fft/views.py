@@ -685,7 +685,7 @@ def who_of(db: Session, actor: str, said: dict | None = None) -> str:
     if actor.startswith("user:") and actor[5:].isdigit():
         out = first_name_of(db, int(actor[5:])) or "An admin"
     else:
-        out = {"claude": "Claude", "askdnd": "askdnd", "mini": "Mac Mini"}.get(actor, actor or "Someone")
+        out = {"claude": "Claude", "askdnd": "askdnd", "mini": "Mac Mini", "github": "GitHub"}.get(actor.split(":")[0], actor or "Someone")
     if said is not None:
         said[actor] = out
     return out
@@ -712,10 +712,14 @@ def fold_timeline(rows: list[dict]) -> list[dict]:
     return out
 
 
-def timeline(db: Session, events, kind_of=timeline_kind, words=None) -> list[dict]:
-    """Events as the one timeline's rows (`_fft_bits.html` `timeline`), newest first and folded."""
+def timeline(db: Session, events, kind_of=timeline_kind, words=None, own: str = "") -> list[dict]:
+    """Events as the one timeline's rows (`_fft_bits.html` `timeline`), newest first and folded. `own` ("Issue 275") is
+    the page's own name, which needn't open every line on its own page."""
+    import re
+
     said: dict = {}
+    strip = re.compile(rf"^{re.escape(own)}:\s*") if own else None
     rows = [{"at": e.at, "mine": (e.actor or "").startswith("user:"), "who": who_of(db, e.actor or "", said),
-             "words": words(e) if words else event_words(e), "kind": kind_of(e.kind), "day": timeline_day(e.at), "event": e.kind}
+             "words": (lambda w: w[:1].upper() + w[1:])((lambda w: strip.sub("", w) if strip else w)(words(e) if words else event_words(e))), "kind": kind_of(e.kind), "day": timeline_day(e.at), "event": e.kind}
             for e in sorted(events, key=lambda e: (e.at, e.id), reverse=True)]
     return fold_timeline(rows)
