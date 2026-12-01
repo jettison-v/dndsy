@@ -697,6 +697,14 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (toggle && (!toggle.checkVisibility || toggle.checkVisibility())) toggle.focus();
     }
   });
+  // A press that opens and folds what it names (data-toggle="<id>", aria-expanded: a scope line's comments, Dec 1)
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-toggle]');
+    const box = t && document.getElementById(t.dataset.toggle);
+    if (!box) return;
+    box.hidden = !box.hidden;
+    t.setAttribute('aria-expanded', String(!box.hidden));
+  });
   // Words folded to a few lines (data-clamp: Claude's answer in a Roadmap item's thread, piece 3): a press opens them, another folds them
   document.addEventListener('click', e => {
     const c = e.target.closest && e.target.closest('[data-clamp]');
