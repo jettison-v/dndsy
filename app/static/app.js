@@ -1437,7 +1437,11 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   document.addEventListener('pointerup', e => {
     const at = tapAt; tapAt = null;
     if (!at || Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 10) return;
-    floatingOpen().forEach(d => { if (!d.contains(at[2])) d.open = false; });  // (every pop-up that floats: ⋯, lane, conditions, Concentration, Dismiss…)
+    // (what was pressed, or what's under the finger now if a redraw replaced it during the tap: a press inside a pop-up
+    // that your own change redrew and reopened stays inside it; issue 203)
+    const pressed = at[2].isConnected ? at[2] : document.elementFromPoint(e.clientX, e.clientY);
+    if (!pressed) return;
+    floatingOpen().forEach(d => { if (!d.contains(pressed)) d.open = false; });  // (every pop-up that floats: ⋯, lane, conditions, Concentration, Dismiss…)
   });
   document.addEventListener('pointercancel', () => { tapAt = null; });  // (the page took it for a scroll)
   // A field that saves as you type (a note in a side panel): the box holding it isn't swapped while you're in it

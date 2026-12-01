@@ -246,3 +246,18 @@ def test_a_standing_rule_a_phone_whose_owner_is_no_longer_an_admin_gets_nothing(
     push.subscribe(db, _me(db), SUB)
     monkeypatch.setattr(config, "ADMIN_EMAILS", parse_allowlist("admin@example.com"))
     assert push.check(db) == "nobody" and not pushed  # (kept, not deleted: an admin again gets them again)
+
+
+def test_with_only_a_players_phone_left_what_piles_up_isnt_new_to_an_admin_who_subscribes_later(db, pushed, monkeypatch):
+    """Issue 284: with only a non-admin's phone left, the seen list stayed as it was, so an admin's phone subscribed
+    later was pushed everything that piled up meanwhile; now it starts fresh, as with no phone at all."""
+    from app.config import parse_allowlist
+    from app.fft.host import ToolSetting
+
+    push.subscribe(db, _me(db), SUB)
+    assert push.check(db) == "first"
+    monkeypatch.setattr(config, "ADMIN_EMAILS", parse_allowlist("admin@example.com"))  # (the only phone's owner isn't an admin now)
+    _question(db, "What piled up meanwhile")
+    assert push.check(db) == "nobody" and db.get(ToolSetting, push.KEY) is None  # (the seen list goes, as with no phone)
+    monkeypatch.setattr(config, "ADMIN_EMAILS", parse_allowlist("admin@example.com,pusher@example.com"))
+    assert push.check(db) == "first" and not pushed  # (an admin's phone again: what came meanwhile isn't new)

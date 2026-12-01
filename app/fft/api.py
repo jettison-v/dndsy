@@ -1062,8 +1062,10 @@ def docs_in(body=web.JsonBody, x_fft_key: str | None = Header(default=None), db:
     if p and not isinstance(p.get("picks"), list):  # (claude.ai's store, one value per question: labels from the page itself)
         from app.fft import store_picks
 
-        try:  # (the page as the library names it; one it can't read gives bare labels, never a failed sync: the review of #599)
-            page = documents.read(db, documents.find(documents.doc_id(doc))["source"].removeprefix("docs/"))
+        try:  # (the page as the library names it, every board of a design's folder: issue 283; one it can't read gives
+            # bare labels, never a failed sync: the review of #599)
+            boards = [documents.read(db, b) for b in documents.pages_of(documents.find(documents.doc_id(doc)))]
+            page = b"\n".join(b for b in boards if b) or None  # (every board: the picks block may be on any of them)
         except (OSError, TypeError, KeyError):
             page = None
         p = store_picks.from_store(p, page.decode("utf-8", "replace") if page else None)
@@ -1173,9 +1175,12 @@ def reviews_next(body=web.JsonBody, x_fft_key: str | None = Header(default=None)
     run = rules.start_review(db, actor.name, session=bool(isinstance(body, dict) and body.get("session") is True))
     db.commit()
     if run is None:
-        waiting = [r for r in db.scalars(select(FftReviewRun).where(FftReviewRun.state == "asked")) if reviews.needs_session(r.review)]
+        asked = list(db.scalars(select(FftReviewRun).where(FftReviewRun.state == "asked").order_by(FftReviewRun.id)))
+        finishing = [r for r in asked if rules.finishing(db, r)]
+        waiting = [r for r in asked if reviews.needs_session(r.review) and r not in finishing]
         why = ("Deploys is Paused" if rules.frozen(db) else "another review is running" if reviews.holding_run(db)
-               else f"run {waiting[0].id} waits for a session (review next --session)" if waiting else "none asked")
+               else f"run {waiting[0].id} waits for a session (review next --session)" if waiting
+               else f"run {finishing[0].id} may still be finishing in its own session" if finishing else "none asked")
         return _ok({"run": None, "why": why})
     return _ok({"run": _run_view(run)})
 
@@ -1258,7 +1263,8 @@ def review_move(run_id: int, body=web.JsonBody, x_fft_key: str | None = Header(d
 
     actor = keys.require(db, x_fft_key, "write")
     body = body if isinstance(body, dict) else {}
-    run = db.get(FftReviewRun, run_id)
+    db.execute(func.pg_advisory_xact_lock(rules.REVIEW_LOCK))  # (one move at a time with a pick-up: a run its session finishes as
+    run = db.get(FftReviewRun, run_id)  # `review next` starts it can't overwrite each other; the review of #608)
     if run is None:
         raise HTTPException(404, "No such run.")
     do = _str(body, "do", 10, need=True)
