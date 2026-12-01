@@ -53,9 +53,11 @@ jobs.register(jobs.Kind(KIND, QUEUE, _run, max_attempts=3, timeout=timedelta(sec
 
 def who(user: dict | None) -> str:
     """Who asked, as the Sync queue says it: a first name only (never an email)."""
+    from app import access
     from app.extraction import first_name
 
-    return first_name((user or {}).get("name") or "")[:60]
+    u = user or {}
+    return (first_name(access.name_of(u.get("email"))) or first_name(u.get("name") or ""))[:60]  # (askdnd's name first: issue 276)
 
 
 def label(ch) -> str:

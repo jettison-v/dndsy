@@ -166,13 +166,16 @@ def _record_sign_in(db: Session, email: str, name: str) -> None:
 
     try:
         u = db.scalar(select(User).where(User.email == email))
+        named = u is None or bool(name and u.name in ("", u.email))
         if u is None:
             u = User(email=email, name=name or email)
             db.add(u)
-        elif name and u.name in ("", u.email):
+        elif named:
             u.name = name
         u.last_seen_at = datetime.now(UTC)
         db.commit()
+        if named:
+            access.invalidate()  # (their name shows under their picture at once)
     except Exception:
         db.rollback()  # never block sign-in over this
 

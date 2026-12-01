@@ -67,7 +67,7 @@ def _page_context(request: Request) -> dict:
             "my_dice": _my_dice, "dice_tuning": _dice_tuning,
             "my_id": (lambda: access.user_id(user.get("email"))) if user else (lambda: None),  # your dice and everyone's tuning (app/dice.py), for thrown rolls
             # (your name as askdnd has it, so a Rename on Accounts shows under your picture too: issue 275)
-            "my_name": (lambda: access.name_of(user.get("email")) or user.get("name") or user.get("email")) if user else (lambda: "")}
+            "my_name": lambda: access.shown_name(user)}
 
 
 # Pages that make sense in any campaign: switching campaigns keeps you on them (else you land on Campaign)

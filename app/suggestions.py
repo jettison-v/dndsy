@@ -57,7 +57,7 @@ def _kind(kind: str) -> str:
 
 
 def _author(user: dict) -> dict:
-    return {"author_name": (user.get("name") or user.get("email") or "")[:200], "author_email": (user.get("email") or "")[:320]}
+    return {"author_name": web.person_name(user), "author_email": (user.get("email") or "")[:320]}
 
 
 def _answer(x: Suggestion) -> Correction:

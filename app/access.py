@@ -26,7 +26,8 @@ import time
 from collections.abc import Callable
 from contextvars import ContextVar
 
-from sqlalchemy import select
+from sqlalchemy import event, select
+from sqlalchemy.orm import Session
 
 from app import config
 
@@ -87,10 +88,25 @@ _cache: dict = {"rows": {}, "at": 0.0, "gen": 0}
 _refreshing = threading.Lock()
 
 
-def invalidate() -> None:
-    """Something here changed: the next look loads it, wherever it's asked from."""
+def invalidate(db: Session | None = None) -> None:
+    """Something here changed: the next look loads it, wherever it's asked from. Given the session the change is in
+    (flushed, not yet committed), it clears again once that commits: a look in between reads the rows from before the
+    change, and would otherwise keep them for CACHE_SECONDS (issue 280)."""
     _cache["gen"] += 1
     _cache["at"] = 0.0
+    if db is not None:
+        db.info["access_changed"] = True
+
+
+@event.listens_for(Session, "after_commit")
+def _committed(db: Session) -> None:
+    if db.info.pop("access_changed", False):
+        invalidate()
+
+
+@event.listens_for(Session, "after_rollback")
+def _rolled_back(db: Session) -> None:
+    db.info.pop("access_changed", None)  # (nothing changed after all)
 
 
 def _load() -> None:
@@ -174,8 +190,18 @@ def current_campaign_id(email: str | None = None) -> int | None:
 
 
 def name_of(email: str | None) -> str:
-    """Their name in askdnd (Manage › Accounts' Rename; Google's only fills an empty one at sign-in), "" if none."""
-    return (_rows().get((email or "").lower()) or {}).get("name") or ""
+    """Their name in askdnd (Manage › Accounts' Rename; Google's only fills an empty one at sign-in), "" if none. An
+    account added with no name keeps its email as one until then: that's none."""
+    name = (_rows().get((email or "").lower()) or {}).get("name") or ""
+    return "" if name.lower() == (email or "").lower() else name
+
+
+def shown_name(user: dict | None) -> str:
+    """The name askdnd shows and records for a signed-in person: askdnd's own (name_of), else the sign-in's, else the
+    email (issue 276: never Google's over a Rename)."""
+    if not user:
+        return ""
+    return name_of(user.get("email")) or user.get("name") or user.get("email") or ""
 
 
 def user_id(email: str | None) -> int | None:
