@@ -1661,8 +1661,8 @@ h2.econ-title::before { content: var(--k-glyph); font-size: .9em; margin-right: 
    only: a phone or tablet keeps Table mode's sizes, its 44px touch targets and its 16px boxes. docs/DESIGN.md › Modes */
 @media (min-width: 901px) {
   main.manage-page:not([data-ds-mode="table"]), body:has(main.manage-page:not([data-ds-mode="table"])) :is(.peek, .modal) {  /* (the Design system's Table switch draws its page in Table mode: DS1) */
-    --fs-xs: 11.5px; --fs-sm: 12.5px; --fs-md: 13.5px; --fs-lg: 15px; --fs-xl: 19px; --fs-2xl: 22px;
-    --sp-2: 6px; --sp-3: 10px; --sp-4: 12px; --sp-5: 18px; --sp-6: 24px;
+    --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 15px; --fs-xl: 17px; --fs-2xl: 20px;  /* (Brett's OK, Dec 1: one 14px body, 13px meta, 12px labels, 20px titles, as GitHub and Jira do) */
+    --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;  /* (steps of 4: the compact spacing) */
     --control-h: 28px; --control-h-sm: 24px; --chip-h: 24px;
     font-size: var(--fs-md); line-height: 1.45; font-variant-numeric: tabular-nums;
   }
@@ -1819,12 +1819,6 @@ label.rm-opt { position: relative; }
 .rm-why .plabel, .rm-why p, .rm-why ul { margin: 0; }
 .rm-why ul { padding-left: 1.2em; display: grid; gap: 2px; }
 .rm-why .rm-why-from { margin-top: var(--sp-1); }
-@media (min-width: 901px) {  /* (reading size on a laptop, 15px; a phone's own type is already 16px) */
-  main.rm-item :is(.rm-why, .rm-doc, .rm-adds) { font-size: var(--fs-lg); line-height: 1.6; }
-  main.rm-item :is(.rm-why-from, .rm-changed, .rm-on, .rm-said-ans, .rm-said > .note, .rm-doc-bar .note, .rm-general .note) { font-size: var(--fs-md); }
-  main.rm-item .rm-doc { padding: var(--sp-5) var(--sp-6); gap: var(--sp-5); }
-  main.rm-item .rm-none-head { font-size: var(--fs-xl); }
-}
 .rm-item .rm-adds { gap: var(--sp-3); }
 .rm-none { display: grid; gap: var(--sp-2); justify-items: start; }
 .rm-none p { max-width: 60ch; color: var(--muted); }
