@@ -240,7 +240,7 @@
       </div>
     </div>
     {% if waits and latest %}<form method="post" action="/manage/roadmap/{{ it.id }}" class="composer fb-fold" id="rm-review-changes" hidden><input type="hidden" name="do" value="review_send"><input type="hidden" name="verdict" value="changes"><input type="hidden" name="seen" value="{{ latest.version }}">
-      {% set fld_name %}What's missing or wrong{% if review.comments or commented %} (beyond your comments){% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="2" maxlength="8000"{% if not review.comments and not commented %} required{% endif %}></textarea>{% endcall %}
+      {% set fld_name %}What's missing or wrong{% if commented %} (beyond your comments){% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="2" maxlength="8000"{% if not commented %} required{% endif %}></textarea>{% endcall %}
       <div class="row tight"><button class="btn primary small" type="submit" data-do="review-send-changes">Send with your review</button><button class="btn link small" type="button" data-cancel="rm-review-changes">Cancel</button></div>
     </form>{% endif %}
   </section>{% endif %}

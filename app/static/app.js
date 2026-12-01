@@ -5574,7 +5574,8 @@ document.addEventListener('click', e => {
       const r = await fetch('/manage/testing/picks', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ doc: f.dataset.doc, picks: Array.isArray(d.picks) ? d.picks : [], notes: String(d.notes || '') }) });
       const j = await r.json().catch(() => ({}));
-      reply(r.ok ? { saved: true, at: j.at, picks: d.picks, notes: d.notes } : { saved: false, said: j.detail || "Couldn't save them. Try again." });
+      reply(r.ok ? { saved: true, at: j.at, picks: d.picks, notes: d.notes, draft: !!j.draft } : { saved: false, said: j.detail || "Couldn't save them. Try again." });
+      if (r.ok && j.draft && window.askdndToast) window.askdndToast('In your review as a draft: Claude reads your picks when you send it');  // (a review open on its item: piece 2)
       if (r.ok) document.dispatchEvent(new CustomEvent('doc:picks-saved', { detail: { doc: f.dataset.doc } }));  // (its comments went with them)
     } catch (err) { reply({ saved: false, said: "Couldn't reach askdnd. Try again." }); }
   });

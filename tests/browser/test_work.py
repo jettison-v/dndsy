@@ -266,8 +266,12 @@ def test_a_review_on_a_roadmap_item_keeps_drafts_until_its_bar_sends_them(people
             page.locator("[data-review-bar]").wait_for()
             assert page.locator(f'[data-decision-form="{decision}"] [data-draft-answer]').count() == 1
             assert page.locator(f'[data-decision-form="{decision}"] .rm-pick:checked').count() == 1  # (shown picked)
-        bar = page.locator("[data-review-bar]").bounding_box()
-        assert bar["y"] + bar["height"] <= 800 + 1, f"the review's bar is off the window at {width}"
+        for tab in ("scope", "history"):  # (a long tab and a short one: at the window's foot either way, Brett's look Dec 1; a phone's menu is a little under --bottom-nav-h)
+            page = admin.open(f"/manage/roadmap/{item}?tab={tab}")
+            bar = page.locator("[data-review-bar]").bounding_box()
+            assert bar["y"] + bar["height"] <= 800 + 1, f"the review's bar is off the window at {width}"
+            floor = min([800] + [n.bounding_box()["y"] for n in page.locator(".bottom-nav").all() if n.is_visible()])
+            assert floor - (bar["y"] + bar["height"]) < 10, f"the review's bar floats above the window's foot on {tab} at {width}"
         for nav in page.locator(".bottom-nav").all():
             if nav.is_visible():
                 assert bar["y"] + bar["height"] <= nav.bounding_box()["y"] + 1, "the review's bar is under the phone's bottom menu"

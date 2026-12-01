@@ -1159,7 +1159,7 @@ def picks_read(request: Request, doc: str = "", db: Session = Depends(get_db)):
         return denied
     asked = _doc_question(db, doc, open_only=True)
     if asked is not None and asked.draft_at is not None and asked.draft_picks:  # (a draft in his review: shown as he left them; piece 2)
-        return {"open": True, "picks": asked.draft_picks, "notes": rules.answer_notes(asked.draft_text), "at": asked.draft_at.isoformat(), "draft": True}
+        return {"open": True, "picks": asked.draft_picks, "notes": asked.draft_text or "", "at": asked.draft_at.isoformat(), "draft": True}
     done = db.scalar(select(FftQuestion).where(FftQuestion.doc_path == doc, func.jsonb_array_length(FftQuestion.picks) > 0).order_by(FftQuestion.answered_at.desc()))
     return {"open": asked is not None, "picks": done.picks if done else [], "notes": rules.answer_notes(done.answer_text) if done else "",  # (his notes alone: never the picks line or the comments)
             "at": done.answered_at.isoformat() if done and done.answered_at else ""}
@@ -1183,7 +1183,7 @@ def picks_save(request: Request, body=web.JsonBody, db: Session = Depends(get_db
     owner = db.get(FftItem, q.item_id) if q.item_id else None
     if owner is not None and owner.review_at is not None and rules.waits_on_brett(rules.latest_scope(db, owner)):  # (a review open on its item: his picks wait in it, his comments with them; piece 2)
         try:
-            rules.draft_answer(db, q, text=(_picks_said(picks) + (f"\n\n{notes}" if notes else ""))[:8000], picks=picks)
+            rules.draft_answer(db, q, text=notes, picks=picks)
         except rules.RuleError as e:
             raise HTTPException(409 if e.code == "stale" else 400, e.words) from e
         db.commit()

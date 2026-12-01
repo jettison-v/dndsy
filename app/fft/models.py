@@ -424,9 +424,9 @@ class FftQuestion(_Stamped, Base):
     from_scope: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # A draft answer while a review is open on its item (piece 2: sent with the review, never counted as answered)
     draft_choice: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    draft_text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    draft_text: Mapped[str] = mapped_column(Text, server_default="")  # (no Python default, here or below: a row the carry-over migration writes never names them)
     draft_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    draft_picks: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")  # (picks on its mockup, as a draft)
+    draft_picks: Mapped[list] = mapped_column(JSONB, server_default="[]")  # (picks on its mockup, as a draft)
 
 
 class FftEvent(Base):

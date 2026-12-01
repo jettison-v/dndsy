@@ -114,8 +114,9 @@ def carry_over(db: Session) -> dict:
             ask = next((m for m in reversed(fb.thread or []) if m.get("who") == "claude" and m.get("to") != "sender" and not m.get("kind")), None)
             if ask is not None:
                 choices = [{"label": c.get("label", "")[:120], "detail": (c.get("detail") or "")[:300]} for c in ((ask.get("ask") or {}).get("choices") or [])]
-                db.add(FftQuestion(about="issue", about_id=issues[fb.id].id, text=str(ask.get("text") or "")[:4000], choices=choices,
-                                   mine=(ask.get("ask") or {}).get("mine")))
+                db.execute(insert(FftQuestion.__table__).values(about="issue", about_id=issues[fb.id].id, text=str(ask.get("text") or "")[:4000],
+                                                                choices=choices, mine=(ask.get("ask") or {}).get("mine")))
+                # (named columns only: it runs inside an old migration, before later columns exist; the review of #613)
                 issues[fb.id].state = "asks"
                 done["questions"] += 1
     for c in db.scalars(select(Check).where(Check.status.in_(("ready", "again", "failed", "fixed", "skipped", "claude"))).order_by(Check.place, Check.id)):

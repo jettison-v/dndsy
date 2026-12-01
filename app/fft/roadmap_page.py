@@ -188,7 +188,7 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
             lines.setdefault(a.on_line, []).append(a)
     answers = {int(a.on_line[2:]): a for a in reversed(on_latest) if a.on_line.startswith("q:") and a.on_line[2:].isdigit()}
     held = [a for a in adds if a.held]
-    line_drafts = [a.id for x in lines.values() for a in x if a.held]  # (a line's draft shows on its line, not again beside it)
+    line_drafts = [a.id for x in lines.values() for a in x if a.held] if shown is latest else []  # (a line's draft shows on its line, not again beside it)
     steps = list(db.scalars(select(FftStep).where(FftStep.item_id == it.id).order_by(FftStep.place, FftStep.id)))
     pick, frozen = rules.pick_next(db), rules.freeze_state(db)["on"]
     plans = [work_page.plan_row(db, a, pick, frozen)
@@ -223,7 +223,7 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
         "docs": {d.doc_path: views.doc_of(d.doc_path) for d in decided + rules.decisions(db, it) if d.doc_path},
         "usage": {"so_far": so_far, "estimate": estimate} if so_far is not None or estimate else None,
         "it": it, "r": r, "tab": tab, "tabs": TABS, "scopes": scopes, "shown": shown, "latest": latest,
-        "line_comments": lines, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "line_drafts": line_drafts, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": waits,
+        "line_comments": lines if shown is latest else {}, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "line_drafts": line_drafts, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": waits,
         "open": it.section in rules.ROADMAP_SECTIONS,
         "adds": adds, "steps": steps, "plans": plans, "pages": pages(db, it), "page_answers": page_answers(db, it), "section_said": SECTION_SAID, "sections": rules.ROADMAP_SECTIONS,
         "events": [x[:3] for x in ev_rows],

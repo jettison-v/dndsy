@@ -1233,17 +1233,24 @@ def comment_on_scope(db: Session, actor: str, item: FftItem, words: str, on_line
 # Needs changes or Scope looks right, or Discarded. Nothing in a draft reaches Claude until it's sent.
 
 def draft_answer(db: Session, q: FftQuestion, choice: int | None = None, text: str = "", picks: list | None = None) -> None:
-    """His answer to a decision, kept as a draft in the item's review (picks: those on its mockup, saved there)."""
+    """His answer to a decision, kept as a draft in the item's review: a choice or words from its foot, or `picks` saved on
+    its mockup (with `text`, his notes there, if any), each keeping what the other drafted."""
     if q.item_id is None or q.answered_at is not None:
         raise RuleError("stale", "It's already answered, or a newer scope replaced it.")
-    if choice is None and not text.strip() and not picks:
-        raise RuleError("bad", "Pick an answer, or say it in words.")
-    if choice is not None and not 0 <= choice < len(q.choices or []):
-        raise RuleError("bad", "That isn't one of its answers.")
-    item = db.get(FftItem, q.item_id)
-    q.draft_choice, q.draft_text, q.draft_at = choice, text.strip()[:8000], now()
     if picks is not None:
+        if not picks:
+            raise RuleError("bad", "Pick something first.")
         q.draft_picks = picks
+        if text.strip():
+            q.draft_text = text.strip()[:8000]
+    else:
+        if choice is None and not text.strip():
+            raise RuleError("bad", "Pick an answer, or say it in words.")
+        if choice is not None and not 0 <= choice < len(q.choices or []):
+            raise RuleError("bad", "That isn't one of its answers.")
+        q.draft_choice, q.draft_text = choice, text.strip()[:8000]
+    q.draft_at = now()
+    item = db.get(FftItem, q.item_id)
     if item.review_at is None:
         item.review_at = now()
 
@@ -1281,10 +1288,12 @@ def _send_drafted_answers(db: Session, actor: str, item: FftItem, user_id: int |
     n = 0
     for d in decisions(db, item):
         if d.draft_at is not None:
-            text, held = d.draft_text, []
-            if d.draft_picks and d.doc_path:  # (his comments pinned on its mockup go with its picks, as they do sent at once: issue 24)
-                held = held_comments(db, d.doc_path, user_id)
-                text += comments_said(held)
+            text, held = d.draft_text or "", []
+            if d.draft_picks:  # (the picks line first, then his words, as sent at once)
+                text = picks_said(d.draft_picks) + (f"\n\n{text}" if text else "")
+                if d.doc_path:  # (his comments pinned on its mockup go with its picks, as they do sent at once: issue 24)
+                    held = held_comments(db, d.doc_path, user_id)
+                    text += comments_said(held)
             answer(db, actor, d, choice=d.draft_choice, text=text[:8000], user_id=user_id, picks=d.draft_picks or None)
             for c in held:
                 c.question_id, c.sent_at = d.id, now()
