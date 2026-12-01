@@ -42,8 +42,7 @@
       {% if doc %}<p class="row tight rm-dec-doc"><b>{{ doc.title }}</b><a class="btn small" href="{{ doc.href }}" data-modal-url="{{ doc.href }}?part=1&amp;decision={{ d.id }}" data-modal-size="full" data-open-doc>Open mockup</a></p>{% endif %}
       {{ decision_form(d, "/manage/roadmap/" ~ it.id) }}
     </div>{% endfor %}
-    {% if waits and latest %}<div class="rm-dec" data-decision="scope"><p class="rm-dec-q">OK scope version {{ latest.version }}{% if decisions %} <span class="note">· last, once the decisions above are made</span>{% endif %}</p>
-      <p class="note">Read it on the <a href="?tab=scope" data-tab-link="t-scope">Scope</a> tab: Scope looks right and Needs changes… are at its end.</p></div>{% endif %}
+    {% if waits and latest %}<div class="rm-dec" data-decision="scope"><p class="rm-dec-q">OK scope version {{ latest.version }} <span class="note">· {% if decisions %}last, once the decisions above are made · {% endif %}read it on the <a href="?tab=scope" data-tab-link="t-scope">Scope</a> tab, then Scope looks right or Needs changes… at its end</span></p></div>{% endif %}
   </section>{% endif %}
   {% set lines = (it.result or "").splitlines() | map("trim") | select | list %}
   {% if lines %}{# (what it changed, with its numbers: Brett, Nov 20; its first line the headline) #}
