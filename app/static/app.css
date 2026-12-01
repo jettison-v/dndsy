@@ -1832,6 +1832,15 @@ label.rm-opt { position: relative; }
 .rm-line-side .rm-thread { margin: 0; }
 .rm-details > summary { cursor: pointer; width: fit-content; }
 .rm-details[open] > summary { margin-bottom: var(--sp-1); }
+.rm-idtag .dt-id, .rm-idtag { font: 500 0.6em/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--faint); vertical-align: 0.25em; margin-right: var(--sp-2); }  /* (the ID set apart from the title: Brett, Dec 1) */
+.rm-info { display: inline-block; position: relative; vertical-align: 0.2em; }
+.rm-info > summary { list-style: none; cursor: pointer; width: 22px; height: 22px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); font: 500 var(--fs-xs)/1 var(--sans); }
+.rm-info > summary::-webkit-details-marker { display: none; }
+.rm-info-pop { position: absolute; left: 0; top: calc(100% + 6px); z-index: 6; width: min(340px, calc(100vw - 2 * var(--sp-4))); display: grid; gap: var(--sp-1); padding: var(--sp-3); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--lift); font: 400 var(--fs-sm)/1.45 var(--sans); color: var(--muted); }
+.rm-info-pop .rm-factline { display: grid; gap: var(--sp-1); margin: 0; }
+.rm-fact-from { margin: 0; }
+.rm-decided-a { color: var(--text); }
+.rm-act-top { margin-bottom: var(--sp-4); }
 .rm-newtag { margin-left: var(--sp-1); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
 @media (max-width: 900px) { .rm-scope.with-margin .rm-line { grid-template-columns: minmax(0, 1fr); } .rm-line-side { margin-left: var(--sp-3); } }
 .rm-thread { position: relative; grid-column: 1 / -1; display: grid; gap: var(--sp-1); margin: 2px 0 var(--sp-1) var(--sp-3); padding: 0 5em 0 var(--sp-3); border-left: 1px solid var(--line); }

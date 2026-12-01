@@ -11,9 +11,16 @@
    conversation stays in chat; Claude writes it onto the item. Laid out for a laptop at reading size (issues 60, 61,
    Brett's picks Nov 21, docs/mockups/roadmap-item-page/): a labelled strip of its facts, the why as a line and points,
    the tab bar, the scope and the comments side by side; an item with no scope offers Scope it. #}
+{% macro info_facts() %}<p class="rm-factline" data-facts>{# (one line of labelled facts, steady at any length: issues 306 and Brett's look, Dec 1) #}
+    {% if not done %}<span class="rm-fact"><span class="rm-k">Section</span> <b data-section="{{ it.section }}">{{ section_said[it.section] }}</b></span>{% endif %}
+    {% if it.size %}<span class="rm-fact"><span class="rm-k">Size</span> <b>{{ it.size }}</b></span>{% endif %}
+    <span class="rm-fact"><span class="rm-k">Stage</span> {{ state_word(r.stage_said[0], r.stage_said[1], ' data-stage-word="' ~ r.stage ~ '"') }}</span>
+    {% if r.since %}<span class="rm-fact" data-waiting><span class="rm-k">Waiting on you since</span> <b><time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time></b></span>{% endif %}
+    {% if r.status %}<span class="rm-fact rm-fact-words"><span class="rm-k">Where it stands</span> {{ r.status }}</span>{% endif %}
+  </p>{% if it.why_from %}<p class="rm-fact-from"><span class="rm-k">Came from</span> {{ it.why_from }}</p>{% endif %}{% endmacro %}
 <main class="page manage-page rm-item" data-fft-page="roadmap-item" data-item="{{ it.id }}">
   {% include "_manage_head.html" %}
-  <div class="title-row"><h1><a href="/manage/roadmap" class="crumb">Roadmap ›</a> <span class="dt-id" data-item-mark>{{ mark("r" ~ it.id) }}</span> {{ it.title }}</h1>{# (its number, as everywhere else: issue 202) #}
+  <div class="title-row"><h1><span class="rm-idtag" data-item-mark>{{ mark("r" ~ it.id) }}</span>{{ it.title }} {# (no crumb: the menu at the left says where you are; the ID set apart from the title; Brett, Dec 1) #}<details class="rm-info"><summary aria-label="Details" data-do="details">i</summary><div class="rm-info-pop">{{ info_facts() }}</div></details></h1>{# (its number, as everywhere else: issue 202) #}
     {% if it.section not in ("shipped", "not_doing") %}
     {% if r.owed %}{{ state_word("Yours · " ~ r.owed ~ (" to do" if r.owed > 1 else " thing"), "ask", ' data-owed="' ~ r.owed ~ '"') }}{% elif r.next[0] == "claude" %}{{ state_word("Claude's", "claude", ' data-turn="claude"') }}{% endif %}{# (whose turn; its stage is in the facts line) #}
     {% if review %}{# His review (piece 2, his pick B on Q67, GitHub's Finish your review): a button with its count, opening
@@ -42,14 +49,7 @@
   {% set done = it.section in ("shipped", "not_doing") %}
   {% set why = (it.why or "").splitlines() | map("trim") | select | list %}
   {% if why %}<p class="rm-sub" data-why-line>{{ why[0] }}</p>{% endif %}
-  <details class="rm-details"><summary class="note" data-do="details">Details</summary>{# (a press away: they don't help review or decide; Brett, Dec 1, "if it does not help with the task, it should not be always visible") #}
-  <p class="rm-factline" data-facts>{# (one line of labelled facts, steady at any length: issues 306 and Brett's look, Dec 1) #}
-    {% if not done %}<span class="rm-fact"><span class="rm-k">Section</span> <b data-section="{{ it.section }}">{{ section_said[it.section] }}</b></span>{% endif %}
-    {% if it.size %}<span class="rm-fact"><span class="rm-k">Size</span> <b>{{ it.size }}</b></span>{% endif %}
-    <span class="rm-fact"><span class="rm-k">Stage</span> {{ state_word(r.stage_said[0], r.stage_said[1], ' data-stage-word="' ~ r.stage ~ '"') }}</span>
-    {% if r.since %}<span class="rm-fact" data-waiting><span class="rm-k">Waiting on you since</span> <b><time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time></b></span>{% endif %}
-    {% if r.status %}<span class="rm-fact rm-fact-words"><span class="rm-k">Where it stands</span> {{ r.status }}</span>{% endif %}
-  </p></details>
+
   {% if decisions or waits %}{# (what needs Brett, first: each decision on the item, then the scope's OK; Roadmap item 55) #}
   <section class="rm-needs" data-needs aria-labelledby="rm-needs-h">
     <h2 class="rm-needs-h" id="rm-needs-h">Needs you <span class="note">· {{ decisions | length + (1 if waits else 0) }}</span></h2>
@@ -71,7 +71,7 @@
   {% elif it.section == "shipped" %}<p class="note" data-result="none">Claude hasn't written its result yet.</p>{% endif %}
 
   <div class="tabbar" role="tablist" data-tab-param aria-label="{{ it.title }}">
-    {% for key, label in tabs %}<button type="button" role="tab" aria-selected="{{ 'true' if key == tab else 'false' }}" data-tab="t-{{ key }}">{{ label }}{% if key == "build" %}{{ count_pill(steps | rejectattr("done_at") | list | length) }}{% elif key == "mockups" %}{{ count_pill(pages | length) }}{% elif key == "history" %}{{ count_pill(history | length) }}{% endif %}</button>{% endfor %}
+    {% for key, label in tabs %}<button type="button" role="tab" aria-selected="{{ 'true' if key == tab else 'false' }}" data-tab="t-{{ key }}">{{ label }}{% if key == "build" %}{{ count_pill(steps | rejectattr("done_at") | list | length) }}{% elif key == "mockups" %}{{ count_pill(pages | length) }}{% elif key == "activity" %}{{ count_pill(history | length) }}{% endif %}</button>{% endfor %}
   </div>
 
   <div id="t-scope" role="tabpanel"{% if tab != "scope" %} hidden{% endif %}>
@@ -184,20 +184,6 @@
 
   </div>
 
-  <div id="t-why" role="tabpanel" class="rm-two"{% if tab != "why" %} hidden{% endif %}>{# (Why, the first tab: Brett's pick on docs/mockups/roadmap-item-tabs/) #}
-    <section class="panel rm-why" data-why>
-      <h2 class="plabel">Why</h2>
-      {% if why %}<p class="rm-why-line">{{ why[0] }}</p>{% else %}{{ empty_state("Its why comes with its first scope.") }}{% endif %}
-      {% if why | length > 1 %}<ul>{% for x in why[1:] %}<li>{{ x | trim("-• ") }}</li>{% endfor %}</ul>{% endif %}
-      {% if it.why_from %}<h3 class="plabel">Where it came from</h3><p class="rm-why-from" data-why-from>{{ it.why_from }}</p>{% endif %}
-    </section>
-    <section class="panel" data-decided aria-labelledby="rm-decided-h">
-      <h2 class="plabel" id="rm-decided-h">Decided</h2>
-      {% for d in decided | reverse %}<div class="rm-decided" data-decided-one="{{ d.id }}"><b>{% if d.answer_choice is not none and d.choices | length > d.answer_choice %}{{ d.choices[d.answer_choice].label }}{% else %}{{ d.answer_text }}{% endif %}</b>
-        <span class="note">{{ d.text }} · <time datetime="{{ d.answered_at.isoformat() }}" data-clock="when">{{ d.answered_at | ago }}</time></span></div>
-      {% else %}{{ empty_state("Nothing decided on it yet: each decision you make shows here, saying what you chose.") }}{% endfor %}
-    </section>
-  </div>
 
   <div id="t-build" role="tabpanel" class="rm-build"{% if tab != "build" %} hidden{% endif %}>{# (one column: steps by whose, the next one marked in its list, then the plans: Brett's pick 1A on round 3, docs/mockups/roadmap-item-round-3/) #}
     {% set open_steps = steps | rejectattr("done_at") | list %}{% set finished = steps | selectattr("done_at") | list %}{% set first = open_steps | first %}
@@ -251,7 +237,21 @@
     </section>
   </div>
 
-  <div id="t-history" role="tabpanel"{% if tab != "history" %} hidden{% endif %}>{# (History: grouped by day, with filters; Brett's pick) #}
+  <div id="t-activity" role="tabpanel"{% if tab != "activity" %} hidden{% endif %}>{# (History: grouped by day, with filters; Brett's pick) #}
+    <div class="rm-two rm-act-top">{# (Why's points and what was decided, above the timeline: Brett's five tabs, Dec 1) #}
+    <section class="panel rm-why" data-why>
+      <h2 class="plabel">Why</h2>
+      {% if why %}<p class="rm-why-line">{{ why[0] }}</p>{% else %}{{ empty_state("Its why comes with its first scope.") }}{% endif %}
+      {% if why | length > 1 %}<ul>{% for x in why[1:] %}<li>{{ x | trim("-• ") }}</li>{% endfor %}</ul>{% endif %}
+      {% if it.why_from %}<h3 class="plabel">Where it came from</h3><p class="rm-why-from" data-why-from>{{ it.why_from }}</p>{% endif %}
+    </section>
+    <section class="panel" data-decided aria-labelledby="rm-decided-h">
+      <h2 class="plabel" id="rm-decided-h">Decided</h2>
+      {% for d in decided | reverse %}<div class="rm-decided" data-decided-one="{{ d.id }}"><span class="rm-decided-a">{% if d.answer_choice is not none and d.choices | length > d.answer_choice %}{{ d.choices[d.answer_choice].label }}{% else %}{{ d.answer_text }}{% endif %}</span>
+        <span class="note">{{ d.text }} · <time datetime="{{ d.answered_at.isoformat() }}" data-clock="when">{{ d.answered_at | ago }}</time></span></div>
+      {% else %}{{ empty_state("Nothing decided on it yet: each decision you make shows here, saying what you chose.") }}{% endfor %}
+    </section>
+    </div>
     <section class="panel" data-timeline data-list="rm-history">
       <div class="rm-hfilters" role="group" aria-label="Show only">{% for k, label in (("version", "Versions"), ("decision", "Decisions"), ("comment", "Comments"), ("build", "Build")) if history_counts[k] %}<button type="button" class="ls-chip" data-ls-group="kind" data-ls-value="{{ label }}" aria-pressed="false">{{ label }} <span class="ls-n" data-ls-n>{{ history_counts[k] }}</span></button>{% endfor %}</div>
       <div data-ls-rows>{% set day = namespace(v="") %}{% for e, words, who, kind, d in history %}

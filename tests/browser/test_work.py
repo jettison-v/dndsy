@@ -130,9 +130,9 @@ def test_scope_it_on_a_roadmap_item_and_its_tabs(people, server, browser_db):
     page.locator('[data-do="scope-it"]').click()
     page.locator("[data-scope-asked]").wait_for()
     assert page.locator('[data-stage-word="asked"]').count() == 1
-    page.locator('[role=tab][data-tab="t-history"]').click()
-    assert page.locator("#t-history").is_visible() and not page.locator("#t-scope").is_visible()
-    assert "tab=history" in page.url
+    page.locator('[role=tab][data-tab="t-activity"]').click()
+    assert page.locator("#t-activity").is_visible() and not page.locator("#t-scope").is_visible()
+    assert "tab=activity" in page.url
     page.locator('[role=tab][data-tab="t-scope"]').click()
     page.locator('[data-do="not-now"]').click()
     page.locator("[data-scope-none]").wait_for()

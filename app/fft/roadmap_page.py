@@ -30,8 +30,8 @@ SECTION_SAID = {"now": "Now", "next": "Next", "later": "Later", "paused": "Pause
 STAGE = {"idea": ("Idea", "quiet"), "asked": ("Scoping", "claude"), "scoping": ("Scope: your OK", "ask"), "revising": ("Scope: Claude's", "claude"), "agreed": ("Scope agreed", "claude"),
          "building": ("Building", "claude"), "paused": ("Paused", "quiet"), "shipped": ("Shipped", "passed"),
          "not_doing": ("Not doing", "quiet")}
-TABS = (("why", "Why"), ("scope", "Scope"), ("build", "Build"), ("mockups", "Mockups"), ("evidence", "Evidence"), ("history", "History"))
-OLD_TABS = {"steps": "build", "plans": "build", "updates": "history"}  # (a link to one of the old tabs opens its new one)
+TABS = (("scope", "Scope"), ("mockups", "Mockups"), ("evidence", "Evidence"), ("build", "Build"), ("activity", "Activity"))  # (Brett's comments on The Roadmap Module, Dec 1)
+OLD_TABS = {"steps": "build", "plans": "build", "updates": "activity", "history": "activity", "why": "activity"}  # (a link to one of the old tabs opens its new one)
 HISTORY = {"version": ("item_scope", "item_agreed", "item_changes", "item_scope_asked"), "decision": ("question_asked", "question_answered", "question_withdrawn"),
            "comment": ("item_addition", "item_comments", "item_answered", "item_review"), "build": ("item_step", "item_step_done", "item_step_open", "item_step_removed", "item_next")}  # (History's filters, Roadmap item 55)
 
@@ -199,7 +199,7 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
     r = row(db, it)
     waits = rules.waits_on_brett(rules.latest_scope(db, it)) and it.section in rules.ROADMAP_SECTIONS
     tab = OLD_TABS.get(tab, tab)
-    tab = tab if tab in dict(TABS) else ("scope" if waits or r["stage"] in ("idea", "asked") else "why")  # (it opens on what waits on Brett, or Scope it for an idea, else its Why: his pick)
+    tab = tab if tab in dict(TABS) else ("build" if r["stage"] in ("building", "agreed") else "scope")  # (it opens on what's happening: the build once agreed, else the scope)
     scopes = list(db.scalars(select(FftScope).where(FftScope.item_id == it.id).order_by(FftScope.version)))
     shown = next((s for s in scopes if s.version == ver), scopes[-1] if scopes else None)
     adds = list(db.scalars(select(FftAddition).where(FftAddition.item_id == it.id).order_by(FftAddition.held.desc(), FftAddition.id.desc())))
