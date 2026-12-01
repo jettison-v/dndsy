@@ -619,6 +619,15 @@ def test_filters_above_a_list_stay_in_their_column_whatever_is_on(people, server
             above = page.locator(".ls-above:visible").first
             above.wait_for()
             where = f"{name} at {width}px"
+            if above.get_attribute("data-ls-above-one") is not None:  # (one group: shown open, never folded; issue 53)
+                chips = above.locator("[data-ls-group]")
+                assert chips.count() >= 2 and above.locator(".ls-above-btn").count() == 0, where
+                for k in range(chips.count()):
+                    chips.nth(k).click()
+                found += [f"{where}, all on: {o}" for o in above.evaluate(SPILL)["out"]] + problems(page, f"{where}, all on")
+                above.locator("[data-ls-clear-filters]").click()
+                assert chips.evaluate_all("cs => cs.filter(c => c.getAttribute('aria-pressed') === 'true').length") == 0, where
+                continue
             if above.locator("[data-ls-above-body]").is_hidden():
                 above.locator(".ls-above-btn").click()
             chips = above.locator("[data-ls-group]")
@@ -785,3 +794,20 @@ def test_every_window_holds_together(people, server, long_names, who, width):
     assert not found - WINDOWS_LEFT, "A window that doesn't hold together:\n" + "\n".join(sorted(found - WINDOWS_LEFT))
     if who == "admin" and width == 1280:  # (the work left only shrinks: one fixed comes off the list, the review of #528)
         assert not WINDOWS_LEFT - found, "Fixed: take it off WINDOWS_LEFT:\n" + "\n".join(sorted(WINDOWS_LEFT - found))
+
+
+def test_a_filter_remembered_from_another_list_with_no_chip_here_is_dropped(people, server):
+    """The review of #610: every See all shares one remembered list, so Items picked in Bonus action's See all emptied
+    Reaction's (no items there), with nothing on screen to say why or take it off. A remembered filter with no chip
+    here is dropped."""
+    player = people("player")
+    page = player.page
+    player.open(f"/characters/{server['cole']}/battle")
+    page.wait_for_load_state("load")
+    page.evaluate("""() => localStorage.setItem('askdnd:list:battle-options',
+      JSON.stringify({ at: Date.now(), sel: { kind: ['Nothing here'] } }))""")
+    page.locator("[data-panel-url$='/all/action']:visible").first.click()
+    rows = page.locator(".peek.open [data-ls-row]")
+    rows.first.wait_for()
+    assert page.evaluate("[...document.querySelectorAll('.peek.open [data-ls-row]')].some(r => r.checkVisibility())")
+    assert player.errors == []

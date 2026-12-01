@@ -4298,6 +4298,10 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (!s || Date.now() - (s.at || 0) > DAY) s = { sel: {} };
     let force = {};
     try { force = JSON.parse(root.dataset.lsForce || '{}'); } catch (e) { force = {}; }
+    // (a remembered filter with no chip here, from another list or a choice that's gone, is dropped: nothing on screen
+    // could say why the list is empty or take it off; the review of #610)
+    const chips = new Set([...root.querySelectorAll('[data-ls-group][data-ls-value]')].map(c => c.dataset.lsGroup + '\u0000' + c.dataset.lsValue));
+    Object.keys(s.sel || {}).forEach(g => { s.sel[g] = (s.sel[g] || []).filter(v => chips.has(g + '\u0000' + v)); });
     Object.entries(force).forEach(([g, vs]) => { s.sel[g] = [...new Set([...(s.sel[g] || []), ...vs])]; });
     const views = [...root.querySelectorAll('[data-ls-view]')].map(b => b.dataset.lsView);
     let kept = '';
