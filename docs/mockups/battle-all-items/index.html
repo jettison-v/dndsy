@@ -1,0 +1,301 @@
+<title>Battle's All Items</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* askdnd's mockups: dark, in askdnd's own tokens; laptop first, one column on a phone. Issues 52 and 53 (Battle ›
+   Items and charges): Brett's answer on question 59, Dec 1: "Mock it up". */
+:root {
+  --bg: #15171a; --surface: #1f2226; --surface-2: #272b30; --surface-3: #30353b; --line: #34383e; --line-soft: #2c3036; --line-strong: #4a4f57;
+  --chrome: #0f1113; --text: #ebe7df; --strong: #ffffff; --muted: #a29d93; --faint: #8f8a81; --link: #f08a8a;
+  --red: #f08a8a; --red-btn: #d64545; --green: #5bbf7f; --amber: #e8b34b; --amber-soft: rgba(232, 179, 75, .15);
+  --blue: #7ea6e0; --blue-soft: rgba(126, 166, 224, .16);
+  --k-action: #ef6b6b; --k-bonus: #e8b34b; --k-reaction: #6fa8ff;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cond: "Roboto Condensed", "Arial Narrow", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
+.wrap { max-width: 1280px; margin: 0 auto; padding-block: 28px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 22px; }
+h1, h2, h3 { color: var(--strong); margin: 0; text-wrap: balance; }
+h1 { font: 600 2rem/1.15 var(--serif); }
+h2 { font: 600 1.3rem/1.25 var(--serif); }
+p { margin: 0; }
+b { color: var(--strong); font-weight: 600; }
+a { color: var(--link); }
+button { font: inherit; color: inherit; }
+.lbl { font: 700 .74rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--red); }
+.meta { color: var(--muted); font-size: .92rem; max-width: 92ch; }
+.note { color: var(--muted); font-size: .84rem; }
+header.top { display: grid; gap: 10px; }
+.where { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; display: grid; gap: 4px; font-size: .9rem; max-width: 100ch; }
+.where .tag { font: 700 .7rem/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--amber); }
+
+/* the screen picker */
+.shots { display: flex; flex-wrap: wrap; gap: 6px; }
+.shot { display: inline-flex; gap: 6px; align-items: center; min-height: 34px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: 600 .84rem/1 var(--sans); cursor: pointer; }
+.shot[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); color: var(--strong); }
+.shot .mine { color: var(--amber); font: 700 .66rem/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; }
+.why { display: grid; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+.why p { font-size: .92rem; max-width: 110ch; }
+.why .tag { font: 700 .7rem/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--amber); }
+
+/* askdnd's Battle, one character */
+.app { border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; background: var(--bg); }
+.mbar { display: flex; align-items: center; gap: 14px; background: var(--chrome); border-bottom: 2px solid var(--red-btn); padding: 9px 14px; font-size: .86rem; color: var(--muted); flex-wrap: wrap; }
+.mbar .logo { width: 22px; height: 22px; border-radius: 6px; background: var(--red-btn); }
+.mbar b { color: var(--strong); }
+.mbar .sp { flex: 1; }
+.mbar .av { width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); display: inline-grid; place-items: center; color: var(--strong); font-weight: 700; font-size: .78rem; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 560px; }
+.stage.nopanel { grid-template-columns: minmax(0, 1fr); }
+.page { padding: 16px 18px 22px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+.who { display: flex; gap: 12px; align-items: center; }
+.who .pic { width: 44px; height: 44px; border-radius: 50%; background: var(--surface-3); display: grid; place-items: center; font-weight: 700; color: var(--strong); }
+.who h3 { font: 700 1.4rem/1.2 var(--sans); }
+.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.col { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; min-width: 0; }
+.col.dim { opacity: .45; }
+.col .h { font: 700 .82rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; }
+.col .h.a { color: var(--k-action); } .col .h.b { color: var(--k-bonus); } .col .h.r { color: var(--k-reaction); }
+.col .sub { color: var(--muted); font-size: .84rem; }
+.sec { font: 700 .68rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); border-top: 1px solid var(--line-soft); padding-top: 9px; }
+.row { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; min-width: 0; }
+.row .nm { font-weight: 600; color: var(--strong); font-size: .92rem; }
+.row .nm small { color: var(--muted); font-weight: 500; }
+.row.unpinned .nm { color: var(--text); font-weight: 500; }
+.pill { border: 1px solid var(--line-strong); border-radius: 999px; padding: 1px 10px; font-size: .78rem; font-weight: 600; color: var(--strong); white-space: nowrap; }
+.star { color: var(--faint); font-size: .85rem; margin-right: 4px; }
+.star.on { color: var(--amber); }
+.count { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.45em; padding: 0 .45em; border-radius: 999px; background: var(--surface-3); color: var(--text); font: 600 .74rem/1 var(--sans); margin-left: 4px; }
+.seeall { font-size: .88rem; border-top: 1px solid var(--line-soft); padding-top: 9px; }
+.seeall a { text-underline-offset: 3px; }
+.hl { outline: 2px dashed var(--amber); outline-offset: 3px; border-radius: 6px; }
+.everyone { font-size: .86rem; color: var(--strong); font-weight: 600; }
+.everyone small { display: block; color: var(--muted); font-weight: 400; }
+
+/* the side panel */
+.panel { border-left: 1px solid var(--line); background: var(--surface); padding: 14px 16px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.panel .ph { display: flex; justify-content: space-between; align-items: baseline; }
+.panel .ph small { color: var(--muted); display: block; font-size: .8rem; }
+.panel .ph b { color: var(--k-bonus); font-size: 1.1rem; }
+.search { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; color: var(--faint); font-size: .86rem; }
+.fbtn { justify-self: start; border: 1px solid var(--line-strong); border-radius: 8px; padding: 3px 10px; font-size: .84rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chips .t { color: var(--muted); font-size: .78rem; width: 100%; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: .8rem; }
+.chip.on { background: var(--blue-soft); border-color: var(--blue); color: var(--strong); }
+.grp { font: 700 .68rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--amber); margin-top: 4px; }
+.prow { border-bottom: 1px solid var(--line-soft); padding-bottom: 7px; display: grid; gap: 2px; }
+.prow .row .nm { font-size: .9rem; }
+.prow .m { color: var(--muted); font-size: .8rem; }
+
+/* the picks */
+form.decide { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 14px; max-width: 900px; }
+fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 12px; display: grid; gap: 8px; margin: 0; }
+legend { font-weight: 700; color: var(--strong); padding: 0 6px; }
+label.opt { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: start; cursor: pointer; }
+label.opt input { margin-top: 5px; }
+label.opt small { grid-column: 2; color: var(--muted); font-size: .84rem; }
+.mine { color: var(--amber); font: 700 .66rem/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; margin-left: 6px; }
+textarea { width: 100%; min-height: 70px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; font-size: 16px; }
+.sendline { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 14px; background: var(--surface-2); font-weight: 600; cursor: pointer; }
+.btn.go { background: var(--red-btn); border-color: var(--red-btn); color: #fff; }
+.saved { color: var(--muted); font-size: .86rem; }
+.saved.ok { color: var(--green); }
+@media (max-width: 900px) {
+  .stage, .stage.nopanel { grid-template-columns: minmax(0, 1fr); }
+  .panel { border-left: 0; border-top: 1px solid var(--line); }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <span class="lbl">Battle › Items and charges · issues 52 and 53</span>
+    <h1>Battle's All items</h1>
+    <p class="meta">You asked for a mockup on question 59. Battle shows a character's actions in three columns: Action, Bonus Action and Reaction. In each column, under <b>Items</b>, are the items you pinned. Below them, an <b>All items (N)</b> link opens that column's other items in the side panel. The column's own <b>See all bonus actions</b> link opens the same side panel with everything that costs a bonus action, and that already includes those items. Below are the three ways it could go, drawn on Big C's Bonus Action column.</p>
+    <div class="where"><span class="tag">Where it lives</span><p>Any character › <b>Battle</b>, a column's Items section and the side panel its links open. The same side panel opens from <b>+ Add</b>. Issue 53 is about the panel's filters: in a narrow panel they fold behind a <b>Filters</b> button even when there's only one group to show (Show only: Attacks, Features, Spells, Items).</p></div>
+  </header>
+
+  <div class="shots" role="group" aria-label="Screens">
+    <button class="shot" type="button" data-shot="today">Today</button>
+    <button class="shot" type="button" data-shot="fold">A · Fold into See all <span class="mine">my pick</span></button>
+    <button class="shot" type="button" data-shot="rows">B · Rows in place</button>
+  </div>
+  <div class="why"><span class="tag" id="why-tag"></span><p id="why-text"></p></div>
+
+  <div class="app" aria-label="askdnd's Battle, drawn">
+    <div class="mbar"><span class="logo"></span><b>The campaign</b><span>Campaign</span><span>Table</span><span>Party ▾</span><span class="sp"></span><span>Search ⌘F</span><span class="av">B</span></div>
+
+    <!-- Today -->
+    <div class="stage" data-screen="today">
+      <div class="page">
+        <div class="who"><span class="pic">B</span><div><h3>Big C</h3><span class="note">Paladin 6 / Sorcerer 2 · level 8</span></div></div>
+        <div class="cols">
+          <div class="col dim"><span class="h a">◆ Action</span><span class="sub">One per turn</span><span class="sec">Items</span><div class="seeall"><a href="#">All items</a><span class="count">1</span></div><div class="seeall"><a href="#">See all actions</a><span class="count">20</span></div></div>
+          <div class="col">
+            <span class="h b">▲ Bonus Action</span><span class="sub">One per turn, before or after your Action</span>
+            <span class="sec">Items</span>
+            <div class="row"><span class="nm"><span class="star on">★</span>Potion of Healing <small>×3</small></span><span class="pill">Drink</span></div>
+            <div class="seeall hl"><a href="#">All items</a><span class="count">5</span></div>
+            <div class="seeall"><a href="#">See all bonus actions</a><span class="count">16</span></div>
+          </div>
+          <div class="col dim"><span class="h r">↺ Reaction</span><span class="sub">One per round</span><div class="seeall"><a href="#">See all reactions</a><span class="count">3</span></div></div>
+        </div>
+      </div>
+      <aside class="panel" aria-label="The side panel">
+        <div class="ph"><div><small>Big C · everything you can do</small><b>Bonus action items</b></div><span>✕</span></div>
+        <div class="search">Search bonus actions</div>
+        <span class="grp">Items</span>
+        <div class="prow"><div class="row"><span class="nm"><span class="star on">★</span>Potion of Healing ×3</span><span class="pill">Drink</span></div><span class="m">Heals 2d4+2</span></div>
+        <div class="prow"><div class="row"><span class="nm"><span class="star">☆</span>Potion of Greater Healing</span><span class="pill">Drink</span></div><span class="m">Heals 4d4+4</span></div>
+        <div class="prow"><div class="row"><span class="nm"><span class="star">☆</span>Potion of Climbing</span><span class="pill">Drink</span></div><span class="m">A climb speed for 1 hour</span></div>
+        <div class="prow"><div class="row"><span class="nm"><span class="star">☆</span>Potion of Fire Breath</span><span class="pill">Drink</span></div><span class="m">Exhale fire 3 times, DC 13</span></div>
+        <div class="prow"><div class="row"><span class="nm"><span class="star">☆</span>Potion of Heroism</span><span class="pill">Drink</span></div><span class="m">10 Temporary Hit Points, Bless for 1 hour</span></div>
+        <p class="note">This is the All items panel. See all bonus actions opens this same panel with the class features and spells too, and those same five items under its Items heading.</p>
+      </aside>
+    </div>
+
+    <!-- A: fold into See all -->
+    <div class="stage" data-screen="fold" hidden>
+      <div class="page">
+        <div class="who"><span class="pic">B</span><div><h3>Big C</h3><span class="note">Paladin 6 / Sorcerer 2 · level 8</span></div></div>
+        <div class="cols">
+          <div class="col dim"><span class="h a">◆ Action</span><span class="sub">One per turn</span><div class="seeall"><a href="#">See all actions</a><span class="count">20</span></div></div>
+          <div class="col">
+            <span class="h b">▲ Bonus Action</span><span class="sub">One per turn, before or after your Action</span>
+            <span class="sec">Items</span>
+            <div class="row"><span class="nm"><span class="star on">★</span>Potion of Healing <small>×3</small></span><span class="pill">Drink</span></div>
+            <div class="seeall hl"><a href="#">See all bonus actions</a><span class="count">16</span></div>
+          </div>
+          <div class="col dim"><span class="h r">↺ Reaction</span><span class="sub">One per round</span><div class="seeall"><a href="#">See all reactions</a><span class="count">3</span></div></div>
+        </div>
+      </div>
+      <aside class="panel" aria-label="The side panel">
+        <div class="ph"><div><small>Big C · everything you can do</small><b>Bonus actions</b></div><span>✕</span></div>
+        <div class="search">Search bonus actions</div>
+        <div class="chips hl"><span class="t">Show only</span><span class="chip">Features 4</span><span class="chip">Spells 7</span><span class="chip on">Items 5</span></div>
+        <span class="grp">Items</span>
+        <div class="prow"><div class="row"><span class="nm"><span class="star on">★</span>Potion of Healing ×3</span><span class="pill">Drink</span></div><span class="m">Heals 2d4+2</span></div>
+        <div class="prow"><div class="row"><span class="nm"><span class="star">☆</span>Potion of Greater Healing</span><span class="pill">Drink</span></div><span class="m">Heals 4d4+4</span></div>
+        <div class="prow"><div class="row"><span class="nm"><span class="star">☆</span>Potion of Climbing</span><span class="pill">Drink</span></div><span class="m">A climb speed for 1 hour</span></div>
+        <div class="prow"><div class="row"><span class="nm"><span class="star">☆</span>Potion of Fire Breath</span><span class="pill">Drink</span></div><span class="m">Exhale fire 3 times, DC 13</span></div>
+        <div class="prow"><div class="row"><span class="nm"><span class="star">☆</span>Potion of Heroism</span><span class="pill">Drink</span></div><span class="m">10 Temporary Hit Points, Bless for 1 hour</span></div>
+        <p class="note">Items is pressed here to show the rest of your items; press it again for everything. With one group of filters, they show open (issue 53), not behind a Filters button.</p>
+      </aside>
+    </div>
+
+    <!-- B: rows in place -->
+    <div class="stage nopanel" data-screen="rows" hidden>
+      <div class="page">
+        <div class="who"><span class="pic">B</span><div><h3>Big C</h3><span class="note">Paladin 6 / Sorcerer 2 · level 8</span></div></div>
+        <div class="cols">
+          <div class="col dim"><span class="h a">◆ Action</span><span class="sub">One per turn</span><span class="sec">Items</span><div class="row unpinned"><span class="nm"><span class="star">☆</span>Dust of Disappearance</span><span class="pill">Use</span></div><div class="seeall"><a href="#">See all actions</a><span class="count">20</span></div></div>
+          <div class="col">
+            <span class="h b">▲ Bonus Action</span><span class="sub">One per turn, before or after your Action</span>
+            <span class="sec">Items</span>
+            <div class="row"><span class="nm"><span class="star on">★</span>Potion of Healing <small>×3</small></span><span class="pill">Drink</span></div>
+            <div class="hl" style="display:grid;gap:8px">
+              <div class="row unpinned"><span class="nm"><span class="star">☆</span>Potion of Greater Healing</span><span class="pill">Drink</span></div>
+              <div class="row unpinned"><span class="nm"><span class="star">☆</span>Potion of Climbing</span><span class="pill">Drink</span></div>
+              <div class="row unpinned"><span class="nm"><span class="star">☆</span>Potion of Fire Breath</span><span class="pill">Drink</span></div>
+              <div class="row unpinned"><span class="nm"><span class="star">☆</span>Potion of Heroism</span><span class="pill">Drink</span></div>
+            </div>
+            <div class="seeall"><a href="#">See all bonus actions</a><span class="count">16</span></div>
+          </div>
+          <div class="col dim"><span class="h r">↺ Reaction</span><span class="sub">One per round</span><div class="seeall"><a href="#">See all reactions</a><span class="count">3</span></div></div>
+        </div>
+        <p class="note">Every item of that cost listed in its column. Pinned ones first, the rest plainer. A character with a dozen potions and scrolls gets a long column.</p>
+      </div>
+    </div>
+  </div>
+
+  <form class="decide" aria-label="Your picks">
+    <h2>Your picks</h2>
+    <fieldset><legend>1 · Battle's All items (issue 52)</legend>
+      <label class="opt"><input type="radio" name="items" value="fold"><span>A · Fold into See all <span class="mine">my pick</span></span><small>One way in. All items goes; See all shows Items as a Show only choice, and your pinned items stay in the column.</small></label>
+      <label class="opt"><input type="radio" name="items" value="rows"><span>B · Rows in place</span><small>Every item of that cost listed in the column, pinned ones first. Nothing to open, but a long column for a character with many items.</small></label>
+      <label class="opt"><input type="radio" name="items" value="leave"><span>C · Leave it</span><small>All items stays beside See all, as today.</small></label>
+    </fieldset>
+    <fieldset><legend>2 · One group of filters (issue 53)</legend>
+      <label class="opt"><input type="radio" name="onegroup" value="open"><span>A · Show it open <span class="mine">my pick</span></span><small>A list with one group of filters shows its choices straight away; it folds behind Filters only when there are several. Applies to every list with filters above it, not only Battle.</small></label>
+      <label class="opt"><input type="radio" name="onegroup" value="fold"><span>B · Keep it folded</span><small>Always behind a Filters button in a narrow panel, as today.</small></label>
+    </fieldset>
+    <label><b>Anything else</b> <span class="note">(a word you'd say differently, what's missing)</span><textarea name="notes" placeholder="Optional"></textarea></label>
+    <div class="sendline"><button class="btn go" type="submit">Save my picks</button><span class="saved" aria-live="polite"></span></div>
+  </form>
+</div>
+
+<script>
+(() => {
+  const WHY = {
+    today: ["Today", "Each column has two links that open the side panel: All items (just this column's items) and See all (everything that costs this, items included). Two ways into the same panel."],
+    fold: ["A · My pick", "All items goes. See all is the one way in, and the Show only choices sit open at the top (issue 53), so Items is one press. Your pinned items stay in the column, as now."],
+    rows: ["B", "Every item of that cost is listed in its column, so nothing needs opening, but the column grows with every potion and scroll."],
+  };
+  const shots = document.querySelectorAll(".shot");
+  const go = name => {
+    shots.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.shot === name)));
+    document.querySelectorAll("[data-screen]").forEach(s => { s.hidden = s.dataset.screen !== name; });
+    document.getElementById("why-tag").textContent = WHY[name][0];
+    document.getElementById("why-text").textContent = WHY[name][1];
+  };
+  shots.forEach(b => b.addEventListener("click", () => go(b.dataset.shot)));
+  document.querySelectorAll(".chip").forEach(c => c.addEventListener("click", () => c.classList.toggle("on")));
+  go("today");
+})();
+(() => {
+  // Your picks save where you are: inside askdnd (Documents, or Open mockup in For you), askdnd keeps them as your answer
+  // to this mockup's question; on claude.ai, in the page's own store. Either way they're shown when you come back.
+  const form = document.querySelector("form.decide");
+  const said = form.querySelector(".saved"), btn = form.querySelector("button[type=submit]");
+  const NAMES = ["items", "onegroup"];
+  let db = null, inAskdnd = false;
+  const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  const show = (text, ok, state) => { said.textContent = text; said.classList.toggle("ok", !!ok); said.dataset.state = state || ""; };  // (state: what a test reads, never the words)
+  const picks = () => NAMES.map(n => { const v = form.querySelector(`input[name=${n}]:checked`); const lab = v && v.closest("label").querySelector("span");
+    return { name: n, value: v ? v.value : "", label: lab ? (form.querySelector(`input[name=${n}]`).closest("fieldset").querySelector("legend").textContent.split("·")[0].trim() + " " + lab.firstChild.textContent.trim()) : "" }; });
+  const fill = (list, notes) => { (list || []).forEach(p => form.querySelectorAll(`input[name=${p.name}]`).forEach(i => { i.checked = i.value === p.value; })); form.querySelector("textarea").value = notes || ""; };
+  form.addEventListener("input", () => show("Not saved yet"));
+  addEventListener("message", e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.askdnd !== "picks") return;
+    inAskdnd = true;
+    if (d.loaded) {
+      if (d.picks && d.picks.length) { fill(d.picks, d.notes); show("Saved in askdnd " + when(d.at) + " · these are your picks", true, "loaded"); }
+      else show(d.open ? "Nothing saved yet: Save my picks answers its question in askdnd" : "Nothing saved yet", false, "none");
+    } else if (d.saved) { show("Saved in askdnd " + when(d.at) + " · Claude reads it now", true, "saved"); btn.disabled = false; }
+    else { show(d.said || "Couldn't save it. Try again."); btn.disabled = false; }
+  });
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const list = picks(), notes = form.querySelector("textarea").value.trim();
+    if (!list.some(p => p.value)) { show("Pick something first."); return; }
+    if (inAskdnd) { btn.disabled = true; show("Saving…"); parent.postMessage({ askdnd: "picks-save", picks: list, notes }, "*"); return; }
+    if (!db) { show("Open this page in askdnd (For you, or Manage › Documents) or on claude.ai, signed in, to save."); return; }
+    btn.disabled = true;
+    const at = new Date().toISOString(), doc = { notes, at };
+    list.forEach(p => { doc[p.name] = p.value; });
+    try { await db.collection("answers").doc("verdict").set(doc); show("Saved on claude.ai " + when(at) + " · it reaches askdnd at Claude's next check-in, within about 10 minutes", true); }
+    catch (err) { show("Couldn't save it. Try again."); }
+    btn.disabled = false;
+  });
+  if (parent !== window) parent.postMessage({ askdnd: "picks-load" }, "*");
+  (async () => {
+    try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
+    if (!db) { if (!inAskdnd && parent === window) show("Open this page in askdnd or on claude.ai, signed in, to save."); return; }
+    try {
+      const d = await db.collection("answers").doc("verdict").get();
+      if (!d.exists) { show("Nothing saved yet"); return; }
+      const a = d.data();
+      fill(NAMES.map(n => ({ name: n, value: a[n] })), a.notes);
+      show("Saved " + when(a.at) + " · change anything and Save again", true);
+    } catch (err) { show("Nothing saved yet"); }
+  })();
+})();
+</script>

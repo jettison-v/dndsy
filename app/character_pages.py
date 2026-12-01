@@ -397,9 +397,9 @@ def plan_page(request: Request, character_id: int, db: Session = Depends(get_db)
 
 
 @router.get("/characters/{character_id:int}/all/{cost}")
-def see_all(request: Request, character_id: int, cost: str, add: int = 0, items: int = 0, db: Session = Depends(get_db)):
-    """Side panel: every option of one kind (actions, bonus actions, reactions). add=1 (the column's
-    + Add on Battle): only the ones not pinned yet; items=1 (a column's All items): only its items."""
+def see_all(request: Request, character_id: int, cost: str, add: int = 0, db: Session = Depends(get_db)):
+    """Side panel: every option of one kind (actions, bonus actions, reactions, no action), its items too (Show only:
+    Items; issue 52). add=1 (the column's + Add on Battle): only the ones not pinned yet."""
     user, ch, stop = _load(request, db, character_id)
     if stop:
         return stop
@@ -407,9 +407,12 @@ def see_all(request: Request, character_id: int, cost: str, add: int = 0, items:
     ctx = _view(db, ch, user)
     if not cost or not ctx["sheet"]:
         return HTMLResponse("", status_code=404)
-    everything = [o for o in views.options(ctx["sheet"], ctx["picks"]["star"]) if o["cost"] == cost and not (add and o["starred"])
-                  and (not items or o["kind"] == "item")]
-    return templates.TemplateResponse(request, "_panel_options.html", {**ctx, "title": cost, "opts": everything, "adding": bool(add), "items_only": bool(items),
+    everything = [o for o in views.options(ctx["sheet"], ctx["picks"]["star"]) if o["cost"] == cost and not (add and o["starred"])]
+    in_form = bool(form_now(ctx, ch)) and cost != "No action"
+    if in_form:  # (in a Wild Shape form the column shows all the form can do, so what's left is the character's items,
+        # as Battle keeps them; never the character's own spells and features, which the form can't use: the review of #610)
+        everything = [o for o in everything if o["kind"] == "item"]
+    return templates.TemplateResponse(request, "_panel_options.html", {**ctx, "title": cost, "opts": everything, "adding": bool(add), "items_only": in_form,
                                                                       "groups": views.option_groups(everything)})
 
 

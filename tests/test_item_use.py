@@ -95,12 +95,12 @@ def test_items_follow_pinning_and_the_rest_are_in_the_side_panel(player, db, she
     cole, pid = hurt(db, sheet)
     bonus = lambda page: page.split('data-econ-col="bonus"')[1].split('data-econ-col="reaction"')[0]
     page = bonus(player.get(f"/characters/{cole.id}/battle").text)
-    assert "Items" in page and 'All items</span> <span class="count" data-count="2">' in page and "/use/" not in page  # no item pinned yet (Cast shows: Sync is on)
+    assert 'class="items-head"' not in page and f'data-panel-url="/characters/{cole.id}/all/bonus"' in page and "/use/" not in page  # (no item pinned yet: they're in See all, issue 52; Cast shows: Sync is on)
     picks.toggle(db, cole, "star", f"item:{pid}", "Potion of Healing")
     db.commit()
     page = bonus(player.get(f"/characters/{cole.id}/battle").text)
-    assert f'data-use-url="/characters/{cole.id}/use/{pid}"' in page and ">Drink<" in page and "×2" in page
-    panel = player.get(f"/characters/{cole.id}/all/bonus?items=1").text
+    assert f'data-use-url="/characters/{cole.id}/use/{pid}"' in page and ">Drink<" in page and "×2" in page and 'class="items-head"' in page
+    panel = player.get(f"/characters/{cole.id}/all/bonus").text
     assert "Potion of Healing" in panel and "data-use-url" in panel
 
 

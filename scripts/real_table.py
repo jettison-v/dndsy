@@ -847,8 +847,12 @@ def inventory(t: Table, seat: str = "player2") -> None:
     hurt = start["removedHitPoints"] + 5
     t.expect("D&D Beyond has the damage", lambda: record(sheet)["removedHitPoints"] == hurt, SLOW)
     page.goto(f"https://beta.askdnd.ai/characters/{cid}/battle", wait_until="domcontentloaded")
-    page.locator('[data-panel-url$="/all/bonus?items=1"]').first.click(timeout=8000)  # (every potion is a Bonus Action)
-    go(page, page.locator(f'.peek.open [data-use-url$="/use/{potion}"]').first)
+    see = page.locator('[data-econ-col="bonus"] .seeall [data-panel-url$="/all/bonus"]')  # (every potion is a Bonus Action: in its See all, issue 52)
+    page.locator('[data-econ-col="bonus"]').first.wait_for(timeout=8000)
+    if see.count():
+        see.first.click(timeout=8000)
+    where = ".peek.open" if see.count() else '[data-econ-col="bonus"]'  # (or pinned, with nothing held back: its own row)
+    go(page, page.locator(f'{where} [data-use-url$="/use/{potion}"]').first)
     page.locator("[data-use-go]").first.click()
     t.expect("drinking a Potion of Healing takes one off D&D Beyond", lambda: count(record(sheet)) == count(start) - 1, SLOW)
     t.expect("and heals there", lambda: record(sheet)["removedHitPoints"] < hurt, SLOW)

@@ -69,7 +69,7 @@ def test_sheet_lists_every_bonus_action_and_reaction_battle_does(player, db, she
 def test_every_window_their_pages_offer_opens(player, db, sheet, name):
     cole, parsed = _as(sheet, name, db)
     pages = [player.get(f"/characters/{cole.id}/battle").text, player.get(f"/characters/{cole.id}").text]
-    pages += [player.get(f"/characters/{cole.id}/all/{slug}").text for slug in [*COSTS.values(), "action?items=1", "bonus?items=1"]]
+    pages += [player.get(f"/characters/{cole.id}/all/{slug}").text for slug in COSTS.values()]  # (each column's See all, its items too)
     pages.append(player.get(f"/characters/{cole.id}/spellbook").text)
     windows = sorted({u for p in pages for u in _urls(p, "data-use-url")})
     details = sorted({u for p in pages for u in _urls(p, "data-panel-url")})

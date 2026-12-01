@@ -11,6 +11,17 @@
   "link": "https://claude.ai/artifact/2oboBgE79T6wrK4E5GoDwq"
  },
  {
+  "title": "Battle's All Items",
+  "kind": "design",
+  "status": "Building: your picks 1A and 2A",
+  "state": "building",
+  "date": "Dec 1",
+  "what": "Issues 52 and 53: Battle's All items link drawn three ways on Big C's Bonus Action column (today, folded into See all, rows in place), with a lone group of filters shown open, and your picks.",
+  "line": "Battle's All items: fold into See all, or rows in place",
+  "source": "docs/mockups/battle-all-items/index.html",
+  "link": "https://claude.ai/artifact/EJoytrB6aE8PU4sP4GVo5F"
+ },
+ {
   "title": "The reviews we should run",
   "kind": "plan",
   "status": "Waiting on you",

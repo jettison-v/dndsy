@@ -407,3 +407,18 @@ def test_a_forms_speed_follows_exhaustion_and_speed_0(db, cole, player, dm):
     cole.conditions = [{"name": "Grappled"}]
     db.flush()
     assert "<b>0 ft</b>" in form_speed() and "swim 0" in form_speed()
+
+
+
+def test_in_a_form_see_all_lists_only_the_items_never_the_characters_own_spells(db, cole, player):
+    """The review of #610 (issue 52): with All items gone, a column's See all in a Wild Shape form listed the
+    character's own spells and features, which the form can't use. In a form the column shows all the form can do, so
+    See all is its items."""
+    own = player.get(f"/characters/{cole.id}/all/action").text
+    assert '"kind": "Spells"' in own  # (Cole's own spells, in his own shape)
+    player.post(f"/characters/{cole.id}/wild-shape", data={"form": "polar bear", "to": "shift"})
+    for slug in ("action", "bonus"):
+        panel = player.get(f"/characters/{cole.id}/all/{slug}").text
+        assert '"kind": "Spells"' not in panel and '"kind": "Features"' not in panel, slug
+    bonus = player.get(f"/characters/{cole.id}/battle").text.split('data-econ-col="bonus"')[1].split('data-econ-col="reaction"')[0]
+    assert f'data-panel-url="/characters/{cole.id}/all/bonus"' in bonus  # (his potions, one way in)
