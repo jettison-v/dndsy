@@ -193,25 +193,6 @@ def linked(*texts: str) -> list[dict]:
     return list(out.values())
 
 
-_LINK_WORDS = re.compile(r"(?<![\w/.])(?:https?://)?(?:" + _LINK.pattern + r")")  # (a whole address or path, never the end of another one)
-
-
-def with_links(words: str) -> Markup:
-    """Words as a person reads them, each page they point to named by its title and opening inside askdnd (Roadmap item
-    55, round 3, Brett's pick 1A: a step showed a raw claude.ai address). A link not in the library stays as written."""
-    out, last, pages = [], 0, None
-    for m in _LINK_WORDS.finditer(words or ""):
-        hit = _LINK.search(m.group(0))
-        art, path = hit.group(1), hit.group(2)
-        pages = library() if pages is None else pages
-        e = next((x for x in pages if (art and (x.get("link") or "").rstrip("/").endswith("/" + art)) or (path and x["source"] == path)), None)
-        out.append(escape(words[last:m.start()]))
-        out.append(Markup('<a href="{0}" data-modal-url="{0}?part=1" data-modal-size="full" data-open-doc>{1} ↗</a>').format(f"/manage/documents/{e['id']}", e["title"])
-                   if e is not None else escape(m.group(0)))
-        last = m.end()
-    out.append(escape((words or "")[last:]))
-    return Markup("").join(out)
-
 
 def safe(rel: str) -> bool:
     """A path under docs/, never outside it and never a hidden file."""
@@ -262,6 +243,26 @@ def read(db, rel: str) -> bytes | None:
             return bytes(body)
     path = inside_docs(rel)
     return path.read_bytes() if path is not None and path.is_file() else None
+
+
+_LINK_WORDS = re.compile(r"(?<![\w/.])(?:https?://)?(?:" + _LINK.pattern + r")")  # (a whole address or path, never the end of another one)
+
+
+def with_links(words: str) -> Markup:
+    """Words as a person reads them, each page they point to named by its title and opening inside askdnd (Roadmap item
+    55, round 3, Brett's pick 1A: a step showed a raw claude.ai address). A link not in the library stays as written."""
+    out, last, pages = [], 0, None
+    for m in _LINK_WORDS.finditer(words or ""):
+        hit = _LINK.search(m.group(0))
+        art, path = hit.group(1), hit.group(2)
+        pages = library() if pages is None else pages
+        e = next((x for x in pages if (art and (x.get("link") or "").rstrip("/").endswith("/" + art)) or (path and x["source"] == path)), None)
+        out.append(escape(words[last:m.start()]))
+        out.append(Markup('<a href="{0}" data-modal-url="{0}?part=1" data-modal-size="full" data-open-doc>{1} ↗</a>').format(f"/manage/documents/{e['id']}", e["title"])
+                   if e is not None else escape(m.group(0)))
+        last = m.end()
+    out.append(escape((words or "")[last:]))
+    return Markup("").join(out)
 
 
 def pages_of(entry: dict) -> list[str]:

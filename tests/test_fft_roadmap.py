@@ -843,5 +843,5 @@ def test_a_timeline_line_opens_to_what_it_is_about(db, admin):
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "Group them by section, please.", "mode": "now"})
     page = admin.get(f"/manage/roadmap/{it.id}?tab=activity").text
     tl = page[page.index("data-timeline"):]
-    assert '<p class="otl-said">Group them by section, please.</p>' in tl
+    assert re.search(r'class="otl-said">([^<]*)</p>', tl).group(1) == "Group them by section, please."  # (the words are the point here)
     assert f'href="/manage/roadmap/{it.id}?tab=scope&amp;ver=1"' in tl
