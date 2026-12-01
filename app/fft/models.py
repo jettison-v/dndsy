@@ -404,7 +404,7 @@ class FftQuestion(_Stamped, Base):
 
     __tablename__ = "fft_questions"
     id: Mapped[int] = mapped_column(primary_key=True)
-    about: Mapped[str] = mapped_column(String(10))  # issue, check, area, document
+    about: Mapped[str] = mapped_column(String(10))  # issue, check, area, document, review, item
     about_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     doc_path: Mapped[str] = mapped_column(String(300), default="", server_default="")  # a decision's document (Backstage › Documents)
     doc_version: Mapped[str] = mapped_column(String(20), default="", server_default="")
@@ -417,6 +417,10 @@ class FftQuestion(_Stamped, Base):
     picks: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     answered_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # A decision on a Roadmap item (Roadmap item 55: one decision per ask, owned by its item), and the scope version
+    # whose open question it was, if it came from one
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("fft_items.id", ondelete="SET NULL"), nullable=True, index=True)
+    from_scope: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class FftEvent(Base):

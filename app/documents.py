@@ -287,7 +287,7 @@ def library_page(request: Request):
 
 
 @router.get("/manage/documents/{did}")
-def document_page(request: Request, did: str, page: str = "", part: int = 0, db=Depends(get_db)):
+def document_page(request: Request, did: str, page: str = "", part: int = 0, decision: int = 0, db=Depends(get_db)):
     """One document: a plan in the page, anything else in the sealed frame, a design's boards as tabs. `part=1`: the
     page alone in a window nearly as big as the screen (For you's Open mockup, Brett, Nov 17: "a large modal")."""
     _, stop = web.require(request, is_admin, "askdnd's documents are for admins.")
@@ -302,7 +302,11 @@ def document_page(request: Request, did: str, page: str = "", part: int = 0, db=
     if current.endswith(".md"):
         body = Markup(markdown_to_html((read(db, current) or b"").decode(errors="replace"), lambda _name: None))  # noqa: S704
     if part:  # (a plan written as text too, in the window as itself: it showed the whole page there, unscrollable, Nov 19)
-        return templates.TemplateResponse(request, "_document_window.html", {"e": entry, "body": body, "frame": None if body else file_url(current)})
+        from app.fft.models import FftQuestion
+
+        d = db.get(FftQuestion, decision) if decision else None  # (a decision's mockup: its question at the window's foot, Roadmap item 55)
+        d = d if d is not None and d.item_id and d.doc_path == entry["source"] and d.answered_at is None else None
+        return templates.TemplateResponse(request, "_document_window.html", {"e": entry, "body": body, "frame": None if body else file_url(current), "d": d})
     return templates.TemplateResponse(request, "manage_document.html", {
         "e": entry, "pages": pages, "current": current, "body": body, "frame": None if body else file_url(current),
         "label": lambda p: Path(p).name.removesuffix(".dc.html").removesuffix(".html")})

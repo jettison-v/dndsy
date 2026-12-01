@@ -1,5 +1,38 @@
 [
  {
+  "title": "Roadmap item 55, piece 1: the plan",
+  "kind": "plan",
+  "status": "Building",
+  "state": "building",
+  "date": "Dec 1",
+  "what": "How piece 1 of Roadmap item 55 is built: decisions on items (the data), the item's page with Needs you and its tabs, and the checks.",
+  "line": "The Roadmap item page's first piece: how it's built",
+  "source": "docs/plans/2026-12-01-roadmap-item-piece-1.md",
+  "link": ""
+ },
+ {
+  "title": "A Roadmap Item's Tabs",
+  "kind": "design",
+  "status": "Decided: all five A",
+  "state": "done",
+  "date": "Dec 1",
+  "what": "Roadmap item 55, round 2 (your addition): the Why, Build (Steps and Plans), Evidence and History tabs of a Roadmap item, drawn on R19; five picks.",
+  "line": "A Roadmap item's Why, Build, Evidence and History tabs",
+  "source": "docs/mockups/roadmap-item-tabs/index.html",
+  "link": "https://claude.ai/artifact/WK3S2FvjmKjoSuevSqRWh9"
+ },
+ {
+  "title": "A Roadmap Item's Page",
+  "kind": "design",
+  "status": "Decided: all five A",
+  "state": "done",
+  "date": "Dec 1",
+  "what": "Roadmap item 55, version 2: your eight notes (issues 303 to 310) and the flow around a Roadmap item thought through whole, with three outside reviews: one decision per ask on its item (mockups beside their decision), a GitHub-style review (Send now or Start a review, a bar that sends drafts with your verdict), Needs you first, threads, For you one row per item, and the Roadmap list's waiting and use; five picks.",
+  "line": "A Roadmap item's page and the flow around it, version 2",
+  "source": "docs/mockups/roadmap-item-page-2/index.html",
+  "link": "https://claude.ai/artifact/2oboBgE79T6wrK4E5GoDwq"
+ },
+ {
   "title": "Battle's All Items",
   "kind": "design",
   "status": "Building: your picks 1A and 2A",

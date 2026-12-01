@@ -673,6 +673,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       e.preventDefault();
       (show.dataset.hide || '').split(' ').filter(Boolean).forEach(id => { const el = document.getElementById(id); if (el) el.hidden = true; });
       target.hidden = false;
+      if (show.hasAttribute('aria-expanded')) show.setAttribute('aria-expanded', 'true');  // (a toggle that says it's open: Something else… on a decision)
       const field = target.querySelector('textarea, input[type=text]') || target.querySelector('select');  // (else its picker: then Escape, inside it, is its Cancel)
       if (field) field.focus();
     }
@@ -691,6 +692,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       form.hidden = true;
       (cancel.dataset.restore || '').split(' ').filter(Boolean).forEach(id => { const el = document.getElementById(id); if (el) el.hidden = false; });
       const toggle = document.querySelector(`[data-show="${CSS.escape(form.id)}"]`);  // (back to what opened it, for the keyboard)
+      if (toggle && toggle.hasAttribute('aria-expanded')) toggle.setAttribute('aria-expanded', 'false');
       if (toggle && (!toggle.checkVisibility || toggle.checkVisibility())) toggle.focus();
     }
   });

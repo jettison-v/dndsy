@@ -325,7 +325,7 @@ def questions(open: int = 1, x_fft_key: str | None = Header(default=None), db: S
         q = q.where(FftQuestion.answered_at.is_(None))
     return _ok({"items": [{"id": x.id, "about": x.about, "about_id": x.about_id, "text": x.text, "choices": x.choices, "mine": x.mine,
                            "answer_choice": x.answer_choice, "answer": _quoted(x.answer_text, "Brett") if x.answer_text else None,
-                           "answered": x.answered_at is not None} for x in db.scalars(q)]})
+                           "answered": x.answered_at is not None, "item_id": x.item_id} for x in db.scalars(q)]})
 
 
 def _missing():
@@ -655,6 +655,11 @@ def roadmap_item(item_id: int, x_fft_key: str | None = Header(default=None), db:
                        "answer": a.answer, "answer_words": a.answer_words, "version": a.scope_version,
                        "on": a.on_line, "line": a.line_text, "on_version": a.on_version}  # (issue 54: a comment on a line; "q:<n>" answers a question)
                       for a in db.scalars(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.held.is_(False)).order_by(FftAddition.id))],
+        "decisions": [{"id": d.id, "text": d.text, "from_scope": d.from_scope, "choices": d.choices, "mine": d.mine, "answer_choice": d.answer_choice,
+                       "answer": _quoted(d.answer_text, "Brett") if d.answer_text and not d.answer_text.startswith("Withdrawn:") else None,
+                       "answered": d.answered_at is not None and not (d.answer_text or "").startswith("Withdrawn:"),
+                       "withdrawn": (d.answer_text or "").startswith("Withdrawn:")}  # (his answers to its decisions: Roadmap item 55)
+                      for d in db.scalars(select(FftQuestion).where(FftQuestion.item_id == it.id).order_by(FftQuestion.id))],
         "steps": [{"id": x.id, "whose": x.whose, "text": x.text, "done": bool(x.done_at)} for x in db.scalars(select(FftStep).where(FftStep.item_id == it.id).order_by(FftStep.place, FftStep.id))],
         "plans": [a.id for a in db.scalars(select(FftArea).where(FftArea.item_id == it.id, FftArea.archived.is_(False)))]})
 
