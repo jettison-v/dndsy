@@ -221,4 +221,9 @@ def test_a_tap_inside_a_pop_up_that_a_redraw_replaced_keeps_it_open(people, serv
       old.replaceWith(copy); copy.open = true;
       document.getElementById('test-in').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', clientX: x, clientY: y })); }""")
     assert page.evaluate("document.getElementById('test-pop').open")
+    page.evaluate("""() => { const x = innerWidth / 2, y = innerHeight - 40, el = document.elementFromPoint(x, y);  // (well away from the pop-up)
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: x, clientY: y }));
+      el.replaceWith(el.cloneNode(true));  // (a redraw replaces what was pressed, outside the pop-up)
+      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', clientX: x, clientY: y })); }""")
+    assert not page.evaluate("document.getElementById('test-pop').open")  # (a tap outside still closes it)
     assert player.errors == []
