@@ -364,7 +364,7 @@ def answer(
 def ask(request: Request, session_id: int, q: str = Form(...), person: str = Form(""), note: str = Form(""), db: Session = Depends(get_db)):
     def act(s):
         user = request.session.get("user") or {}
-        review.ask_question(db, s, q, person, note, asked_by=access.shown_name(user))
+        review.ask_question(db, s, q, person, note, asked_by=web.person_name(user))
         db.commit()
         said = f"Waiting on {' '.join(person.split())}"
         return said + revise_when_settled(db, s)
@@ -672,7 +672,7 @@ def create_session(
     s = GameSession(campaign_id=campaign.id, played_on=played, number=num, title=title.strip(), source="account")
     db.add(s)
     db.flush()
-    db.add(SessionMessage(session_id=s.id, role="reviewer", author=access.shown_name(user), body=account.strip()))
+    db.add(SessionMessage(session_id=s.id, role="reviewer", author=web.person_name(user), body=account.strip()))
     db.commit()
     return RedirectResponse(f"{web.base()}/manage/sessions/{s.id}?check=1", status_code=303)
 
@@ -700,7 +700,7 @@ def reply(request: Request, session_id: int, body: str = Form(...), db: Session 
         user = request.session.get("user") or {}
         if not body.strip():
             raise review.ReviewError("Write something first.")
-        db.add(SessionMessage(session_id=s.id, role="reviewer", author=access.shown_name(user), body=body.strip()))
+        db.add(SessionMessage(session_id=s.id, role="reviewer", author=web.person_name(user), body=body.strip()))
         db.commit()
         db.refresh(s)
         return _run_check(db, s)

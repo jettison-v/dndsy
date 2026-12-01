@@ -318,9 +318,12 @@ def test_a_rename_clears_the_access_cache_and_the_menu_head_letter_follows_it(en
     CACHE_SECONDS; with no picture, the menu head's letter came from the sign-in's name."""
     owner, _ = sign_in(monkeypatch, "owner@example.com")
     pat, _ = sign_in(monkeypatch, "player@example.com")
-    gen = access._cache["gen"]
-    owner.post("/manage/accounts/name", data={"email": "player@example.com", "name": "Zed"})
-    assert access._cache["gen"] > gen
+    monkeypatch.setattr(access, "loader", lambda: access.rows_from(db))
+    monkeypatch.setattr(access, "CACHE_SECONDS", 10)
+    access.invalidate()
+    assert access.name_of("player@example.com") == "Player"  # (cached, fresh for 10 seconds)
+    owner.post("/manage/accounts/name", data={"email": "player@example.com", "name": "Zed"}, follow_redirects=False)
+    assert access.name_of("player@example.com") == "Zed"
     head = pat.get("/your-notes").text.split('data-item="me"')[1].split("</div>")[0]
     assert '<span class="me-av" aria-hidden="true">Z</span><b>Zed</b>' in head
 
@@ -343,7 +346,7 @@ def test_a_change_looked_at_before_it_commits_is_loaded_again_once_it_does(monke
 
 def test_records_name_a_person_as_askdnd_has_them(env, monkeypatch, db):
     """Issue 276: suggestions, entries, review questions and messages recorded the sign-in's (Google's) name."""
-    from app import suggestions
+    from app import review, sheet_reads, suggestions, web
 
     owner, _ = sign_in(monkeypatch, "owner@example.com")
     sign_in(monkeypatch, "player@example.com")
@@ -351,6 +354,8 @@ def test_records_name_a_person_as_askdnd_has_them(env, monkeypatch, db):
     google = {"email": "player@example.com", "name": "Player"}
     assert access.shown_name(google) == "Pat Lee"
     assert suggestions._author(google)["author_name"] == "Pat Lee"
+    assert web.person_name(google) == "Pat Lee" and sheet_reads.who(google) == "Pat"  # (recaps, entries, house rules; Sync)
+    assert {"pat lee", "pat", "player"} <= review.names_for(db, google)
     assert access.shown_name({"email": "new@example.com", "name": "New"}) == "New"
     assert access.shown_name({"email": "new@example.com"}) == "new@example.com" and access.shown_name(None) == ""
 
@@ -367,3 +372,17 @@ def test_workshop_takes_askdnds_first_name_and_never_an_email(env, monkeypatch, 
     db.scalar(select(User).where(User.email == "player@example.com")).name = "player@example.com"
     db.flush()
     assert views.person(db, google)["first_name"] == "Player"
+
+
+def test_an_account_added_with_no_name_shows_googles_once_signed_in(env, monkeypatch, db):
+    """Review of issue 276's fix: an account added with no name has its email as one until sign-in fills it; that's no
+    name, never shown or recorded over Google's."""
+    owner, _ = sign_in(monkeypatch, "owner@example.com")
+    owner.post("/manage/accounts", data={"email": "new@example.com"})
+    assert db.scalar(select(User).where(User.email == "new@example.com")).name == "new@example.com"
+    assert access.name_of("new@example.com") == ""
+    assert access.shown_name({"email": "new@example.com", "name": "New Person"}) == "New Person"
+    gen = access._cache["gen"]
+    monkeypatch.setattr(config, "ALLOWED_EMAILS", parse_allowlist("owner@example.com,player@example.com,new@example.com"))
+    sign_in(monkeypatch, "new@example.com")
+    assert access._cache["gen"] > gen and access.name_of("new@example.com") == "New"

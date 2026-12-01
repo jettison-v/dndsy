@@ -8,7 +8,7 @@ tested on its own.
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app import access, extraction, relations
+from app import extraction, relations, web
 from app.characters import campaign_characters
 from app.models import (
     NON_DRAFTING_SOURCES,
@@ -131,7 +131,7 @@ def answer_as_askee(db: Session, correction: Correction, user: dict, answer: str
     if correction.kind != "ask" or " ".join(correction.asked_of.split()).casefold() not in names_for(db, user):
         raise ReviewError("That question isn't waiting on you any more.")
     session = db.get(GameSession, correction.session_id)
-    answer_question(db, session, correction.before, answer, remember, answered_by=access.shown_name(user))
+    answer_question(db, session, correction.before, answer, remember, answered_by=web.person_name(user))
     return session
 
 

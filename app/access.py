@@ -190,8 +190,10 @@ def current_campaign_id(email: str | None = None) -> int | None:
 
 
 def name_of(email: str | None) -> str:
-    """Their name in askdnd (Manage › Accounts' Rename; Google's only fills an empty one at sign-in), "" if none."""
-    return (_rows().get((email or "").lower()) or {}).get("name") or ""
+    """Their name in askdnd (Manage › Accounts' Rename; Google's only fills an empty one at sign-in), "" if none. An
+    account added with no name keeps its email as one until then: that's none."""
+    name = (_rows().get((email or "").lower()) or {}).get("name") or ""
+    return "" if name.lower() == (email or "").lower() else name
 
 
 def shown_name(user: dict | None) -> str:
