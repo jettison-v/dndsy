@@ -176,7 +176,7 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
     r = row(db, it)
     waits = rules.waits_on_brett(rules.latest_scope(db, it)) and it.section in rules.ROADMAP_SECTIONS
     tab = OLD_TABS.get(tab, tab)
-    tab = tab if tab in dict(TABS) else ("scope" if waits else "why")  # (it opens on what waits on Brett, else its Why: his pick)
+    tab = tab if tab in dict(TABS) else ("scope" if waits or r["stage"] in ("idea", "asked") else "why")  # (it opens on what waits on Brett, or Scope it for an idea, else its Why: his pick)
     scopes = list(db.scalars(select(FftScope).where(FftScope.item_id == it.id).order_by(FftScope.version)))
     shown = next((s for s in scopes if s.version == ver), scopes[-1] if scopes else None)
     adds = list(db.scalars(select(FftAddition).where(FftAddition.item_id == it.id).order_by(FftAddition.held.desc(), FftAddition.id.desc())))
@@ -241,7 +241,7 @@ def change(request: Request, item_id: int, do: str = Form(...), words: str = For
         raise HTTPException(404)
     me = views.person(db, user)
     actor = f"user:{me['id']}"
-    asked, back = back, f"{ROADMAP}/{it.id}"
+    asked, back = back, f"{ROADMAP}/{it.id}" + ("?tab=scope" if do in ("comment", "drop", "changes", "agree", "scope_it", "not_now", "add") else "")  # (a press on the scope comes back to it: the review of #612)
     try:
         if do == "add":
             rules.add_to_item(db, actor, it, words, user_id=me["id"])

@@ -1081,6 +1081,7 @@ def ship_item(db: Session, actor: str, item: FftItem, not_doing: bool = False, r
     if left:  # (Brett, Nov 24: R42 sat in History at 5 of 7 with Claude's next step showing; tick each, or remove it)
         raise RuleError("bad", f"{len(left)} step{'s' if len(left) != 1 else ''} still open: tick each, or remove one that won't be done.")
     item.section, item.shipped_at = ("not_doing" if not_doing else "shipped"), now()
+    _close_decisions(db, actor, item, "Not doing" if not_doing else "Shipped")
     item.scope_asked_at = None  # (done: a Scope it press doesn't come back with it)
     if result is not None and result.strip():
         item.result = result.strip()[:4000]
@@ -1143,12 +1144,10 @@ def write_scope(db: Session, actor: str, item: FftItem, *, what: str, inside: li
     _event(db, actor, "item_scope", "item", item.id, version=sc.version)
     # (its open questions are decisions on the item, under Needs you; an earlier version's still open are superseded:
     # nothing that will change waits on Brett)
-    for old_q in db.scalars(select(FftQuestion).where(FftQuestion.item_id == item.id, FftQuestion.from_scope.is_not(None),
-                                                      FftQuestion.answered_at.is_(None))):
-        withdraw(db, actor, old_q, f"Superseded by scope version {sc.version}")
+    _close_decisions(db, actor, item, f"Superseded by scope version {sc.version}", scope_only=True)
     for n, text in enumerate(sc.questions):
         sug = sc.suggested[n] if len(sc.suggested) > n else ""
-        ask(db, actor, about="item", about_id=item.id, text=text, choices=[{"label": sug[:120], "detail": ""}] if sug else [],
+        ask(db, actor, about="item", about_id=item.id, text=text, choices=[{"label": sug, "detail": ""}] if sug else [],
             mine=0 if sug else None, from_scope=sc.version)
     return sc
 
@@ -1164,6 +1163,7 @@ def agree_scope(db: Session, actor: str, item: FftItem, user_id: int | None = No
     if sc.agreed_at is None:
         _send_held(db, actor, item)
         sc.agreed_at, sc.agreed_by = now(), user_id
+        _close_decisions(db, actor, item, f"Left open at your OK on scope version {sc.version}", scope_only=True)  # (as an unanswered open question lapsed before)
         _event(db, actor, "item_agreed", "item", item.id, version=sc.version)
     return sc
 
@@ -2193,6 +2193,16 @@ def ask(db: Session, actor: str, *, about: str, about_id: int | None, text: str,
             c.asks = True
     _event(db, actor, "question_asked", "question", q.id, about=about, about_id=about_id, item=item_id)
     return q
+
+
+def _close_decisions(db: Session, actor: str, item: FftItem, why: str, scope_only: bool = False) -> None:
+    """An item's open decisions withdrawn, saying why: superseded by a new scope version (its scope's only), left open
+    at Brett's OK, or the item shipped or not done (the review of #612: none waits on him for an item that has moved on)."""
+    q = select(FftQuestion).where(FftQuestion.item_id == item.id, FftQuestion.answered_at.is_(None)).with_for_update()
+    if scope_only:
+        q = q.where(FftQuestion.from_scope.is_not(None))
+    for d in db.scalars(q):
+        withdraw(db, actor, d, why)
 
 
 def decisions(db: Session, item: FftItem, open_only: bool = True) -> list[FftQuestion]:

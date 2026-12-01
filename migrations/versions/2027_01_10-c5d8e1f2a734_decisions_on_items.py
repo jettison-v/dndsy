@@ -24,11 +24,13 @@ def upgrade() -> None:
     bind = op.get_bind()
     # (an open question about an area of a Roadmap build is a decision on its item; the standing Fixes and polish isn't one)
     bind.execute(sa.text("UPDATE fft_questions q SET item_id = a.item_id FROM fft_areas a JOIN fft_items i ON i.id = a.item_id "
-                         "WHERE q.about = 'area' AND q.about_id = a.id AND NOT i.standing AND q.answered_at IS NULL"))
+                         "WHERE q.about = 'area' AND q.about_id = a.id AND NOT i.standing AND i.section IN ('now', 'next', 'later', 'paused') "
+                         "AND q.answered_at IS NULL"))
     # (each item's latest scope, still waiting on Brett: its open questions not answered yet become decisions)
     latest = bind.execute(sa.text(
         "SELECT DISTINCT ON (s.item_id) s.item_id, s.version, s.questions, s.suggested, s.agreed_at, s.changes_at "
-        "FROM fft_scopes s ORDER BY s.item_id, s.version DESC")).fetchall()
+        "FROM fft_scopes s JOIN fft_items i ON i.id = s.item_id WHERE NOT i.standing AND i.section IN ('now', 'next', 'later', 'paused') "
+        "ORDER BY s.item_id, s.version DESC")).fetchall()
     for item_id, version, questions, suggested, agreed_at, changes_at in latest:
         if agreed_at is not None or changes_at is not None or not questions:
             continue
@@ -38,7 +40,7 @@ def upgrade() -> None:
             if f"q:{n}" in answered or not (text or "").strip():
                 continue
             sug = (suggested or [])[n] if len(suggested or []) > n else ""
-            choices = [{"label": sug[:120], "detail": ""}] if sug else []
+            choices = [{"label": sug, "detail": ""}] if sug else []
             bind.execute(sa.text(
                 "INSERT INTO fft_questions (about, about_id, item_id, from_scope, text, choices, mine) "
                 "VALUES ('item', :i, :i, :v, :t, CAST(:c AS JSONB), :m)"),
@@ -46,6 +48,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("DELETE FROM fft_questions WHERE about = 'item'")  # (the decisions it made; an upgrade makes them again)
     op.drop_index("ix_fft_questions_item_id", "fft_questions")
     op.drop_column("fft_questions", "from_scope")
     op.drop_column("fft_questions", "item_id")

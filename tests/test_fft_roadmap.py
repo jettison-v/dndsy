@@ -523,3 +523,29 @@ def test_an_item_moves_between_sections_from_the_list_and_shows_its_number(db, a
     assert admin.post("/manage/testing/order", data={"column": "items", "section": "now", "moved": str(shipped.id), "keys": [str(shipped.id)]}).status_code == 404
     assert shipped.section == "shipped"  # (a finished item reopens only by Reopen)
     assert 'data-item-mark' in admin.get(f"/manage/roadmap/{a.id}").text and f"R{a.id}" in admin.get(f"/manage/roadmap/{a.id}").text
+
+
+def test_decisions_close_when_the_item_moves_on_and_a_superseded_answer_comes_back_to_the_item(db, admin, api):
+    """The review of #612: a decision answered after a new scope superseded it comes back to the item with a warning, not
+    an error page; Scope looks right closes the scope's open ones (as an unanswered open question lapsed before), and
+    shipping closes the rest; Claude's API reads each decision and Brett's answer."""
+    it = rules.new_idea(db, "claude", "Usage limits", section="now")
+    rules.write_scope(db, "claude", it, what="Stop before a limit.", inside=["A setting"], questions=["Which limit?"], suggested=["80%"])
+    db.flush()
+    old = rules.decisions(db, it)[0]
+    rules.write_scope(db, "claude", it, what="Stop before a limit.", inside=["A setting"], questions=["Which limit now?"])
+    db.commit()
+    r = admin.post(f"/manage/testing/questions/{old.id}", data={"text": "90%", "back": f"/manage/roadmap/{it.id}"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/manage/roadmap/{it.id}"
+    api.post(f"/api/fft/roadmap/{it.id}", headers=H, json={"do": "scope", "what": "Stop.", "inside": ["A setting"], "questions": ["Warn?"]})
+    asked = rules.decisions(db, it)
+    q2 = rules.ask(db, "claude", about="item", about_id=it.id, text="Name it?", choices=[{"label": "Yes"}], mine=0)
+    db.commit()
+    got = api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()["decisions"]
+    assert [(d["text"], d["withdrawn"]) for d in got][-2:] == [("Warn?", False), ("Name it?", False)]
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "agree", "seen": 3})
+    db.expire_all()
+    assert [d.id for d in rules.decisions(db, it)] == [q2.id] and asked[0].id not in [d.id for d in rules.decisions(db, it)]
+    rules.ship_item(db, "claude", it, not_doing=True)
+    db.flush()
+    assert rules.decisions(db, it) == []

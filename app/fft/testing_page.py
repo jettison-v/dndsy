@@ -287,8 +287,9 @@ def for_you(db: Session, device: str) -> list[dict]:
         elif q.about == "area":
             aid = q.about_id
         decision = q.about == "document" or bool(q.doc_path)  # (a mockup to look at first, whatever it's about)
+        owner = db.get(FftItem, q.item_id) if q.item_id else None  # (a decision on a Roadmap item says which: the review of #612)
         rows.append((area_key(aid), aid, {"key": f"q{q.id}", "title": views.title_of(q.text), "kind": "decision" if decision else "question",
-                                          "sub": "A decision: look, then one verdict" if decision else "Claude asks",
+                                          "sub": (f"On R{owner.id} {owner.title}" if owner else "A decision: look, then one verdict" if decision else "Claude asks"),
                                           # (its choices, answered in place on a phone: Roadmap item 49, Brett's pick N2)
                                           "choices": [] if decision else list(enumerate(q.choices or [])), "mine": q.mine, "qid": q.id}))
     for i in db.scalars(select(FftIssue).where(FftIssue.state == "merge_ok").order_by(FftIssue.id)):
@@ -511,6 +512,8 @@ def _about(db: Session, q: FftQuestion) -> dict:
         return {"said": f"the check “{c.title}”", "href": f"{FOR_YOU}?open=c{c.id}", "key": f"c{c.id}"}
     if q.about == "area" and q.about_id and (a := db.get(FftArea, q.about_id)):
         return {"said": f"the {a.title} plan", "href": f"{WORK}/{a.id}", "key": f"a{a.id}"}
+    if q.item_id and (it := db.get(FftItem, q.item_id)):  # (a decision on a Roadmap item names and opens its item: the review of #612)
+        return {"said": f"R{it.id} {it.title}", "href": f"/manage/roadmap/{it.id}", "key": f"r{it.id}"}
     if q.about == "document" and (doc := views.doc_of(q.doc_path)):
         return {"said": doc["title"], "href": doc["href"], "version": q.doc_version}
     return {"said": "", "href": ""}
@@ -1111,19 +1114,23 @@ def answer(request: Request, question_id: int, choice: str = Form(""), text: str
     user, denied = _admin(request)
     if denied:
         return denied
-    q = db.get(FftQuestion, question_id) or _missing()
+    q = db.get(FftQuestion, question_id, with_for_update=True) or _missing()  # (one answer at a time with a new scope's withdraw: the review of #612)
     me = views.person(db, user)
     picked = int(choice) if choice.isdigit() else None
+    home = f"/manage/roadmap/{q.item_id}"  # (a decision answered on its item, or its mockup, comes back to the item: Roadmap item 55)
     try:
         rules.answer(db, f"user:{me['id']}", q, choice=picked, text=text, user_id=me["id"])
     except rules.RuleError as e:
+        if q.item_id and back == home:  # (said on the item, whatever the reason: a new version may have superseded it)
+            words = e.words if e.code == "bad" else ("A newer scope replaced it: see what it asks now" if (q.answer_text or "").startswith("Withdrawn:") else e.words)
+            request.session["toast"] = web.notice(words + (f" (your words: “{text.strip()[:200]}”)" if text.strip() else ""), "warn")
+            return RedirectResponse(home, status_code=303)
         if e.code == "bad":
             request.session["toast"] = web.notice(e.words, "warn")
             return RedirectResponse(f"{FOR_YOU}?open=q{q.id}", status_code=303)
         raise HTTPException(409, e.words) from e
     db.commit()
     request.session["toast"] = "Answered: Claude reads it"
-    home = f"/manage/roadmap/{q.item_id}"  # (a decision answered on its item, or its mockup, comes back to the item: Roadmap item 55)
     return RedirectResponse(home if q.item_id and back == home else FOR_YOU, status_code=303)
 
 

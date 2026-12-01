@@ -691,6 +691,9 @@ def roadmap(a) -> None:
         for ad in it["additions"]:
             on = f" on v{ad.get('on_version')} {ad['on']}: «{ad.get('line', '')[:70]}»" if ad.get("on") else ""
             print(f"  addition {ad['id']} ({ad['where']}){on}: {_quote(ad['words'])}  → {ad['answer'] or 'to answer'} {ad['answer_words']}")
+        for d in it.get("decisions") or []:  # (his answers to its decisions: Roadmap item 55)
+            said = "withdrawn" if d["withdrawn"] else (_quote(d["answer"]) if d["answer"] else (f"choice {d['answer_choice'] + 1}" if d["answer"] is None and d["answered"] else "open"))
+            print(f"  decision Q{d['id']}{' (scope v' + str(d['from_scope']) + ')' if d['from_scope'] else ''}: {d['text']}  → {said}")
         for st in it["steps"]:
             print(f"  step {st['id']} [{'x' if st['done'] else ' '}] ({st['whose']}) {st['text']}")
         return
@@ -1035,7 +1038,7 @@ def main() -> None:
     s.add_argument("--tried", action="store_true", help="new: Claude tried it itself and it passed (preflight pass, R18)")
     s.add_argument("--pr", default="", help="new: the pull request its change is in: it reaches Brett once a deploy carrying it is live")
     s = sub.add_parser("ask")
-    s.add_argument("about", choices=["issue", "check", "area", "document", "review"])
+    s.add_argument("about", choices=["issue", "check", "area", "document", "review", "item"])
     s.add_argument("about_id", help="its id (a document: its path)")
     s.add_argument("text")
     s.add_argument("--choice", action="append", default=[])

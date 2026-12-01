@@ -1768,6 +1768,7 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .rm-else-body { display: grid; gap: var(--sp-2); margin-top: var(--sp-2); max-width: 70ch; }
 .rm-else-body textarea { width: 100%; }
 .rm-else-body .btn { justify-self: start; }
+.rm-foot-q { display: grid; gap: var(--sp-2); width: 100%; }
 .rm-two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
 .rm-decided { display: grid; gap: 2px; padding: var(--sp-1) var(--sp-3); border-left: 3px solid var(--green); overflow-wrap: anywhere; }
 .rm-nextup { display: grid; gap: 2px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--amber); border-radius: var(--r-md); background: var(--amber-soft); }
