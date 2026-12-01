@@ -215,14 +215,17 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
     fresh: set = set()  # (what changed since he last reviewed it: a line not in the version he last answered; piece 3)
     if seen is not None:
         before = {seen.what, *(seen.inside or []), *(seen.not_now or [])}
-        fresh = {k for k, text in [("what", shown.what), *((f"in:{i}", x) for i, x in enumerate(shown.inside or [])),
-                                   *((f"not:{i}", x) for i, x in enumerate(shown.not_now or []))] if text not in before}
+        every = [("what", shown.what), *((f"in:{i}", x) for i, x in enumerate(shown.inside or [])), *((f"not:{i}", x) for i, x in enumerate(shown.not_now or []))]
+        fresh = {k for k, text in every if text not in before}
+        if len(fresh) * 2 > len(every):
+            fresh = set()  # (most of it new: a mark on every line says nothing, What changed says it; Brett, Dec 1)
     replies: dict = {}  # (each thread's replies under the comment that began it, oldest first: piece 3)
     for a in sorted(adds, key=lambda a: a.id):
         if a.reply_to:
             replies.setdefault(a.reply_to, []).append(a)
     resolved = {a.id for a in adds if not a.reply_to and rules.thread_resolved([a, *replies.get(a.id, [])])}
-    on_lines_ids = [a.id for x in lines.values() for a in x] if shown is latest else []  # (a line's comments show under it, not again after the scope: round 3)
+    on_lines_ids = [a.id for x in lines.values() for a in x] if shown is latest else []
+    margin = shown is latest and any(a.id not in resolved for x in lines.values() for a in x if not a.reply_to)  # (the comments' margin only while one is open)  # (a line's comments show under it, not again after the scope: round 3)
     steps = list(db.scalars(select(FftStep).where(FftStep.item_id == it.id).order_by(FftStep.place, FftStep.id)))
     pick, frozen = rules.pick_next(db), rules.freeze_state(db)["on"]
     plans = [work_page.plan_row(db, a, pick, frozen)
@@ -275,7 +278,7 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
         "docs": {d.doc_path: views.doc_of(d.doc_path) for d in decided + rules.decisions(db, it) if d.doc_path},
         "usage": {"so_far": so_far, "estimate": estimate} if so_far is not None or estimate else None,
         "it": it, "r": r, "tab": tab, "tabs": TABS, "scopes": scopes, "shown": shown, "latest": latest,
-        "line_comments": lines if shown is latest else {}, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "on_lines_ids": on_lines_ids, "replies": replies, "resolved": resolved, "fresh": fresh, "seen": seen, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": waits,
+        "line_comments": lines if shown is latest else {}, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "on_lines_ids": on_lines_ids, "replies": replies, "resolved": resolved, "fresh": fresh, "seen": seen, "margin": margin, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": waits,
         "open": it.section in rules.ROADMAP_SECTIONS,
         "adds": adds, "steps": steps, "plans": plans, "pages": pages(db, it), "page_answers": page_answers(db, it), "section_said": SECTION_SAID, "sections": rules.ROADMAP_SECTIONS,
         "events": [x[:3] for x in ev_rows],

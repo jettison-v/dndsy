@@ -229,7 +229,7 @@ def test_comments_on_a_scope_reach_claude_at_once_then_needs_changes_is_claudes_
     rows = [r for g in testing_page.for_you(db, "laptop") for r in g["rows"]]
     assert not any(r["key"] == f"r{it.id}" for r in rows)  # (Claude's turn: off his For you)
     assert any(g["kind"] == "scope_changes" and g["id"] == it.id for g in views.gaps(db))
-    assert "data-changes-asked" in admin.get(f"/manage/roadmap/{it.id}").text
+    assert 'data-turn="claude"' in admin.get(f"/manage/roadmap/{it.id}").text  # (Claude's turn: the pill at the top says so)
     rules.write_scope(db, "claude", it, what="Smaller.", inside=["Items by section"], changed="From your comments")
     db.flush()
     assert not any(g["kind"] == "scope_changes" for g in views.gaps(db)) and 'data-do="changes"' in admin.get(f"/manage/roadmap/{it.id}").text
@@ -738,7 +738,7 @@ def test_a_scope_marks_what_changed_since_brett_last_reviewed_it(db, admin):
     rules.write_scope(db, "claude", it, what="Roadmap items inside askdnd.", inside=["Items by section", "Plans"], not_now=["Players"])
     db.commit()
     page = admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
-    assert 'data-new-since="1"' in page and page.count("data-new>") == 1
+    assert page.count("data-new>") == 1 and "new in v2" in page  # (said in words, no colour to learn: Brett, Dec 1)
     line = page[page.index('data-line="in:1"'):]
     assert line.index("data-new") < line.index("Plans")
 
