@@ -1855,7 +1855,7 @@ label.rm-opt { position: relative; }
 .rm-review-bar { position: sticky; bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px)); z-index: 5; display: grid; gap: var(--sp-2); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); background: var(--chrome); border: 1px solid var(--line-strong); border-top: 2px solid var(--amber); border-radius: var(--r-md) var(--r-md) 0 0; box-shadow: 0 -8px 24px var(--shadow); }
 .rm-review-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); }
 .rm-review-what { margin: 0; min-width: 0; }
-@media (max-width: 767px) { .rm-review-more { display: none; } .rm-review-bar { padding: var(--sp-2); } }  /* (a phone: the count and the presses, the bar kept short) */
+@media (max-width: 900px) { .rm-review-more { display: none; } .rm-review-bar { padding: var(--sp-2); } }  /* (a phone: the count and the presses, the bar kept short) */
 .rm-on { color: var(--muted); font-size: var(--fs-sm); border-left: 2px solid var(--amber); padding-left: var(--sp-2); }
 .rm-discuss { display: grid; gap: var(--sp-3); }
 .rm-discuss p, .rm-discuss .plabel { margin: 0; }

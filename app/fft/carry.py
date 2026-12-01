@@ -12,7 +12,7 @@ by the migration that turns the new tool on, and safe to run again (it carries n
   A player's Does it work now? stays with its note (done), and a passed one stays behind.
 - Claude's inbox starts after the carry-over (the read mark moves past it): `feedback.py areas` and `issues` list it all."""
 
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.orm import Session
 
 from app.fft import rules
@@ -56,15 +56,14 @@ def carry_over(db: Session) -> dict:
     if not any(db.scalar(select(m.id).limit(1)) for m in (Area, Feedback, Check)):
         return {}  # (nothing to carry: a database built new stays empty, so a backup loads into it; the restore drill, Nov 28)
     done = {"areas": 0, "notes": 0, "issues": 0, "ideas": 0, "questions": 0, "checks": 0}
-    item = db.scalar(select(FftItem).where(FftItem.standing.is_(True)))
-    if item is None:
-        item = FftItem(title="Fixes and polish", section="now", standing=True,
-                       place=(db.scalar(select(func.max(FftItem.place))) or 0) + 1)
-        db.add(item)
-        db.flush()
+    item_id = db.scalar(select(FftItem.id).where(FftItem.standing.is_(True)))  # (its id alone: it runs inside an old migration, before later columns exist)
+    if item_id is None:  # (named columns only, for the same reason)
+        item_id = db.scalar(insert(FftItem.__table__).values(title="Fixes and polish", section="now", standing=True,
+                                                            place=(db.scalar(select(func.max(FftItem.place))) or 0) + 1)
+                            .returning(FftItem.__table__.c.id))
     areas = {}
     for a in db.scalars(select(Area).order_by(Area.place, Area.id)):
-        new = FftArea(item_id=item.id, title=a.title[:80], place=a.place)
+        new = FftArea(item_id=item_id, title=a.title[:80], place=a.place)
         db.add(new)
         db.flush()
         areas[a.id] = new.id
@@ -142,7 +141,7 @@ def carry_over(db: Session) -> dict:
         elif c.status == "skipped":
             rules.record_try(db, who, check, result="cant", cant_kind="later", device=dev, why="Skipped before the carry-over")
         done["checks"] += 1
-    rules._event(db, ACTOR, "carried_over", "item", item.id, **done)
+    rules._event(db, ACTOR, "carried_over", "item", item_id, **done)
     db.flush()
     last = db.scalar(select(func.max(FftEvent.id))) or 0
     li = db.scalar(select(FftListener).where(FftListener.name == "main")) or FftListener(name="main")
