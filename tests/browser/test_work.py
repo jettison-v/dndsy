@@ -273,6 +273,8 @@ def test_a_review_on_a_roadmap_item_keeps_drafts_until_its_bar_sends_them(people
         page.keyboard.press("Escape")
     admin.page.set_viewport_size({"width": 1280, "height": 800})
     page.locator('[data-do="review-open"]').click()
+    page.locator('[data-do="review-changes"]').click()  # (no comment yet: Needs changes asks for one, and nothing is sent)
+    assert page.locator(".rm-review-form textarea:invalid").count() == 1 and page.locator("[data-review-bar]").count() == 1
     page.locator('[data-do="review-send"]').click()
     page.locator("[data-review-bar]").wait_for(state="detached")
     with Session(engine) as db:

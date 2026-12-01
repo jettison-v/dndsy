@@ -222,8 +222,9 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
     from app.fft.models import FftPull
 
     plan_pulls = {}  # (each plan's pull requests in a word: live, merged, open; round 3's Build tab, Brett's pick 1A)
+    pulls = list(db.scalars(select(FftPull).where(FftPull.area_id.in_([p["a"].id for p in plans] or [0]), FftPull.state != "closed")))
     for p in plans:
-        got = list(db.scalars(select(FftPull).where(FftPull.area_id == p["a"].id, FftPull.state != "closed")))
+        got = [x for x in pulls if x.area_id == p["a"].id]
         n = {"live": sum(1 for x in got if x.live_at), "merged": sum(1 for x in got if x.state == "merged" and not x.live_at),
              "open": sum(1 for x in got if x.state == "open")}
         plan_pulls[p["a"].id] = " · ".join(f"{v} {k}" for k, v in n.items() if v)

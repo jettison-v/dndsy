@@ -24,9 +24,9 @@
       <div class="rm-review-panel" role="group" aria-labelledby="rm-review-h">
         <p class="rm-review-what"><b id="rm-review-h">Your review of R{{ it.id }}</b><span class="note" data-drafts="{{ n }}">{{ n }} draft{{ "s" if n != 1 }}{% if n %} ({% if review.comments %}{{ review.comments }} comment{{ "s" if review.comments != 1 }}{% endif %}{% if review.comments and review.answers %} and {% endif %}{% if review.answers %}{{ review.answers }} answer{{ "s" if review.answers != 1 }}{% endif %}){% endif %} · only you see them until you send</span></p>
         <form method="post" action="/manage/roadmap/{{ it.id }}" class="rm-review-form"><input type="hidden" name="do" value="review_send">{% if latest %}<input type="hidden" name="seen" value="{{ latest.version }}">{% endif %}
-          {% call field("A comment on the whole scope (optional)") %}<textarea name="words" rows="2" maxlength="8000"></textarea>{% endcall %}
+          {% if latest %}{% call field("A comment on the whole scope" ~ ("" if commented else " (Needs changes asks for one)")) %}<textarea name="words" rows="2" maxlength="8000"></textarea>{% endcall %}{% endif %}
           <div class="row tight">{% if waits and latest %}<button class="btn primary small" type="submit" name="verdict" value="agree" data-do="review-agree">{{ "Looks right, with my comments" if review.comments else "Scope looks right" }}</button>{# (his comments go as notes for the build, the scope agreed: Brett's pick on Q68) #}
-            <button class="btn small" type="submit" name="verdict" value="changes" data-do="review-changes">Needs changes</button>{% endif %}
+            <button class="btn small" type="submit" name="verdict" value="changes" data-do="review-changes"{% if not commented %} data-require="words"{% endif %}>Needs changes</button>{% endif %}
             <button class="btn small{{ ' primary' if not (waits and latest) }}" type="submit" name="verdict" value="" data-do="review-send">Send{% if n %} {{ n }}{% endif %}</button></div>
         </form>
         <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline" data-confirm="Discard your review? Its {{ n }} draft{{ 's' if n != 1 }} go, unsent."><input type="hidden" name="do" value="review_discard"><button class="btn link small" type="submit" data-do="review-discard">Discard</button></form>
@@ -160,7 +160,8 @@
     <section class="rm-adds" data-additions aria-labelledby="rm-adds-h">
       {% set side = adds | rejectattr("id", "in", on_lines_ids) | list %}{% set waiting = side | rejectattr("answer") | list %}{% set answered = side | selectattr("answer") | list %}
       <h3 class="plabel" id="rm-adds-h">{{ "On the whole scope and the item" if latest else "Added to it" }} <span class="note">· {{ side | length }}</span></h3>
-      {% if open %}
+      {% if review and waits %}<p class="note" data-general-in-review>A comment on the whole scope goes in Your review's panel, at the top.</p>
+      {% elif open %}
       <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer rm-general" data-general><input type="hidden" name="do" value="comment">
         {% set fld_name %}{% if waits %}A comment on the whole scope, or something to add{% elif not latest %}Something to add, or how you'd like it scoped{% else %}Something to add to this item{% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="2" required maxlength="8000"></textarea>{% endcall %}
         <div class="row tight">{{ review_buttons(waits and latest, review is not none, "Add") }}{% if not (waits and latest) %}<span class="note">It reaches Claude now.</span>{% endif %}</div>
@@ -209,11 +210,11 @@
       <h3 class="plabel">Plans <span class="note">· {{ plans | length }}</span></h3>
       {% if plans %}<div class="rm-plans">
         <div class="rm-plan-row rm-plan-head" aria-hidden="true"><span>Plan</span><span>Lane</span><span>Fixed</span><span>Pull requests</span><span>Checks</span></div>
-        {% for p in plans %}<div class="rm-plan-row" data-area="{{ p.a.id }}"><a href="/manage/work/{{ p.a.id }}"><b>{{ p.a.title }}</b></a>
+        {% for p in plans %}<div class="rm-plan-row" data-area="{{ p.a.id }}"><span><a href="/manage/work/{{ p.a.id }}"><b>{{ p.a.title }}</b></a> {{ state_word(p.stage_said[0], p.stage_said[1]) }}</span>
           <span>{{ state_word(lane_said[p.lane], "quiet") if p.lane else "—" }}</span>
-          <span>{% if p.issues %}{{ p.fixed }} of {{ p.issues }}{% else %}—{% endif %}</span>
-          <span>{{ plan_pulls.get(p.a.id) or "—" }}</span>
-          <span>{% if p.checks %}{{ p.passed }} of {{ p.checks }} passed{% else %}—{% endif %}</span></div>{% endfor %}
+          <span data-label="Fixed">{% if p.issues %}{{ p.fixed }} of {{ p.issues }}{% else %}—{% endif %}</span>
+          <span data-label="Pull requests">{{ plan_pulls.get(p.a.id) or "—" }}</span>
+          <span data-label="Checks">{% if p.checks %}{{ p.passed }} of {{ p.checks }} passed{% else %}—{% endif %}</span></div>{% endfor %}
       </div>
       {% else %}<p class="note" data-plans-none>None yet: Claude makes one when it starts building.</p>{% endif %}
     </section>

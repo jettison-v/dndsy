@@ -697,6 +697,20 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (toggle && (!toggle.checkVisibility || toggle.checkVisibility())) toggle.focus();
     }
   });
+  // A submit button that needs a field filled only for itself (data-require="<field name>"; Your review's Needs changes,
+  // Roadmap item 55: the other buttons of the form send without it)
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('button[type=submit]');
+    if (!b || !b.form) return;
+    b.form.querySelectorAll('[data-required-by-press]').forEach(f => { f.required = false; delete f.dataset.requiredByPress; });  // (another button sends without it)
+    const field = b.dataset.require && b.form.elements[b.dataset.require];
+    if (!field || field.value.trim()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    field.required = true;
+    field.dataset.requiredByPress = '';
+    field.reportValidity();
+  }, true);
   // A folded form (Change…, Rename…, Decline with why…): Escape inside it is its Cancel (Brett's round, Nov 18: only
   // Save closed Change…). Caught first, so it closes the form and not the window or page around it.
   document.addEventListener('keydown', e => {
