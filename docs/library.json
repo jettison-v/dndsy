@@ -1,9 +1,20 @@
 [
  {
+  "title": "The Roadmap Module",
+  "kind": "design",
+  "status": "Your comments",
+  "state": "waiting",
+  "date": "Dec 1",
+  "what": "Roadmap item 55: the whole Roadmap module as one working mockup on today's real data (an item waiting on you or being built, with a decision and its mockup, your review open, the Mockups, Evidence, Build and Activity tabs; the Roadmap list; For you), with switches for text size and spacing. Brett comments on claude.ai; each comment is answered in its thread before anything is built.",
+  "line": "The Roadmap module as one working mockup",
+  "source": "docs/mockups/roadmap-module/index.html",
+  "link": "https://claude.ai/artifact/DpZG2yTLeF9Wg7h4Z65LVu"
+ },
+ {
   "title": "The Roadmap Module, Round 4",
   "kind": "design",
-  "status": "Asked: three picks",
-  "state": "waiting",
+  "status": "Superseded by The Roadmap Module (working in chat, Dec 1)",
+  "state": "done",
   "date": "Dec 1",
   "what": "Roadmap item 55, round 4: your comments on the fresh-eyes pass drawn (five tabs with a short Why under the title, whose turn once, the Roadmap list's four columns, For you with Decide by item and Try apart, a quiet line with Claude is listening), the type and spacing drawn three ways, and what GitHub, Jira, Linear and Notion do, with sources; three picks.",
   "line": "The Roadmap module with your answers, and its type and spacing",
