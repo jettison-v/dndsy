@@ -22,7 +22,7 @@ the whole (memory feedback-holistically); nothing asked in Workshop while the Ro
   effort from items its size); after launch, how it performs (use, issues and notes since).
 - Build: one list. Steps by whose, the next marked; the plan's pull request and checks on the step that builds it (no
   separate Plans table); Brett's steps read-only here, "yours: you mark it done in For you".
-- Activity: Decided, then the one timeline (its form from docs/mockups/timeline/, Brett's pick pending).
+- Activity: Decided, then the one timeline: Brett's pick B on docs/mockups/timeline/ (a line with a mark for who acted, time at the right, grouped by day), same-minute events by the same person folded into one; search and filters where they help (kinds: versions, decisions, comments, build). The same timeline replaces the histories on issues, plans and checks.
 
 ## The Roadmap list
 Columns: drag handle, ID, Item, Stage (every stage: Idea, Claude scopes it next, Scope: your OK, Claude writes the
@@ -34,5 +34,4 @@ Decide: one row per item saying what it owes, opening the item; a Roadmap step o
 Try stays its own table.
 
 ## Text and spacing
-The mockup's switch (A 14/13/12/20, B 13.5/12/16/22, today's). Brett's pick pending; then a Backstage type scale in
-the design system, every Global page at once.
+Brett went with the recommendation, A: 14px body, 13px meta, 12px labels, 20px titles, the compact spacing (4 · 8 · 12 · 20). A Backstage type scale in the design system, every Global page at once, shown to him before and after on real pages (the mockup's switch didn't scale as he expected).
