@@ -2,7 +2,7 @@
 {% from "_char.html" import opt_row %}
 {% from "_lists.html" import search_box, filters_above, empty_state %}
 {% from "_window.html" import window %}
-{% set w_kind %}{{ c.name }}{% if adding %} · not pinned yet{% elif opts | length > 1 %} · everything you can do{% endif %}{% endset %}
+{% set w_kind %}{{ c.name }}{% if adding %} · not pinned yet{% elif items_only %} · items{% elif opts | length > 1 %} · everything you can do{% endif %}{% endset %}
 {% set w_title %}{{ title }}{% if opts | length > 1 or adding %}s{% endif %}{% endset %}
 {% call window(w_kind, w_title, title_attrs=' class="econ-title k-' ~ {"Action": "action", "Bonus action": "bonus", "Reaction": "reaction"}.get(title, "other") ~ '"', body_class="", body_attrs=' data-list="battle-options" data-default-sort="default" data-noun="option"') %}
   {# Bucketed (character_views.option_groups) under their headings, with the shared list pieces (_lists.html, app.js

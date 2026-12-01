@@ -408,7 +408,11 @@ def see_all(request: Request, character_id: int, cost: str, add: int = 0, db: Se
     if not cost or not ctx["sheet"]:
         return HTMLResponse("", status_code=404)
     everything = [o for o in views.options(ctx["sheet"], ctx["picks"]["star"]) if o["cost"] == cost and not (add and o["starred"])]
-    return templates.TemplateResponse(request, "_panel_options.html", {**ctx, "title": cost, "opts": everything, "adding": bool(add),
+    in_form = bool(form_now(ctx, ch)) and cost != "No action"
+    if in_form:  # (in a Wild Shape form the column shows all the form can do, so what's left is the character's items,
+        # as Battle keeps them; never the character's own spells and features, which the form can't use: the review of #610)
+        everything = [o for o in everything if o["kind"] == "item"]
+    return templates.TemplateResponse(request, "_panel_options.html", {**ctx, "title": cost, "opts": everything, "adding": bool(add), "items_only": in_form,
                                                                       "groups": views.option_groups(everything)})
 
 
