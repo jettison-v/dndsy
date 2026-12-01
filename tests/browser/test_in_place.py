@@ -202,3 +202,23 @@ def test_a_touch_on_plain_page_space_closes_a_pop_up_even_with_no_click(people, 
     page.evaluate(press, ["main h1, main h2", "touch", 0])  # (a tap on plain page space, and no click follows: closes)
     assert not page.evaluate(is_open)
     assert player.errors == []
+
+
+def test_a_tap_inside_a_pop_up_that_a_redraw_replaced_keeps_it_open(people, server):
+    """Issue 203: a redraw during a tap (your own change landing) put a new copy of the pop-up in place, reopened; the
+    tap's pointerup compared the old, detached button and closed the new copy under your finger. What's under the
+    finger now counts."""
+    from tests.browser.test_table import battle
+
+    player = people("player")
+    page = battle(player, server)
+    page.evaluate("""() => { const d = document.createElement('details'); d.id = 'test-pop'; d.style.position = 'relative';
+      d.innerHTML = '<summary>Dismiss…</summary><div style="position:absolute"><button type="button" id="test-in">Dismiss</button></div>';
+      document.querySelector('main').prepend(d); d.open = true; }""")
+    page.evaluate("""() => { const el = document.getElementById('test-in'), r = el.getBoundingClientRect(), x = r.left + 5, y = r.top + 5;
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: x, clientY: y }));
+      const old = document.getElementById('test-pop'), copy = old.cloneNode(true);  // (the redraw: a new copy, reopened)
+      old.replaceWith(copy); copy.open = true;
+      document.getElementById('test-in').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', clientX: x, clientY: y })); }""")
+    assert page.evaluate("document.getElementById('test-pop').open")
+    assert player.errors == []
