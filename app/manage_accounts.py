@@ -92,13 +92,15 @@ def add(request: Request, email: str = Form(...), name: str = Form(""), admin: s
 @router.get("/rename")
 def rename_window(request: Request, email: str = "", db: Session = Depends(get_db)):
     """Rename… from a person's ⋯ on Accounts (Brett's pick AC1, Nov 25: each row one line, not an open Change name)."""
-    _, denied = web.require(request, is_admin, DENIED)
+    me, denied = web.require(request, is_admin, DENIED)
     if denied:
         return denied
     u = db.scalar(select(User).where(User.email == email.strip().lower()))
     if u is None:
         return web.not_found(request)
-    return templates.TemplateResponse(request, "_account_rename.html", {"u": u})
+    # (your own name is in the menu bar too, outside what a Save redraws: renaming yourself reloads the page; issue 311)
+    yours = (me or {}).get("email", "").lower() == u.email
+    return templates.TemplateResponse(request, "_account_rename.html", {"u": u, "yours": yours})
 
 
 @router.post("/name")

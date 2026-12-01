@@ -386,3 +386,15 @@ def test_an_account_added_with_no_name_shows_googles_once_signed_in(env, monkeyp
     monkeypatch.setattr(config, "ALLOWED_EMAILS", parse_allowlist("owner@example.com,player@example.com,new@example.com"))
     sign_in(monkeypatch, "new@example.com")
     assert access._cache["gen"] > gen and access.name_of("new@example.com") == "New"
+
+
+def test_renaming_yourself_reloads_the_page_so_the_menu_bar_shows_it(env, monkeypatch, db):
+    """Issue 311 (Brett's try of check 187): a Save redraws only the page under the menu bar, so your own new name
+    waited for a refresh in the menu under your picture. Renaming yourself reloads the page; anyone else's stays a
+    quick redraw."""
+    owner, _ = sign_in(monkeypatch, "owner@example.com")
+    sign_in(monkeypatch, "player@example.com")
+    mine = owner.get("/manage/accounts/rename?email=owner@example.com").text
+    theirs = owner.get("/manage/accounts/rename?email=player@example.com").text
+    assert 'action="/manage/accounts/name" data-reload' in mine
+    assert "data-reload" not in theirs
