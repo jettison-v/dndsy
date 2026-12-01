@@ -75,7 +75,7 @@ td:first-child { color: var(--muted); }
     <h1>Where the kit lives: in each project, in one hub, or in each project now and a hub later</h1>
     <p class="lead">The kit is askdnd's admin side made reusable. Part of it has to sit inside each app whatever you choose (View as, accounts and sign-in, backups, Search, the design system, Help). The choice is where <b>Workshop</b> lives: Feedback, For you, checks, the Roadmap, Development, Claude's inbox. Three ways, each drawn, with what it costs and what it gives up.</p>
     <div class="where">
-      <div><b>Where you'd see it</b>Workshop is Backstage › Global today (For you, Development, the Roadmap). With a hub it would be its own site, workshop-vibes.com, with a project switcher.</div>
+      <div><b>Where you'd see it</b>Workshop is Backstage › Global today (For you, Development, the Roadmap). With a hub it would be its own site, workshop-vibes.com, with a switcher between projects like askdnd's between campaigns (your comment: never one merged list).</div>
       <div><b>What's the same in all three</b>One package, versioned; askdnd installs it as a new project would; a fix lands once. The in-app pieces never leave the app.</div>
       <div><b>The name</b>Only the hub needs a domain. In every option the address is one setting, so a new name later is a change in one place.</div>
     </div>
@@ -106,7 +106,7 @@ td:first-child { color: var(--muted); }
         <li>Each project stands alone: one down never touches another.</li>
       </ul></div>
       <div class="cons"><h3>Cons</h3><ul>
-        <li>A For you per project: you check each one, and Claude listens to each one.</li>
+        <li>A separate site per project: you sign in and look in each one, and Claude listens to each one.</li>
         <li>A Workshop fix reaches a project only when that project updates the kit and deploys.</li>
         <li>No view across projects (what's next everywhere, usage across them).</li>
       </ul></div>
@@ -131,10 +131,10 @@ td:first-child { color: var(--muted); }
             <text x="74" y="78" font-size="10">notes, PRs</text><text x="226" y="78" font-size="10">notes, PRs</text>
           </g>
         </svg>
-        <figcaption>One Workshop: every project's notes and work in one place.</figcaption>
+        <figcaption>One Workshop with a project switcher, like switching campaigns in askdnd: each project keeps its own lists.</figcaption>
       </figure>
       <div class="pros"><h3>Pros</h3><ul>
-        <li>One For you, one Roadmap and one Claude listener across every project.</li>
+        <li>One place to sign in, and a switcher between projects, as campaigns switch in askdnd: each project its own For you, Roadmap and Development; one Claude listener for all.</li>
         <li>A Workshop fix is live for every project at once, with no project deploy.</li>
         <li>Room to see across projects: usage, what's next everywhere.</li>
       </ul></div>
@@ -174,7 +174,7 @@ td:first-child { color: var(--muted); }
         <li>The hub stays a real option: the name and key each install has are what the hub needs.</li>
       </ul></div>
       <div class="cons"><h3>Cons</h3><ul>
-        <li>A For you per project until the hub comes.</li>
+        <li>A separate Workshop per project until the hub comes.</li>
         <li>Two steps of work: a little more in total than building the hub at once.</li>
         <li>When the hub comes, each project's Workshop data moves once (askdnd's and the next one's).</li>
       </ul></div>
@@ -212,7 +212,7 @@ td:first-child { color: var(--muted); }
     <div class="scroll"><table>
       <thead><tr><th></th><th>1 · Install only</th><th>2 · Hub now</th><th>3 · Install now, hub later</th></tr></thead>
       <tbody>
-        <tr><td>Your For you</td><td>One per project</td><td>One for all</td><td>One per project, then one for all</td></tr>
+        <tr><td>Your Workshop</td><td>Inside each app</td><td>One site, a switcher between projects</td><td>Inside each app, then one site with a switcher</td></tr>
         <tr><td>A Workshop fix reaches</td><td>Each project when it updates</td><td>Every project at once</td><td>Each project when it updates, then every project at once</td></tr>
         <tr><td>Per Workshop update</td><td>A pull request and a deploy in each app</td><td>One deploy of the hub</td><td>A pull request per app, then one hub deploy</td></tr>
         <tr><td>Cost a year</td><td>$0 more</td><td>About $70–200</td><td>$0, then the hub's</td></tr>
@@ -227,7 +227,7 @@ td:first-child { color: var(--muted); }
     <h2>Your pick</h2>
     <fieldset><legend>1 · Where Workshop lives</legend>
       <label class="opt2"><input type="radio" name="where" value="later"><span>3 · Install now, hub later <span class="mine">my pick</span></span><small>No cost until a second project is worth seeing beside askdnd; each install has its name and key from day one, so the hub is a switch.</small></label>
-      <label class="opt2"><input type="radio" name="where" value="hub"><span>2 · Hub now, at workshop-vibes.com</span><small>One For you across every project from the start, for about $70–200 a year and a larger build now.</small></label>
+      <label class="opt2"><input type="radio" name="where" value="hub"><span>2 · Hub now, at workshop-vibes.com</span><small>One Workshop site with a switcher between projects from the start, for about $70–200 a year and a larger build now.</small></label>
       <label class="opt2"><input type="radio" name="where" value="install"><span>1 · Install only</span><small>Each project its own Workshop, with no plan for a hub.</small></label>
     </fieldset>
     <label><b>Anything else</b> <span class="note">(when the next project starts, a name, what the hub should show first)</span><textarea name="notes" placeholder="Optional"></textarea></label>
