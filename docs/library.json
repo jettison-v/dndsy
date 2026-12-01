@@ -2,8 +2,8 @@
  {
   "title": "Workshop Text and Facts",
   "kind": "design",
-  "status": "Your picks",
-  "state": "waiting",
+  "status": "Picked: 1A 2A 3A 4A",
+  "state": "building",
   "date": "Dec 1",
   "what": "Roadmap item 14: Workshop's own design system, its first two foundations: the text roles every Backstage page uses (page title, section heading, fact label, fact value, body, note) and Facts, the one way to show a label beside its value, as a list and a row, drawn in four real places, with four picks.",
   "line": "Workshop's design system: text roles and Facts",
