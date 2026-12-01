@@ -113,14 +113,13 @@ def check(db: Session) -> str:
     """One look: "nobody" (no phone gets pushes), "paused" (Deploys is Paused: game night), "first" (pushes just began:
     what's there now isn't new), "nothing", "failed" (no phone took it: seen stays as it was) or "sent"."""
     subs = list(db.scalars(select(FftPushSub)))
-    if not subs:
-        if _state(db):
-            db.delete(db.get(ToolSetting, KEY))  # (5: turned on again later, what came meanwhile isn't new)
-        return "nobody"
-    if rules.frozen(db):
+    if subs and rules.frozen(db):
         return "paused"  # (nothing marked seen: it's pushed once he chooses another)
     subs = [s for s in subs if _still_admin(db, s.user_id)]  # (issue 249: only an admin's phone gets For you; skipped, never deleted, so a
     if not subs:  # moment when access can't be read loses nobody's phone: the review of #594)
+        if _state(db):  # (5: turned on again later, what came meanwhile isn't new; so too with only a player's phone left,
+            db.delete(db.get(ToolSetting, KEY))  # issue 284)
+            db.flush()
         return "nobody"
     now_rows = list({sig(r): r for r in rows(db)}.values())  # (issue 205: a check to try on two devices is one row, as For you counts it)
     keys = [sig(r) for r in now_rows]

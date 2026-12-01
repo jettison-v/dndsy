@@ -141,3 +141,40 @@ def test_feedback_py_sends_what_askdnd_keeps():
         home = rules.page_home(source)
         sent = fb.page_files(source)
         assert sent and all((p.startswith(home) if home.endswith("/") else p == home) for p in sent), source
+
+
+def test_picks_for_a_design_folder_take_their_words_from_its_main_board(api, db):
+    """Issue 283: picks from claude.ai's store for a page whose source is a folder (a design's boards) came in with bare
+    values and no stray-field filter: the folder itself was read, not its main board."""
+    from datetime import UTC, datetime
+
+    board = ('<fieldset><legend>Q · Which</legend><label><input type="radio" name="q" value="a">'
+             '<span>A · Keep it</span></label></fieldset>').encode()
+    _send(api, entry=_entry(source="docs/mockups/sent-page/"), files={"mockups/sent-page/index.html": board,
+                                                                       "mockups/sent-page/board-2.html": b"<main>b2</main>"})
+    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path="docs/mockups/sent-page/")
+    q.created_at = datetime(2026, 11, 1, tzinfo=UTC)
+    db.flush()
+    got = api.post("/api/fft/docs/in", headers={"X-Fft-Key": CLAUDE},
+                   json={"doc": "docs/mockups/sent-page/", "comments": [], "picks": {"q": "a", "from": "askdnd", "at": "2026-11-24T15:47:00Z"}})
+    assert got.status_code == 200 and got.json()["picks"] == "answered"
+    assert q.picks == [{"name": "q", "value": "a", "label": "Q A · Keep it"}]  # (its words, and no stray "from")
+
+
+def test_picks_on_a_later_board_come_in_whatever_the_first_board_holds(api, db):
+    """The review of #608: only the first board was read, so a design whose first board has radios of its own (a drawn
+    form) filtered out every real pick; every board is read, and Main.dc.html counts as the main board."""
+    from datetime import UTC, datetime
+
+    picks = ('<fieldset><legend>Q · Which</legend><label><input type="radio" name="q" value="a">'
+             '<span>A · Keep it</span></label></fieldset>').encode()
+    _send(api, entry=_entry(source="docs/mockups/sent-page/"),
+          files={"mockups/sent-page/Add.dc.html": b'<input type="radio" name="init" value="1">',
+                 "mockups/sent-page/Main.dc.html": b"<main>main</main>", "mockups/sent-page/Zed.dc.html": picks})
+    assert documents.pages_of(documents.find(documents.doc_id("docs/mockups/sent-page/")))[0] == "mockups/sent-page/Main.dc.html"
+    q = rules.ask(db, "claude", about="document", about_id=None, text="Which?", doc_path="docs/mockups/sent-page/")
+    q.created_at = datetime(2026, 11, 1, tzinfo=UTC)
+    db.flush()
+    got = api.post("/api/fft/docs/in", headers={"X-Fft-Key": CLAUDE},
+                   json={"doc": "docs/mockups/sent-page/", "comments": [], "picks": {"q": "a", "at": "2026-11-24T15:47:00Z"}})
+    assert got.json()["picks"] == "answered" and q.picks == [{"name": "q", "value": "a", "label": "Q A · Keep it"}]

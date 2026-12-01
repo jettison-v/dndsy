@@ -919,6 +919,7 @@ def review_stop(request: Request, run_id: int, db: Session = Depends(get_db)):
     user, denied = testing_page._admin(request)
     if denied:
         return denied
+    db.execute(func.pg_advisory_xact_lock(rules.REVIEW_LOCK))  # (one move at a time: a session's own move can't overwrite it, issue 287)
     run = db.get(FftReviewRun, run_id)
     if run is None:
         return HTMLResponse("There's no such run.", status_code=404)
