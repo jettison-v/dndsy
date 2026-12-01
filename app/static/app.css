@@ -1762,13 +1762,11 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .rm-dec-form { margin: 0; }
 .rm-dec-opts { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: flex-start; }
 .rm-opt { display: inline-flex; align-items: baseline; gap: var(--sp-2); width: fit-content; min-height: var(--control-h-sm); padding: 2px var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer; list-style: none; }
-.rm-opt::-webkit-details-marker { display: none; }
 .rm-opt small { color: var(--muted); font-size: var(--fs-xs); }
 .rm-opt.sug { border-color: var(--blue); }
 .rm-opt .rm-mine { color: var(--blue); }
 .rm-opt:hover, .rm-opt:focus-visible { border-color: var(--faint); }
-.rm-else[open] { flex-basis: 100%; }
-.rm-else > summary { width: fit-content; }  /* (it stays its own size when open: the box opens beneath it, Brett Dec 1) */
+.rm-opt[aria-expanded="true"] { border-color: var(--blue); background: var(--selected-bg); }  /* (Something else… open: shown as chosen, Brett Dec 1) */
 .rm-else-body { display: flex; gap: var(--sp-2); align-items: flex-end; margin-top: var(--sp-1); max-width: 80ch; }
 .rm-else-body textarea { flex: 1; min-width: 0; min-height: 2.6em; }
 .rm-else-body .btn { flex: none; }

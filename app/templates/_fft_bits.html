@@ -99,8 +99,7 @@
 {% macro decision_form(d, back) -%}
 <form method="post" action="/manage/testing/questions/{{ d.id }}" class="rm-dec-form" data-decision-form="{{ d.id }}"><input type="hidden" name="back" value="{{ back }}">
   <div class="rm-dec-opts">{% for c in d.choices %}<button class="rm-opt{{ ' sug' if d.mine == loop.index0 }}" type="submit" name="choice" value="{{ loop.index0 }}" data-choice="{{ loop.index0 }}"><b>{{ c.label }}</b>{% if c.detail %}<small>{{ c.detail }}</small>{% endif %}{% if d.mine == loop.index0 %}<small class="rm-mine">Claude suggests</small>{% endif %}</button>{% endfor %}
-    <details class="rm-else" data-in-words><summary class="rm-opt"><b>{{ "Something else…" if d.choices else "Answer…" }}</b><small>In your words</small></summary>
-      <div class="rm-else-body"><textarea name="text" rows="2" maxlength="4000" aria-label="Your answer in words"></textarea><button class="btn primary small" type="submit" data-do="answer-words">Send answer</button></div>
-    </details></div>
+    <button class="rm-opt" type="button" data-show="rm-else-{{ d.id }}" aria-expanded="false" data-in-words><b>{{ "Something else…" if d.choices else "Answer…" }}</b><small>In your words</small></button></div>
+  <div class="rm-else-body" id="rm-else-{{ d.id }}" hidden><textarea name="text" rows="2" maxlength="4000" aria-label="Your answer in words"></textarea><button class="btn primary small" type="submit" data-do="answer-words">Send answer</button><button class="btn link small" type="button" data-cancel="rm-else-{{ d.id }}">Cancel</button></div>{# (it stays in the row, marked open; the box opens below: Brett's look, Dec 1) #}
 </form>
 {%- endmacro %}
