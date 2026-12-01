@@ -1175,9 +1175,12 @@ def reviews_next(body=web.JsonBody, x_fft_key: str | None = Header(default=None)
     run = rules.start_review(db, actor.name, session=bool(isinstance(body, dict) and body.get("session") is True))
     db.commit()
     if run is None:
-        waiting = [r for r in db.scalars(select(FftReviewRun).where(FftReviewRun.state == "asked")) if reviews.needs_session(r.review)]
+        asked = list(db.scalars(select(FftReviewRun).where(FftReviewRun.state == "asked").order_by(FftReviewRun.id)))
+        finishing = [r for r in asked if rules.finishing(db, r)]
+        waiting = [r for r in asked if reviews.needs_session(r.review) and r not in finishing]
         why = ("Deploys is Paused" if rules.frozen(db) else "another review is running" if reviews.holding_run(db)
-               else f"run {waiting[0].id} waits for a session (review next --session)" if waiting else "none asked")
+               else f"run {waiting[0].id} waits for a session (review next --session)" if waiting
+               else f"run {finishing[0].id} may still be finishing in its own session" if finishing else "none asked")
         return _ok({"run": None, "why": why})
     return _ok({"run": _run_view(run)})
 

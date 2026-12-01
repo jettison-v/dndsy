@@ -3200,6 +3200,18 @@ def _merged_since(db: Session, key: str, run: FftReviewRun) -> bool:
     return db.scalar(q.limit(1)) is not None
 
 
+def finishing(db: Session, run: FftReviewRun) -> bool:
+    """A run waiting its turn that began before (answered while another ran) and its own session may still be on: it's
+    begun again only once quiet as long as a running one is let run (the review of #608)."""
+    from app.fft import reviews
+
+    if run.state != "asked" or run.started_at is None:
+        return False
+    last = db.scalar(select(func.max(FftEvent.at)).where(FftEvent.thing == "review", FftEvent.thing_id == run.id))
+    limit = timedelta(minutes=int((reviews.review(run.review) or {}).get("limit") or 60))
+    return last is not None and now() - last < limit + REVIEW_STALE
+
+
 def start_review(db: Session, actor: str, session: bool = False) -> FftReviewRun | None:
     """The next run, if one may start: none while Deploys is Paused or while another runs; else the oldest asked one
     becomes Starting. Claude calls it when it picks up reviews (`feedback.py review next`; a session says so, and only a
@@ -3219,12 +3231,8 @@ def start_review(db: Session, actor: str, session: bool = False) -> FftReviewRun
             continue  # (it waits for a session: the hourly task can't run it)
         if db.scalar(select(FftReviewRun.id).where(FftReviewRun.review == run.review, FftReviewRun.state.in_(reviews.LIVE)).limit(1)):
             continue  # (one of its own still waits on Brett: never two runs of a review at once, the review of #594)
-        if run.started_at is not None:  # (begun, then answered while another ran: its own session may still be on it, so
-            # it's begun again only once quiet as long as a running one is let run; the review of #608)
-            last = db.scalar(select(func.max(FftEvent.at)).where(FftEvent.thing == "review", FftEvent.thing_id == run.id))
-            limit = timedelta(minutes=int((reviews.review(run.review) or {}).get("limit") or 60))
-            if last is not None and now() - last < limit + REVIEW_STALE:
-                continue
+        if finishing(db, run):
+            continue
         _review_state(db, actor, run, "starting")
         return run
     return None

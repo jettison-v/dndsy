@@ -629,6 +629,7 @@ def test_a_run_its_own_session_may_still_be_on_isnt_begun_again_while_it_works(d
     rules.answer(db, "user:1", q, choice=0)
     rules.finish_review(db, "claude", other, RESULT)
     assert run.state == "asked" and rules.start_review(db, "claude") is None  # (its session may still be on it)
+    assert rules.finishing(db, run)
     _aged(db, run, timedelta(hours=3))
     assert rules.start_review(db, "claude") == run and run.state == "starting"  # (quiet past its time: begun again)
 
