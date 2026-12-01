@@ -23,7 +23,7 @@
       <td class="dt-title"><span class="ts-title wk-name">{{ r.it.title }}</span>{% set said = (r.it.result.splitlines() | first if done and r.it.result else r.status) %}{% if said %}<span class="dt-why"{% if done and r.it.result %} data-result{% endif %}>{{ said }}</span>{% endif %}</td>
       <td>{{ state_word(r.stage_said[0], r.stage_said[1], ' data-stage-word="' ~ r.stage ~ '"') }}</td>
       <td data-waits>{% if done %}<span class="dt-id">—</span>{% elif whose == "brett" %}{{ state_word("You" ~ (" · " ~ r.owed if r.owed > 1 else ""), "ask", ' data-whose="brett"') }}{% elif whose %}{{ state_word("Claude", "claude", ' data-whose="claude"') }}{% else %}<span class="dt-id">—</span>{% endif %}</td>{# (who owns the next step: Brett, Dec 1) #}
-      <td class="dt-wrap"{% if r.next[1] and not done %} title="{{ r.next[1] }}"{% endif %}>{% if r.next[1] and not done %}{{ r.next[1] }}{% else %}<span class="dt-id">—</span>{% endif %}{% if whose == "brett" and r.since and not done %}<span class="dt-why">since <time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time></span>{% endif %}{% if r.unsent %} <span class="note" data-unsent="{{ r.unsent }}">· {{ r.unsent }} draft{{ "s" if r.unsent != 1 }} unsent</span>{% endif %}</td>
+      <td class="dt-wrap"{% if r.next[1] and not done %} title="{{ r.next[1] }}"{% endif %}>{% if r.next[1] and not done %}{{ r.next[1] }}{% else %}<span class="dt-id">—</span>{% endif %}{% if whose == "brett" and r.since and not done %}<span class="dt-why rm-since">since <time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time></span>{% endif %}{% if r.unsent %} <span class="note" data-unsent="{{ r.unsent }}">· {{ r.unsent }} draft{{ "s" if r.unsent != 1 }} unsent</span>{% endif %}</td>
       <td>{% if not done %}<details class="act-more rm-move"><summary aria-label="Move {{ r.it.title }} to another section">⋯</summary>{# (one press moves it, issue 201; dragging does too) #}
         <div class="act-menu end" role="group" aria-label="Move {{ r.it.title }}">{% for s in move_to if s != r.it.section %}<form method="post" action="/manage/roadmap/{{ r.it.id }}"><input type="hidden" name="do" value="move"><input type="hidden" name="section" value="{{ s }}"><input type="hidden" name="back" value="/manage/roadmap"><button type="submit" data-move-to="{{ s }}">{{ section_said[s] }}</button></form>{% endfor %}</div></details>{% endif %}</td>
     </tr>
@@ -31,7 +31,7 @@
   {% set waiting_chip %}{% if yours %}<button type="button" class="ls-chip" data-ls-group="whose" data-ls-value="Yours" aria-pressed="false" data-waiting-on-me>Waiting on me <span class="ls-n">{{ yours }}</span></button>{% endif %}{% endset %}{# (piece 3) #}
   {# The one table (issue 148): each section its own body for dragging, with its group row; the finished items last #}
   {% call table_box("roadmap", "On the Roadmap", rows | length, "",
-                    [("", "dt-w0"), ("ID", "dt-w1"), ("Item", ""), ("Stage", "dt-w3"), ("Who", "dt-w1"), ("Next", "dt-q"), ("", "dt-w0")],
+                    [("", "dt-w0"), ("ID", "dt-w1"), ("Item", ""), ("Stage", "dt-w4"), ("Who", "dt-w2"), ("Next", "dt-q"), ("", "dt-w0")],
                     "Nothing on the Roadmap yet: + New idea, or tell Claude in chat.", attrs=' data-roadmap' | safe, finished=finished | length, bodies=true,
                     controls=waiting_chip) %}
     {% for key, said, rs in groups if rs %}

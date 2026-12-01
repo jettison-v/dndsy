@@ -2023,6 +2023,15 @@ button.rm-box { cursor: pointer; }
 .dtable tr.ls-grouphead { display: table-row; padding: 0; letter-spacing: 0; text-transform: none; }
 .dtable tr.dt-cut td { height: 24px; background: transparent; color: var(--muted); font-size: var(--fs-xs); text-align: center; border-top: 2px dashed var(--line-strong); border-bottom: 2px dashed var(--line-strong); }
 @media (max-width: 900px) { .table-scroll > .dtable { min-width: 760px; } }  /* (in its .table-scroll, as every table: a phone scrolls a wide one inside its frame, never the page) */
+/* Backstage on a laptop (Brett's 14px, Dec 1): its pills and small buttons grew with the type, so each fixed column is a
+   step of 8 wider and the title column gives the room */
+@media (min-width: 901px) {
+  body:has(main.manage-page) .dtable .dt-w1 { width: 64px; }
+  body:has(main.manage-page) .dtable .dt-w2 { width: 88px; }
+  body:has(main.manage-page) .dtable .dt-w3 { width: 128px; }
+  body:has(main.manage-page) .dtable .dt-w4 { width: 168px; }
+  body:has(main.manage-page) .dtable .dt-w5 { width: 208px; }
+}
 /* Backstage on a tablet (the weekly phone sweep, Nov 30): its fixed columns and search boxes are sized for its dense
    laptop type; from 900px down a Backstage page keeps Table mode's larger type (see Modes above), so they grow by the
    same step, a quarter, and a button or a date fits its column whole. Tablets only: a phone's tables are cards (640px
@@ -5108,3 +5117,5 @@ main.dm-guide [role=tabpanel] > .section { max-width: calc(75ch + 2 * var(--sp-5
 .rm-mock:first-child { border-top: 0; }
 .rm-mock-what { flex: 1 1 auto; min-width: 0; }
 .rm-mock-picks { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* (one line; the whole answer opens with the mockup) */
+.dtable .rm-idtag { font-size: var(--fs-xs); vertical-align: baseline; margin-right: 0; }  /* (a list's ID at the label size; the title's tag stays small beside it) */
+.dtable .rm-since { display: block; color: var(--muted); font-size: var(--fs-xs); }  /* (when the next step became yours, under it) */
