@@ -2960,9 +2960,9 @@ def doc_out(db: Session, doc: str) -> dict:
             "picks": {"picks": last.picks, "notes": notes, "at": last.answered_at.isoformat()} if last is not None and last.answered_at else None}
 
 
-IN_PLAY_DAYS = 14  # (Roadmap item 50, scope v5: a page is in play this long after its question, its last version or a comment of Brett's)
+IN_PLAY_DAYS = 3  # (a page is in play this long after its question, its last version or a comment of Brett's; 14 in item 50's scope v5, 3 since Dec 1: the sweep read 64 pages a run)
 CLAUDE_AI_READS = "fft_claude_ai_reads"  # (a ToolSetting: {doc: when its comments and picks were last read on claude.ai})
-READ_LATE = timedelta(minutes=30)  # (a page in play unread this long is a gap; in the quiet hours, the hourly look's time)
+READ_LATE = timedelta(minutes=75)  # (a page in play unread this long is a gap: the hourly sweep's hour and its few minutes; 30 while it ran every 15, Dec 1)
 UNREAD_GAPS = os.getenv("APP_ENV", "development") == "production"  # (askdnd.ai itself; tests turn it on)
 
 
