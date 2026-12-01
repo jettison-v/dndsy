@@ -215,15 +215,18 @@
   </div>
 
   <div id="t-evidence" role="tabpanel"{% if tab != "evidence" %} hidden{% endif %}>
-    <section class="panel" data-evidence>
-      {% if usage %}<div class="rm-stat"><span class="plabel">{{ "Claude's time so far" if usage.so_far is not none else "Likely Claude's time" }}</span>
-        <b data-usage-share>{% if usage.so_far is not none %}About {{ "%.0f" | format(usage.so_far) }}% of a week{% elif usage.estimate %}About {{ "%.0f" | format(usage.estimate[0]) }}% of a week{% endif %}</b>
-        {% if usage.estimate %}<span class="note">similar items: about {{ "%.0f" | format(usage.estimate[0]) }}%, from {{ usage.estimate[1] }} shipped of size {{ it.size }}</span>{% endif %}</div>{% endif %}
-      {% set open_issues = plans | sum(attribute="issues") - plans | sum(attribute="fixed") %}
-      <div class="rm-stat"><span class="plabel">Open issues in its plans</span><b>{{ open_issues }}</b></div>
-      <div class="rm-stat" data-table-use><span class="plabel">The table's use, 4 weeks</span>{# (players and the DM, from Feature use: piece 3) #}
-        {% for title, n, feats in use %}<p><b>{{ title }}</b> <span class="note">· {{ n }} use{{ "s" if n != 1 }}{% if feats %}: {% for f, k in feats %}{{ f }} {{ k }}{{ ", " if not loop.last }}{% endfor %}{% endif %}</span></p>
-        {% else %}<p class="note">None to show: no issue in its plans names a Feature the table uses yet.</p>{% endfor %}</div>
+    {# Evidence (Brett, Dec 1): before it's built, the case for building it; once built, how it does. #}
+    {% set built = it.section in ("shipped", "not_doing") %}{% set building = r.stage in ("building", "agreed") %}
+    {% set open_issues = plans | sum(attribute="issues") - plans | sum(attribute="fixed") %}
+    {% set asks = adds | rejectattr("reply_to") | selectattr("where", "in", ["chat", "askdnd", "discussion"]) | list | length %}
+    <section class="rm-sect" data-evidence="{{ 'after' if built else 'during' if building else 'before' }}">
+      <h3 class="plabel">{{ "Since it shipped" if built else "While it's built" if building else "The case for building it" }}</h3>
+      <div class="rm-ev">
+        {% if not built and not building %}<div class="rm-ev-row"><span>Asked for by{% if it.why_from %}<span class="rm-step-sub">{{ it.why_from }}</span>{% endif %}</span><b>{{ asks }} note{{ "s" if asks != 1 }}</b></div>{% endif %}
+        <div class="rm-ev-row"><span>{{ "Bugs and feedback on what it touches" if building or built else "Open issues it would settle" }}</span><b>{{ open_issues }}</b></div>
+        <div class="rm-ev-row" data-table-use><span>How much the table uses what it touches, 4 weeks{% for title, n, feats in use %}<span class="rm-step-sub">{{ title }}: {{ n }}{% if feats %} ({% for f, k in feats %}{{ f }} {{ k }}{{ ", " if not loop.last }}{% endfor %}){% endif %}</span>{% endfor %}</span><b>{{ use | sum(attribute=1) if use else "—" }}</b></div>
+        {% if usage %}<div class="rm-ev-row"><span>{{ "Claude's time" if built else "Claude's time so far" if usage.so_far is not none else "Likely Claude's time" }}{% if usage.estimate %}<span class="rm-step-sub">items of size {{ it.size }}: about {{ "%.0f" | format(usage.estimate[0]) }}%, from {{ usage.estimate[1] }} shipped</span>{% endif %}</span><b data-usage-share>{% if usage.so_far is not none %}about {{ "%.0f" | format(usage.so_far) }}% of a week{% elif usage.estimate %}about {{ "%.0f" | format(usage.estimate[0]) }}% of a week{% endif %}</b></div>{% endif %}
+      </div>
     </section>
   </div>
 

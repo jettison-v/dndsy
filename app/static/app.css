@@ -1832,6 +1832,8 @@ label.rm-opt { position: relative; }
 .rm-line-side .rm-thread { margin: 0; }
 .rm-details > summary { cursor: pointer; width: fit-content; }
 .rm-details[open] > summary { margin-bottom: var(--sp-1); }
+.rm-ev { display: grid; border-top: 1px solid var(--line-soft); max-width: 900px; }
+.rm-ev-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3); align-items: baseline; padding: var(--sp-2) var(--sp-1); border-bottom: 1px solid var(--line-soft); }
 .rm-step-sub { display: block; color: var(--muted); font-size: var(--fs-sm); }
 .rm-box.yours { border-style: dashed; }
 .rm-idtag .dt-id, .rm-idtag { font: 500 0.6em/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--faint); vertical-align: 0.25em; margin-right: var(--sp-2); }  /* (the ID set apart from the title: Brett, Dec 1) */
