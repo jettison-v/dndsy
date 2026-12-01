@@ -1080,6 +1080,9 @@ def ship_item(db: Session, actor: str, item: FftItem, not_doing: bool = False, r
     left = [] if not_doing else list(db.scalars(select(FftStep).where(FftStep.item_id == item.id, FftStep.done_at.is_(None))))
     if left:  # (Brett, Nov 24: R42 sat in History at 5 of 7 with Claude's next step showing; tick each, or remove it)
         raise RuleError("bad", f"{len(left)} step{'s' if len(left) != 1 else ''} still open: tick each, or remove one that won't be done.")
+    if unsent(db, item):  # (his words in a review never go unsent or lost: piece 2)
+        raise RuleError("bad", f"Brett's review of it has {unsent(db, item)} unsent: he sends or discards it first.")
+    item.review_at = None
     item.section, item.shipped_at = ("not_doing" if not_doing else "shipped"), now()
     _close_decisions(db, actor, item, "Not doing" if not_doing else "Shipped")
     item.scope_asked_at = None  # (done: a Scope it press doesn't come back with it)
@@ -1206,7 +1209,7 @@ def comment_on_scope(db: Session, actor: str, item: FftItem, words: str, on_line
         if on_line.startswith("q:"):
             return None  # (an empty answer: nothing to send)
         raise RuleError("bad", "Say what to change, or what's missing.")
-    if draft or (draft is None and item.review_at is not None):  # (a review: a draft only Brett sees, sent with it; piece 2, his pick 1A. Send now: draft=False)
+    if (draft or (draft is None and item.review_at is not None)) and waits_on_brett(sc):  # (a review: a draft only Brett sees, sent with it; piece 2, his pick 1A. Send now: draft=False; nothing waiting, a page from before: at once)
         if item.review_at is None:
             item.review_at = now()
         a = FftAddition(item_id=item.id, words=words.strip()[:8000], where="askdnd", user_id=user_id, on_line=on_line[:12],

@@ -33,7 +33,7 @@ STAGE = {"idea": ("Idea", "quiet"), "asked": ("Scoping", "claude"), "scoping": (
 TABS = (("why", "Why"), ("scope", "Scope"), ("build", "Build"), ("mockups", "Mockups"), ("evidence", "Evidence"), ("history", "History"))
 OLD_TABS = {"steps": "build", "plans": "build", "updates": "history"}  # (a link to one of the old tabs opens its new one)
 HISTORY = {"version": ("item_scope", "item_agreed", "item_changes", "item_scope_asked"), "decision": ("question_asked", "question_answered", "question_withdrawn"),
-           "comment": ("item_addition", "item_comments", "item_answered"), "build": ("item_step", "item_step_done", "item_step_open", "item_step_removed", "item_next")}  # (History's filters, Roadmap item 55)
+           "comment": ("item_addition", "item_comments", "item_answered", "item_review"), "build": ("item_step", "item_step_done", "item_step_open", "item_step_removed", "item_next")}  # (History's filters, Roadmap item 55)
 
 
 def _admin(request: Request):

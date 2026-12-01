@@ -321,10 +321,10 @@ def for_you(db: Session, device: str) -> list[dict]:
         n = rules.unsent(db, it)
         unsent = f" · {n} draft{'s' if n != 1 else ''} unsent in your review" if n else ""  # (his review left open: piece 2)
         if rules.waits_on_brett(sc):
-            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "scope", "sub": f"Scope version {sc.version} waits for your OK{unsent}",
+            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "scope", "sub": f"Scope version {sc.version} waits for your OK{unsent}", "unsent": n,
                                                 "from": it.section.capitalize()})
         elif it.next_whose == "brett":
-            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "roadmap", "sub": (it.next_step or "Its next step is yours") + unsent,
+            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "roadmap", "sub": (it.next_step or "Its next step is yours") + unsent, "unsent": n,
                                                 "from": it.section.capitalize()})
     return sorted((groups[k] for k in order), key=lambda g: SECTION_ORDER[g["section"]])  # (in the page's order: ↑ ↓ follow it)
 
@@ -1122,7 +1122,8 @@ def answer(request: Request, question_id: int, choice: str = Form(""), text: str
     picked = int(choice) if choice.isdigit() else None
     home = f"/manage/roadmap/{q.item_id}"  # (a decision answered on its item, or its mockup, comes back to the item: Roadmap item 55)
     owner = db.get(FftItem, q.item_id) if q.item_id else None
-    drafting = owner is not None and mode != "now" and (mode == "review" or owner.review_at is not None)  # (a review open on its item: a draft; piece 2)
+    drafting = (owner is not None and mode != "now" and (mode == "review" or owner.review_at is not None)
+                and rules.waits_on_brett(rules.latest_scope(db, owner)))  # (a review open on its item while its scope waits: a draft; piece 2)
     try:
         if drafting:
             rules.draft_answer(db, q, choice=picked, text=text)
@@ -1180,7 +1181,7 @@ def picks_save(request: Request, body=web.JsonBody, db: Session = Depends(get_db
         raise HTTPException(409, "There's no open question about this mockup: its picks are already in. Send a note to change one.")
     me = views.person(db, user)
     owner = db.get(FftItem, q.item_id) if q.item_id else None
-    if owner is not None and owner.review_at is not None:  # (a review open on its item: his picks wait in it, his comments with them; piece 2)
+    if owner is not None and owner.review_at is not None and rules.waits_on_brett(rules.latest_scope(db, owner)):  # (a review open on its item: his picks wait in it, his comments with them; piece 2)
         try:
             rules.draft_answer(db, q, text=(_picks_said(picks) + (f"\n\n{notes}" if notes else ""))[:8000], picks=picks)
         except rules.RuleError as e:

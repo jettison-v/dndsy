@@ -579,7 +579,13 @@ def test_a_review_keeps_comments_and_answers_as_drafts_until_its_send(db, admin,
     assert 'data-answer-in-review' in page and 'data-answer-scope' not in page  # (the verdicts move to the bar)
     assert any(r["unsent"] == 3 for r in roadmap_page.items(db))
     rows = [r for g in testing_page.for_you(db, "laptop") for r in g["rows"] if r["key"] == f"r{it.id}"]
-    assert rows and "3 drafts unsent" in rows[0]["sub"]
+    assert rows and rows[0]["unsent"] == 3
+    try:  # (his unsent words are never lost by shipping it)
+        rules.ship_item(db, "claude", it, not_doing=True)
+        raise AssertionError("shipped with a review unsent")
+    except rules.RuleError:
+        pass
+    assert it.section != "not_doing"
     draft = db.scalar(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.on_line == "in:0"))
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "draft_edit", "addition": draft.id, "words": "Sections, please."})
     whole = db.scalar(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.words == "Keep it small."))
@@ -674,3 +680,17 @@ def test_picks_on_a_decisions_mockup_wait_in_an_open_review(db, admin):
     q = db.get(FftQuestion, d.id)
     assert q.answered_at is not None and q.picks[0]["value"] == "a" and "Mostly." in q.answer_text and "Tighter here." in q.answer_text
     assert db.scalar(select(FftDocComment).where(FftDocComment.doc == doc)).question_id == d.id
+
+
+def test_a_review_from_a_page_left_open_sends_at_once_once_nothing_waits(db, admin, api):
+    """Piece 2 (the review of #613): Start a review pressed on a page from before Brett said Scope looks right elsewhere
+    opens no review: with nothing waiting on him, it reaches Claude at once, and the sent review says so in History."""
+    it = _scoped(db)
+    db.commit()
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "One list.", "mode": "review"})
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "review_send", "verdict": "agree", "seen": 1})
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:1", "words": "Steps later.", "mode": "review"})
+    db.expire_all()
+    assert it.review_at is None and not db.scalar(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.held.is_(True)))
+    assert "Steps later." in {a["words"]["quoted"] for a in api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()["additions"]}
+    assert "Brett sent his review (1 draft): scope looks right" in admin.get(f"/manage/roadmap/{it.id}?tab=history").text

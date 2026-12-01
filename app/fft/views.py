@@ -417,6 +417,7 @@ def event_words(ev) -> str:
                 "item_step_open": "A step not done after all", "item_step_removed": "A step taken off", "item_shipped": "Shipped",
                 "item_not_doing": "Not doing", "item_set": "Its " + ", ".join(k for k in ("title", "why", "size", "status", "result") if d.get(k) or (k == "why" and d.get("why_from"))) + " changed",
                 "item_scope_asked": "Brett pressed Scope it: first in Claude's queue", "item_scope_unasked": "Brett: not now (back in its place)",
+                "item_review": f"Brett sent his review ({d.get('n')} draft{'s' if d.get('n') != 1 else ''})" + {"agree": ": scope looks right", "changes": ": needs changes"}.get(d.get("verdict") or "", ""),
                 "item_moved": f"Moved to {str(d.get('section', '')).replace('_', ' ').title()}", "item_next": "Its next step changed"}.get(ev.kind)
         if said:
             return f"Roadmap item {ev.thing_id}: {said}"
