@@ -70,3 +70,10 @@ breadcrumb above the title on sub-pages; Brett's reasons in docs/DECISIONS.md, D
 
 Then step 2: item 55's module mockup redrawn from these pieces with Brett's five comments, his look, the rebuild, both
 reviews, his local try.
+
+## Found while building (for the phase that owns it)
+
+- Phase 4 (notices): Overview's notice line and its card name the same state two ways ("Broken" above, "Trouble" on the
+  Backups card); a notice's state word comes from the one state table too.
+- Phase 2's report: near-duplicate states to settle with the state table: Yours vs Waiting on you; Building blue on
+  Labs, violet elsewhere; Ready green on Labs, violet as a Board column; Waiting blue on Sync, grey as a column.
