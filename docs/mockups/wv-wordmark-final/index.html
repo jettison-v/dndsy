@@ -33,7 +33,13 @@ h1 { margin: 0; font-size: 24px; font-weight: 600; }
 @media (max-width: 860px) { .lower { grid-template-columns: minmax(0, 1fr); } }
 .dials { display: grid; gap: 10px; align-content: start; }
 .dial { display: grid; grid-template-columns: 170px minmax(0, 1fr) 52px; gap: 10px; align-items: center; font-size: 13px; }
-.dial input { width: 100%; accent-color: var(--blue); }
+.dial input { width: 100%; accent-color: var(--blue); margin: 0; }
+.track { position: relative; padding-bottom: 12px; }
+.track .tick { position: absolute; bottom: 0; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 7px solid var(--green); transform: translateX(-5px); }
+.track .tick::after { content: attr(data-said); position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font: 500 10px "IBM Plex Mono", monospace; color: var(--green); white-space: nowrap; display: none; }
+.dial:hover .track .tick::after { display: block; }
+.ticknote { font-size: 12px; color: var(--muted); }
+.ticknote b { color: var(--green); }
 .dial output { font: 500 12px "IBM Plex Mono", monospace; color: var(--muted); text-align: right; }
 .sizes { display: grid; gap: 12px; align-content: start; }
 .size { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: center; }
@@ -43,6 +49,13 @@ h1 { margin: 0; font-size: 24px; font-weight: 600; }
 .tab svg { width: 16px; height: 16px; color: var(--ink); }
 .app { width: 96px; height: 96px; border-radius: 20px; background: var(--layer); display: grid; place-items: center; }
 .app svg { width: 64px; height: 64px; color: var(--ink); }
+.icons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.ic { border: 1px solid var(--line); border-radius: 4px; padding: 12px; display: grid; gap: 8px; justify-items: center; cursor: pointer; text-align: center; }
+.ic:has(input:checked) { border-color: var(--blue); box-shadow: inset 0 3px 0 var(--blue); }
+.ic .row { display: flex; align-items: center; gap: 14px; color: var(--ink); }
+.ic .row svg:nth-child(1) { width: 72px; height: 72px; } .ic .row svg:nth-child(2) { width: 26px; height: 26px; } .ic .row svg:nth-child(3) { width: 16px; height: 16px; }
+.ic span { font-size: 12.5px; color: var(--muted); }
+.ic input { accent-color: var(--blue); }
 form.decide { border-top: 2px solid var(--ink); padding-top: 10px; display: grid; gap: 8px; }
 form.decide textarea { width: 100%; min-height: 54px; font: 14px "IBM Plex Sans", sans-serif; padding: 8px; border: 1px solid var(--muted); border-radius: 3px; background: var(--bg); color: var(--ink); }
 form.decide .go { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -59,6 +72,12 @@ form.decide .saved.ok { color: var(--green); }
 
   <div class="sheet" id="big"></div>
 
+  <section aria-labelledby="h-icons" style="display:grid;gap:8px">
+    <h2 id="h-icons" style="margin:0;font-size:17px;font-weight:600">The icon, with a trace of the sketch</h2>
+    <p class="note">Four ways to carry a little of the pencil into the icon, beside the plain one. Each at app-icon, menu-bar and tab size (the tab without its W). Pick one: it shows in the mark above and the sizes below too.</p>
+    <div class="icons" id="icons"></div>
+  </section>
+
   <div class="lower">
     <div class="dials" id="dials"></div>
     <div class="sizes">
@@ -70,21 +89,21 @@ form.decide .saved.ok { color: var(--green); }
 
   <form class="decide" aria-label="Your adjustments">
     <textarea name="notes" placeholder="Anything else to adjust (optional)" aria-label="Notes"></textarea>
-    <div class="go"><button class="btn" type="submit">Save these settings</button><button class="btn q" type="button" id="reset">Back to the start</button><span class="saved">Not saved yet</span></div>
+    <div class="go"><button class="btn" type="submit">Save these settings</button><button class="btn q" type="button" id="reset">Back to Claude's suggestions</button><span class="saved">Not saved yet</span></div>
   </form>
 </div>
 
 <script>
 {
   // The dials: [key, label, min, max, step, start, unit]
-  const DIALS = [  // (starting from Brett's saved settings, Dec 2)
+  const DIALS = [  // [key, label, min, max, step, Claude's suggestion (the tick under each dial), unit]; Brett's saved values load over them
     ["grey", "Vibes' grey under the shading", 10, 80, 1, 28, "%"],
     ["dark", "Shading strokes, how dark", 10, 100, 1, 70, "%"],
     ["density", "Shading strokes, how close", 1, 10, 1, 6, ""],
     ["jitter", "Hand: how loose", 0, 100, 1, 55, "%"],
-    ["guides", "Vibes' construction lines", 0, 100, 1, 17, "%"],
-    ["baseline", "Ruled baseline under the name", 0, 100, 1, 29, "%"],
-    ["gap", "Space between Workshop and Vibes", -4, 20, 1, 14, "px"],
+    ["guides", "Vibes' construction lines", 0, 100, 1, 55, "%"],
+    ["baseline", "Ruled baseline under the name", 0, 100, 1, 55, "%"],
+    ["gap", "Space between Workshop and Vibes", -4, 20, 1, 2, "px"],
     ["weight", "Weight of the words", 500, 700, 100, 700, ""],
     ["tracking", "Letter spacing", -3, 2, .5, -1, "px"],
     ["wsize", "The W in the circle", 18, 40, 1, 30, "px"],
@@ -98,16 +117,42 @@ form.decide .saved.ok { color: var(--green); }
     const t = (cls, fill, extra = "") => `<text class="${cls}" x="0" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}" fill="${fill}"${extra}>Vibes</text>`;
     return `<svg viewBox="0 0 900 150" role="img" aria-label="Workshop Vibes: the section mark with a W, Workshop in black, Vibes in pencil on the same baseline" data-mark>`
       + `<defs><clipPath id="${id}-clip"><text class="fvc" x="0" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}">Vibes</text></clipPath></defs>`
-      + `<g stroke="currentColor" stroke-width="${o.ring}" fill="none"><circle cx="62" cy="${base - 25}" r="46"/><path d="M16 ${base - 25}H108"/></g><path d="M106 ${base - 25}l20 -12v24z" fill="currentColor"/>`
-      + `<text x="62" y="${base - 30 - o.wsize * .28}" text-anchor="middle" font-family="'IBM Plex Sans'" font-weight="700" font-size="${o.wsize}" fill="currentColor">W</text>`
+      + `<g transform="translate(4 ${base - 25 - 61}) scale(1.22)">${icon(o, true, o.icon || "plain", id + "-ic").replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "")}</g>`
       + `<text class="fw" x="${x0}" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}" fill="currentColor">Workshop</text>`
       + `<g>${t("fv", `color-mix(in srgb, currentColor ${o.grey}%, transparent)`)}<g class="hatch" clip-path="url(#${id}-clip)" stroke="currentColor" fill="none"></g>${t("fv3", "none", ' stroke="currentColor" stroke-width=".7" opacity=".7"')}`
       + `<g class="vlines" stroke="currentColor" stroke-width=".7" opacity="${o.guides / 100}" fill="none"></g></g>`
       + `<path class="baseline" d="" stroke="currentColor" stroke-width="1" opacity="${o.baseline / 100}"/></svg>`;
   };
-  const icon = (o, withW = true) => `<svg viewBox="0 0 100 100" role="img" aria-label="The section mark with a W"><g stroke="currentColor" stroke-width="${o.ring * 1.2}" fill="none"><circle cx="46" cy="50" r="36"/><path d="M10 50H82"/></g><path d="M80 50l16 -10v20z" fill="currentColor"/>${withW ? `<text x="46" y="${44 - (o.wsize - 30) * .1}" text-anchor="middle" font-family="'IBM Plex Sans'" font-weight="700" font-size="${o.wsize * .9}" fill="currentColor">W</text>` : ""}</svg>`;
-
   const rand = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  // The icon, with a trace of the sketch (Brett, Dec 2: "draw all 4"): plain, section hatch, construction lines, a hand-drawn circle, a pencil arrow
+  const ICONS = [["plain", "Plain (today)"], ["hatch", "Section hatch on the lower half"], ["guides", "Construction lines around it"], ["hand", "The circle drawn by hand"], ["arrow", "A pencil arrowhead"]];
+  const strokes = (seed, x0, y0, x1, y1, step, j = .55, dark = .75) => {  // one-direction pencil strokes over a box
+    const r = rand(seed); let out = "";
+    for (let k = x0 - (y1 - y0); k < x1 + 4; k += step * (1 + (r() - .5) * .9 * j)) {
+      out += `<path d="M${k.toFixed(1)} ${y1}L${(k + (y1 - y0) * .7).toFixed(1)} ${y0}" stroke-width="${(.6 + r() * 1.1).toFixed(2)}" opacity="${(dark * (.5 + r() * .5)).toFixed(2)}"/>`;
+    }
+    return out;
+  };
+  const icon = (o, withW = true, style = v.icon || "plain", uid = "i") => {
+    const ring = o.ring * 1.2, W = withW ? `<text x="46" y="${44 - (o.wsize - 30) * .1}" text-anchor="middle" font-family="'IBM Plex Sans'" font-weight="700" font-size="${o.wsize * .9}" fill="currentColor">W</text>` : "";
+    let under = "", circle = `<circle cx="46" cy="50" r="36"/>`, arrow = `<path d="M80 50l16 -10v20z" fill="currentColor"/>`, defs = "";
+    if (style === "hatch") {
+      defs = `<clipPath id="${uid}-low"><path d="M10 50a36 36 0 0 0 72 0z"/></clipPath>`;
+      under = `<g clip-path="url(#${uid}-low)" stroke="currentColor" fill="none">${strokes(11, 8, 50, 84, 88, 3.4)}</g>`;
+    } else if (style === "guides") {
+      const r = rand(5);
+      const j = a => ((r() - .5) * a).toFixed(1);
+      under = `<g stroke="currentColor" stroke-width="1" opacity=".42" fill="none"><path d="M${10 + +j(1.5)} ${4 + +j(3)}V${96 + +j(3)}M${82 + +j(1.5)} ${6 + +j(3)}V${94 + +j(3)}M${2 + +j(3)} ${14 + +j(1.5)}H${92 + +j(3)}M${4 + +j(3)} ${86 + +j(1.5)}H${88 + +j(3)}"/></g>`;
+    } else if (style === "hand") {
+      circle = `<path d="M17.5 31.5A36 36 0 1 1 13.2 60.5A36.4 36.4 0 0 1 21 26"/>`;
+      under = `<path d="M24 25.5A35.6 35.6 0 0 1 70.5 23" stroke="currentColor" stroke-width="1" opacity=".45" fill="none" transform="translate(-1 -1.2)"/>`;
+    } else if (style === "arrow") {
+      defs = `<clipPath id="${uid}-arr"><path d="M80 50l16 -10v20z"/></clipPath>`;
+      arrow = `<g clip-path="url(#${uid}-arr)" stroke="currentColor" fill="none">${strokes(13, 78, 38, 98, 62, 2.2, .55, .9)}</g><path d="M80 50l16 -10v20z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="miter"/>`;
+    }
+    return `<svg viewBox="0 0 100 100" role="img" aria-label="The section mark${withW ? " with a W" : ""}: ${(ICONS.find(i => i[0] === style) || ICONS[0])[1]}">${defs ? `<defs>${defs}</defs>` : ""}${under}<g stroke="currentColor" stroke-width="${ring}" fill="none" stroke-linecap="round">${circle}<path d="M10 50H82"/></g>${arrow}${W}</svg>`;
+  };
+
   const lay = () => document.querySelectorAll("svg[data-mark]").forEach(svg => {
     try {
       const r = rand(20261202), j = v.jitter / 100;
@@ -140,15 +185,17 @@ form.decide .saved.ok { color: var(--green); }
   const draw = () => {
     document.getElementById("big").innerHTML = mark("pn-big", v);
     document.getElementById("bar").innerHTML = mark("pn-bar", v);
-    document.getElementById("tab").innerHTML = icon(v, false) + "For you";  // (Brett: the W is lost at tab size)
-    document.getElementById("app").innerHTML = icon(v);
+    document.getElementById("tab").innerHTML = icon(v, false, v.icon, "tab") + "For you";  // (Brett: the W is lost at tab size)
+    document.getElementById("app").innerHTML = icon(v, true, v.icon, "app");
+    document.getElementById("icons").innerHTML = ICONS.map(([k, n]) => `<label class="ic"><span class="row">${icon(v, true, k, k + "a")}${icon(v, true, k, k + "b")}${icon(v, false, k, k + "c")}</span><input type="radio" name="icon" value="${k}"${(v.icon || "plain") === k ? " checked" : ""}><span>${n}${k === "hatch" ? " · my pick" : ""}</span></label>`).join("");
     lay();
   };
   document.getElementById("dials").innerHTML = DIALS.map(([k, l, min, max, step, start, unit]) =>
-    `<label class="dial"><span>${l}</span><input type="range" name="${k}" min="${min}" max="${max}" step="${step}" value="${start}"><output data-for="${k}">${start}${unit}</output></label>`).join("");
+    `<label class="dial"><span>${l}</span><span class="track"><input type="range" name="${k}" min="${min}" max="${max}" step="${step}" value="${start}"><span class="tick" style="left:calc(8px + (100% - 16px) * ${(start - min) / (max - min)})" data-said="mine: ${start}${unit}" title="Claude's suggestion: ${start}${unit}"></span></span><output data-for="${k}">${start}${unit}</output></label>`).join("") + `<p class="ticknote"><b>▲</b> under each dial is my suggestion; how far your setting sits from it is your departure.</p>`;
   const show = () => DIALS.forEach(([k, , , , , , unit]) => { document.querySelector(`output[data-for="${k}"]`).textContent = v[k] + unit; document.querySelector(`input[name="${k}"]`).value = v[k]; });
+  document.getElementById("icons").addEventListener("change", e => { if (e.target.name === "icon") { v.icon = e.target.value; draw(); said("Not saved yet"); } });
   document.getElementById("dials").addEventListener("input", e => { if (e.target.name) { v[e.target.name] = +e.target.value; show(); draw(); said("Not saved yet"); } });
-  document.getElementById("reset").addEventListener("click", () => { v = { ...START }; show(); draw(); said("Back to the start: not saved yet"); });
+  document.getElementById("reset").addEventListener("click", () => { v = { ...START }; show(); draw(); said("Back to Claude's suggestions: not saved yet"); });
   draw();
   addEventListener("load", lay);
   if (document.fonts) { document.fonts.ready.then(lay); document.fonts.addEventListener("loadingdone", lay); document.fonts.load("700 64px 'IBM Plex Sans'").then(lay, () => {}); }
@@ -158,8 +205,9 @@ form.decide .saved.ok { color: var(--green); }
   let db = null, inAskdnd = false;
   const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
   function said(text, ok) { out.textContent = text; out.classList.toggle("ok", !!ok); }
-  const picks = () => DIALS.map(([k, l, , , , start, unit]) => ({ name: k, value: String(v[k]), label: v[k] === start ? "" : `${l}: ${v[k]}${unit}` }));
-  const fill = (list, notes) => { (list || []).forEach(p => { if (p.name in v && p.value !== "") v[p.name] = +p.value; }); form.querySelector("textarea").value = notes || ""; show(); draw(); };
+  const picks = () => [...DIALS.map(([k, l, , , , start, unit]) => ({ name: k, value: String(v[k]), label: v[k] === start ? "" : `${l}: ${v[k]}${unit}` })),
+    { name: "icon", value: v.icon || "plain", label: "Icon: " + (ICONS.find(i => i[0] === (v.icon || "plain")) || ICONS[0])[1] }];
+  const fill = (list, notes) => { (list || []).forEach(p => { if (p.name === "icon" && p.value) v.icon = p.value; else if (p.name in v && p.value !== "") v[p.name] = +p.value; }); form.querySelector("textarea").value = notes || ""; show(); draw(); };
   form.addEventListener("input", e => { if (e.target.tagName === "TEXTAREA") said("Not saved yet"); });
   addEventListener("message", e => {
     const d = e.data;
@@ -184,7 +232,7 @@ form.decide .saved.ok { color: var(--green); }
   (async () => {
     try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
     if (!db) return;
-    try { const d = await db.collection("answers").doc("verdict").get(); if (!d.exists) return; const a = d.data(); fill(DIALS.map(([k]) => ({ name: k, value: a[k] ?? "" })), a.notes); said("Saved " + when(a.at) + " · change anything and Save again", true); } catch (err) { /* nothing saved yet */ }
+    try { const d = await db.collection("answers").doc("verdict").get(); if (!d.exists) return; const a = d.data(); fill([...DIALS.map(([k]) => ({ name: k, value: a[k] ?? "" })), { name: "icon", value: a.icon || "" }], a.notes); said("Saved " + when(a.at) + " · change anything and Save again", true); } catch (err) { /* nothing saved yet */ }
   })();
 
   const buttons = document.querySelectorAll(".switch button");
