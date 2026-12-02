@@ -1,5 +1,16 @@
 [
  {
+  "title": "Workshop Vibes Holes",
+  "kind": "design",
+  "status": "Folded into scope v8",
+  "state": "done",
+  "date": "Dec 2",
+  "what": "Roadmap item 14: three blind reviews (business, architecture, security and data) of the Workshop Vibes plan, merged into 25 holes grouped by when each must be solved (before askdnd moves, before the first outside customer, before more customers), each with its suggested fix, plus what it changes in the plan.",
+  "line": "What the plan is missing, and when each must be solved",
+  "source": "docs/mockups/wv-holes/index.html",
+  "link": "https://claude.ai/artifact/NUrhrjfL73prGAuNK2xsAZ"
+ },
+ {
   "title": "Workshop Vibes Settings",
   "kind": "design",
   "status": "Waiting for your picks",

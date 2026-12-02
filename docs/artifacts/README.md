@@ -15,6 +15,7 @@ where each opens from its copy here; `scripts/library.py` writes the roadmap's t
 | Page | Link on claude.ai | Here | What it was |
 |---|---|---|---|
 | Workshop Vibes Pieces | [4gs1WL5W9ASk6uugGsPS4w](https://claude.ai/artifact/4gs1WL5W9ASk6uugGsPS4w) | `../mockups/wv-pieces/index.html` | Brett, Dec 2 (Roadmap item 14): where each piece lives, the setup pages |
+| Workshop Vibes Holes | [NUrhrjfL73prGAuNK2xsAZ](https://claude.ai/artifact/NUrhrjfL73prGAuNK2xsAZ) | `../mockups/wv-holes/index.html` | Brett, Dec 2 (Roadmap item 14): three reviews merged into 25 holes |
 | Workshop Vibes Settings | [KetEkLvNKn7TuNAprCyWPA](https://claude.ai/artifact/KetEkLvNKn7TuNAprCyWPA) | `../mockups/wv-config/index.html` | Brett, Dec 2 (Roadmap item 14): what is fixed and what can be set |
 | Workshop Vibes Options | [UvnqemrWHgUFMPK3EFwJ7z](https://claude.ai/artifact/UvnqemrWHgUFMPK3EFwJ7z) | `../mockups/wv-options/index.html` | Brett, Dec 2 (Roadmap item 14): the three ways drawn, the panel's votes, his pick |
 | Workshop Vibes Panel | [DfSkyJJU7BWFtfeDKpwA1Q](https://claude.ai/artifact/DfSkyJJU7BWFtfeDKpwA1Q) | `../mockups/wv-panel/index.html` | Brett, Dec 2 (Roadmap item 14): five views on the three ways |
