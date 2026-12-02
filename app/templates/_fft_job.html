@@ -8,16 +8,16 @@
 {% call window("Scheduled job · " ~ j.where, j.title, attrs=w_head, title_attrs=' class="sr"', body_class="fft-item-body") %}
 <article class="reader-article fb-read">
   <h2 class="nt-h">{{ j.title }}</h2>
-  {% if j.reads == "elsewhere" %}{{ state_line("On " ~ j.where, "quiet", j.when ~ " · it doesn't report here") }}{% if j.link %}<p><a href="{{ j.link }}" target="_blank" rel="noopener noreferrer" data-job-link>Its runs on {{ j.where }} ↗</a></p>{% endif %}
-  {% elif not j.at %}{{ state_line("Not reported yet", "quiet", j.when) }}
-  {% elif j.late %}{{ state_line("Late", "failed", j.when ~ " · its last run was longer ago than that") }}
-  {% elif j.result == "failed" %}{{ state_line("Failed", "failed", j.words or j.when) }}
-  {% else %}{{ state_line("OK", "passed", j.when) }}{% endif %}
+  {% if j.reads == "elsewhere" %}{{ state_line("elsewhere", j.when ~ " · it doesn't report here", "On " ~ j.where) }}{% if j.link %}<p><a href="{{ j.link }}" target="_blank" rel="noopener noreferrer" data-job-link>Its runs on {{ j.where }} ↗</a></p>{% endif %}
+  {% elif not j.at %}{{ state_line("not reported", j.when) }}
+  {% elif j.late %}{{ state_line("late", j.when ~ " · its last run was longer ago than that") }}
+  {% elif j.result == "failed" %}{{ state_line("failed", j.words or j.when) }}
+  {% else %}{{ state_line("ok", j.when) }}{% endif %}
   {% call rd_section("What it does", attrs=' data-job-does') %}<p>{{ j.does }}</p>{% endcall %}
   {% call rd_section("What it checks", attrs=' data-job-checks') %}<p>{{ j.checks }}</p>{% endcall %}
   {% call rd_section("When it fails", attrs=' data-job-fails') %}<p>{{ j.fails }}</p>{% endcall %}
   {% call rd_section("Latest runs", count=runs | length, attrs=' data-job-runs') %}
-    {% if runs %}<ol class="tl fft-tl">{% for r in runs %}<li class="tl-{{ 'passed' if r.result == 'ok' else 'failed' }}"><span>{{ "OK" if r.result == "ok" else "Failed" }}{% if r.words %}: {{ r.words }}{% endif %}</span> <span class="note tl-when"><time datetime="{{ r.at.isoformat() }}" data-clock="date">{{ r.at | ago }}</time></span></li>{% endfor %}</ol>
+    {% if runs %}<ol class="tl fft-tl">{% for r in runs %}<li data-tone="{{ state_tone('ok' if r.result == 'ok' else 'failed') }}"><span>{{ "OK" if r.result == "ok" else "Failed" }}{% if r.words %}: {{ r.words }}{% endif %}</span> <span class="note tl-when"><time datetime="{{ r.at.isoformat() }}" data-clock="date">{{ r.at | ago }}</time></span></li>{% endfor %}</ol>
     {% else %}<p class="note">{{ "It doesn't report here." if j.reads == "elsewhere" else "None reported here yet." }}</p>{% endif %}{% endcall %}
 </article>
 {% endcall %}

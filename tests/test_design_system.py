@@ -173,12 +173,32 @@ def test_every_tab_row_is_the_one_tab_bar():
 
 
 def test_every_state_word_is_the_one_state_word():
-    """Issue 149: a state said as a word (Failed, Stuck, a lane) is `state_word` or `lane_tag` from _admin_bits.html,
-    never a hand-made `<span class="state-word …">`, so its look changes in one place. The Deploys pill is its own piece."""
+    """Issue 149: a state said as a word (Failed, Stuck, a lane) is `state_word(key)` (app/states.py) or `lane_tag` from
+    _admin_bits.html, never a hand-made `<span class="state-word …">` or a tone picked by hand, so its look changes in one
+    place. The status bar's two pills are their own piece (the status pill), their tones from the same table."""
     own = {"_admin_bits.html"}
     made = [f"{p.name}:{n}" for p in (Path(__file__).parent.parent / "app" / "templates").rglob("*.html") if p.name not in own
-            for n, line in enumerate(p.read_text().splitlines(), 1) if re.search(r'class="state-word(?! fft-deploys-pill)', line)]
-    assert not made, f"Use state_word(word, tone) or lane_tag(key, said) from _admin_bits.html: {made}"
+            for n, line in enumerate(p.read_text().splitlines(), 1) if re.search(r'class="state-word(?! fft-deploys-pill)|\bsw-(ready|ask|failed|passed|claude|quiet|working)\b', line)]
+    assert not made, f"Use state_word(key) (app/states.py) or lane_tag(key, said) from _admin_bits.html: {made}"
+
+
+def test_one_table_of_states_and_its_seven_tones():
+    """Brett's pick 13A (docs/mockups/workshop-inventory/, Dec 1): one key table, one pill, few short words. Every state
+    has one of the seven tones, each tone has its colour in app.css, and every key a template names is in the table (an
+    unknown key would show itself, quietly)."""
+    from app import states
+
+    css = (Path(__file__).parent.parent / "app" / "static" / "app.css").read_text()
+    assert {t for _, t in states.STATES.values()} <= set(states.TONES)
+    assert all(re.search(rf"\.sw-{t}\b[^{{]*\{{", css) for t in states.TONES), "a tone without its colour"
+    named = set()
+    for p in TEMPLATES.rglob("*.html"):
+        text = p.read_text()
+        named |= set(re.findall(r'state_(?:word|line|tone|said)\("([^"]+)"', text))
+        named |= {k + ":" for k in re.findall(r'state_(?:word|line|tone|said)\("([a-z]+):" ~', text)}
+    kinds = {k.split(":")[0] + ":" for k in states.STATES if ":" in k}
+    unknown = sorted(k for k in named if (k not in kinds if k.endswith(":") else k not in states.STATES))
+    assert not unknown, f"Not in app/states.py: {unknown}"
 
 
 def test_workshop_and_your_notes_build_their_fields_from_the_one_field():

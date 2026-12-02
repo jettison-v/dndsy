@@ -208,11 +208,11 @@ def test_round_one_overview_backups_usage_and_rule_books(monkeypatch, db):
     ov = admin.get("/manage/askdnd").text
     heads = [h.split("</h2>")[0] for h in ov.split('data-ov-head')[1:]]
     assert [h.split(">", 1)[1] for h in heads] == ["Workshop", "General", "People", "Tuning"]
-    assert 'data-card="backups" data-tone="bad"' in ov and "No backup for 3 nights" in ov
-    assert 'data-card="usage" data-tone="warn"' in ov and "No monthly limit set" in ov
+    assert 'data-card="backups" data-state="trouble"' in ov and "No backup for 3 nights" in ov
+    assert 'data-card="usage" data-state="needs you"' in ov and "No monthly limit set" in ov
     for key in ("feedback", "roadmap", "work", "books", "features", "askdnd-history", "dice"):  # (every card a state: OV2 B)
         card = ov.split(f'data-card="{key}"')[1].split("</a>")[0]
-        assert 'class="ov-state' in card, key
+        assert 'data-ov-says' in card, key
     bk = admin.get("/manage/backups").text
     assert 'data-needs="backup-attention"' in bk and "3 nights missed" in bk and "4.8 MB" in bk and "10,682" in bk
     assert "v2/backups/" not in bk and 'id="books"' not in bk and 'action="/manage/backups/import"' not in bk  # (the form opens on demand)

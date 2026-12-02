@@ -3,7 +3,7 @@
    where it went (an issue under its feature, a fix made in the run, a pick in For you), what it didn't cover, and its
    numbers run by run. Words here are Claude's report, never anyone's writing. On the one window. #}
 {% from "_window.html" import window %}
-{% from "_admin_bits.html" import state_word, facts %}
+{% from "_admin_bits.html" import facts %}
 {% set n = run.result.numbers or {} %}
 {% set i = run.inputs %}
 {% set w_foot %}<button class="btn link peek-close" type="button">Close</button>{% endset %}
@@ -28,7 +28,7 @@
   {% set live = tidy.changes | rejectattr("undone") | list %}
   <div class="table-scroll"><table class="dtable fft-table" data-tidy-changes>
     <thead><tr><th>Changed</th><th>Why</th><th class="dt-w3">{% if live %}<form method="post" action="/manage/work/reviews/runs/{{ run.id }}/undo" class="inline" data-confirm="Undo all {{ live | length }}? Each goes back as it was."><button class="btn small" type="submit" data-do="tidy-undo-all">Undo all</button></form>{% endif %}</th></tr></thead>
-    <tbody>{% for c in tidy.changes %}<tr data-tidy-change="{{ c.id }}"><td>{{ state_word(c.said, "quiet" if c.undone else "passed") }} {% if c.ref[:1] in ("i", "q", "c") %}<a class="link-plain" href="/manage/item/{{ c.ref }}" data-panel-url="/manage/item/{{ c.ref }}">{{ c.ref | upper }}</a>{% else %}<b>{{ c.ref | upper }}</b>{% endif %}{% if c.into %} into {{ c.into | upper }}{% endif %}</td><td class="dt-wrap">{{ c.why }}</td>
+    <tbody>{% for c in tidy.changes %}<tr data-tidy-change="{{ c.id }}"><td>{{ state_word("undone" if c.undone else "tidy:" ~ c.act, c.said if c.undone else none) }} {% if c.ref[:1] in ("i", "q", "c") %}<a class="link-plain" href="/manage/item/{{ c.ref }}" data-panel-url="/manage/item/{{ c.ref }}">{{ c.ref | upper }}</a>{% else %}<b>{{ c.ref | upper }}</b>{% endif %}{% if c.into %} into {{ c.into | upper }}{% endif %}</td><td class="dt-wrap">{{ c.why }}</td>
       <td>{% if c.undone %}<span class="note">Undone</span>{% else %}<form method="post" action="/manage/work/reviews/runs/{{ run.id }}/undo" class="inline"><input type="hidden" name="change" value="{{ c.id }}"><button class="btn small" type="submit" data-do="tidy-undo">Undo</button></form>{% endif %}</td></tr>
     {% else %}<tr><td colspan="3" class="note">Nothing changed.</td></tr>{% endfor %}</tbody></table></div>
   {% if tidy.proposals %}<p class="note" data-tidy-proposals="{{ tidy.proposals | length }}">{{ tidy.proposals | length }} proposed for you: <a href="/manage/for-you">in For you</a></p>{% endif %}
@@ -39,5 +39,5 @@
     <thead><tr><th>Run</th><th class="num dt-w1">Found</th><th class="num dt-w1">Fixed</th><th class="num dt-w1">Still open</th></tr></thead>
     <tbody>{% for o in over_time %}<tr{% if o.id == run.id %} class="sel"{% endif %}><td>{{ when(o.at) }}</td><td class="num">{{ o.found }}</td><td class="num">{{ o.fixed }}</td><td class="num">{{ o.open }}</td></tr>{% endfor %}</tbody></table></div>
   <p class="note">Finding fewer each run is the point. Three runs in a row with nothing found brings it up in Look back at how we work, to run less often.</p>{% endif %}
-  {% else %}<p>{{ state_word(run.state | capitalize, "quiet") }} {{ run.why or "It didn't finish." }}</p>{% endif %}
+  {% else %}<p>{{ state_word("run:" ~ run.state) }} {{ run.why or "It didn't finish." }}</p>{% endif %}
 {% endcall %}

@@ -22,7 +22,7 @@
          data-name="{{ (e.title ~ ' ' ~ r.word ~ ' ' ~ (e.status or '') ~ ' ' ~ r.line ~ ' ' ~ (e.what or '')) | lower }}"
          data-modal-url="/manage/documents/{{ e.id }}?part=1" data-modal-size="full" tabindex="0">
         <td class="dt-title"><a class="link-plain" href="/manage/documents/{{ e.id }}">{{ e.title }}</a></td>
-        <td>{{ state_tag(r.state) }}</td>
+        <td>{{ state_word(r.state) }}</td>
         <td class="note">{{ e.date }}</td>
         <td class="note dt-wrap" title="{{ e.what }}">{{ r.line }}</td>
       </tr>

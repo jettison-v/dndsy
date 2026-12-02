@@ -92,14 +92,13 @@ def rows(db: Session, tab: str, chip: str = "", area: int = 0) -> list[dict]:
     out = []
     if tab == "approve":
         for n in db.scalars(select(FftNote).where(FftNote.state == "waiting").order_by(FftNote.id)):
-            word, tone = views.turn_pill("yours")
-            out.append({"key": f"n{n.id}", "title": views.title_of(n.text), "word": word, "tone": tone,
+            word, key = views.turn_pill("yours")
+            out.append({"key": f"n{n.id}", "title": views.title_of(n.text), "word": word, "state": key,
                         "sub": f"{n.first_name} · {views.KIND_SAID.get(n.kind, '').lower()}" + (" · from staging" if n.staging else "")})
         return out
     if tab == "ideas":
         for d in db.scalars(select(FftIdea).where(FftIdea.state != "declined").order_by(FftIdea.id.desc())):
-            word, tone = idea_word(d)
-            out.append({"key": f"d{d.id}", "title": d.title, "word": word, "tone": tone, "sub": ""})
+            out.append({"key": f"d{d.id}", "title": d.title, "word": None, "state": idea_state(d), "sub": ""})
         return out
     q = _issue_q(tab).order_by(FftIssue.id.desc())
     if area:
@@ -122,7 +121,7 @@ def rows(db: Session, tab: str, chip: str = "", area: int = 0) -> list[dict]:
         if kept > 300:
             break
         turn, name = views.issue_turn(db, i)
-        word, tone = views.turn_pill(turn, name)
+        word, key = views.turn_pill(turn, name)
         bits = [views.ISSUE_WORD[i.state] if i.state != "closed" else views.CLOSED_WORD.get(i.close_reason or "", "Closed")]
         if i.reopened and i.state != "closed":
             bits.append("came back")
@@ -133,27 +132,26 @@ def rows(db: Session, tab: str, chip: str = "", area: int = 0) -> list[dict]:
             bits.append(", ".join(who))
         else:  # (where it came from, when no one's note did: R10's slice 5)
             bits.append(rules.SOURCE_FROM[rules.source_of(i, bool(notes))])
-        out.append({"key": f"i{i.id}", "title": i.title, "word": word, "tone": tone, "sub": " · ".join(bits), "kind": i.kind,
+        out.append({"key": f"i{i.id}", "title": i.title, "word": word, "state": key, "sub": " · ".join(bits), "kind": i.kind,
                     "pa": f.area if f else "", "feature": f.key if f else ""})
     if tab == "open" and not chip and not area:  # (a question sent for Claude to answer, waiting: Claude's; issue 27)
         for n in db.scalars(select(FftNote).where(FftNote.state == "filed", FftNote.filed_as == "question").order_by(FftNote.id)):
-            word, tone = views.turn_pill("claude")
-            out.append({"key": f"n{n.id}", "title": views.title_of(n.text), "word": word, "tone": tone,
+            word, key = views.turn_pill("claude")
+            out.append({"key": f"n{n.id}", "title": views.title_of(n.text), "word": word, "state": key,
                         "sub": f"A question · {n.first_name}", "loose": "questions"})
     if tab == "closed" and not chip and not area:  # (notes decided without an issue: declined, or a question answered)
         for n in db.scalars(select(FftNote).where(or_(FftNote.state == "declined", FftNote.filed_as == "answered")).order_by(FftNote.id.desc()).limit(200)):
-            word, tone = views.turn_pill("closed")
             out.append({"key": f"n{n.id}", "title": views.title_of(n.text), "word": "Answered" if n.filed_as == "answered" else "Declined",
-                        "tone": tone, "sub": f"{n.first_name} · {views.KIND_SAID.get(n.kind, '').lower()}", "loose": "notes"})
+                        "state": "turn:closed", "sub": f"{n.first_name} · {views.KIND_SAID.get(n.kind, '').lower()}", "loose": "notes"})
     return out
 
 
 LOOSE = {"questions": "Questions for Claude", "notes": "Notes decided"}  # (rows that are notes, not issues: their group)
 
 
-def idea_word(d: FftIdea) -> tuple[str, str]:
-    """An idea's state as a word and its tone (its row, and Where it stands in the reader)."""
-    return {"roadmap": ("On the Roadmap", "claude"), "shipped": ("Built", "quiet"), "declined": ("Declined", "quiet")}.get(d.state, ("New idea", "ask"))
+def idea_state(d: FftIdea) -> str:
+    """An idea's state, as its key in app/states.py (its row, and Where it stands in the reader)."""
+    return f"idea:{d.state}" if d.state in ("roadmap", "shipped", "declined") else "idea:new"
 
 
 IDEA_SAYS = {"roadmap": "On the Roadmap: it waits its turn there.", "shipped": "Built: it's in askdnd.", "declined": "Not taken up: its senders read why.",
@@ -308,7 +306,7 @@ def picked_of(db: Session, key: str, viewer_id: int | None) -> dict | None:
         mark_seen(db, viewer_id, issue)  # (drawn with what's new marked, then it's seen)
         return picked
     if kind == "d" and (idea := db.get(FftIdea, ident)):
-        return {"kind": "idea", "d": idea, "word": idea_word(idea), "says": IDEA_SAYS.get(idea.state, ""), "notes": [note_view(db, x, viewer_id) for x in db.scalars(select(FftNote).where(FftNote.idea_id == idea.id))]}
+        return {"kind": "idea", "d": idea, "state": idea_state(idea), "says": IDEA_SAYS.get(idea.state, ""), "notes": [note_view(db, x, viewer_id) for x in db.scalars(select(FftNote).where(FftNote.idea_id == idea.id))]}
     return None
 
 

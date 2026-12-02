@@ -20,7 +20,7 @@
         <tr data-item="{{ i.key }}" data-modal-url="{{ cbase }}/dm/items/{{ i.key }}?part=1" data-modal-size="large" tabindex="0">
           <td class="dt-title"><b>{{ i.name }}</b><span class="dt-why">{{ i.data.category or "Wondrous Item" }} · {{ (i.data.rarity or "") | lower }}{% if i.data.attunement %} · attunement{% endif %}{% if i.who %} · {{ i.who | join(", ") }} {{ "has" if i.who | length == 1 else "have" }} it{% else %} · no one has it yet{% endif %}</span></td>
           <td class="dt-wrap">{% if i.says %}<span class="note dm-says">{% for x in i.says %}<span data-say="{{ x.kind }}">{% if x.name %}{{ x.name }}: {% endif %}<span data-said>{{ x.said }}</span></span>{{ " · " if not loop.last }}{% endfor %}</span>{% else %}<span class="note">Nothing set for play yet: its words only.</span>{% endif %}</td>
-          <td class="end">{{ state_tag("in play" if i.who else "unused") }}</td>
+          <td class="end">{{ state_word("in play" if i.who else "unused") }}</td>
         </tr>
         {% endfor %}
     {% endcall %}

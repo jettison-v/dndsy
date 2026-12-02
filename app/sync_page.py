@@ -153,17 +153,17 @@ def needs(db: Session, now: datetime | None = None) -> dict | None:
         + ([f"{late} change{'s' if late != 1 else ''} waiting over 10 minutes"] if late else [])
     if not parts:
         return None
-    return {"word": "Failed" if failed or stuck else "Waiting", "tone": "broken" if failed or stuck else "you",
+    return {"word": "Failed" if failed or stuck else "Waiting", "tone": "failed" if failed or stuck else "ask",
             "says": "; ".join(parts) + ". Open one for what happened, then Retry it."}
 
 
 def card_state(db: Session) -> tuple[str, str]:
-    """Overview's Sync card: (words, ok | warn | bad)."""
+    """Overview's Sync card: (words, its state: "" when all is well, else "needs you" or "trouble", app/states.py's keys)."""
     n = needs(db)
     if n:
-        return n["says"].split(".")[0].capitalize(), "bad" if n["tone"] == "broken" else "warn"
+        return n["says"].split(".")[0].capitalize(), "trouble" if n["tone"] == "failed" else "needs you"
     c = jobs.counts(db)
-    return (f"{c.get('queued', 0) + c.get('running', 0)} under way" if c.get("queued") or c.get("running") else "Nothing waiting"), "ok"
+    return (f"{c.get('queued', 0) + c.get('running', 0)} under way" if c.get("queued") or c.get("running") else "Nothing waiting"), ""
 
 
 def story(db: Session, key: str) -> dict | None:
@@ -180,19 +180,19 @@ def story(db: Session, key: str) -> dict | None:
             return None
         read = r.kind == sheet_reads.KIND
         why = _why(read, r.priority, r.requested_by)
-        steps = [{"at": r.created_at, "tone": "going", "words": "Asked" + (f": {why}" if why else "")}]
+        steps = [{"at": r.created_at, "tone": "ready", "words": "Asked" + (f": {why}" if why else "")}]
         for s in r.story or []:
             if s.get("did"):
-                steps.append({"at": s.get("at"), "tone": "you", "words": f"{'Retried' if s['did'] == 'retry' else 'Cancelled'} by {s.get('by') or 'someone'}"})
+                steps.append({"at": s.get("at"), "tone": "ask", "words": f"{'Retried' if s['did'] == 'retry' else 'Cancelled'} by {s.get('by') or 'someone'}"})
             else:
                 ended = s.get("ended", "")
-                steps.append({"at": s.get("at"), "tone": "done" if ended == "done" else "broken" if ended in ("again", "failed") else "quiet",
+                steps.append({"at": s.get("at"), "tone": "passed" if ended == "done" else "failed" if ended in ("again", "failed") else "quiet",
                               "words": f"Try {s.get('n')}: {TRIED.get(ended, ended)}" + (f" after {s.get('took')} s" if s.get("took") else ""),
                               "error": s.get("error") or ""})
         if r.state == "running":
             steps.append({"at": r.started_at, "tone": "working", "words": f"Try {r.attempts}: running now"})
         elif r.state == "queued" and r.error:
-            steps.append({"at": r.run_at, "tone": "you", "words": "Next try at this time"})
+            steps.append({"at": r.run_at, "tone": "ask", "words": "Next try at this time"})
         return {"key": key, "title": f"{r.character or 'A character'} · Read the sheet" if read else f"{_session(r.session)} · {drafts_step(r.kind)}",
                 "kind": "read" if read else "draft", "state": JOB_STATE.get(r.state, r.state), "error": r.error,
                 "facts": [("Asked", r.created_at), ("Tries", f"{r.attempts} of {r.max_attempts}"), ("Took", _took(r.started_at, r.finished_at))],
@@ -204,20 +204,20 @@ def story(db: Session, key: str) -> dict | None:
         if it is None:
             return None
         ch = db.get(Character, it.character_id)
-        steps = [{"at": it.created_at, "tone": "going", "words": "Asked" + (", made through the DM" if (it.data or {}).get("by") == "dm" else "")}]
+        steps = [{"at": it.created_at, "tone": "ready", "words": "Asked" + (", made through the DM" if (it.data or {}).get("by") == "dm" else "")}]
         for b in db.scalars(select(BridgeBatch).where(BridgeBatch.character_id == it.character_id, BridgeBatch.created_at >= it.created_at - timedelta(seconds=5))
                             .order_by(BridgeBatch.id)):
             if it.id not in (b.intents or []):
                 continue
-            steps.append({"at": b.created_at, "tone": "done" if b.state == "done" else "broken" if b.state == "stopped" else "going",
+            steps.append({"at": b.created_at, "tone": "passed" if b.state == "done" else "failed" if b.state == "stopped" else "ready",
                           "words": f"Sent to D&D Beyond{f', {b.attempts} tries' if (b.attempts or 1) > 1 else ''}: "
                                    + {"done": "made, and read back as asked", "stopped": "stopped", "replanned": "D&D Beyond changed meanwhile: worked out again",
                                       "sending": "on its way", "ready": "waiting to go again"}.get(b.state, b.state),
                           "error": b.error or ""})
         for s in (it.data or {}).get("sync") or []:
-            steps.append({"at": s.get("at"), "tone": "you", "words": f"{'Retried' if s.get('did') == 'retry' else 'Cancelled'} by {s.get('by') or 'someone'}"})
+            steps.append({"at": s.get("at"), "tone": "ask", "words": f"{'Retried' if s.get('did') == 'retry' else 'Cancelled'} by {s.get('by') or 'someone'}"})
         if it.state == "not_yet":
-            steps.append({"at": it.updated_at, "tone": "you", "words": "Not made yet: the sheet shows Not yet, and the player decides on D&D Beyond", "error": it.error})
+            steps.append({"at": it.updated_at, "tone": "ask", "words": "Not made yet: the sheet shows Not yet, and the player decides on D&D Beyond", "error": it.error})
         return {"key": key, "title": f"{ch.name if ch else 'A character'} · {it.label}", "kind": "change",
                 "state": CHANGE_STATE.get(it.state, it.state), "error": it.error,
                 "facts": [("Asked", it.created_at), ("Last change", it.updated_at)],

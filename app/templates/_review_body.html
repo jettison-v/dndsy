@@ -7,7 +7,7 @@
 <div id="review" {% if drafting %}hx-get="{{ cbase }}/manage/sessions/{{ s.id }}/body" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
   <div class="title-row">
     <h1>{{ ("Session " ~ s.number) if s.number is not none else label }}{% if s.title %}: {{ s.title }}{% endif %}</h1>
-    {{ state_tag(status) }}
+    {{ state_word(status) }}
   </div>
   <p class="subtitle">{% if s.played_on %}Played {{ s.played_on.strftime("%b %-d, %Y") }} · {% endif %}{{ {"transcript": "from a transcript", "account": "written up from memory", "manual": "written by hand"}.get(s.source, "from the campaign notes") }} · only the DM, reviewers and admins see this page</p>
 
@@ -96,7 +96,7 @@
             <p class="item-title">{{ c.before }}</p>
             {% if c.note %}<p class="note byline">{{ c.asked_by or "You" }}: {{ c.note }}</p>{% endif %}
             <div class="row" id="{{ wid }}-buttons">
-              <span class="tag draft">Waiting</span>
+              {{ state_word("queued") }}
               <button type="button" class="btn link" data-show="{{ wid }}-form" data-hide="{{ wid }}-buttons">Record their answer</button>
               <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/reopen" {{ hx | safe }}><input type="hidden" name="q" value="{{ c.before }}"><button type="submit" class="btn link">Stop waiting</button></form>
             </div>
@@ -112,7 +112,7 @@
         {% endfor %}
 
         {% if done_questions %}
-        <details class="done"><summary>Done ({{ done_questions | length }})</summary>
+        <details class="done"><summary>Done{{ count_pill(done_questions | length) }}</summary>
           {% for c in done_questions %}{% set did = "dq" ~ loop.index %}
           <div class="item">
             <p class="item-title" {% if c.kind == "skip" %}style="color:var(--muted)"{% endif %}>{{ c.before }}</p>
@@ -449,7 +449,7 @@
     </aside>
   </div>
   {% if latest %}<div class="mobile-bar">
-    <span class="tag {{ {'draft': 'draft', 'published': 'published', 'edited': 'edited'}.get(status, '') }}">{{ {'draft': 'Draft', 'published': 'Published', 'edited': 'Edited'}.get(status, '') }}</span>
+    {% if status in ("draft", "published", "edited") %}{{ state_word(status) }}{% endif %}
     {% include "_publish_button.html" %}
   </div>{% endif %}
   {% endif %}

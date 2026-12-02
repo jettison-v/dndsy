@@ -7,7 +7,7 @@ from pathlib import Path
 
 FFT = Path(__file__).resolve().parent.parent / "app" / "fft"
 PLATFORM = {"app.db", "app.templating", "app.web", "app.config", "app.realtime", "app.files", "app.errors", "app.timing",
-            "app.single", "app.mail"}
+            "app.single", "app.mail", "app.states"}  # (app.states: the design system's one table of states, Dec 1)
 DOOR = {"host.py"}  # (the door itself)
 MOVED_ONCE = {"carry.py"}  # (askdnd's old Feedback and Testing, carried into the tool once by a migration: askdnd's by nature)
 

@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import access, config, documents, review, vtt, web
+from app import access, config, documents, review, states, vtt, web
 from app.auth import (
     _allows,
     can_moderate,
@@ -298,14 +298,15 @@ def overview(request: Request, db: Session = Depends(get_db)):
     camps = list(db.scalars(select(Campaign)))
     fixes = open_count(db)
     state = {
-        # (what needs you is amber, or red when something's broken, where its card sits: Brett's pick OV1 C, Nov 25)
+        # (what needs you is amber, or red when something's broken, where its card sits: Brett's pick OV1 C, Nov 25): each
+        # card's (words, state), its state "" when all is well, else "needs you" or "trouble" (app/states.py's keys, Dec 1)
         "usage": (f"${u['month']:.2f} of ${u['limit']:.2f} this month" if u["limit"] is not None else "No monthly limit set",
-                  "bad" if u["limit_reached"] else "ok" if u["limit"] is not None else "warn"),
-        "backups": (b["text"], "bad" if b["attention"] else "ok"),
+                  "trouble" if u["limit_reached"] else "" if u["limit"] is not None else "needs you"),
+        "backups": (b["text"], "trouble" if b["attention"] else ""),
         "accounts": ((f"{_plural(sum(1 for p in people if p in (access.MEMBER, access.ADMIN)), 'person', 'people')}, "
                      f"{_plural(sum(1 for p in people if p == access.ADMIN), 'admin')}"), ""),
         "campaigns": (f"{_plural(len(camps), 'campaign')}" + (f", {sum(1 for c in camps if c.is_test)} test" if any(c.is_test for c in camps) else ""), ""),
-        "corrections": (f"{fixes} to build into askdnd" if fixes else "Nothing to build in", "warn" if fixes else "ok"),
+        "corrections": (f"{fixes} to build into askdnd" if fixes else "Nothing to build in", "needs you" if fixes else ""),
         "documents": (_plural(len(documents.library()), "document"), ""),
         "product-areas": (_product_areas(db), ""),
         "for-you": _for_you_state(db, request),
@@ -316,7 +317,7 @@ def overview(request: Request, db: Session = Depends(get_db)):
         from app import ddb_bridge
 
         a = ddb_bridge.awake(db)
-        state["bridge"] = ("Awake" if a["awake"] else "Asleep", "ok" if a["awake"] else "")
+        state["bridge"] = ("Awake" if a["awake"] else "Asleep", "")
         db.commit()
     cards = [p | {"state": state.get(p["key"], ("", ""))} for p in pages_for(user, "/manage/askdnd")
              if p["group"] == ASKDND and p["key"] != "overview"]
@@ -337,7 +338,7 @@ def _more_states(db: Session) -> dict:
     ready_n = db.scalar(select(func.count()).select_from(FftIssue).where(FftIssue.state == "ready")) or 0
     items = list(db.scalars(select(FftItem).where(FftItem.section.in_(("now", "next")), FftItem.standing.is_(False))))
     scope_waits = len(rules.scope_asked(db))  # (a scope that asks for his OK)
-    mode = {"available": "Deploys: After my local try", "independent": "Deploys: When tests pass", "frozen": "Deploys: Paused"}[rules.mode_of(db)]
+    mode = "Deploys: " + states.word("deploys:" + rules.mode_of(db))
     week = datetime.now(UTC) - timedelta(days=7)
     from app import usage as feature_use
 
@@ -346,8 +347,8 @@ def _more_states(db: Session) -> dict:
     return {
         "feedback": (_plural(open_n, "issue") + " open" + (f" · {ready_n} ready to try" if ready_n else ""), ""),
         "roadmap": (f"{sum(1 for it in items if it.section == 'now')} now · {sum(1 for it in items if it.section == 'next')} next"
-                    + (f" · {_plural(scope_waits, 'scope')} wait on you" if scope_waits else ""), "warn" if scope_waits else ""),
-        "work": (mode, "warn" if mode.endswith("Paused") else ""),
+                    + (f" · {_plural(scope_waits, 'scope')} wait on you" if scope_waits else ""), "needs you" if scope_waits else ""),
+        "work": (mode, "needs you" if mode.endswith("Paused") else ""),
         "features": (f"{_plural(used, 'feature')} used this week", ""),
         "askdnd-history": (f"Last change {_ago(last)}" if last else "No changes yet", ""),
         "dice": ("askdnd's own timings" if dice.tuning_from(db) == dice.clean_tuning({}) else "Tuned for everyone", ""),
@@ -362,7 +363,7 @@ def _books_state(db: Session) -> tuple[str, str]:
     have = books.counts(db)
     loaded = [k for k in have if sum(have[k].values())]
     n = sum(sum(v.values()) for v in have.values())
-    return (f"{len(loaded)} of {len(books.BOOKS)} books · {n:,} entries" if loaded else "No books loaded yet", "" if loaded else "warn")
+    return (f"{len(loaded)} of {len(books.BOOKS)} books · {n:,} entries" if loaded else "No books loaded yet", "" if loaded else "needs you")
 
 
 def _for_you_state(db: Session, request: Request) -> tuple[str, str]:
@@ -371,7 +372,7 @@ def _for_you_state(db: Session, request: Request) -> tuple[str, str]:
     from app.fft import testing_page
 
     s = testing_page.your_turn(db, testing_page.device_of(request))
-    return (f"{s["n"]} waiting on you: {s["line"]}", "warn") if s["n"] else ("Nothing waiting on you", "ok")
+    return (f"{s["n"]} waiting on you: {s["line"]}", "needs you") if s["n"] else ("Nothing waiting on you", "")
 
 
 # ------------------------------------------------------------------ old addresses (Manage layout, 2026-10-23)

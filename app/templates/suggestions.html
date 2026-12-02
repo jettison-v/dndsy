@@ -22,7 +22,7 @@
   <section class="section" id="reviews">
     <h2 class="plabel">Sessions to review{{ count_pill(reviews | length) }}</h2>
     <ul class="records">{% for r in reviews %}
-      <li class="record" data-review="{{ r.s.id }}"><span class="record-main"><b>{{ r.label }}{% if r.s.title %}: {{ r.s.title }}{% endif %}</b> {{ state_tag(r.status) }}
+      <li class="record" data-review="{{ r.s.id }}"><span class="record-main"><b>{{ r.label }}{% if r.s.title %}: {{ r.s.title }}{% endif %}</b> {{ state_word(r.status) }}
         <span class="note">A recap to review, with its key moments, Claude's questions and suggested updates</span></span>
         <span class="record-actions"><a class="btn small{{ ' primary' if loop.first }}" href="{{ cbase }}/manage/sessions/{{ r.s.id }}">Review it</a></span></li>{% endfor %}</ul>
   </section>

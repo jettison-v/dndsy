@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Table · Backstage · askdnd{% endblock %}
+{% from "_lists.html" import count_pill %}
 {% block content %}
 {% from "_admin_bits.html" import more_menu %}
 <main class="page manage-page">
@@ -91,7 +92,7 @@
         <div class="row"><button class="btn primary" type="submit">Add test copies</button></div>
       </form>
     </details>{% endif %}
-    {% if left %}<details class="fold"><summary>Left the table ({{ left | length }})</summary>
+    {% if left %}<details class="fold"><summary>Left the table{{ count_pill(left | length) }}</summary>
       <ul class="records">{% for g in left %}<li class="record"><span class="record-main"><b>{{ g.name }}</b><span class="note">{{ "Person" if g.kind == "person" else "Character" }} · left {{ g.on }}</span></span>
         {% if can_change %}<span class="record-actions"><form method="post" action="{{ cbase }}/manage/table/{{ 'people/back' if g.kind == 'person' else 'characters/' ~ g.id ~ '/back' }}" class="inline">{% if g.kind == "person" %}<input type="hidden" name="email" value="{{ g.email }}"><input type="hidden" name="role" value="{{ g.role }}">{% endif %}<button class="btn small" type="submit">Bring back</button></form></span>{% endif %}</li>{% endfor %}</ul>
     </details>{% endif %}

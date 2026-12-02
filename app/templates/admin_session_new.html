@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Add session · askdnd{% endblock %}
+{% from "_lists.html" import count_pill %}
 {% block content %}
 {% from "_admin_bits.html" import crumbs %}
 <main class="page manage-page">
@@ -22,7 +23,7 @@
     </form>
   </section>
   {% if sessions %}
-  <details class="section"><summary>Sessions so far ({{ sessions | length }})</summary>
+  <details class="section"><summary>Sessions so far{{ count_pill(sessions | length) }}</summary>
     <ul class="note">{% for x, label in sessions %}<li>{{ label }}{% if x.title %}: {{ x.title }}{% endif %}</li>{% endfor %}</ul>
   </details>
   {% endif %}

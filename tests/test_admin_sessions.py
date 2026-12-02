@@ -101,7 +101,7 @@ def test_answer_skip_reopen_and_redraft_prompt(client, db, monkeypatch):
     s = drafted_session(db)
     r = client.post(f"/manage/sessions/{s.id}/questions/answer", data={"q": "Check the imp count.", "answer": "Two imps.", "remember": "1"}, headers=HX)
     assert '"toast": "Answer saved"' in r.headers["HX-Trigger"]
-    assert 'id="review"' in r.text and "1 to answer" in r.text and "Done (1)" in r.text
+    assert 'id="review"' in r.text and "1 to answer" in r.text and '<summary>Done <span class="count" data-count="1">' in r.text
     assert "1 new answer" in r.text  # redraft prompt
     r = client.post(f"/manage/sessions/{s.id}/questions/skip", data={"q": "Was the potion identified?"}, headers=HX)
     assert "All questions handled" in r.text and "Skipped" in r.text

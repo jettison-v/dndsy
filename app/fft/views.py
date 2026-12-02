@@ -8,7 +8,7 @@ from markupsafe import Markup
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import config
+from app import config, states
 from app.fft import host, rules, taxonomy
 from app.fft.models import (
     FftArea,
@@ -28,18 +28,15 @@ from app.fft.models import (
 
 KIND_SAID = {"problem": "A problem", "idea": "An idea", "question": "A question"}  # (in the window, nothing picked first)
 KIND_ASK = {"problem": "What's wrong?", "idea": "What would be better?", "question": "What would you like to know?"}
-TONE = {"yours": "ask", "claude": "claude", "player": "ready", "closed": "quiet"}  # (state_word's tones: _admin_bits.html)
-ISSUE_WORD = {"to_fix": "To fix", "fixing": "Fixing", "asks": "Claude asks", "merge_ok": "Your OK to merge",
-              "ready": "Ready to try", "closed": "Closed"}
-CLOSED_WORD = {"works": "Works now", "wont": "Won't do", "same": "Same as another", "cant_repro": "Can't reproduce",
-               "withdrawn": "Withdrawn"}
+ISSUE_WORD = states.words("issue")  # (each word and its colour: app/states.py, the one table)
+CLOSED_WORD = states.words("closed")
 LISTENING = timedelta(minutes=3)  # a listener heard this recently: a session is listening
 
 
 def turn_pill(turn: str, name: str = "") -> tuple[str, str]:
-    """(word, tone) for whose turn it is."""
-    word = {"yours": "Yours", "claude": "Claude's", "closed": "Closed"}.get(turn) or (f"{name}'s" if name else "A player's")
-    return word, TONE.get(turn, "ready")
+    """(word, state key) for whose turn it is: the key's word and colour from app/states.py, a player's word their name's."""
+    key = f"turn:{turn}" if turn in ("yours", "claude", "closed") else "turn:player"
+    return (f"{name}'s" if name and key == "turn:player" else states.word(key)), key
 
 
 def title_of(text: str, most: int = 90) -> str:
@@ -94,9 +91,7 @@ def first_name_of(db: Session, user_id: int | None) -> str:
     return ((u.name or "").split(" ")[0] if u else "") or "A player"
 
 
-CHECK_WORD = {"to_try": "To try", "again": "To try again", "later": "Later", "asks": "Claude asks", "failed": "Failed",
-              "fixing": "Being fixed", "wrong": "Being rewritten", "blocked": "Blocked", "preflight": "Claude tries it first", "deploying": "Waits for its deploy",
-              "passed": "Passed", "retired": "Retired"}  # (where a check stands, in words: `rules.check_state`)
+CHECK_WORD = states.words("check")  # (where a check stands, in words: `rules.check_state`; app/states.py)
 
 
 def check_word(st: dict) -> str:
@@ -161,13 +156,13 @@ _FETCH = object()  # (not given: sender_says looks it up itself)
 
 
 def sender_says(db: Session, note: FftNote, me_id: int | None, issue=_FETCH, idea=_FETCH, parts=_FETCH) -> dict:
-    """What a note's sender reads on Notes you sent: {turn, word, tone, sentence, open}. Never another sender's words,
+    """What a note's sender reads on Notes you sent: {turn, word, state, sentence, open} (state: its key in app/states.py). Never another sender's words,
     the issue's title or anything only an admin sees (R2). `issue` and `idea` may be given, already read (`markers`, for
     many notes at once). A line to them is a new reply, never "asked you something": a line isn't marked a question,
     and its words don't decide (Brett's round, Nov 18, issue 32 on askdnd.ai)."""
     def out(turn, sentence, open_=True, word=None):
-        w, tone = turn_pill(turn)
-        return {"turn": turn, "word": word or w, "tone": tone, "sentence": sentence, "open": open_}
+        w, key = turn_pill(turn)
+        return {"turn": turn, "word": word or w, "state": key, "sentence": sentence, "open": open_}
 
     if note.state == "waiting":
         return out("player", "An admin reads it first, then Claude.", word="With an admin")
@@ -202,7 +197,7 @@ def sender_says(db: Session, note: FftNote, me_id: int | None, issue=_FETCH, ide
             said = out("claude", f"Split into {len(each)} parts: {len(each) - left} done, {left} being fixed.")
         else:
             said = out("closed", f"Split into {len(each)} parts, all closed.", open_=False)
-        return said | {"parts": [{"word": w or turn_pill(t)[0], "tone": turn_pill(t)[1], "sentence": s, "open": o} for t, s, w, o in each]}
+        return said | {"parts": [{"word": w or turn_pill(t)[0], "state": turn_pill(t)[1], "sentence": s, "open": o} for t, s, w, o in each]}
     turn, sentence, word, open_ = _one_issue(issue, me_id)
     return out(turn, sentence, open_, word)
 

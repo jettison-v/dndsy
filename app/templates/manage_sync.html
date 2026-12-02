@@ -23,7 +23,7 @@
         <td class="note">{{ r.at | clock }}</td>
         <td>{{ r.who }}</td>
         <td class="dt-title"><span class="sync-dir" aria-hidden="true">{{ r.dir }}</span> {{ r.what }}{% if r.why %} <span class="note">· {{ r.why }}</span>{% endif %}</td>
-        <td>{{ state_tag(r.state) }}{% if r.late %} <span class="note">over 10 min</span>{% endif %}</td>
+        <td>{{ state_word(r.state) }}{% if r.late %} <span class="note">over 10 min</span>{% endif %}</td>
         <td class="note">{{ r.tries }}</td>
         <td class="note">{{ r.took or "—" }}</td>
       </tr>

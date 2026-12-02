@@ -46,8 +46,8 @@
       {% else %}
       <tr>
         <td class="dt-title"><a href="{{ cbase }}/manage/sessions/{{ r.s.id }}">{{ r.label }}</a>{% if r.s.title %}<span class="dt-why">{{ r.s.title }}</span>{% endif %}</td>
-        <td>{{ state_tag(r.status) }}</td>
-        <td class="note num" data-label="Cost">{% if r.last_run %}{% if r.last_run.status == "error" %}<span class="tag error">Failed</span>{% elif r.last_run.status == "done" %}{{ r.last_run.cost_usd | money }}{% endif %}{% endif %}</td>
+        <td>{{ state_word(r.status) }}</td>
+        <td class="note num" data-label="Cost">{% if r.last_run %}{% if r.last_run.status == "error" %}{{ state_word("failed") }}{% elif r.last_run.status == "done" %}{{ r.last_run.cost_usd | money }}{% endif %}{% endif %}</td>
         <td class="end">
           {% if r.has_notes and r.status == "no draft" and not running %}
           <form method="post" action="{{ cbase }}/manage/sessions/draft"><input type="hidden" name="session_ids" value="{{ r.s.id }}"><button type="submit" class="btn" data-busy="Starting…">Draft from notes</button></form>

@@ -462,6 +462,11 @@ h3 { font-size: var(--fs-md); font-weight: 600; margin: 1.4em 0 .5em; }
          font-variant-numeric: tabular-nums; text-transform: none; vertical-align: .08em; white-space: nowrap; }
 a .count, h3.divider .count { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
 .tabbar :is([aria-selected=true], a[aria-current]) .count { background: var(--blue-soft); color: var(--text-strong); }
+/* On Backstage a count on a small label or a group row reads "· N" in its words, the pill kept for titles and tabs
+   (Brett's pick 12A on docs/mockups/workshop-inventory/, Dec 1): the same count_pill, one marker, two looks by where it is */
+body[data-backstage] :is(.rd-sec-h, .group-label, tr.dt-group > td, .ls-grouphead, :is(details.fold, details.section, details.done) > summary, .tbx-fin) .count {
+  display: inline; min-width: 0; height: auto; padding: 0; background: none; color: var(--muted); font-size: inherit; font-weight: inherit; vertical-align: baseline; }
+body[data-backstage] :is(.rd-sec-h, .group-label, tr.dt-group > td, .ls-grouphead, :is(details.fold, details.section, details.done) > summary, .tbx-fin) .count::before { content: "· "; }
 .muted { color: var(--muted); }
 .note { color: var(--muted); font-size: var(--fs-sm); }
 
@@ -477,14 +482,9 @@ a .count, h3.divider .count { background: color-mix(in srgb, currentColor 16%, t
 .tag { display: inline-block; font-size: var(--fs-xs); font-weight: 600; padding: 0 8px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); white-space: nowrap; line-height: 1.6; }
 .tag.draft { background: var(--amber-soft); color: var(--amber); }
 .tag.published, .tag.done { background: var(--green-soft); color: var(--green); }
-.tag.edited, .tag.new, .tag.working { background: var(--blue-soft); color: var(--blue); }
-/* Drafting… (feedback 32): a bar sweeping under the word while Claude works; the page updates by itself when it's done */
-.tag.working { position: relative; overflow: hidden; }
-.tag.working::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 40%; background: var(--blue); border-radius: var(--r-pill); animation: working-sweep 1.4s ease-in-out infinite; }
+.tag.edited, .tag.new { background: var(--blue-soft); color: var(--blue); }
 @keyframes working-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-@media (prefers-reduced-motion: reduce) { .tag.working::after { animation: none; width: 100%; opacity: .5; } }
 .ls-which { margin: 0; font-size: var(--fs-xs); }
-.tag.error { background: var(--red-soft); color: var(--link); }
 
 /* Buttons and forms */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); border: 1px solid var(--line); background: var(--surface-2); color: var(--text); border-radius: var(--r-md); padding: 0 var(--sp-4); font-size: var(--fs-sm); font-weight: 500; min-height: var(--control-h); text-decoration: none; line-height: 1.25; white-space: nowrap; }  /* a button's label stays on one line; the row around it wraps instead */
@@ -1747,13 +1747,14 @@ main.manage-page .section:not(.section .section, .section-pair > *, .rm-two > *)
 .tbx[data-table="queue"] tr.wk-top[data-kind="roadmap"] > td:first-child { box-shadow: inset 3px 0 0 var(--kind-roadmap); }
 .bd-top { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }  /* the card's kind and its short mark (P12, R38: Nov 24) */
 abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-nums; }
-.bd-kind { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--kind-upkeep); }
-.bd-kind svg { width: 12px; height: 12px; flex: none; }
-.bd-kind[data-kind-tag="feedback"] { color: var(--kind-feedback); }
-.bd-kind[data-kind-tag="roadmap"] { color: var(--kind-roadmap); }
+/* A kind (_admin_bits.html kind_tag; Workshop's design system, Dec 1): its icon and its word in its colour, never a fill */
+.kind-tag { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--kind-upkeep); white-space: nowrap; vertical-align: baseline; }
+.kind-tag svg { width: 12px; height: 12px; flex: none; }
+.kind-tag[data-kind-tag="feedback"] { color: var(--kind-feedback); }
+.kind-tag[data-kind-tag="roadmap"] { color: var(--kind-roadmap); }
+.kind-tag[data-kind-tag="fix"] { color: var(--red); }
+.kind-tag[data-kind-tag="improvement"] { color: var(--violet); }
 .bd-title { font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
-.bd-stage { font-size: var(--fs-xs); font-weight: 600; color: var(--violet); }
-.bd-card[data-stuck] .bd-stage { color: var(--amber); }
 .bd-sub, .bd-why { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
 .bd-why { color: var(--text); }
 .bd-foot { display: flex; gap: var(--sp-1); align-items: center; flex-wrap: wrap; }
@@ -1860,7 +1861,9 @@ label.rm-opt { position: relative; }
 .rm-ev-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3); align-items: baseline; padding: var(--sp-2) var(--sp-1); border-bottom: 1px solid var(--line-soft); }
 .rm-step-sub { display: block; color: var(--muted); font-size: var(--fs-sm); }
 .rm-box.yours { border-style: dashed; }
-.rm-idtag .dt-id, .rm-idtag { font: 500 0.6em/1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: .02em; color: var(--faint); vertical-align: 0.25em; margin-right: var(--sp-2); }  /* (the ID set apart from the title: Brett, Dec 1) */
+/* An ID (r55, i12, check 76), one look in a title and in a table (Workshop's design system, Dec 1): small, muted, its digits even */
+.dt-id { font-size: var(--fs-sm); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted); }
+h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  /* (set apart from the title: Brett, Dec 1) */
 .rm-info { display: inline-block; position: relative; vertical-align: 0.2em; }
 .rm-info > summary { list-style: none; cursor: pointer; width: 22px; height: 22px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); font: 500 var(--fs-xs)/1 var(--sans); }
 .rm-info > summary::-webkit-details-marker { display: none; }
@@ -1996,7 +1999,6 @@ button.rm-box { cursor: pointer; }
 .dtable td.dt-wrap { white-space: normal; line-height: 1.3; padding-block: var(--sp-2); }  /* (a cell of a few words that may wrap, never cut) */
 .table-scroll > .dtable.dt-wide, .tbx:is([data-table="queue"], [data-table="checks"], [data-table="roadmap"]) .table-scroll > .dtable { min-width: 880px; }  /* (Your order, Checks and the Roadmap: many fixed columns) */
 .dtable :is(td, th).num { text-align: right; }
-.dtable td .dt-id { color: var(--muted); }
 .dtable tbody tr:is([data-open], [data-href]) { cursor: pointer; }
 .dtable tbody tr:is([data-open], [data-href]):hover td { background: var(--row-hover); }
 .dtable tbody tr[aria-current] td { background: var(--selected-bg); }
@@ -2098,8 +2100,7 @@ button.rm-box { cursor: pointer; }
 .doc-comment-where { display: flex; gap: var(--sp-2); align-items: baseline; min-width: 0; }
 .doc-pin-n { flex: none; min-width: 20px; height: 20px; border-radius: var(--r-pin); background: var(--amber); color: var(--bg); font-size: var(--fs-xs); font-weight: 700; line-height: 20px; text-align: center; }
 .doc-comment-bar { margin: 0 0 var(--sp-2); }
-.ov-state { font-size: var(--fs-sm); }
-.ov-state.ok { color: var(--green); } .ov-state.warn { color: var(--amber); } .ov-state.bad { color: var(--link); }
+.ov-says { font-size: var(--fs-sm); }  /* (its state's pill, when it needs you or something's wrong, then its words) */
 /* Overview in the menu's sections (Brett's pick OV1 C, Nov 25): a quiet heading per section; a card that needs you
    amber, one that's broken red, where it sits (the page and the menu one map) */
 /* Manage lists and grids: Needs you, Table, Accounts, Campaigns, Sessions (Manage layout, 2026-10-23) */
@@ -4720,13 +4721,18 @@ body:has(.dice-throw.on) .roll-win:not(:hover) { opacity: .45; }
 .ts-where { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; color: var(--muted); font-size: var(--fs-sm); margin: 0; }
 /* Admin pieces (Readers, Rebuilt: Brett's picks, Nov 17; _admin_bits.html): a state as a word in its colour, the line
    that says what it means, the action bar (one main button, the marks as a small set, ⋯ for the rest), the timeline */
+/* A state (app/states.py state_word: the one table, the one pill; Brett's pick 13A, Dec 1): its word in its tone's colour */
 .state-word { display: inline-block; font-size: var(--fs-xs); font-weight: 700; padding: 3px 8px; border-radius: var(--r-pill); white-space: nowrap; line-height: 1.2; }
-.sw-ready { background: var(--blue-soft); color: var(--blue); }
-.sw-again, .sw-ask { background: var(--amber-soft); color: var(--amber); }
+.sw-ready, .sw-working { background: var(--blue-soft); color: var(--blue); }
+.sw-ask { background: var(--amber-soft); color: var(--amber); }
 .sw-failed { background: var(--red-soft); color: var(--red); }
 .sw-passed { background: var(--green-soft); color: var(--green); }
-.sw-claude, .sw-pick { background: var(--violet-soft); color: var(--violet); }
+.sw-claude { background: var(--violet-soft); color: var(--violet); }
 .sw-quiet { background: var(--surface-3); color: var(--muted); }
+/* (under way now, as Drafting…: a bar sweeping under the word; the page updates by itself when it's done, feedback 32) */
+.sw-working { position: relative; overflow: hidden; }
+.sw-working::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 40%; background: var(--blue); border-radius: var(--r-pill); animation: working-sweep 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .sw-working::after { animation: none; width: 100%; opacity: .5; } }
 .state-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0; color: var(--text); }
 .act-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .act-bar form { display: contents; }
@@ -4752,8 +4758,8 @@ body:has(.dice-throw.on) .roll-win:not(:hover) { opacity: .45; }
 .tl li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: var(--sp-2); align-items: start; padding-bottom: var(--sp-2); position: relative; }
 .tl li::before { content: ""; width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--line-strong); }
 .tl li:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 17px; bottom: 0; width: 2px; background: var(--line-soft); }
-.tl .tl-ready::before { background: var(--blue); } .tl .tl-again::before { background: var(--amber); } .tl .tl-failed::before { background: var(--red); }
-.tl .tl-passed::before { background: var(--green); } .tl .tl-claude::before { background: var(--violet); }
+.tl li:is([data-tone="ready"], [data-tone="working"])::before { background: var(--blue); } .tl li[data-tone="ask"]::before { background: var(--amber); }
+.tl li[data-tone="failed"]::before { background: var(--red); } .tl li[data-tone="passed"]::before { background: var(--green); } .tl li[data-tone="claude"]::before { background: var(--violet); }
 .tl-when { white-space: nowrap; }
 /* Testing's check (Readers, Rebuilt): the card's walkthrough as it'll show, why in words, then the history badge */
 /* Feedback's Reader (Readers, Rebuilt, Board 3): what they saw first (the picture large, the page's facts beside it),
@@ -4907,9 +4913,9 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
 .rd-sec-in { display: grid; gap: var(--sp-3); padding: var(--sp-3); min-width: 0; }
 .rd-sec-in > :is(p, ul, ol, dl) { margin: 0; }  /* (its gap spaces what's in it: a paragraph's own margins doubled it, issue 68) */
 .rd-sec[data-tone] { border-left: 3px solid var(--line-strong); }
-.rd-sec[data-tone="ask"], .rd-sec[data-tone="again"] { border-left-color: var(--amber); }
-.rd-sec[data-tone="claude"], .rd-sec[data-tone="pick"] { border-left-color: var(--violet); }
-.rd-sec[data-tone="ready"] { border-left-color: var(--blue); }
+.rd-sec[data-tone="ask"] { border-left-color: var(--amber); }
+.rd-sec[data-tone="claude"] { border-left-color: var(--violet); }
+.rd-sec:is([data-tone="ready"], [data-tone="working"]) { border-left-color: var(--blue); }
 .rd-sec[data-tone="failed"] { border-left-color: var(--red); }
 .rd-sec[data-tone="passed"] { border-left-color: var(--green); }
 .rd-sec-fold > .rd-sec-h { cursor: pointer; list-style: none; border-bottom: 0; }
@@ -4980,15 +4986,15 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
 .fft-deploys > summary { display: inline-flex; align-items: center; border: 0; min-width: 0; min-height: 0; }  /* (its pill is its face, as the lane menu's) */
 .fft-deploys-pill { font-size: var(--fs-sm); padding: 4px 12px; color: var(--text); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line); }  /* (a size up from the lane pill: it's the bar's one control) */
 .fft-deploys-pill .k, .fft-deploys-pill .fft-until { color: var(--muted); font-weight: 600; }
-.fft-deploys-pill[data-tone="available"] { box-shadow: inset 0 0 0 1px var(--green); }
-.fft-deploys-pill[data-tone="frozen"] { box-shadow: inset 0 0 0 1px var(--amber); }
+/* (the status pill: a size up from a state's, its tone from app/states.py ("deploys:", "usage:") as its outline; blue keeps the plain line) */
+.fft-deploys-pill[data-tone="passed"] { box-shadow: inset 0 0 0 1px var(--green); }
+.fft-deploys-pill[data-tone="ask"] { box-shadow: inset 0 0 0 1px var(--amber); }
+.fft-deploys-pill[data-tone="failed"] { box-shadow: inset 0 0 0 1px var(--red); }
+.fft-deploys-pill[data-tone="quiet"] { color: var(--muted); }
 /* Usage (Roadmap item 34): beside Deploys, the same pill; amber near the limit or paused for the 5-hour window, red once
    stopped, muted when the last reading is old. Its menu says how things stand, then the limits form. */
 .fft-status-pills { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: var(--sp-2); }  /* (Usage and Deploys together at the bar's right end) */
 .fft-status-pills > .fft-deploys { margin-left: 0; }
-.fft-deploys-pill[data-tone="usage-near"], .fft-deploys-pill[data-tone="usage-wait"] { box-shadow: inset 0 0 0 1px var(--amber); }
-.fft-deploys-pill[data-tone="usage-over"] { box-shadow: inset 0 0 0 1px var(--red); }
-.fft-deploys-pill[data-tone="usage-old"] { color: var(--muted); }
 .fft-usage-menu { padding: var(--sp-3); gap: var(--sp-2); }
 .fft-usage-menu > p { margin: 0; }
 .fft-usage-now { color: var(--text-strong); font-weight: 600; }
@@ -5072,11 +5078,11 @@ main.dm-guide [role=tabpanel] > .section { max-width: calc(75ch + 2 * var(--sp-5
 .ls-unfold[aria-expanded="true"] .count { display: none; }
 /* Needs you, said once at the top of a page (_admin_bits.html needs_line; Brett's pick AU3, Nov 25) */
 .needs-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); align-items: center; padding: var(--sp-2) var(--sp-3); margin: 0 0 var(--sp-3); border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--amber); }
-.needs-line[data-tone="broken"] { border-left-color: var(--link); }
-.needs-line[data-tone="done"] { border-left-color: var(--green); }
+.needs-line[data-tone="failed"] { border-left-color: var(--red); }
+.needs-line[data-tone="passed"] { border-left-color: var(--green); }
 .needs-word { font-size: var(--fs-sm); font-weight: 700; color: var(--amber); white-space: nowrap; }
-.needs-line[data-tone="broken"] .needs-word { color: var(--link); }
-.needs-line[data-tone="done"] .needs-word { color: var(--green); }
+.needs-line[data-tone="failed"] .needs-word { color: var(--red); }
+.needs-line[data-tone="passed"] .needs-word { color: var(--green); }
 .needs-says { color: var(--text); min-width: 0; }
 .needs-act { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; }
 @media (max-width: 640px) { .needs-line { grid-template-columns: minmax(0, 1fr); } .needs-act { justify-content: flex-start; } }
@@ -5116,7 +5122,6 @@ main.dm-guide [role=tabpanel] > .section { max-width: calc(75ch + 2 * var(--sp-5
 .rm-mock:first-child { border-top: 0; }
 .rm-mock-what { flex: 1 1 auto; min-width: 0; }
 .rm-mock-picks { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* (one line; the whole answer opens with the mockup) */
-.dtable .rm-idtag { font-size: var(--fs-xs); vertical-align: baseline; margin-right: 0; }  /* (a list's ID at the label size; the title's tag stays small beside it) */
 .dtable .rm-since { display: block; color: var(--muted); font-size: var(--fs-xs); }  /* (when the next step became yours, under it) */
 .otl .ls-grouphead { padding: var(--sp-3) 0 var(--sp-1); font-weight: 700; color: var(--faint); }  /* (its days: drawn by the list, only over lines that show) */
 .otl-open > summary { list-style: none; cursor: pointer; }

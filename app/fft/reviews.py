@@ -15,6 +15,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import states
 from app.fft.models import FftReview, FftReviewRun
 
 CATALOG = Path(__file__).resolve().parent / "reviews.json"
@@ -25,8 +26,7 @@ CADENCE_WORDS = {"nightly": "Nightly", "weekly": "Weekly", "monthly": "Monthly",
 STATES = ("asked", "starting", "running", "waiting", "done", "stopped", "skipped")
 LIVE = ("starting", "running", "waiting")  # (one at a time: a run in one of these holds the others)
 ENDED = ("done", "stopped", "skipped")
-STATE_WORDS = {"asked": "Waiting its turn", "starting": "Starting", "running": "Running", "waiting": "Waiting on you",
-               "done": "Done", "stopped": "Stopped", "skipped": "Skipped"}
+STATE_WORDS = states.words("run")  # (each word and its colour: app/states.py)
 CATCH_UP = timedelta(days=7)  # a missed slot older than this is skipped (the pick: one catch-up, within 7 days)
 WEEKLY_AT, MONTHLY_AT, NIGHTLY_AT = 6, 4, 23  # the hour, the table's time (nightly: after a day's work, Brett's pick Nov 27)
 

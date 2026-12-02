@@ -242,9 +242,7 @@ SECTION_ORDER = {k: n for n, (k, _) in enumerate(SECTIONS)}
 SECTION_OF = {"local": "try", "check": "try", "question": "decide", "decision": "decide", "merge": "decide", "note": "decide", "idea": "decide", "ask": "decide",
               "roadmap": "roadmap", "scope": "roadmap"}
 # What each row asks of him, as one action word (his comments on the mockup: action words, fewer of them, Approve for
-# what's sent for his yes, a local try named for what it is), with its tone
-ACT = {"local": ("Try locally", "ask"), "check": ("Try", "ask"), "question": ("Answer", "claude"), "decision": ("Answer", "claude"),
-       "merge": ("Approve", "passed"), "note": ("Approve", "passed"), "idea": ("Approve", "passed"), "ask": ("Send", "passed"), "scope": ("Approve", "passed"), "roadmap": ("Do", "quiet")}
+# what's sent for his yes, a local try named for what it is): app/states.py's "act:" keys, each with its word and colour
 NUMBER = {"c": "check", "q": "question", "i": "issue", "n": "note", "d": "idea", "r": "item", "l": "local try"}  # (the numbers Claude writes)
 
 
@@ -466,7 +464,7 @@ def _render(request: Request, db: Session, user: dict, show: str, open: str):
         "round_flight": any(g["area_ids"] & whole or None in g["area_ids"] for g in flight),
         "flight_areas": set().union(*[g["area_ids"] for g in flight]) if flight else set(),
         "tidy": proposed,  # (what Tidy up proposes: one ticked list, Roadmap item 53)
-        "show": show, "sections": SECTIONS, "act": ACT, "groups": groups, "pick": pick, "summary": with_tidy(summary(groups), len(proposed)), "from_": show,
+        "show": show, "sections": SECTIONS, "groups": groups, "pick": pick, "summary": with_tidy(summary(groups), len(proposed)), "from_": show,
         "round_n": len(round_checks), "round_open": request.session.get(ROUND), "device": device, "device_said": DEVICE_SAID, "check_words": views.CHECK_WORD,
         "need_said": dict(NEEDS), "need_device": NEED_DEVICE, "need_counts": need_counts(groups),
         "device_need": device if device in NEED_DEVICE else "", "several_needs": len({g.get("need") for g in groups if g["section"] == "try"}) > 1,

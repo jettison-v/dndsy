@@ -15,6 +15,7 @@ let go (`let_go`)."""
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import states
 from app.fft import rules
 from app.fft.models import (
     FftArea,
@@ -35,7 +36,7 @@ from app.fft.models import (
 KEY = "tidy_up"
 CHANGES = ("retire", "withdraw", "join", "tick")
 PROPOSALS = ("close", "move")
-SAID = {"retire": "Retired", "withdraw": "Withdrawn", "join": "Joined", "tick": "Ticked", "close": "Close", "move": "Move"}
+SAID = states.words("tidy")  # (each change's word and colour: app/states.py)
 
 
 def _thing(ref: str):

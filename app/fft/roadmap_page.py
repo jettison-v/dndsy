@@ -27,9 +27,6 @@ from app.templating import templates
 router = APIRouter()
 ROADMAP = "/manage/roadmap"
 SECTION_SAID = {"now": "Now", "next": "Next", "later": "Later", "paused": "Paused", "shipped": "Shipped", "not_doing": "Not doing"}
-STAGE = {"idea": ("Idea", "quiet"), "asked": ("Scoping", "claude"), "scoping": ("Scope: your OK", "ask"), "revising": ("Scope: Claude's", "claude"), "agreed": ("Scope agreed", "claude"),
-         "building": ("Building", "claude"), "paused": ("Paused", "quiet"), "shipped": ("Shipped", "passed"),
-         "not_doing": ("Not doing", "quiet")}
 TABS = (("scope", "Scope"), ("mockups", "Mockups"), ("evidence", "Evidence"), ("build", "Build"), ("activity", "Activity"))  # (Brett's comments on The Roadmap Module, Dec 1)
 OLD_TABS = {"steps": "build", "plans": "build", "updates": "activity", "history": "activity", "why": "activity"}  # (a link to one of the old tabs opens its new one)
 HISTORY = {"version": ("item_scope", "item_agreed", "item_changes", "item_scope_asked"), "decision": ("question_asked", "question_answered", "question_withdrawn"),
@@ -77,7 +74,7 @@ def row(db: Session, it: FftItem) -> dict:
         last = ev_at
     owed = len(open_decisions) + (1 if s == "scoping" else 0) + sum(1 for x in steps if x.done_at is None and x.whose == "brett")
     since = min([d.created_at for d in open_decisions] + ([scope.created_at] if s == "scoping" and scope else []), default=None)
-    return {"it": it, "stage": s, "stage_said": STAGE[s], "scope": scope, "steps": len(steps), "done": sum(1 for x in steps if x.done_at),
+    return {"it": it, "stage": s, "scope": scope, "steps": len(steps), "done": sum(1 for x in steps if x.done_at),
             "next": nxt, "last": last, "status": it.status, "owed": owed, "since": since, "unsent": rules.unsent(db, it)}
 
 
@@ -152,7 +149,7 @@ def page(request: Request, history: int = 0, db: Session = Depends(get_db)):
     groups = [(k, SECTION_SAID[k], [r for r in rows if r["it"].section == k]) for k in rules.ROADMAP_SECTIONS]  # issue 174)
     db.commit()
     return templates.TemplateResponse(request, "fft_roadmap.html", {
-        "rows": rows, "finished": finished, "groups": groups, "stage_said": STAGE, "section_said": SECTION_SAID, "move_to": rules.ROADMAP_SECTIONS,
+        "rows": rows, "finished": finished, "groups": groups, "section_said": SECTION_SAID, "move_to": rules.ROADMAP_SECTIONS,
         "yours": sum(1 for r in rows if r["owed"] or r["next"][0] == "brett"), "status": testing_page.status(db),
         "toast": request.session.pop("toast", None)})
 

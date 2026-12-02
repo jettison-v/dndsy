@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_form_bits.html" import field %}
-{% from "_admin_bits.html" import state_word, more_menu, facts, crumbs %}
+{% from "_admin_bits.html" import more_menu, facts, crumbs %}
 {% from "_tables.html" import table_box %}
 {% from "_lists.html" import empty_state, count_pill %}
 {% from "_fft_bits.html" import decision_form, review_buttons, timeline as timeline_box with context %}
@@ -14,15 +14,15 @@
 {% macro info_facts() %}{# (Details: each fact on its own row, its label quiet at the left: Brett's look, Dec 1) #}
   {% set since %}{% if r.since %}<time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time>{% endif %}{% endset %}
   {{ facts([("Section", none if done else section_said[it.section], ' data-section="' ~ it.section ~ '"'), ("Size", it.size),
-            ("Stage", state_word(r.stage_said[0], r.stage_said[1], ' data-stage-word="' ~ r.stage ~ '"')),
+            ("Stage", state_word("roadmap:" ~ r.stage, attrs=' data-stage-word="' ~ r.stage ~ '"')),
             ("Waiting on you since", since, " data-waiting"), ("Where it stands", r.status), ("Came from", it.why_from)], attrs=" data-facts") }}
 {%- endmacro %}
 <main class="page manage-page rm-item" data-fft-page="roadmap-item" data-item="{{ it.id }}">
   {% include "_manage_head.html" %}
   {{ crumbs([("Roadmap", "/manage/roadmap")], it.title) }}{# (a sub-page's breadcrumb above its title: the menu at the left may not always be in view; Brett's pick, Dec 1) #}
-  <div class="title-row"><h1><span class="rm-idtag" data-item-mark>{{ mark("r" ~ it.id) }}</span>{{ it.title }} {# (the ID set apart from the title; Brett, Dec 1) #}<details class="rm-info"><summary aria-label="Details" data-do="details">i</summary><div class="rm-info-pop">{{ info_facts() }}</div></details></h1>{# (its number, as everywhere else: issue 202) #}
+  <div class="title-row"><h1><span class="dt-id" data-item-mark>{{ mark("r" ~ it.id) }}</span>{{ it.title }} {# (the ID set apart from the title; Brett, Dec 1) #}<details class="rm-info"><summary aria-label="Details" data-do="details">i</summary><div class="rm-info-pop">{{ info_facts() }}</div></details></h1>{# (its number, as everywhere else: issue 202) #}
     {% if it.section not in ("shipped", "not_doing") %}
-    {% if r.owed %}{{ state_word("Yours · " ~ r.owed ~ (" to do" if r.owed > 1 else " thing"), "ask", ' data-owed="' ~ r.owed ~ '"') }}{% elif r.next[0] == "claude" %}{{ state_word("Claude's", "claude", ' data-turn="claude"') }}{% endif %}{# (whose turn; its stage is in the facts line) #}
+    {% if r.owed %}{{ state_word("turn:yours", ("Yours · " ~ r.owed) if r.owed > 1 else none, ' data-owed="' ~ r.owed ~ '"') }}{% elif r.next[0] == "claude" %}{{ state_word("turn:claude", attrs=' data-turn="claude"') }}{% endif %}{# (whose turn; its stage is in the facts line) #}
     {% if review %}{# His review (piece 2, his pick B on Q67, GitHub's Finish your review): a button with its count, opening
        a small panel: an optional comment on the whole scope, then the verdict that sends every draft with it. #}
     {% set n = review.comments + review.answers %}
@@ -52,7 +52,7 @@
 
   {% if decisions or waits %}{# (what needs Brett, first: each decision on the item, then the scope's OK; Roadmap item 55) #}
   <section class="rm-needs" data-needs aria-labelledby="rm-needs-h">
-    <h2 class="plabel" id="rm-needs-h">Needs you <span class="note">· {{ decisions | length + (1 if waits else 0) }}</span></h2>
+    <h2 class="plabel" id="rm-needs-h">Needs you{{ count_pill(decisions | length + (1 if waits else 0)) }}</h2>
     {% for d in decisions %}{% set doc = docs.get(d.doc_path) %}
     <div class="rm-dec" data-decision="{{ d.id }}">
       <p class="rm-dec-q">{{ d.text }}{% if d.from_scope %} <span class="note">· from scope version {{ d.from_scope }}</span>{% endif %}</p>
@@ -189,14 +189,14 @@
     <section class="section rm-sect" data-steps>
       {% if steps %}<p class="rm-progress" data-progress="{{ finished | length }}"><span>{{ finished | length }} of {{ steps | length }} step{{ "s" if steps | length != 1 }} done</span><progress max="{{ steps | length }}" value="{{ finished | length }}" aria-hidden="true"></progress></p>{% endif %}
       {% for whose, label in (("brett", "Yours"), ("claude", "Claude's")) %}{% set mine = open_steps | selectattr("whose", "equalto", whose) | list %}
-      {% if mine %}<h3 class="group-label">{{ label }} <span class="note">· {{ mine | length }}</span></h3>
+      {% if mine %}<h3 class="group-label">{{ label }}{{ count_pill(mine | length) }}</h3>
       <ol class="rm-steps" data-whose-group="{{ whose }}">{% for s in mine %}
         <li class="rm-step{{ ' next' if first and s.id == first.id }}" data-step="{{ s.id }}" data-whose="{{ s.whose }}">
           {% if s.whose == "brett" %}<span class="rm-box yours" aria-hidden="true"></span>{% else %}<span class="rm-dot" aria-hidden="true"></span>{% endif %}
           <span class="rm-step-text">{{ with_links(s.text) }}
             {% if s.whose == "brett" %}<span class="rm-step-sub" data-done-in="for-you">Yours: you mark it done in <a href="/manage/for-you">For you</a></span>{# (one place to act: Brett, Dec 1) #}
             {% elif first and s.id == first.id and plans %}{% set p = plans | first %}<span class="rm-step-sub" data-plan="{{ p.a.id }}"><a href="/manage/work/{{ p.a.id }}">Its plan</a>{% if plan_pulls.get(p.a.id) %} · pull requests {{ plan_pulls.get(p.a.id) }}{% endif %}{% if p.checks %} · checks {{ p.passed }} of {{ p.checks }} passed{% endif %}</span>{% endif %}{# (the plan is how this step is built: on the step, no table of its own; Brett, Dec 1) #}</span>
-          {% if first and s.id == first.id %}{{ state_word("Next", "ask" if s.whose == "brett" else "claude", ' data-next-step="' ~ s.id ~ '"') }}{% endif %}
+          {% if first and s.id == first.id %}{{ state_word("step:" ~ ("brett" if s.whose == "brett" else "claude"), attrs=' data-next-step="' ~ s.id ~ '"') }}{% endif %}
         </li>{% endfor %}</ol>{% endif %}{% endfor %}
       {% set on_step = (plans | first).a.id if plans and first and first.whose != "brett" else none %}{% set rest = plans | rejectattr("a.id", "equalto", on_step) | list %}
       {% if rest %}<h3 class="group-label">{{ "Plans" if rest | length > 1 else "Its plan" }}</h3><ul class="plain rm-plans">{% for p in rest %}{# (every plan the next step doesn't already name: the review of #613) #}

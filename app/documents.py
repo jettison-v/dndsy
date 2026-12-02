@@ -76,7 +76,7 @@ def rows_for(entries) -> list[dict]:
         st = state_of(e)
         group = "earlier" if st == "earlier" else (e.get("kind") if e.get("kind") in order else "earlier")
         views = {"waiting": "waiting all", "building": "current all", "current": "current all"}.get(st, "all")
-        out.append({"e": e, "state": st, "word": states.word(st), "tone": states.tone_class(st), "group": names[group], "views": views,
+        out.append({"e": e, "state": st, "word": states.word(st), "tone": states.tone(st), "group": names[group], "views": views,
                     "line": e.get("line") or e.get("what") or "", "rank": order[group] * 10000 + (9999 - date_rank(e.get("date", "")))})
     return sorted(out, key=lambda r: r["rank"])
 

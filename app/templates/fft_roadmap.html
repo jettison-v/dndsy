@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_admin_bits.html" import state_word %}
+
 {% from "_lists.html" import empty_state, count_pill, grip %}
 {% from "_tables.html" import table_box %}
 {% block title %}Roadmap · Backstage · askdnd{% endblock %}
@@ -19,10 +19,10 @@
     {% set whose = "brett" if r.owed else r.next[0] %}
     <tr class="rm-row" data-key="{{ r.it.id }}" data-item="{{ r.it.id }}" data-href="/manage/roadmap/{{ r.it.id }}" data-stage="{{ r.stage }}" tabindex="0"{% if done %} data-ls-finished{% endif %} data-f='{{ {"whose": "Yours" if whose == "brett" and not done else "Others"} | tojson }}'>
       <td class="wk-grip">{% if drag %}{{ grip() }}{% endif %}</td>
-      <td><span class="dt-id rm-idtag">{{ mark("r" ~ r.it.id) }}</span></td>
+      <td><span class="dt-id">{{ mark("r" ~ r.it.id) }}</span></td>
       <td class="dt-title"><span class="ts-title wk-name">{{ r.it.title }}</span>{% set said = (r.it.result.splitlines() | first if done and r.it.result else r.status) %}{% if said %}<span class="dt-why"{% if done and r.it.result %} data-result{% endif %}>{{ said }}</span>{% endif %}</td>
-      <td>{{ state_word(r.stage_said[0], r.stage_said[1], ' data-stage-word="' ~ r.stage ~ '"') }}</td>
-      <td data-waits>{% if done %}<span class="dt-id">—</span>{% elif whose == "brett" %}{{ state_word("You" ~ (" · " ~ r.owed if r.owed > 1 else ""), "ask", ' data-whose="brett"') }}{% elif whose %}{{ state_word("Claude", "claude", ' data-whose="claude"') }}{% else %}<span class="dt-id">—</span>{% endif %}</td>{# (who owns the next step: Brett, Dec 1) #}
+      <td>{{ state_word("roadmap:" ~ r.stage, attrs=' data-stage-word="' ~ r.stage ~ '"') }}</td>
+      <td data-waits>{% if done %}<span class="dt-id">—</span>{% elif whose == "brett" %}{{ state_word("turn:yours", "You" ~ (" · " ~ r.owed if r.owed > 1 else ""), ' data-whose="brett"') }}{% elif whose %}{{ state_word("turn:claude", "Claude", ' data-whose="claude"') }}{% else %}<span class="dt-id">—</span>{% endif %}</td>{# (who owns the next step: Brett, Dec 1) #}
       <td class="dt-wrap"{% if r.next[1] and not done %} title="{{ r.next[1] }}"{% endif %}>{% if r.next[1] and not done %}{{ r.next[1] }}{% else %}<span class="dt-id">—</span>{% endif %}{% if whose == "brett" and r.since and not done %}<span class="dt-why rm-since">since <time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time></span>{% endif %}{% if r.unsent %} <span class="note" data-unsent="{{ r.unsent }}">· {{ r.unsent }} draft{{ "s" if r.unsent != 1 }} unsent</span>{% endif %}</td>
       <td>{% if not done %}<details class="act-more rm-move"><summary aria-label="Move {{ r.it.title }} to another section">⋯</summary>{# (one press moves it, issue 201; dragging does too) #}
         <div class="act-menu end" role="group" aria-label="Move {{ r.it.title }}">{% for s in move_to if s != r.it.section %}<form method="post" action="/manage/roadmap/{{ r.it.id }}"><input type="hidden" name="do" value="move"><input type="hidden" name="section" value="{{ s }}"><input type="hidden" name="back" value="/manage/roadmap"><button type="submit" data-move-to="{{ s }}">{{ section_said[s] }}</button></form>{% endfor %}</div></details>{% endif %}</td>
@@ -36,11 +36,11 @@
                     controls=waiting_chip) %}
     {% for key, said, rs in groups if rs %}
     <tbody class="rm-section" data-section="{{ key }}" data-sort-column="items" data-sort-url="/manage/testing/order" data-sort-item="tr.rm-row" data-sort-handle=".wk-grip .grip" data-sort-group="roadmap">{# (drag between sections too: issue 201) #}
-      <tr class="dt-group"><td colspan="7">{{ said }} · {{ rs | length }}</td></tr>
+      <tr class="dt-group"><td colspan="7">{{ said }}{{ count_pill(rs | length) }}</td></tr>
       {% for r in rs %}{{ item_row(r) }}{% endfor %}
     </tbody>{% endfor %}
     <tbody data-finished>
-      {% if finished %}<tr class="dt-group" data-finished-head><td colspan="7">Finished · {{ finished | length }}</td></tr>{% endif %}
+      {% if finished %}<tr class="dt-group" data-finished-head><td colspan="7">Finished{{ count_pill(finished | length) }}</td></tr>{% endif %}
       {% for r in finished %}{{ item_row(r, drag=False, done=True) }}{% endfor %}
     </tbody>
   {% endcall %}

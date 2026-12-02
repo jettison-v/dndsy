@@ -45,11 +45,11 @@ def test_an_issue_changes_kind_and_feedback_filters_by_it(db, admin):
     better = rules.new_issue(db, "claude", "Show temporary HP beside the total", kind="improvement")
     db.flush()
     page = admin.get("/manage/feedback?tab=open").text
-    assert 'data-kind-word="fix"' in page and 'data-kind-word="improvement"' in page and 'data-chip="improvement"' in page
+    assert 'data-kind-tag="fix"' in page and 'data-kind-tag="improvement"' in page and 'data-chip="improvement"' in page
     only = admin.get("/manage/feedback?tab=open&chip=improvement").text
     assert f'data-row="i{better.id}"' in only and f'data-row="i{fix.id}"' not in only
     win = admin.get(f"/manage/item/i{fix.id}").text
-    assert 'data-kind-pick' in win and 'data-kind-word="fix"' in win and 'data-do="kind"' not in win  # (in Change…: issue 191)
+    assert 'data-kind-pick' in win and 'data-kind-tag="fix"' in win and 'data-do="kind"' not in win  # (in Change…: issue 191)
     admin.post(f"/manage/feedback/issues/{fix.id}", data={"do": "feature", "feature": "feedback", "kind": "improvement"})
     assert fix.kind == "improvement" and fix.feature == "feedback"  # (Change… sets both at once)
     admin.post(f"/manage/feedback/issues/{fix.id}", data={"do": "feature", "feature": "testing"})

@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "_form_bits.html" import field %}
-{% from "_admin_bits.html" import state_word, lane_tag, more_menu %}
+{% from "_admin_bits.html" import lane_tag, more_menu, kind_tag %}
 {% from "_tables.html" import table_box %}
 {% from "_lists.html" import empty_state, count_pill, grip, search_box, show_more, view_switch %}
 {% from "_admin_bits.html" import needs_line %}
 {% from "_fft_bits.html" import hands_list %}
-{% from "_board.html" import board as work_board, kind_tag, card as board_card %}
+{% from "_board.html" import board as work_board, card as board_card %}
 {% block title %}Development · Backstage · askdnd{% endblock %}
 {% block head %}{% if tab == "queue" %}<script src="{{ static('vendor/sortablejs-1.15.2/Sortable.min.js') }}" defer></script>{% endif %}{% endblock %}
 {% block content %}
@@ -38,10 +38,10 @@
     {% call field("To the item") %}<select name="item" class="ls-select" required>{% for o in all_items if o.id != r.a.item_id %}<option value="{{ o.id }}">{{ o.title }}</option>{% endfor %}</select>{% endcall %}<div class="row tight"><button class="btn primary small" type="submit">Move</button><button class="btn link small" type="button" data-cancel="fft-moveto-{{ r.a.id }}">Cancel</button></div></form>
 {% endif %}
 {% endmacro %}
-{% macro board_stage(key, fallback) %}{# (Your order in the Board's words: its column, amber when stuck, and when it also has checks for you; step 36, Nov 24) #}
+{% macro board_stage(key, stage) %}{# (Your order in the Board's words: its column, amber when stuck, and when it also has checks for you; step 36, Nov 24) #}
 {% set b = on_board.get(key) if on_board else none %}
-{% if b %}{{ state_word(b.said, b.tone, ' data-col-word="' ~ b.col ~ '"') }}{% if b.stuck %} {{ state_word("Stuck", "ask", " data-stuck") }}{% endif %}{% if b.get("yours") and b.col != "yours" %} <span class="note" data-also-yours>+ yours to try</span>{% endif %}
-{% else %}{{ state_word(fallback[0], fallback[1]) }}{% endif %}
+{% if b %}{{ state_word("column:" ~ b.col, attrs=' data-col-word="' ~ b.col ~ '"') }}{% if b.stuck %} {{ state_word("stuck", attrs=" data-stuck") }}{% endif %}{% if b.get("yours") and b.col != "yours" %} <span class="note" data-also-yours>+ yours to try</span>{% endif %}
+{% else %}{{ state_word("plan:" ~ stage) }}{% endif %}
 {% endmacro %}
 {% macro plan_row(r, drag=True) %}
 <tr class="wk-plan{{ ' is-next' if r.stage == 'next' }}{{ ' wk-sub' if r.sub else ' wk-top' }}" data-kind="{{ 'roadmap' if r.kind == 'Roadmap build' else 'feedback' }}" data-key="a{{ r.a.id }}"{% if r.sub %} data-under="i{{ r.a.item_id }}"{% endif %} data-area="{{ r.a.id }}" data-panel-url="/manage/item/a{{ r.a.id }}" data-stage="{{ r.stage }}" tabindex="0"{% if r.his %} data-his data-ls-out{% endif %}>
@@ -49,7 +49,7 @@
   <td class="dt-title"><a href="/manage/work/{{ r.a.id }}" class="wk-name">{% if r.sub %}› {% endif %}{% if r.n %}<span data-sort-n>{{ r.n }}</span>. {% endif %}{{ r.a.title }}</a>
     <span class="dt-why">{{ kind_tag('roadmap' if r.kind == 'Roadmap build' else 'feedback') }}{% for t, n in r.features[:3] %} · {{ t }}{% if n > 1 %} {{ n }}{% endif %}{% endfor %}{% if r.features | length > 3 %} · …{% endif %}{% if r.locked %} · building ({{ r.locked }}){% endif %}</span></td>
   <td>{{ lane_menu(r) }}</td>
-  <td class="dt-wrap" data-stage-word="{{ r.stage }}">{{ board_stage("a" ~ r.a.id, r.stage_said) }}</td>
+  <td class="dt-wrap" data-stage-word="{{ r.stage }}">{{ board_stage("a" ~ r.a.id, r.stage) }}</td>
   <td class="num" data-fixed>{% if r.issues %}{{ r.fixed }} of {{ r.issues }}{% else %}<span class="dt-id">—</span>{% endif %}</td>
   <td class="num" data-passed>{% if r.checks %}{{ r.passed }} of {{ r.checks }}{% else %}<span class="dt-id">—</span>{% endif %}</td>
   <td class="dt-wrap wk-waits">{{ r.waits }}</td>
@@ -62,7 +62,7 @@
   <td class="dt-title"><a href="/manage/roadmap/{{ r.it.id }}" class="wk-name">{% if r.n %}<span data-sort-n>{{ r.n }}</span>. {% endif %}{{ r.it.title }}</a>
     <span class="dt-why">{{ kind_tag('roadmap') }} · {{ r.section }}{% if r.size %} · Size {{ r.size }}{% endif %}</span></td>
   <td><span class="dt-id">—</span></td>
-  <td class="dt-wrap" data-stage-word="{{ r.stage }}">{{ board_stage("i" ~ r.it.id, r.stage_said) }}</td>
+  <td class="dt-wrap" data-stage-word="{{ r.stage }}">{{ board_stage("i" ~ r.it.id, r.stage) }}</td>
   <td class="num" data-steps title="Its steps done">{% if r.steps %}{{ r.done }} of {{ r.steps }}{% else %}<span class="dt-id">—</span>{% endif %}</td>
   <td class="num" data-passed>{% if r.checks %}{{ r.passed }} of {{ r.checks }}{% else %}<span class="dt-id">—</span>{% endif %}</td>
   <td class="dt-wrap wk-waits"{% if r.ship %} data-waits="ship"{% endif %}>{{ r.waits }}</td>
@@ -75,7 +75,7 @@
   <p class="subtitle">Every piece of work, from waiting to yours to try, in the order Claude takes it (Board), and your order of importance, with each plan's lane and hold (Your order): the Roadmap's builds once you've agreed their scope, each Product Area's fixes, and pull requests with nothing behind them. What's your turn is in <a href="/manage/for-you">For you</a>. Only admins can see this page.</p>
   {% with bar = status, back = "work", late_panel = True %}{% include "_fft_status.html" %}{% endwith %}
   {% if status.late %}<section class="panel fft-missed" data-missed aria-labelledby="fft-missed-h">
-    <h3 class="plabel" id="fft-missed-h">Waiting on Claude too long · {{ status.late | length }}</h3>
+    <h3 class="plabel" id="fft-missed-h">Waiting on Claude too long{{ count_pill(status.late | length) }}</h3>
     {{ hands_list(status.late, gap_words) }}
     <p class="note">Only what's waited more than 15 minutes while a Claude session listens. With none listening, it waits for the next one and nothing turns amber.</p>
   </section>{% endif %}
@@ -104,7 +104,7 @@
      plans behind Show finished (issue 174: they were History, a link under the table) #}
   {% macro done_row(d) %}<tr class="wk-plan" data-ls-finished data-area="{{ d.a.id }}" data-panel-url="/manage/item/a{{ d.a.id }}" tabindex="0">
       <td class="wk-grip"></td><td class="dt-title"><a href="/manage/work/{{ d.a.id }}" class="wk-name">{{ d.a.title }}</a><span class="dt-why">{{ d.item.title if d.item else "" }}{% if d.last %} · <time datetime="{{ d.last.isoformat() }}" data-clock="ago">{{ d.last | ago }}</time>{% endif %}</span></td>
-      <td>{{ lane_said[d.lane] if d.lane else "—" }}</td><td>{{ state_word("Done", "passed") }}</td>
+      <td>{{ lane_said[d.lane] if d.lane else "—" }}</td><td>{{ state_word("done") }}</td>
       <td class="num">{{ d.closed }} closed</td><td class="num">{{ d.passed }}</td><td class="dt-wrap wk-waits">—</td>
       <td>{% if not d.a.key %}<form method="post" action="/manage/testing/areas/{{ d.a.id }}" class="inline"><input type="hidden" name="do" value="archive"><input type="hidden" name="back" value="/manage/work?tab=queue"><button class="btn link small" type="submit">Archive</button></form>{% endif %}</td></tr>{% endmacro %}
   {% set q_rows %} data-queue data-sort-column="queue" data-sort-url="/manage/testing/order" data-sort-item="tr.wk-top" data-sort-handle=".wk-grip .grip" class="wk-rows" data-ls-rows{% endset %}
@@ -120,7 +120,7 @@
       {% for r in q.held %}{% if r.kind_key == "i" %}{{ build_row(r, drag=False) }}{% else %}{{ plan_row(r, drag=False) }}{% endif %}{% endfor %}
     </tbody>
     <tbody data-done>
-      {% if done %}<tr class="dt-group" data-finished-head><td colspan="8">Finished · {{ done | length }}</td></tr>{% endif %}
+      {% if done %}<tr class="dt-group" data-finished-head><td colspan="8">Finished{{ count_pill(done | length) }}</td></tr>{% endif %}
       {% for d in done %}{{ done_row(d) }}{% endfor %}
     </tbody>
   {% endcall %}
@@ -134,14 +134,14 @@
         <td class="num"><span class="dt-id">{{ r.c.id }}</span></td>
         <td class="dt-title">{{ r.c.title }}{% if r.issues %}<span class="dt-why">issue{{ "s" if r.issues | length != 1 }} {{ r.issues | join(", ") }}</span>{% endif %}</td>
         <td>{% if r.area %}<a href="/manage/work/{{ r.area.id }}" data-panel-url="/manage/item/a{{ r.area.id }}">{{ r.area.title }}</a>{% else %}<span class="dt-id">In no plan</span>{% endif %}</td>
-        {% for d in devices %}<td>{% if r.devices.get(d) %}{{ state_word(r.devices[d][0], r.devices[d][1], ' data-device="' ~ d ~ '"') }}{% else %}<span class="dt-id">—</span>{% endif %}</td>{% endfor %}
+        {% for d in devices %}<td>{% if r.devices.get(d) %}{{ state_word(r.devices[d], attrs=' data-device="' ~ d ~ '"') }}{% else %}<span class="dt-id">—</span>{% endif %}</td>{% endfor %}
       </tr>
   {% endmacro %}
   {% set ck = namespace(cols=[("#", "num dt-w1"), ("Check", ""), ("Plan", "dt-w4")]) %}{% for d in devices %}{% set ck.cols = ck.cols + [(device_name[d], "dt-w3")] %}{% endfor %}
   {% set ck_attrs %} data-fft-list="checks"{% if pick %} data-open-item="/manage/item/{{ pick }}?from={{ 'checks%3Apassed' if pick in passed | map(attribute='key') | list else 'checks' }}"{% endif %}{% endset %}
   {% call table_box("checks", "Checks to pass", checks | length, "a check is tried in its plan's test round", ck.cols, "Every check has passed.", attrs=ck_attrs, finished=passed | length) %}
     {% for r in checks %}{{ check_row(r, "checks") }}{% endfor %}
-    {% if passed %}<tr class="dt-group" data-finished-head><td colspan="{{ 3 + devices | length }}">Finished · {{ passed | length }}</td></tr>{% endif %}
+    {% if passed %}<tr class="dt-group" data-finished-head><td colspan="{{ 3 + devices | length }}">Finished{{ count_pill(passed | length) }}</td></tr>{% endif %}
     {% for r in passed %}{{ check_row(r, "checks:passed") }}{% endfor %}
   {% endcall %}
 
@@ -149,16 +149,15 @@
   {# Reviews (Roadmap item 46, Brett's picks on docs/mockups/review-catalog/, version 6): the ten in six buckets, each
      with how often and when it's next; Run now confirms, Run… asks what that review needs; a running one says what
      it's on, with Stop; its last finished run opens its one page (app/fft/work_page.py review_rows) #}
-  {% set RUN_TONE = {"asked": ("Waiting its turn", "quiet"), "starting": ("Starting", "ready"), "running": ("Running", "ready"), "waiting": ("Waiting on you", "ask")} %}
   {% set waiting = reviews | map(attribute="rows") | sum(start=[]) | selectattr("run") | selectattr("run.state", "equalto", "waiting") | list %}
-  {% for x in waiting %}{{ needs_line("Waiting on you", "you", run_title(x.run) ~ " asks you in For you", "review-" ~ x.r.key) }}{% endfor %}
+  {% for x in waiting %}{{ needs_line("Waiting on you", "ask", run_title(x.run) ~ " asks you in For you", "review-" ~ x.r.key) }}{% endfor %}
   {% call table_box("reviews", "Reviews", reviews | map(attribute="rows") | map("length") | sum, "each looks at one part of askdnd on its schedule or when you run it, and hands back one page: what it found goes into Feedback, only real choices come to your For you",
                     [("Review", ""), ("How often", "dt-w3"), ("Next", "dt-w3"), ("Last run", "dt-w3"), ("", "dt-w3")], attrs=' data-reviews' | safe) %}
     {% for g in reviews %}
       <tr class="dt-group" data-bucket="{{ g.b.key }}"><td colspan="5" title="{{ g.b.question }}">{{ g.b.title }}</td></tr>
       {% for x in g.rows %}
       <tr data-review="{{ x.r.key }}" data-panel-url="/manage/work/reviews/{{ x.r.key }}" tabindex="0"{% if x.run %} data-run-state="{{ x.run.state }}"{% endif %}>
-        <td class="dt-title">{{ x.r.title }}<span class="dt-why">{% if x.run %}{{ state_word(RUN_TONE[x.run.state][0], RUN_TONE[x.run.state][1]) }} {% if x.run.inputs %}{{ run_title(x.run) }} · {% endif %}{{ x.run_says }}{% else %}{{ x.r.gets }}{% endif %}</span></td>
+        <td class="dt-title">{{ x.r.title }}<span class="dt-why">{% if x.run %}{{ state_word("run:" ~ x.run.state) }} {% if x.run.inputs %}{{ run_title(x.run) }} · {% endif %}{{ x.run_says }}{% else %}{{ x.r.gets }}{% endif %}</span></td>
         <td>{{ x.cadence }}</td>
         <td class="dt-wrap" data-next="{{ x.r.cadence }}">{{ x.next }}</td>
         <td>{% if x.last %}<a class="link-plain" href="/manage/work/reviews/runs/{{ x.last.id }}" data-modal-url="/manage/work/reviews/runs/{{ x.last.id }}" data-modal-size="large" data-review-result>{% if x.last.state == "done" %}{{ x.last.result.numbers.found }} found · {{ x.last.ended_at | ago }}{% else %}{{ x.last.state | capitalize }} · {{ x.last.ended_at | ago }}{% endif %}</a>{% else %}<span class="dt-id">Not run yet</span>{% endif %}</td>
@@ -173,7 +172,7 @@
     {% for j in jobs %}
       <tr data-job="{{ j.key }}" data-panel-url="/manage/work/jobs/{{ j.key }}" tabindex="0"><td class="dt-title">{{ j.title }}<span class="dt-why">{{ j.what }}</span></td><td class="dt-wrap">{{ j.when }}</td><td>{{ j.where }}</td>
         <td class="dt-wrap">{% if j.reads == "elsewhere" %}<span class="dt-id">On {{ j.where }}</span>{% elif j.at %}<time datetime="{{ j.at.isoformat() }}" data-clock="ago">{{ j.at | ago }}</time>{% else %}<span class="dt-id">Not reported yet</span>{% endif %}</td>
-        <td class="dt-wrap">{% if j.reads == "elsewhere" %}<a href="{{ j.link }}" target="_blank" rel="noopener noreferrer" data-job-link>Its runs ↗</a>{% elif not j.at %}<span class="dt-id">—</span>{% elif j.late %}{{ state_word("Late", "failed") }} {{ j.words }}{% elif j.result == "failed" %}{{ state_word("Failed", "failed") }} {{ j.words }}{% else %}{{ state_word("OK", "passed") }} {{ j.words }}{% endif %}</td></tr>
+        <td class="dt-wrap">{% if j.reads == "elsewhere" %}<a href="{{ j.link }}" target="_blank" rel="noopener noreferrer" data-job-link>Its runs ↗</a>{% elif not j.at %}<span class="dt-id">—</span>{% elif j.late %}{{ state_word("late") }} {{ j.words }}{% elif j.result == "failed" %}{{ state_word("failed") }} {{ j.words }}{% else %}{{ state_word("ok") }} {{ j.words }}{% endif %}</td></tr>
     {% endfor %}
   {% endcall %}
 
@@ -182,9 +181,8 @@
      Workshop and Claude, each with its steps and whose turn; missed first, with the button that does the step; done
      work a fold away (app/fft/handoffs.py) #}
   {% set missed = handoffs | selectattr("state", "equalto", "missed") | list %}
-  {% if missed %}{{ needs_line("Missed", "broken", (missed | length) ~ " step" ~ ("s" if missed | length != 1) ~ " past " ~ ("its" if missed | length == 1 else "their") ~ " usual time: " ~ missed[0].title, "handoffs") }}{% endif %}
+  {% if missed %}{{ needs_line("Missed", "failed", (missed | length) ~ " step" ~ ("s" if missed | length != 1) ~ " past " ~ ("its" if missed | length == 1 else "their") ~ " usual time: " ~ missed[0].title, "handoffs") }}{% endif %}
   <p class="note">What passes between you, Workshop and Claude, and whether each step happened. askdnd's own sync with D&amp;D Beyond is on Backstage › Sync.</p>
-  {% set WHOSE = {"missed": ("Missed", "failed"), "you": ("Yours", "ask"), "claude": ("Claude's", "ready"), "askdnd": ("askdnd's", "quiet"), "done": ("Done", "passed")} %}
   {% set open_h = handoffs | rejectattr("state", "equalto", "done") | list %}{% set done_h = handoffs | selectattr("state", "equalto", "done") | list %}
   {% set h_views %}{{ view_switch(handoff_views, "Which part of Workshop") }}{% endset %}
   {% macro handoff_row(h, i) %}
@@ -192,7 +190,7 @@
           <td class="note">{{ h.at | clock }}</td>
           <td class="dt-title">{% if h.link %}<a class="link-plain" href="{{ h.link }}">{{ h.title }}</a>{% else %}{{ h.title }}{% endif %}
             <span class="dt-why">{% for label, done in h.steps %}<span class="{{ 'handoff-done' if done else 'handoff-next' }}">{{ label }}</span>{{ " → " if not loop.last }}{% endfor %}</span></td>
-          <td>{{ state_word(WHOSE[h.state][0], WHOSE[h.state][1], ' data-whose="' ~ h.state ~ '"') }}</td>
+          <td>{{ state_word("handoff:" ~ h.state, attrs=' data-whose="' ~ h.state ~ '"') }}</td>
           <td class="note">{{ h.took }}</td>
           <td class="end">{% if h.wake %}<form method="post" action="/manage/work/handoffs/wake" class="inline"><input type="hidden" name="what" value="{{ h.wake }}"><input type="hidden" name="key" value="{{ h.key }}"><button class="btn small" type="submit" data-do="handoff-wake">{{ "Bring in now" if h.wake == "look" else "Wake Claude" }}</button></form>{% endif %}</td>
         </tr>
@@ -202,7 +200,7 @@
   {% call table_box("handoffs", "What was passed along", open_h | length, "", [("Started", "dt-w2"), ("What was passed along", ""), ("State", "dt-w2"), ("Took", "dt-w2"), ("", "dt-w3")],
                     "Nothing waiting: everything passed along in the last two weeks is done.", controls=h_views, finished=done_h | length) %}
     {% for h in open_h %}{{ handoff_row(h, loop.index) }}{% endfor %}
-    {% if done_h %}<tr class="dt-group" data-finished-head><td colspan="5">Finished · {{ done_h | length }}</td></tr>{% endif %}
+    {% if done_h %}<tr class="dt-group" data-finished-head><td colspan="5">Finished{{ count_pill(done_h | length) }}</td></tr>{% endif %}
     {% for h in done_h %}{{ handoff_row(h, open_h | length + loop.index) }}{% endfor %}
   {% endcall %}
 
@@ -219,7 +217,7 @@
                     "No rules: every plan is Ship.", controls=add_rule, attrs=' data-lane-rules' | safe, search=false) %}
     {% for r in how.rules %}
       <tr data-lane-rule-row="{{ r.key }}" data-on="{{ 'yes' if r.on else 'no' }}"><td class="dt-title">{{ r.name }}<span class="dt-why">{{ r.match | map("trim") | join(" · ") if r.kind == "files" else "A database change that says " ~ (r.match | map("trim") | join(", ")) }}</span></td>
-        <td>{{ lane_tag(r.lane, lane_said[r.lane] ~ (" + Mac Mini run" if r.mini else "")) }}</td><td>{{ state_word("On", "passed") if r.on else state_word("Off", "quiet") }}</td>
+        <td>{{ lane_tag(r.lane, lane_said[r.lane] ~ (" + Mac Mini run" if r.mini else "")) }}</td><td>{{ state_word("on" if r.on else "off") }}</td>
         <td class="end"><button class="btn small" type="button" data-modal-url="/manage/work/lane-rules/{{ r.key }}" data-do="lane-rule-edit">Edit</button></td></tr>
     {% endfor %}
   {% endcall %}
