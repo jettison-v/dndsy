@@ -97,7 +97,7 @@ def test_needs_you_lists_whats_waiting_and_admin_items(monkeypatch, db):
     db.flush()
     src.snapshots.append(NoteSnapshot(content_hash="h2", text="Nothing per session yet."))  # nothing to draft from notes
     db.flush()
-    assert "✓ All caught up" in admin.get("/c/main/manage").text
+    assert "All caught up." in admin.get("/c/main/manage").text
 
 
 def test_old_addresses_are_gone(monkeypatch, db):

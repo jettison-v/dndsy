@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_lists.html" import empty_state %}
 {# Backstage › Places and maps (The DM's Workspace, Brett chose B, Nov 13; app/workspace.py): askdnd's table's places, each
    opening the table there. They're made and mapped on the table itself (Map ▾); Campaign › Map is the story's map. #}
 {% block title %}Places and maps · Backstage · askdnd{% endblock %}
@@ -16,6 +17,6 @@
     {% for p in places %}<li class="record" data-place="{{ p.id }}"><span class="record-main"><b>{{ p.name }}</b><span class="note">{{ "A map" if p.map_key else "No map yet" }}{% if campaign.shown_place_id == p.id %} · the players see it now{% endif %}{% if pins.get(p.id) %} · {{ pins[p.id] }} scene note{{ "s" if pins[p.id] != 1 }}{% endif %}</span></span>
       {% if table_on %}<span class="record-actions"><a class="btn small" href="{{ cbase }}/table?place={{ p.id }}">Open</a></span>{% endif %}</li>{% endfor %}
   </ul>
-  {% elif table_on %}<p class="note">No places yet. On the table, Map ▾ › New place.</p>{% endif %}
+  {% elif table_on %}{{ empty_state("No places yet. On the table, Map ▾ › New place.") }}{% endif %}
 </main>
 {% endblock %}

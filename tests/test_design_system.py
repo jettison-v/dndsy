@@ -206,7 +206,8 @@ def test_workshop_and_your_notes_build_their_fields_from_the_one_field():
     field piece (_form_bits.html `field`), so its name column, help and error slot didn't reach them. Nothing brings
     one back on those pages."""
     root = Path(__file__).parent.parent / "app" / "templates"
-    pages = [p for p in root.rglob("*.html") if p.name.startswith(("fft_", "_fft_", "your_notes", "manage_document"))]
+    pages = [p for p in root.rglob("*.html") if p.name.startswith(("fft_", "_fft_", "your_notes", "manage_", "admin_"))
+             or p.name in ("_review_body.html", "_doc_comments.html", "_feedback_window.html")]  # (every Backstage field: phase 4)
     made = [f"{p.name}:{n}" for p in pages for n, line in enumerate(p.read_text().splitlines(), 1) if 'class="field' in line]
     assert pages and not made, f"Use {{% call field(name) %}} from _form_bits.html: {made}"
 
@@ -222,3 +223,24 @@ def test_one_group_of_filters_shows_open_and_several_fold():
     assert "data-ls-above-one" in one and "data-ls-above-toggle" not in one and 'data-ls-value="Items"' in one
     assert "data-ls-above-toggle" in two and "data-ls-above-body" in two and "data-ls-above-one" not in two
     assert not str(macro([{"key": "kind", "label": "Kind", "values": ["People"]}])).strip()  # (one choice filters nothing)
+
+
+def test_backstage_confirms_in_the_confirm_window():
+    """Brett's pick 10A on docs/mockups/workshop-inventory/ (Dec 1): something you can't take back asks first in the one
+    confirm window (data-confirm, _confirm_window.html), saying what will happen; never the browser's own box. Backstage's
+    templates use no hx-confirm, and app.js calls no confirm() (askdnd's own pages keep theirs until phase 6)."""
+    root = Path(__file__).parent.parent / "app"
+    backstage = [p for p in (root / "templates").rglob("*.html") if p.name.startswith(("fft_", "_fft_", "manage_", "admin_", "dm_", "_dm_"))
+                 or p.name in ("_review_body.html", "_history_window.html", "_sync_window.html", "house_rules.html", "tool_corrections.html")]
+    assert backstage and not [p.name for p in backstage if "hx-confirm" in p.read_text()]
+    assert not re.search(r"(?<![\w.])confirm\(", (root / "static" / "app.js").read_text().replace("window.confirm", "confirm"))
+    assert 'id="confirm-win"' in (root / "templates" / "_confirm_window.html").read_text()
+
+
+def test_backstage_says_nothing_matches_one_way():
+    """Workshop's design system, phase 4: an empty list on Backstage is empty_state(), and what a search or a filter
+    leaves is the one no_match(): no hand-made "Nothing matches." on a Backstage template."""
+    root = Path(__file__).parent.parent / "app" / "templates"
+    backstage = [p for p in root.rglob("*.html") if p.name.startswith(("fft_", "_fft_", "manage_", "admin_", "dm_tools"))]
+    made = [p.name for p in backstage if re.search(r"<p[^>]*>Nothing matches", p.read_text())]
+    assert backstage and not made, made

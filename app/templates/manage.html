@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_lists.html" import count_pill %}
+{% from "_lists.html" import count_pill, empty_state %}
 {% block title %}Needs you · Backstage · askdnd{% endblock %}
 {% block content %}
 <main class="page manage-page">
@@ -15,7 +15,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="all-clear">✓ All caught up</p>
+  {{ empty_state("All caught up.") }}
   <ul class="records">
     {% for p in pages %}<li class="record"><span class="record-main"><a href="{{ p.href }}"><b>{{ p.label }}</b></a><span class="note">{{ p.about }}</span></span></li>{% endfor %}
   </ul>

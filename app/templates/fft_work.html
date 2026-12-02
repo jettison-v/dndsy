@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_form_bits.html" import field %}
+{% from "_window.html" import window_tpl %}
 {% from "_admin_bits.html" import lane_tag, more_menu, kind_tag %}
 {% from "_tables.html" import table_box %}
 {% from "_lists.html" import empty_state, count_pill, grip, search_box, show_more, view_switch %}
@@ -21,20 +22,28 @@
 {% call more_menu("More for " ~ r.a.title) %}
   <form method="post" action="/manage/testing/areas/{{ r.a.id }}"><input type="hidden" name="do" value="{{ 'unhold' if r.a.held else 'hold' }}"><input type="hidden" name="back" value="/manage/work?tab=queue"><button type="submit" data-do="{{ 'unhold' if r.a.held else 'hold' }}">{{ "Let it go: back above the line" if r.a.held else "Hold: below the line" }}</button></form>
   {% if not r.a.key %}{# (a Product Area's batch follows app/data/taxonomy.json: nothing to rename, merge, move or archive) #}
-  <button type="button" data-show="fft-rename-{{ r.a.id }}">Rename…</button>
-  <button type="button" data-show="fft-merge-{{ r.a.id }}">Merge into…</button>
-  <button type="button" data-show="fft-moveto-{{ r.a.id }}">Move to another item…</button>
+  <button type="button" data-modal-url="#w-fft-rename-{{ r.a.id }}" data-do="rename">Rename…</button>
+  <button type="button" data-modal-url="#w-fft-merge-{{ r.a.id }}" data-do="merge">Merge into…</button>
+  <button type="button" data-modal-url="#w-fft-moveto-{{ r.a.id }}" data-do="move">Move to another item…</button>
   <form method="post" action="/manage/testing/areas/{{ r.a.id }}"><input type="hidden" name="do" value="archive"><input type="hidden" name="back" value="/manage/work?tab=queue"><button type="submit">Archive</button></form>
   {% endif %}
 {% endcall %}
 {% endmacro %}
-{% macro plan_forms(r) %}{% if not r.a.key %}{# (a hand-made plan's Rename, Merge and Move, under the table: each opens from ⋯) #}
-  <form method="post" action="/manage/testing/areas/{{ r.a.id }}" class="composer fb-fold" id="fft-rename-{{ r.a.id }}" hidden><input type="hidden" name="do" value="rename"><input type="hidden" name="back" value="/manage/work?tab=queue">
-    {% call field("Name") %}<input type="text" name="title" value="{{ r.a.title }}" maxlength="80" required>{% endcall %}<div class="row tight"><button class="btn primary small" type="submit">Rename</button><button class="btn link small" type="button" data-cancel="fft-rename-{{ r.a.id }}">Cancel</button></div></form>
-  <form method="post" action="/manage/testing/areas/{{ r.a.id }}" class="composer fb-fold" id="fft-merge-{{ r.a.id }}" hidden><input type="hidden" name="do" value="merge"><input type="hidden" name="back" value="/manage/work?tab=queue">
-    {% call field("Its issues and checks join") %}<select name="into" class="ls-select" required>{% for o in all_areas if o.id != r.a.id %}<option value="{{ o.id }}">{{ o.title }}</option>{% endfor %}</select>{% endcall %}<div class="row tight"><button class="btn primary small" type="submit">Merge</button><button class="btn link small" type="button" data-cancel="fft-merge-{{ r.a.id }}">Cancel</button></div></form>
-  <form method="post" action="/manage/testing/areas/{{ r.a.id }}" class="composer fb-fold" id="fft-moveto-{{ r.a.id }}" hidden><input type="hidden" name="do" value="move"><input type="hidden" name="back" value="/manage/work?tab=queue">
-    {% call field("To the item") %}<select name="item" class="ls-select" required>{% for o in all_items if o.id != r.a.item_id %}<option value="{{ o.id }}">{{ o.title }}</option>{% endfor %}</select>{% endcall %}<div class="row tight"><button class="btn primary small" type="submit">Move</button><button class="btn link small" type="button" data-cancel="fft-moveto-{{ r.a.id }}">Cancel</button></div></form>
+{% macro plan_forms(r) %}{% if not r.a.key %}{# (a hand-made plan's Rename, Merge and Move: each opens from ⋯ in the one window, Brett's pick 8A) #}
+  {% set back %}<input type="hidden" name="back" value="/manage/work?tab=queue">{% endset %}
+  {% set w_kind = "Plan · " ~ r.a.title %}
+  {% set w_form %}method="post" action="/manage/testing/areas/{{ r.a.id }}" id="fft-rename-{{ r.a.id }}"{% endset %}
+  {% set w_foot %}<button class="btn primary" type="submit">Rename</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
+  {% call window_tpl("w-fft-rename-" ~ r.a.id, w_kind, "Rename it", foot=w_foot, form=w_form) %}<input type="hidden" name="do" value="rename">{{ back }}
+    {% call field("Name") %}<input type="text" name="title" value="{{ r.a.title }}" maxlength="80" required>{% endcall %}{% endcall %}
+  {% set w_form %}method="post" action="/manage/testing/areas/{{ r.a.id }}" id="fft-merge-{{ r.a.id }}"{% endset %}
+  {% set w_foot %}<button class="btn primary" type="submit">Merge</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
+  {% call window_tpl("w-fft-merge-" ~ r.a.id, w_kind, "Merge into another plan", foot=w_foot, form=w_form) %}<input type="hidden" name="do" value="merge">{{ back }}
+    {% call field("Its issues and checks join") %}<select name="into" class="ls-select" required>{% for o in all_areas if o.id != r.a.id %}<option value="{{ o.id }}">{{ o.title }}</option>{% endfor %}</select>{% endcall %}{% endcall %}
+  {% set w_form %}method="post" action="/manage/testing/areas/{{ r.a.id }}" id="fft-moveto-{{ r.a.id }}"{% endset %}
+  {% set w_foot %}<button class="btn primary" type="submit">Move</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
+  {% call window_tpl("w-fft-moveto-" ~ r.a.id, w_kind, "Move to another item", foot=w_foot, form=w_form) %}<input type="hidden" name="do" value="move">{{ back }}
+    {% call field("To the item") %}<select name="item" class="ls-select" required>{% for o in all_items if o.id != r.a.item_id %}<option value="{{ o.id }}">{{ o.title }}</option>{% endfor %}</select>{% endcall %}{% endcall %}
 {% endif %}
 {% endmacro %}
 {% macro board_stage(key, stage) %}{# (Your order in the Board's words: its column, amber when stuck, and when it also has checks for you; step 36, Nov 24) #}
@@ -73,10 +82,10 @@
   <div class="title-row"><h1>Development</h1></div>
   <p class="subtitle">Every piece of work, from waiting to yours to try, in the order Claude takes it (Board), and your order of importance, with each plan's lane and hold (Your order): the Roadmap's builds once you've agreed their scope, each Product Area's fixes, and pull requests with nothing behind them. What's your turn is in <a href="/manage/for-you">For you</a>. Only admins can see this page.</p>
   {% with bar = status, back = "work", late_panel = True %}{% include "_fft_status.html" %}{% endwith %}
-  {% if status.late %}<section class="panel fft-missed" data-missed aria-labelledby="fft-missed-h">
-    <h3 class="plabel" id="fft-missed-h">Waiting on Claude too long{{ count_pill(status.late | length) }}</h3>
+  {% if status.late %}<section class="stack" data-missed aria-label="Waiting on Claude too long">{# (the one needs line, its list under it: Workshop's design system, phase 4) #}
+    {% set n_late = status.late | length %}
+    {{ needs_line("late", (n_late ~ " thing" ~ ("s" if n_late != 1 else "") ~ " waiting on Claude too long: more than 15 minutes while a Claude session listens. With none listening, it waits for the next one."), "missed") }}
     {{ hands_list(status.late, gap_words) }}
-    <p class="note">Only what's waited more than 15 minutes while a Claude session listens. With none listening, it waits for the next one and nothing turns amber.</p>
   </section>{% endif %}
 
   <nav class="tabbar" aria-label="Development" data-in-place>
@@ -123,7 +132,7 @@
       {% for d in done %}{{ done_row(d) }}{% endfor %}
     </tbody>
   {% endcall %}
-  <div class="wk-forms">{% for r in q.rows + q.held if r.kind_key == "a" %}{{ plan_forms(r) }}{% endfor %}</div>
+  {% for r in q.rows + q.held if r.kind_key == "a" %}{{ plan_forms(r) }}{% endfor %}
 
   {% elif tab == "checks" %}
   {# Every check still to pass, where it stands on each device; those that passed are finished rows behind Show finished
@@ -149,7 +158,7 @@
      with how often and when it's next; Run now confirms, Run… asks what that review needs; a running one says what
      it's on, with Stop; its last finished run opens its one page (app/fft/work_page.py review_rows) #}
   {% set waiting = reviews | map(attribute="rows") | sum(start=[]) | selectattr("run") | selectattr("run.state", "equalto", "waiting") | list %}
-  {% for x in waiting %}{{ needs_line("Waiting on you", "ask", run_title(x.run) ~ " asks you in For you", "review-" ~ x.r.key) }}{% endfor %}
+  {% for x in waiting %}{{ needs_line("needs you", run_title(x.run) ~ " asks you in For you", "review-" ~ x.r.key) }}{% endfor %}
   {% call table_box("reviews", "Reviews", reviews | map(attribute="rows") | map("length") | sum, "each looks at one part of askdnd on its schedule or when you run it, and hands back one page: what it found goes into Feedback, only real choices come to your For you",
                     [("Review", ""), ("How often", "dt-w3"), ("Next", "dt-w3"), ("Last run", "dt-w3"), ("", "dt-w3")], attrs=' data-reviews' | safe) %}
     {% for g in reviews %}
@@ -160,7 +169,7 @@
         <td>{{ x.cadence }}</td>
         <td class="dt-wrap" data-next="{{ x.r.cadence }}">{{ x.next }}</td>
         <td>{% if x.last %}<a class="link-plain" href="/manage/work/reviews/runs/{{ x.last.id }}" data-modal-url="/manage/work/reviews/runs/{{ x.last.id }}" data-modal-size="large" data-review-result>{% if x.last.state == "done" %}{{ x.last.result.numbers.found }} found · {{ x.last.ended_at | ago }}{% else %}{{ x.last.state | capitalize }} · {{ x.last.ended_at | ago }}{% endif %}</a>{% else %}<span class="dt-id">Not run yet</span>{% endif %}</td>
-        <td class="end">{% if x.run %}<form method="post" action="/manage/work/reviews/runs/{{ x.run.id }}/stop" class="inline" data-confirm="Stop {{ run_title(x.run) }}?"><button class="btn small" type="submit" data-do="review-stop">Stop</button></form>
+        <td class="end">{% if x.run %}<form method="post" action="/manage/work/reviews/runs/{{ x.run.id }}/stop" class="inline" data-confirm="Stop {{ run_title(x.run) }}? It stops where it is; what it already did stays."><button class="btn small" type="submit" data-do="review-stop">Stop</button></form>
           {% else %}<button class="btn small" type="button" data-modal-url="/manage/work/reviews/{{ x.r.key }}/run" data-do="review-run">{{ "Run now" if x.r.launch == "now" else "Run…" }}</button>{% endif %}</td>
       </tr>{% endfor %}
     {% endfor %}
@@ -180,7 +189,7 @@
      Workshop and Claude, each with its steps and whose turn; missed first, with the button that does the step; done
      work a fold away (app/fft/handoffs.py) #}
   {% set missed = handoffs | selectattr("state", "equalto", "missed") | list %}
-  {% if missed %}{{ needs_line("Missed", "failed", (missed | length) ~ " step" ~ ("s" if missed | length != 1) ~ " past " ~ ("its" if missed | length == 1 else "their") ~ " usual time: " ~ missed[0].title, "handoffs") }}{% endif %}
+  {% if missed %}{{ needs_line("late", (missed | length) ~ " step" ~ ("s" if missed | length != 1) ~ " past " ~ ("its" if missed | length == 1 else "their") ~ " usual time: " ~ missed[0].title, "handoffs") }}{% endif %}
   <p class="note">What passes between you, Workshop and Claude, and whether each step happened. askdnd's own sync with D&amp;D Beyond is on Backstage › Sync.</p>
   {% set open_h = handoffs | rejectattr("state", "equalto", "done") | list %}{% set done_h = handoffs | selectattr("state", "equalto", "done") | list %}
   {% set h_views %}{{ view_switch(handoff_views, "Which part of Workshop") }}{% endset %}

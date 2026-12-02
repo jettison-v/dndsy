@@ -10,7 +10,7 @@
    is false, where a page's list around it already holds its rows (the search box then feeds that list); `search=false`
    where the page has its own search box already; `bodies`, where the caller draws its own tbody
    elements (several, as Your order's and the Roadmap's, each dragged on its own). #}
-{% from "_lists.html" import count_pill, empty_state, search_box, show_finished %}
+{% from "_lists.html" import count_pill, empty_state, search_box, show_finished, no_match %}
 {% macro table_box(key, title, n, what="", cols=[], empty="", controls="", attrs="", body_attrs="", search=true, own_list=true, finished=0, bodies=false) -%}
 {%- set rows = n or finished %}{% set own = own_list and rows and (search or finished) %}
 <section class="tbx{{ ' is-empty' if not rows }}" data-table="{{ key }}" aria-labelledby="tbx-h-{{ key }}"{% if own %} data-list="tbx-{{ key }}" data-ls-table{% endif %}>
@@ -21,7 +21,7 @@
       {%- if finished %}{{ show_finished(finished) }}{% endif %}</div>{% endif %}</header>
   {% if rows %}<div class="table-scroll"><table class="dtable"{{ attrs }}><thead><tr>{% for label, cls in cols %}<th{% if cls %} class="{{ cls }}"{% endif %}>{{ label }}</th>{% endfor %}</tr></thead>
     {% if bodies %}{{ caller() }}{% else %}<tbody{{ body_attrs if body_attrs else (' data-ls-rows' if own else '') }}>{{ caller() }}</tbody>{% endif %}</table></div>
-    {%- if rows and (search or finished) %}<div class="tbx-empty" data-ls-none{% if n %} hidden{% endif %}>{{ empty_state(empty or "Nothing open.") }}</div><p class="note tbx-none" data-ls-empty hidden>Nothing matches.</p>{% endif %}
+    {%- if rows and (search or finished) %}<div class="tbx-empty" data-ls-none{% if n %} hidden{% endif %}>{{ empty_state(empty or "Nothing open.") }}</div><div class="tbx-empty">{{ no_match() }}</div>{% endif %}
   {% else %}<div class="tbx-empty">{{ empty_state(empty) }}</div>{% endif %}
 </section>
 {%- endmacro %}

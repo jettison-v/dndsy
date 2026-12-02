@@ -1,7 +1,9 @@
 {% extends "base.html" %}
+{% from "_lists.html" import empty_state %}
 {% block title %}Settings · Backstage · askdnd{% endblock %}
 {% block content %}
 {% from "_settings.html" import switch, set_row, choice %}
+{% from "_form_bits.html" import field %}
 {# Backstage › This campaign › Settings (app/campaigns_admin.py). Brett's picks SE1 and SE2 on docs/mockups/backstage-round-2/
    (Nov 25): four tabs in place of one long scroll (Campaign, Books, Pictures, Features with Labs inside), each saving one
    way; each feature one line, what to know first amber beside its switch, the longer story in its More fold. #}
@@ -16,10 +18,10 @@
   <section class="section">
   <h2 class="plabel">Campaign details</h2>
   <form method="post" action="{{ cbase }}/manage/settings" class="form-narrow" data-reload>
-    <label class="field">Campaign name<input type="text" name="name" value="{{ campaign.name }}" maxlength="200" required></label>
-    <label class="field">DM's name (Claude uses it in recaps)<input type="text" name="dm_name" value="{{ campaign.dm_name }}" maxlength="200"></label>
-    <label class="field">D&amp;D Beyond campaign, its link or id (optional){% if ddb_name %} · {{ ddb_name }}{% endif %}<input type="text" name="ddb_campaign_id" value="{{ campaign.ddb_campaign_id or '' }}" maxlength="200" placeholder="dndbeyond.com/campaigns/…"></label>
-    <p class="note">With the D&amp;D Beyond id, askdnd notices characters whose sheet says another campaign (admins see them on Campaigns).</p>
+    {% call field("Campaign name") %}<input type="text" name="name" value="{{ campaign.name }}" maxlength="200" required>{% endcall %}
+    {% call field("DM's name", help="Claude uses it in recaps.") %}<input type="text" name="dm_name" value="{{ campaign.dm_name }}" maxlength="200">{% endcall %}
+    {% set ddb_help %}Optional{% if ddb_name %} · {{ ddb_name }}{% endif %}. With it, askdnd notices characters whose sheet says another campaign (admins see them on Campaigns).{% endset %}
+    {% call field("D&D Beyond campaign, its link or id", help=ddb_help) %}<input type="text" name="ddb_campaign_id" value="{{ campaign.ddb_campaign_id or '' }}" maxlength="200" placeholder="dndbeyond.com/campaigns/…">{% endcall %}
     <div class="row"><button class="btn primary" type="submit">Save</button></div>
   </form>
   <p class="note page-note">Its address stays askdnd.ai/c/{{ campaign.slug }}, so links people saved keep working.</p>
@@ -52,7 +54,7 @@
       </li>{% endfor %}
     </ul>
     <p class="note">Off: its entries leave this campaign's lists and lookups (with only the SRD, Wild Shape offers the SRD's Beasts). Nothing is deleted; switching it back on brings them back. A character's own D&amp;D Beyond sheet always shows in full.</p>
-    {% else %}<p class="note">No books are in askdnd yet, so lookups use the SRD alone.</p>{% endif %}
+    {% else %}{{ empty_state("No books are in askdnd yet, so lookups use the SRD alone.") }}{% endif %}
   </section>
 
   </div>
@@ -65,10 +67,10 @@
     <p class="note">Every picture drawn from a description in this campaign gets this style, so its pictures belong together. A few words, and up to {{ art_refs }} pictures to match: the campaign's own, or its characters' portraits from D&amp;D Beyond. Uploads stay as they are, and pictures already drawn keep their look.</p>
     {% call set_row("Describe it", "Draw a picture from a description. Off, Upload and D&D Beyond's art stay.", "describe") %}{{ switch(cbase ~ "/manage/settings/art-describe", not art.off, "Describe it in this campaign") }}{% endcall %}
     <form hx-post="{{ cbase }}/manage/settings/art-style" hx-swap="none" class="form-narrow">
-      <label class="field">In a few words<textarea name="words" rows="3" maxlength="600" placeholder="Ink and muted watercolour, like an old field guide; soft light, plain backgrounds, no text in the picture.">{{ art.words }}</textarea></label>
+      {% call field("In a few words") %}<textarea name="words" rows="3" maxlength="600" placeholder="Ink and muted watercolour, like an old field guide; soft light, plain backgrounds, no text in the picture.">{{ art.words }}</textarea>{% endcall %}
       <fieldset class="art-refs"><legend>Pictures to match</legend>
         {% for x in art_choices %}<label class="art-ref" title="{{ x.name }}"><input type="checkbox" name="refs" value="{{ x.id }}"{{ ' checked' if x.on }}><img src="{{ x.thumb }}" alt="{{ x.name }}"></label>
-        {% else %}<p class="note">None yet: pictures added to this campaign's World entries or familiars, and its characters' D&amp;D Beyond portraits, show here to pick from.</p>{% endfor %}
+        {% else %}{{ empty_state("None yet: pictures added to this campaign's World entries or familiars, and its characters' D&D Beyond portraits, show here to pick from.") }}{% endfor %}
       </fieldset>
       <div class="row"><button class="btn" type="submit">Save</button></div>{# (Campaign details' Save is the page's one red button) #}
     </form>
@@ -81,7 +83,7 @@
      the features still being tried, each with its own toggle, what it does and where it sits on the roadmap. #}
   {% macro feature_row(f, is_on, can=true) %}
   <li class="record" data-feature="{{ f.key }}"><span class="record-main"><b>{{ f.name }}</b>{% if f.labs %} {{ state_word(f.state) }}{% endif %}<span class="note">{{ f.line or f.about }}</span>
-    {% if f.warn %}<span class="note feature-warn" data-warn>{{ f.warn }}</span>{% endif %}
+    {% if f.warn %}<span class="note warn-text" data-warn>{{ f.warn }}</span>{% endif %}
     {% if f.line %}<details class="fold"><summary>More</summary><p class="note">{{ f.about }}</p></details>{% endif %}</span>
     <span class="record-actions">{% if can %}{{ switch(cbase ~ "/manage/settings/vtt/" ~ f.key, is_on, f.name ~ " on here") }}
       {% else %}<button type="button" class="btn small" data-modal-url="/dice">Your dice</button>{% endif %}</span>

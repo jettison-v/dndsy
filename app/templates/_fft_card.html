@@ -34,9 +34,9 @@
       <form method="post" action="/manage/testing/round/next"><button class="btn small primary" type="submit" data-do="next">Next check →</button></form>
     </div>
     {% else %}
-    {% if sample %}<div class="row cc-acts"><button class="btn small ts-pass" type="button" data-do="passed">✓ Passed</button><button type="button" class="btn small" data-do="wrong">✗ Something's wrong…</button><button type="button" class="btn link small" data-do="cant">Can't try…</button></div>{# (marked as the real card's are, so a phone draws it the same) #}
+    {% if sample %}<div class="row cc-acts"><button class="btn small" type="button" data-do="passed">✓ Passed</button><button type="button" class="btn small" data-do="wrong">✗ Something's wrong…</button><button type="button" class="btn link small" data-do="cant">Can't try…</button></div>{# (marked as the real card's are, so a phone draws it the same) #}
     {% else %}<div class="row cc-acts">
-      <form method="post" action="/manage/testing/checks/{{ c.id }}/try"><input type="hidden" name="result" value="passed"><input type="hidden" name="seen" value="{{ devices.get(device, '') }}"><button class="btn small ts-pass" type="submit" data-do="passed" data-key="p">✓ Passed</button></form>
+      <form method="post" action="/manage/testing/checks/{{ c.id }}/try"><input type="hidden" name="result" value="passed"><input type="hidden" name="seen" value="{{ devices.get(device, '') }}"><button class="btn small" type="submit" data-do="passed" data-key="p">✓ Passed</button></form>
       <button type="button" class="btn small" data-fb-open data-fb-check="{{ c.id }}" data-fb-check-title="{{ c.title }}" data-do="wrong" data-key="f">✗ Something's wrong…</button>
       <button type="button" class="btn link small" data-modal-url="/manage/testing/checks/{{ c.id }}/cant" data-do="cant" data-key="c">Can't try…</button>
       {% if can_skip %}<form method="post" action="/manage/testing/round/skip"><input type="hidden" name="check" value="{{ c.id }}"><button class="btn link small" type="submit" data-do="skip" data-key="s">Skip for now</button></form>{% endif %}

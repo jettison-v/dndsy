@@ -250,7 +250,7 @@ def test_a_scopes_open_questions_are_decisions_on_the_item_answered_under_needs_
     page = admin.get(f"/manage/roadmap/{it.id}").text
     needs = page[page.index("data-needs"):page.index("</section>", page.index("data-needs"))]
     assert f'data-decision="{ds[0].id}"' in needs and f'data-decision="{ds[1].id}"' in needs and 'data-decision="scope"' in needs
-    assert needs.count("rm-mine") == 1 and needs.count("data-in-words") == 2 and 'data-owed="3"' in page
+    assert needs.count("data-mine") == 1 and needs.count("data-in-words") == 2 and 'data-owed="3"' in page
     r = admin.post(f"/manage/testing/questions/{ds[0].id}", data={"choice": "0", "back": f"/manage/roadmap/{it.id}"}, follow_redirects=False)
     assert r.headers["location"] == f"/manage/roadmap/{it.id}"  # (back to the item it was answered on)
     admin.post(f"/manage/testing/questions/{ds[1].id}", data={"text": "Pause", "back": "/elsewhere"}, follow_redirects=False)
@@ -567,7 +567,7 @@ def test_a_review_keeps_comments_and_answers_as_drafts_until_its_send(db, admin,
     d = rules.decisions(db, it)[0]
     page = admin.get(f"/manage/roadmap/{it.id}").text
     assert 'data-do="start-review"' in page and 'data-do="send-now"' in page and "data-review-bar" not in page
-    assert 'class="rm-pick"' in page  # (a choice picked first, then sent: his pick 2A)
+    assert "data-dec-pick" in page  # (a choice picked first, then sent: his pick 2A)
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "One long list?", "mode": "review"})
     admin.post(f"/manage/testing/questions/{d.id}", data={"choice": "0", "back": f"/manage/roadmap/{it.id}"})  # (a review open: a draft)
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "words": "Keep it small."})  # (Add to review, the default once one is open)

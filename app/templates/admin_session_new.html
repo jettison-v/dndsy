@@ -3,6 +3,7 @@
 {% from "_lists.html" import count_pill %}
 {% block content %}
 {% from "_admin_bits.html" import crumbs %}
+{% from "_form_bits.html" import field %}
 <main class="page manage-page">
   {% include "_manage_head.html" %}
   {{ crumbs([("Sessions", cbase ~ "/manage/sessions")], "Add session") }}
@@ -11,12 +12,10 @@
   {% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
   <section class="section">
     <form method="post" action="{{ cbase }}/manage/sessions/new" class="stack">
-      <div class="form-row">
-        <label class="field grow">Date played <span class="note">(approximate is fine; it sets the order)</span><input type="date" name="played_on" required></label>
-        <label class="field">Session number <span class="note">(optional)</span><input type="text" name="number" inputmode="numeric" placeholder="e.g. 30"></label>
-      </div>
-      <label class="field">Title <span class="note">(optional)</span><input type="text" name="title" placeholder="e.g. Boarding the Leviathan"></label>
-      <label class="field">What happened<textarea name="account" rows="14" required placeholder="Type or paste everything you remember: where the party went, who they met, fights, decisions, loot, how it ended. Rough notes are fine."></textarea></label>
+      {% call field("Date played", help="Approximate is fine; it sets the order.") %}<input type="date" name="played_on" required>{% endcall %}
+      {% call field("Session number", help="Optional.", size="num") %}<input type="text" name="number" inputmode="numeric" placeholder="e.g. 30">{% endcall %}
+      {% call field("Title", help="Optional.") %}<input type="text" name="title" placeholder="e.g. Boarding the Leviathan">{% endcall %}
+      {% call field("What happened") %}<textarea name="account" rows="14" required placeholder="Type or paste everything you remember: where the party went, who they met, fights, decisions, loot, how it ended. Rough notes are fine."></textarea>{% endcall %}
       <div class="row"><button type="submit" class="btn primary" name="mode" value="manual">Save as the recap</button>
         <button type="submit" class="btn" name="mode" value="ask">Save and ask Claude</button><a class="btn link" href="{{ cbase }}/manage/sessions">Cancel</a>
         <span class="note">Saving as the recap uses your words as written; Claude's check costs about $0.02–0.05.</span></div>

@@ -439,7 +439,7 @@ def test_a_question_answered_in_for_you_names_itself(admin, db):
     db.flush()
     assert issue.state == "asks"
     page = admin.get(f"/manage/item/q{q.id}").text
-    assert "Claude&#39;s pick" in page or "Claude's pick" in page
+    assert page.count("data-mine") == 1 and 'data-choice="0" data-mine' in page  # (Claude's suggestion, marked on its row)
     admin.post(f"/manage/testing/questions/{q.id}", data={"text": ""})
     assert q.answered_at is None  # (nothing picked for you)
     admin.post(f"/manage/testing/questions/{q.id}", data={"choice": "1"})

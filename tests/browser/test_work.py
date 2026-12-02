@@ -265,7 +265,7 @@ def test_a_review_on_a_roadmap_item_keeps_drafts_until_its_bar_sends_them(people
             form.locator('[data-do="start-review"]').click()
             page.locator("[data-review-bar]").wait_for()
             assert page.locator(f'[data-decision-form="{decision}"] [data-draft-answer]').count() == 1
-            assert page.locator(f'[data-decision-form="{decision}"] .rm-pick:checked').count() == 1  # (shown picked)
+            assert page.locator(f'[data-decision-form="{decision}"] [data-dec-pick]:checked').count() == 1  # (shown picked)
         page.locator('[data-do="review-open"]').click()
         panel = page.locator("[data-review-bar] [data-pop-body]").bounding_box()
         assert panel["x"] >= 0 and panel["x"] + panel["width"] <= width + 1, f"Your review's panel runs off the window at {width}"
@@ -274,7 +274,7 @@ def test_a_review_on_a_roadmap_item_keeps_drafts_until_its_bar_sends_them(people
     admin.page.set_viewport_size({"width": 1280, "height": 800})
     page.locator('[data-do="review-open"]').click()
     page.locator('[data-do="review-changes"]').click()  # (no comment yet: Needs changes asks for one, and nothing is sent)
-    assert page.locator(".rm-review-form textarea:invalid").count() == 1 and page.locator("[data-review-bar]").count() == 1
+    assert page.locator("[data-review-form] textarea:invalid").count() == 1 and page.locator("[data-review-bar]").count() == 1
     page.locator('[data-do="review-send"]').click()
     page.locator("[data-review-bar]").wait_for(state="detached")
     with Session(engine) as db:

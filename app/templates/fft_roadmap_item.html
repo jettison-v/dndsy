@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_form_bits.html" import field %}
+{% from "_window.html" import window_tpl %}
 {% from "_admin_bits.html" import more_menu, popover, facts, crumbs %}
 {% from "_tables.html" import table_box %}
 {% from "_lists.html" import empty_state, count_pill, show_finished %}
@@ -29,7 +30,7 @@
     {% set review_face %}Your review {{ count_pill(n) }}{% endset %}
     {% call popover("Your review", review_face, button="btn title-action rm-review-btn", end=True, attrs=" data-review-bar", face_attrs=' data-do="review-open"') %}
         <p class="rm-review-what"><b id="rm-review-h">Your review of R{{ it.id }}</b><span class="note" data-drafts="{{ n }}">{{ n }} draft{{ "s" if n != 1 }}{% if n %} ({% if review.comments %}{{ review.comments }} comment{{ "s" if review.comments != 1 }}{% endif %}{% if review.comments and review.answers %} and {% endif %}{% if review.answers %}{{ review.answers }} answer{{ "s" if review.answers != 1 }}{% endif %}){% endif %} · only you see them until you send</span></p>
-        <form method="post" action="/manage/roadmap/{{ it.id }}" class="rm-review-form"><input type="hidden" name="do" value="review_send">{% if latest %}<input type="hidden" name="seen" value="{{ latest.version }}">{% endif %}
+        <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer" data-review-form><input type="hidden" name="do" value="review_send">{% if latest %}<input type="hidden" name="seen" value="{{ latest.version }}">{% endif %}
           {% if latest %}{% call field("A comment on the whole scope" ~ ("" if commented else " (Needs changes asks for one)")) %}<textarea name="words" rows="2" maxlength="8000"></textarea>{% endcall %}{% endif %}
           <div class="row tight">{% if waits and latest %}<button class="btn primary small" type="submit" name="verdict" value="agree" data-do="review-agree">{{ "Looks right, with my comments" if review.comments else "Scope looks right" }}</button>{# (his comments go as notes for the build, the scope agreed: Brett's pick on Q68) #}
             <button class="btn small" type="submit" name="verdict" value="changes" data-do="review-changes"{% if not commented %} data-require="words"{% endif %}>Needs changes</button>{% endif %}
@@ -83,7 +84,7 @@
   <div class="rm-line{{ ' has' if mine }}" data-line="{{ key }}"{% if key in fresh %} data-new{% endif %}>{# (its comments in the margin beside it, like a document's: Brett, Dec 1, "below the scope instead of to the right is worse") #}
     <div class="rm-line-main"><span class="rm-line-text">{{ text }}{% if key in fresh %} <span class="rm-newtag">new in v{{ shown.version }}</span>{% endif %}</span>
       {% if can %}<button class="btn link small rm-cbtn" type="button" data-show="rm-c-{{ k }}" data-do="comment-line">Comment</button>
-      <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer fb-fold rm-cform" id="rm-c-{{ k }}" hidden>
+      <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer rm-cform" id="rm-c-{{ k }}" hidden>
         <input type="hidden" name="do" value="comment"><input type="hidden" name="on" value="{{ key }}">
         {% call field("Your comment on this line") %}<textarea name="words" rows="2" required maxlength="8000"></textarea>{% endcall %}
         <div class="row tight">{{ review_buttons(waits, review is not none, "Comment") }}<button class="btn link small" type="button" data-cancel="rm-c-{{ k }}">Cancel</button></div>
@@ -97,7 +98,7 @@
   <div class="rm-thread" data-thread="{{ a.id }}"{% if a.id in resolved %} data-resolved data-ls-row data-ls-finished hidden{% endif %}>
     {% for m in [a] + replies.get(a.id, []) %}{{ draft(m) if m.held else said(m, quote=quote and loop.first) }}{% endfor %}
     {% if can and open and not a.held %}<button class="btn link small rm-reply" type="button" data-show="rm-r-{{ a.id }}" data-do="reply">Reply</button>
-    <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer fb-fold" id="rm-r-{{ a.id }}" hidden><input type="hidden" name="do" value="reply"><input type="hidden" name="addition" value="{{ a.id }}">
+    <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer" id="rm-r-{{ a.id }}" hidden><input type="hidden" name="do" value="reply"><input type="hidden" name="addition" value="{{ a.id }}">
       {% call field("Your reply") %}<textarea name="words" rows="2" required maxlength="8000"></textarea>{% endcall %}
       <div class="row tight">{{ review_buttons(waits and latest, review is not none, "Reply") }}<button class="btn link small" type="button" data-cancel="rm-r-{{ a.id }}">Cancel</button></div>
     </form>{% endif %}
@@ -119,7 +120,7 @@
     <p class="rm-draft-words" id="rm-dw-{{ a.id }}">{{ a.words }}</p>
     <div class="row tight" id="rm-da-{{ a.id }}"><button class="btn link small" type="button" data-show="rm-de-{{ a.id }}" data-hide="rm-dw-{{ a.id }} rm-da-{{ a.id }}" data-do="draft-edit">Edit</button>
       <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="drop"><input type="hidden" name="addition" value="{{ a.id }}"><button class="btn link small" type="submit" data-do="drop">Delete</button></form></div>
-    <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer fb-fold" id="rm-de-{{ a.id }}" hidden><input type="hidden" name="do" value="draft_edit"><input type="hidden" name="addition" value="{{ a.id }}">
+    <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer" id="rm-de-{{ a.id }}" hidden><input type="hidden" name="do" value="draft_edit"><input type="hidden" name="addition" value="{{ a.id }}">
       {% call field("Your draft") %}<textarea name="words" rows="2" required maxlength="8000">{{ a.words }}</textarea>{% endcall %}
       <div class="row tight"><button class="btn primary small" type="submit" data-do="draft-save">Save</button><button class="btn link small" type="button" data-cancel="rm-de-{{ a.id }}" data-restore="rm-dw-{{ a.id }} rm-da-{{ a.id }}">Cancel</button></div>
     </form>
@@ -133,14 +134,12 @@
     {% endif %}{# (your picks behind it: one line each on Mockups, all of them in the OK's window; The Roadmap Module, Dec 1) #}
     <section class="section rm-doc" data-scope{% if shown %} data-version="{{ shown.version }}"{% endif %}>
       {% if not shown and r.stage == "asked" %}
-      <div class="rm-none" data-scope-asked><p class="rm-none-head">Claude scopes it next</p>
-        <p>It's first in Claude's queue. Its first version comes to For you for your OK; anything you add here goes into it.</p>
-        <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="not_now"><button class="btn" type="submit" data-do="not-now">Not now</button></form></div>
+      {% call empty_state("Claude scopes it next: it's first in Claude's queue. Its first version comes to For you for your OK; anything you add here goes into it.", attrs=" data-scope-asked") %}
+        <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="not_now"><button class="btn small" type="submit" data-do="not-now">Not now</button></form>{% endcall %}
       {% elif not shown and open %}
-      <div class="rm-none" data-scope-none><p class="rm-none-head">No scope yet</p>
-        <p>Scope it puts this first in Claude's queue: its first version comes to For you for your OK. Add a comment first to steer it.</p>
-        <div class="row tight"><form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="scope_it"><button class="btn primary" type="submit" data-do="scope-it">Scope it</button></form>
-          <button class="btn" type="button" data-modal-url="/manage/roadmap/{{ it.id }}/discuss" data-do="discuss">Discuss with Claude ↗</button></div></div>
+      {% call empty_state("No scope yet. Scope it puts this first in Claude's queue: its first version comes to For you for your OK. Add a comment first to steer it.", attrs=" data-scope-none") %}
+        <span class="row tight"><form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="scope_it"><button class="btn primary small" type="submit" data-do="scope-it">Scope it</button></form>
+          <button class="btn small" type="button" data-modal-url="/manage/roadmap/{{ it.id }}/discuss" data-do="discuss">Discuss with Claude ↗</button></span>{% endcall %}
       {% elif not shown %}{{ empty_state("It had no scope.") }}
       {% else %}
       <div><h3 class="group-label">What it is</h3>{{ line("what", shown.what, can, line_comments) }}</div>
@@ -153,14 +152,14 @@
       <div class="rm-foot" data-answer-scope>
         <div class="row tight">
           <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="agree"><input type="hidden" name="seen" value="{{ shown.version }}"><button class="btn primary" type="submit" data-do="agree">Scope looks right</button></form>
-          <button class="btn" type="button" data-show="rm-changes-{{ it.id }}" data-do="changes">Needs changes…</button>
+          <button class="btn" type="button" data-modal-url="#w-rm-changes-{{ it.id }}" data-do="changes">Needs changes…</button>
           {% if held %}{% set nq = held | selectattr("on_line", "in", question_keys) | list | length %}{% set nc = held | length - nq %}
           <span class="note" data-held="{{ held | length }}">Goes with it: {% if nc %}{{ nc }} comment{{ "s" if nc != 1 }}{% endif %}{% if nc and nq %} and {% endif %}{% if nq %}{{ nq }} answer{{ "s" if nq != 1 }}{% endif %}</span>{% endif %}
         </div>
-        <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer fb-fold" id="rm-changes-{{ it.id }}" hidden><input type="hidden" name="do" value="changes"><input type="hidden" name="seen" value="{{ shown.version }}">
-          {% set fld_name %}What's missing or wrong{% if held or commented %} (beyond your comments){% endif %}{% endset %}{% call field(fld_name) %}<textarea name="words" rows="3" maxlength="8000"{% if not held and not commented %} required{% endif %}></textarea>{% endcall %}
-          <div class="row tight"><button class="btn primary small" type="submit" data-do="send-changes">Send to Claude</button><button class="btn link small" type="button" data-cancel="rm-changes-{{ it.id }}">Cancel</button></div>
-        </form>
+        {% set w_form %}method="post" action="/manage/roadmap/{{ it.id }}" id="rm-changes-{{ it.id }}"{% endset %}
+        {% set w_foot %}<button class="btn primary" type="submit" data-do="send-changes">Send to Claude</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
+        {% call window_tpl("w-rm-changes-" ~ it.id, "R" ~ it.id ~ " · scope version " ~ shown.version, "Needs changes", foot=w_foot, form=w_form) %}<input type="hidden" name="do" value="changes"><input type="hidden" name="seen" value="{{ shown.version }}">
+          {% set fld_help %}{% if held or commented %}Beyond your comments; they go with it.{% endif %}{% endset %}{% call field("What's missing or wrong", help=fld_help) %}<textarea name="words" rows="3" maxlength="8000"{% if not held and not commented %} required{% endif %}></textarea>{% endcall %}{% endcall %}
       </div>
       {% endif %}{# (Claude's turn after Needs changes: the pill at the top says so, Dec 1) #}
       {% endif %}
@@ -176,7 +175,7 @@
         <div class="row tight">{{ review_buttons(waits and latest, review is not none, "Add") }}</div>
       </form>{% endif %}
       <div class="rm-rows">{% for a in side %}{{ thread(a, latest is not none, quote=True) }}{% endfor %}</div>
-      {% if not side %}<p class="note">Nothing yet.</p>{% endif %}
+      {% if not side %}{{ empty_state("Nothing yet.") }}{% endif %}
     </section>
   </div>
 

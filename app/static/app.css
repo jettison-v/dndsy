@@ -587,8 +587,6 @@ details.done[open] > summary::before { transform: rotate(90deg); }
 .ask-card { border-left: 3px solid var(--amber); }
 .waiting { margin-top: 18px; }
 .waiting h3 { margin: 0 0 2px; color: var(--amber); }
-.callout { margin-top: 16px; padding: 16px; background: var(--amber-soft); border-radius: var(--r-md); }
-.callout.ready { background: var(--green-soft); }  /* Claude has enough to draft */
 
 /* Add Session conversation */
 .messages { display: grid; gap: 12px; margin: 8px 0 16px; }
@@ -721,7 +719,6 @@ body.tale-playing { overflow: hidden; }
 .night-spells li { display: grid; grid-template-columns: minmax(0, 9rem) 1fr; gap: var(--sp-2); align-items: baseline; }
 .night-spell-names { min-width: 0; }
 .night-source { margin: var(--sp-3) 0 0; }
-.award-nominees { max-height: none; margin-top: var(--sp-2); }  /* (the review page: pick who an award goes to) */
 /* The review as a wizard (Brett, Nov 7): the tab bar's tabs numbered in order, a tick on a finished step, Next at each one's end */
 /* Each step two lines (the UI review, Nov 16: one line cut the seventh off at 1440px): its number and short label, then
    what's left in red or a green ✓ with how many, the checklist's one meaning of done */
@@ -816,7 +813,6 @@ details.tale-roll .session-body { display: flex; flex-direction: column; gap: va
 .kind.loot { color: var(--amber); }
 .kind.theory { color: var(--muted); font-style: italic; }
 .ev.theory .ev-text { font-style: italic; color: var(--muted); }
-.ev-form { display: grid; gap: 10px; width: 100%; }
 
 /* Suggestions */
 .sug-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
@@ -865,7 +861,6 @@ details.tale-roll .session-body { display: flex; flex-direction: column; gap: va
 .stat.needs b, .stat.needs small { color: var(--amber); }
 .stats.usage-tiles { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--sp-3); }  /* (four in one row on a laptop: US2) */
 .stat > .btn.link { margin-top: var(--sp-1); padding: 0; }
-.feature-warn { color: var(--amber); }
 /* A help tip (_form_bits.html help_tip; issue 4, Nov 25): a small ? beside an ambiguous choice, its words on hover or focus */
 /* The one popover (_admin_bits.html popover(); Workshop's design system, Dec 1): opened beside what it's about, words or a
    short form, closed by a press elsewhere (app.js "floats over the page"): a Roadmap item's Details (i), Your review. */
@@ -895,8 +890,6 @@ details.tale-roll .session-body { display: flex; flex-direction: column; gap: va
 .seat-sheet:hover { color: var(--text); text-decoration: underline; }
 /* Backups' panel (Brett's pick BK1, Nov 25): the message box (.flash), green when last night worked, red with the missed
    nights and what to check when not; its lines one under another */
-[data-table="runs"] tr.backup-missed td, [data-table="runs"] tr.backup-failed td:first-child b { color: var(--link); }  /* (missed nights and failures red: BK2, on the one table) */
-.stat.attention small { color: var(--red); }
 @media (max-width: 900px) { .stats { grid-template-columns: 1fr; } }
 .table-scroll { overflow-x: auto; }  /* every wide table sits in one: it scrolls inside its own frame, never the page (DESIGN.md › Narrow screens) */
 .peek-body .table-scroll { min-height: min-content; height: max-content; }  /* (in a window a table keeps its full height and the window scrolls as one: a scroll frame in its grid could shrink to a few rows, issue 267; and its row in the grid is as tall as the table, so nothing under it is drawn over it, issue 273: min-height alone left the row short) */
@@ -1159,17 +1152,9 @@ details.opt > summary b:hover { text-decoration: underline; text-decoration-colo
 .seat-dm { color: var(--amber); border-color: var(--amber); }
 .seat-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) var(--sp-3); border-top: 1px solid var(--line); }
 .seat-panel .form-narrow { grid-template-columns: minmax(0, 1fr); }
-.seat-panel .field { min-width: 0; }
 .seat-panel select, .seat-panel input[type="text"] { width: 100%; max-width: 100%; min-width: 0; }
-.seat-field { max-width: 320px; }
 .seat-link { display: grid; gap: var(--sp-1); }
-.seat-name { display: flex; align-items: flex-end; gap: var(--sp-1); max-width: 420px; }
-.seat-name .field { flex: 1; }
 .seat-remove { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: flex-start; }
-.seat-ask > summary { list-style: none; cursor: pointer; }
-.seat-ask > summary::-webkit-details-marker { display: none; }
-.seat-ask[open] { flex-basis: 100%; }
-.seat-ask p { margin: var(--sp-2) 0; font-size: var(--fs-sm); }
 .seat-add { margin-bottom: var(--sp-3); }
 .seat-add > summary { list-style: none; cursor: pointer; }
 .seat-add > summary::-webkit-details-marker { display: none; }
@@ -1782,8 +1767,6 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .wk-plan .wk-name:hover { text-decoration: underline; }
 .wk-plan .act-more > summary { min-height: 0; }
 .wk-held .wk-plan td { color: var(--muted); }
-.wk-forms { display: grid; gap: var(--sp-2); }
-.wk-forms:empty { display: none; }
 .wk-h2 { margin: var(--sp-5) 0 var(--sp-2); }
 /* The Roadmap (app/fft/roadmap_page.py, fft_roadmap.html, fft_roadmap_item.html; The Roadmap in askdnd, Nov 20) */
 /* A Roadmap item's page, laid out for a laptop (issues 60, 61, Brett's picks Nov 21, docs/mockups/roadmap-item-page/): a
@@ -1794,7 +1777,6 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .rm-needs { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--amber); border-radius: var(--r-md); background: var(--amber-soft); }
 .rm-dec { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
 .rm-dec-q { margin: 0; font-weight: 400; color: var(--text-strong); overflow-wrap: anywhere; }  /* (bold only for short labels: Brett, Dec 1) */
-.rm-opt b { font-weight: 400; }
 /* The one timeline (Brett's pick B, Dec 1) */
 .otl { display: grid; gap: var(--sp-1); max-width: 900px; }
 .otl-tools { margin-bottom: var(--sp-2); }
@@ -1807,22 +1789,11 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .otl-when { color: var(--faint); font-size: var(--fs-xs); white-space: nowrap; padding-top: 3px; }
 .rm-dec-doc { margin: 0; }
 .rm-dec-form { margin: 0; }
-.rm-dec-opts { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: flex-start; }
-.rm-opt { display: inline-flex; align-items: baseline; gap: var(--sp-2); width: fit-content; min-height: var(--control-h-sm); padding: 2px var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer; list-style: none; }
-.rm-opt small { color: var(--muted); font-size: var(--fs-xs); }
-.rm-opt .rm-mine { color: var(--blue); }
-.rm-opt:hover, .rm-opt:focus-visible { border-color: var(--faint); }
-.rm-opt[aria-expanded="true"] { border-color: var(--blue); background: var(--selected-bg); }  /* (Something else… open: shown as chosen, Brett Dec 1) */
 .rm-else-body { display: flex; flex-direction: column; gap: var(--sp-1); align-items: flex-start; margin-top: var(--sp-1); max-width: 80ch; }  /* (Send answer and Cancel under the box, at its left: issue 314) */
 .rm-else-body textarea { width: 100%; min-height: 2.6em; }
-/* A choice picked before it's sent, while its scope waits (piece 2): the radio is the button's own state */
-.rm-opt .rm-pick { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
-label.rm-opt { position: relative; }
-.rm-opt:has(.rm-pick:checked) { border-color: var(--blue); background: var(--selected-bg); }  /* (only a chosen answer is blue: Claude's suggestion says so in words, Brett Dec 1) */
 .rm-dec-pick .rm-else-body:has(textarea:disabled) { display: none; }  /* (the words box shows once Something else… is the answer) */
-.rm-opt:has(.rm-pick:focus-visible) { outline: 2px solid var(--blue); outline-offset: 1px; }
 .rm-dec-send { display: none; margin-top: var(--sp-1); }
-.rm-dec-form:has(.rm-pick:checked) .rm-dec-send, .rm-dec-form:has(.rm-else-body textarea:not(:disabled)) .rm-dec-send, .rm-dec-form[data-drafted] .rm-dec-send { display: flex; }
+.rm-dec-form:has([data-dec-pick]:checked) .rm-dec-send, .rm-dec-form:has(.rm-else-body textarea:not(:disabled)) .rm-dec-send, .rm-dec-form[data-drafted] .rm-dec-send { display: flex; }
 .rm-foot-q { display: grid; gap: var(--sp-2); width: 100%; }
 .rm-two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
 .rm-decided { display: grid; gap: 2px; padding: var(--sp-1) var(--sp-3); border-left: 3px solid var(--green); overflow-wrap: anywhere; }
@@ -1851,9 +1822,6 @@ label.rm-opt { position: relative; }
 .rm-why ul { padding-left: 1.2em; display: grid; gap: 2px; }
 .rm-why .rm-why-from { margin-top: var(--sp-1); }
 .rm-item .rm-adds { gap: var(--sp-3); }
-.rm-none { display: grid; gap: var(--sp-2); justify-items: start; }
-.rm-none p { max-width: 60ch; color: var(--muted); }
-.rm-none .rm-none-head { font-size: var(--fs-lg); font-weight: 600; color: var(--text-strong); }
 .rm-result { margin: 0 0 var(--sp-3); max-width: 80ch; display: grid; gap: var(--sp-2); }
 .rm-result-head, .rm-result ul { margin: 0; }
 .rm-result-head { font-weight: 600; }
@@ -1896,11 +1864,11 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
 .rm-thread[data-ls-finished] { opacity: .75; }  /* (open threads by default; Show resolved shows the rest: piece 3, on the one Show finished) */
 .rm-doc-bar > [data-show-finished] { margin-left: auto; }
 .rm-thread .rm-said + .rm-said { padding-left: var(--sp-3); }  /* (a reply under the comment that began it) */
-.rm-reply { position: absolute; top: 0; right: 0; padding: 0; visibility: hidden; }  /* (Reply on hover at the row's right, taking no line of its own: Dec 1) */
+.rm-reply { position: absolute; top: 0; right: 0; padding: 0; opacity: 0; }  /* (Reply on hover at the row's right, taking no line of its own: Dec 1) */
 .rm-unanswered { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--violet); vertical-align: 1px; }
 .rm-said-ans b { color: var(--text); font-weight: 600; }
-.rm-thread:hover .rm-reply, .rm-thread:focus-within .rm-reply { visibility: visible; }
-@media (hover: none) { .rm-reply { visibility: visible; } }
+.rm-thread:hover .rm-reply, .rm-thread:focus-within .rm-reply, .rm-reply:focus-visible { opacity: 1; }  /* (shown on hover, and to the keyboard: hidden by opacity, so Tab still reaches it; Workshop's design system, phase 4) */
+@media (hover: none) { .rm-reply { opacity: 1; } }
 .rm-said-ans[data-clamp] { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }  /* (Claude's answer folded to two lines; a press opens it) */
 .rm-said-ans[data-clamp][aria-expanded="true"] { display: block; }
 .rm-qline { border-top: 1px solid var(--line); padding-top: var(--sp-3); }
@@ -1924,9 +1892,9 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
 .rm-lines .rm-line, .rm-lines .rm-q { position: relative; padding-left: calc(var(--sp-2) + 1em); }
 .rm-lines .rm-line::before, .rm-lines .rm-q::before { content: "•"; position: absolute; left: var(--sp-2); top: 2px; color: var(--muted); }
 .rm-line:hover { background: var(--surface-2); }
-.rm-cbtn { visibility: hidden; padding: 0 var(--sp-1); }  /* (no taller than the line's words: issue 57) */
-.rm-line:hover .rm-cbtn, .rm-line:focus-within .rm-cbtn, .rm-line.has .rm-cbtn { visibility: visible; }
-@media (hover: none) { .rm-cbtn { visibility: visible; } }
+.rm-cbtn { opacity: 0; padding: 0 var(--sp-1); }  /* (no taller than the line's words: issue 57) */
+.rm-line:hover .rm-cbtn, .rm-line:focus-within .rm-cbtn, .rm-line.has .rm-cbtn, .rm-cbtn:focus-visible { opacity: 1; }
+@media (hover: none) { .rm-cbtn { opacity: 1; } }
 .rm-line .rm-cform, .rm-q .rm-answer, .rm-q > p { grid-column: 1 / -1; }
 .rm-answer { display: grid; gap: var(--sp-1); }
 .rm-sug b { color: var(--violet); font-weight: 600; }
@@ -1940,7 +1908,6 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
 .rm-draft-words { white-space: pre-wrap; }
 .rm-review-btn { border-color: var(--amber); }  /* (his review: a button at the top with its popover, his pick B on Q67) */
 .rm-review-what { margin: 0; display: grid; gap: 2px; }
-.rm-review-form { display: grid; gap: var(--sp-2); margin: 0; }
 .rm-on { color: var(--muted); font-size: var(--fs-sm); border-left: 2px solid var(--amber); padding-left: var(--sp-2); }
 .rm-discuss { display: grid; gap: var(--sp-3); }
 .rm-discuss p { margin: 0; }
@@ -1980,7 +1947,6 @@ button.rm-box { cursor: pointer; }
    tick beside it; a finished row (data-ls-finished) shows faded, at the end under its Finished group row */
 .tbx-fin { white-space: nowrap; }
 [data-show-finished] { justify-self: start; }  /* (Show finished heading a list of its own: its tick, not the column's width) */
-.tbx-none { padding: var(--sp-2) var(--sp-3); margin: 0; }
 .dtable tr[data-ls-finished] td { color: var(--muted); }
 .dtable tr[data-ls-finished] td.dt-title { color: var(--muted); font-weight: 400; }
 .tbx-stack { display: grid; gap: var(--sp-4); }
@@ -2095,9 +2061,7 @@ button.rm-box { cursor: pointer; }
    place, under the mockup's own picture: issue 116, Nov 25) */
 @media (max-width: 900px) { .doc-with-comments { grid-template-columns: minmax(0, 1fr); } .doc-with-comments > [data-comments-slot] { grid-column: 1; grid-row: 2; } }
 .doc-comments { display: grid; gap: var(--sp-2); align-content: start; }
-.doc-composer { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--amber); border-radius: var(--r-md); background: var(--surface); }
-.doc-composer > p { margin: 0; }
-.doc-composer [data-comment-where] { display: flex; gap: var(--sp-2); align-items: baseline; min-width: 0; }
+[data-comment-composer] [data-comment-where] { display: flex; gap: var(--sp-2); align-items: baseline; min-width: 0; margin: 0; }
 .doc-pin-n.draft { background: var(--surface); color: var(--text-strong); outline: 2px dashed var(--amber); outline-offset: 1px; }
 .doc-comment { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); cursor: pointer; }
 .doc-comment > p { margin: 0; }
@@ -2136,9 +2100,9 @@ a.sheet-ref { text-decoration-style: dotted; }
 .note-form h3 { margin: 6px 0 0; }
 .form-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 /* (two fields side by side: each one's name above its box, as on a phone, so neither box is squeezed: the review of #532) */
-.form-2 > .fld { grid-template-columns: minmax(0, 1fr); }
-.form-2 > .fld .fld-name { padding-top: 0; }
-.form-2 > .fld :is(.fld-box, .fld-help, .fld-err) { grid-column: 1; }
+.form-2 > .fld, .composer .fld { grid-template-columns: minmax(0, 1fr); }  /* (in a composer, as in a two-column form, a field's name sits above its box: writing to someone, Workshop's design system phase 4) */
+.form-2 > .fld .fld-name, .composer .fld .fld-name { padding-top: 0; }
+.form-2 > .fld :is(.fld-box, .fld-help, .fld-err), .composer .fld :is(.fld-box, .fld-help, .fld-err) { grid-column: 1; }
 .repeat { display: grid; gap: 10px; }
 .repeat-row { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px; margin: 0; display: grid; gap: 8px; }
 .combo-edit .turn-label { font-weight: 700; flex: 1; }
@@ -2158,7 +2122,8 @@ a.sheet-ref { text-decoration-style: dotted; }
 
 /* Backstage › Data: import preview */
 .import-summary { margin: 10px 0; padding-left: 18px; }
-.warn-text { color: var(--amber); }
+.warn-text { color: var(--amber); }  /* (the one amber words: something to know first, late, a heads-up; .bad-text the one red: Workshop's design system, phase 4) */
+.bad-text { color: var(--link); }
 .import-change { border-top: 1px solid var(--line); padding: 10px 0; display: grid; gap: 6px; }
 .import-change .row { gap: 8px; }
 .import-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -3707,7 +3672,7 @@ table.list td.end, table.list th.end { text-align: right; white-space: nowrap; }
    it grows from its narrowest, and only when even that can't sit beside the action does the action go under it, at the right */
 .title-row:has(> .title-action) { align-items: flex-start; }
 .title-row:has(> .title-action) > h1 { flex: 1 1 0; min-width: min-content; }
-.all-clear + .records { margin-top: var(--sp-4); }
+.empty-state + .records { margin-top: var(--sp-4); }
 
 /* The new-player tour (app.js "the tour", app/tour.py): everything else dims, one thing stays lit, a card says what
    it is and why. The page underneath still works; the tour only reads. Phones: the card sits at the bottom. */
@@ -4326,13 +4291,15 @@ button.purse:hover .coin, button.purse:focus-visible .coin { background: var(--s
 
 /* ---- Feedback for Claude (app/feedback.py, app.js "feedback for Claude"; docs/mockups/feedback-queue/) */
 kbd { display: inline-block; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--r-xs); padding: 0 5px; font: 600 var(--fs-xs)/1.5 var(--sans); color: var(--text-strong); background: var(--surface); }
-.fb-win { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface-2); color: var(--text); box-shadow: var(--lift); }
-.fb-win::backdrop { background: var(--backdrop-soft); }
-.fb-form { display: grid; gap: var(--sp-3); padding: var(--sp-4); }
-.fb-form h2 { margin: 0; font-size: var(--fs-lg); color: var(--text-strong); }
-.fb-form textarea { width: 100%; }
+/* The one window held in a <dialog> (_window.html window() inside it): Send a note, over any page on both sides, and the
+   confirm window (_confirm_window.html). It looks as a centred window does (.peek.modal): its red top edge, its head,
+   a body that scrolls and a foot that stays (Workshop's design system, phase 4) */
+.win-modal { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: none; border-top: 3px solid var(--red); border-radius: var(--r-lg); background: var(--surface); color: var(--text); box-shadow: var(--lift); overflow: hidden; }
+.win-modal[open] { display: flex; flex-direction: column; }
+.win-modal:has([data-window-size="small"]) { width: min(560px, calc(100vw - 32px)); }
+.win-modal::backdrop { background: var(--backdrop-soft); }
+.win-modal .peek-body { grid-auto-rows: max-content; }  /* (each part as tall as it is, the body scrolling: a part with a min-height of its own, the picture's stage, was squeezed under what follows) */
 .nt-kind { justify-self: start; align-self: flex-start; width: fit-content; }  /* a note's kind, its own size (Notes you sent) */
-.fb-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }  /* what it is: three chips, none on until picked */
 /* A chip you can take away (`.chip-pair`): one pill holding its name and a ✕, each its own button (a picture you added
    to a note; Brett's round, Nov 18) */
 .chip.chip-pair { padding: 0; gap: 0; overflow: hidden; }
@@ -4738,13 +4705,6 @@ body:has(.dice-throw.on) .roll-win:not(:hover) { opacity: .45; }
 .state-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0; color: var(--text); }
 .act-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .act-bar form { display: contents; }
-.act-set { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
-.act-set form { display: contents; }
-.act-set button { font: inherit; font-size: var(--fs-sm); font-weight: 600; background: var(--surface-2); color: var(--text); border: 0; border-right: 1px solid var(--line); padding: 0 var(--sp-3); min-height: var(--control-h-sm); cursor: pointer; white-space: nowrap; }
-.act-set > :last-child, .act-set > form:last-child button { border-right: 0; }
-.act-set button:hover { background: var(--surface-3); }
-.act-set .act-ok { color: var(--green); }
-.act-set .act-no { color: var(--red); }
 .act-more { position: relative; }
 .act-more > summary { list-style: none; cursor: pointer; display: inline-grid; place-items: center; min-width: var(--control-h-sm); min-height: var(--control-h-sm); border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); }
 .act-more > summary::-webkit-details-marker { display: none; }
@@ -4898,7 +4858,6 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
 .fb-tools .chip[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); background: var(--amber-soft); }
 .fb-text-input { position: absolute; z-index: 2; min-width: 140px; padding: 2px 6px; border: 1px solid var(--amber); border-radius: var(--r-sm); background: var(--surface); color: var(--text-strong); }
 .fb-covered { margin: 0; }
-.fb-sendline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .fb-line { flex: 1 1 200px; min-width: 0; }
 .fb-line.fb-listening::before, .fft-status .fb-listening::before, .fft-listen { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); vertical-align: middle; }
 
@@ -4928,7 +4887,6 @@ details.rd-sec.fold[open] > .rd-sec-h { border-bottom: 1px solid var(--line-soft
 .bub.is-new { box-shadow: inset 3px 0 0 var(--red); }  /* (said since you last looked, with its New tag: issue 32) */
 .fft-thumbs { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .fft-pic { display: block; cursor: zoom-in; width: 168px; max-width: 100%; height: 108px; object-fit: cover; object-position: top left; border-radius: var(--r-md); border: 1px solid var(--line-strong); }
-.fft-covered { color: var(--amber); }
 .fft-approve { display: grid; gap: var(--sp-2); }
 .fft-options { display: grid; gap: var(--sp-1); }
 /* Split… (issue 22): the notes on top, then a row per part: its number, its title, its Feature */
@@ -4941,9 +4899,17 @@ details.rd-sec.fold[open] > .rd-sec-h { border-bottom: 1px solid var(--line-soft
 @media (max-width: 640px) { .fft-split-part { grid-template-columns: auto minmax(0, 1fr); } .fft-split-part > select, .fft-split-part > .note { grid-column: 2; } }
 .nt-parts { margin: 0; padding-left: 1.4em; display: grid; gap: var(--sp-1); }
 .nt-parts li > span:last-child { color: var(--muted); }
-.fft-opt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); cursor: pointer; text-align: left; color: var(--text); font: inherit; }
-.fft-opt:has(input:checked) { border-color: var(--blue); background: var(--blue-soft); }
-.fft-opt.btn-plain { grid-template-columns: minmax(0, 1fr); }
+/* One of a few with a line of what it means (_form_bits.html opt_row; Brett's pick 7A, Dec 1: a decision's answers too):
+   a bordered row, its name and its line beneath, a mark at its right; chosen (or Something else… open) blue */
+.fft-opt { display: flex; align-items: baseline; gap: var(--sp-2); width: 100%; min-height: var(--control-h); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); cursor: pointer; text-align: left; color: var(--text); font: inherit; }
+.fft-opt > input { flex: none; margin: 0; accent-color: var(--blue); }
+.fft-opt > span { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.fft-opt > span > b { font-weight: 600; color: var(--text-strong); }
+.fft-opt > span > small { color: var(--muted); font-size: var(--fs-xs); }
+.fft-opt > [data-mark] { flex: none; }
+.fft-opt:hover, .fft-opt:focus-visible { border-color: var(--line-strong); }
+.fft-opt:has(input:checked), .fft-opt[aria-expanded="true"] { border-color: var(--blue); background: var(--blue-soft); }
+.fft-opt:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: 1px; }
 .fft-unjoin { margin: 0; }
 @media (max-width: 640px) { .fft-pic { width: 100%; height: auto; max-height: 180px; } }
 
@@ -4958,7 +4924,6 @@ details.rd-sec.fold[open] > .rd-sec-h { border-bottom: 1px solid var(--line-soft
 .cc-foot { justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); }
 .fft-keys kbd { font-size: var(--fs-xs); }
 .fft-card-failed { border-top-color: var(--red); }
-.fb-wrong { display: grid; gap: var(--sp-2); }
 .fft-banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-lg); background: var(--surface-2); border: 1px solid var(--line); }
 .fft-banner form { margin-left: auto; }
 :is([data-item-panel], [data-job-panel]).peek-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); }
@@ -5004,7 +4969,6 @@ details.rd-sec.fold[open] > .rd-sec-h { border-bottom: 1px solid var(--line-soft
 .fft-deploys-menu button[data-mode-pick] .pick { color: var(--text-strong); font-weight: 600; }
 .fft-deploys-menu button[data-mode-pick] small { grid-column: 2; color: var(--muted); font-size: var(--fs-xs); line-height: 1.4; }
 .fft-deploys-menu button[aria-pressed="true"] { background: var(--selected-bg); }
-.fft-pause { display: grid; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3) var(--sp-2) calc(var(--sp-3) + 16px + var(--sp-2)); }
 .fft-status-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-2); }  /* (a pause's reason, whole: Brett's comment) */
 .fft-status-round { display: flex; align-items: center; gap: var(--sp-3); }  /* (an open round: its own row, issue 41) */
 .fft-status-round form { margin: 0; }
@@ -5012,13 +4976,12 @@ details.rd-sec.fold[open] > .rd-sec-h { border-bottom: 1px solid var(--line-soft
 .fft-status-line.fft-hands { display: block; }  /* (its list opens under its line, not beside it: issue 21) */
 .fft-status > .fold { margin: 0; padding: var(--sp-2) var(--sp-3); }  /* (a fold row keeps the bar's own spacing, not a fold's 14px margin: issue 107) */
 .fft-hands > .fft-missed-list { margin-top: var(--sp-2); }
-.fft-hands .fft-late, .fft-hands li[data-late] .note { color: var(--amber); }  /* (late, where there's no amber panel) */
-.fft-holds { margin: 0; color: var(--amber); font-size: var(--fs-xs); line-height: 1.4; }  /* (what pausing would hold: the heads-up, Brett's pick A) */
+.fft-hands li[data-late] .note { color: var(--amber); }  /* (late, where there's no needs line) */
 .fft-flight { display: grid; gap: var(--sp-2); }
 .fft-flight-row { display: grid; gap: 2px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
 .fft-status[data-mode="available"] { border-color: var(--green); background: var(--green-soft); }
 .fft-status[data-mode="frozen"] { border-color: var(--amber); background: var(--amber-soft); }
-.fft-status ~ :is(.reader, .empty-state, .tabbar, .fft-missed, .fft-foryou-sum) { margin-top: var(--sp-4); }  /* (room between the bar and what follows it: For you's list, Development's tabs; issue 48) */
+.fft-status ~ :is(.reader, .empty-state, .tabbar, [data-missed], .fft-foryou-sum) { margin-top: var(--sp-4); }  /* (room between the bar and what follows it: For you's list, Development's tabs; issue 48) */
 @media (max-width: 640px) { .fft-status-top { flex-wrap: wrap; row-gap: var(--sp-2); } .fft-status-pills { margin-left: 0; max-width: 100%; flex-wrap: wrap; row-gap: var(--sp-2); } .fft-deploys { margin-left: 0; max-width: 100%; } .fft-deploys-pill { white-space: normal; } }  /* (a phone: listening on its line, Deploys whole under it, never over it; its words may wrap, never cut) */
 .fft-local-list { margin: 0 0 var(--sp-2); padding-left: 1.2em; display: grid; gap: var(--sp-1); }
 /* Backstage › Global › Product areas: a card per Product Area, its Features under it (docs/mockups/product-taxonomy/, 1) */
@@ -5044,7 +5007,6 @@ details.rd-sec.fold[open] > .rd-sec-h { border-bottom: 1px solid var(--line-soft
 .fft-answered > small { font-size: var(--fs-xs); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--blue); }
 .fft-answered p { margin: 0; white-space: pre-wrap; }
 /* Where it stands › Claude missed (views.gaps): what Claude left half done, in amber so it's seen */
-.fft-missed { border-left: 3px solid var(--amber); display: grid; gap: var(--sp-2); }
 .fft-missed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }
 /* Feedback's filters on one row (Brett's pick P1 A, docs/mockups/our-work-audit/, Nov 24): the Open · Ready to try switch,
    then the design system's Filters ▾, chip groups and pills (filters_above's pieces, as links: the server filters this
@@ -5078,6 +5040,12 @@ main.dm-guide [role=tabpanel] > .section { max-width: calc(75ch + 2 * var(--sp-5
 .needs-word { font-size: var(--fs-sm); font-weight: 700; color: var(--amber); white-space: nowrap; }
 .needs-line[data-tone="failed"] .needs-word { color: var(--red); }
 .needs-line[data-tone="passed"] .needs-word { color: var(--green); }
+.needs-line:is([data-tone="ready"], [data-tone="working"]) { border-left-color: var(--blue); }  /* (every tone of the one state table: phase 4) */
+.needs-line:is([data-tone="ready"], [data-tone="working"]) .needs-word { color: var(--blue); }
+.needs-line[data-tone="claude"] { border-left-color: var(--violet); }
+.needs-line[data-tone="claude"] .needs-word { color: var(--violet); }
+.needs-line[data-tone="quiet"] { border-left-color: var(--line-strong); }
+.needs-line[data-tone="quiet"] .needs-word { color: var(--muted); }
 .needs-says { color: var(--text); min-width: 0; }
 .needs-act { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; }
 @media (max-width: 640px) { .needs-line { grid-template-columns: minmax(0, 1fr); } .needs-act { justify-content: flex-start; } }

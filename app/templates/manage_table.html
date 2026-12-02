@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Table · Backstage · askdnd{% endblock %}
-{% from "_lists.html" import count_pill %}
+{% from "_lists.html" import count_pill, empty_state %}
 {% block content %}
 {% from "_admin_bits.html" import more_menu %}
+{% from "_form_bits.html" import field %}
 <main class="page manage-page">
   {% include "_manage_head.html" %}
   <div class="title-row"><h1>Table</h1>{# (the page's own action at the title's right, a form in a window: the UI review) #}
@@ -14,10 +15,9 @@
   {# A character's D&D Beyond link, refresh and Move to, in its row #}
   {% macro link_tools(c) %}{% set snap = c.snapshot %}
   <div class="seat-link">
-    {% if can_change and not c.copy_of_id %}<form method="post" action="{{ cbase }}/manage/table/characters/{{ c.id }}/name" class="seat-name">
-      <label class="field"><span>Name</span><input type="text" name="name" value="{{ c.name }}" maxlength="200" required></label>
-      <button class="btn small" type="submit">Save name</button></form>{% endif %}
-    {% if not c.ddb_id %}<span class="note">Not linked to D&amp;D Beyond yet</span>{% elif snap and snap.status == "error" %}<span class="quiet-warn">{{ snap.error }}</span>{% if snap.fetched_at %} <span class="note">Last good copy {{ snap.fetched_at | ago }}</span>{% endif %}{% elif snap %}<span class="note">Linked · updated {{ snap.fetched_at | ago }}</span>{% else %}<span class="note">Linked · not read yet</span>{% endif %}
+    {% if can_change and not c.copy_of_id %}<form method="post" action="{{ cbase }}/manage/table/characters/{{ c.id }}/name">
+      {% call field("Name", size="mid") %}<input type="text" name="name" value="{{ c.name }}" maxlength="200" required><button class="btn small" type="submit">Save name</button>{% endcall %}</form>{% endif %}
+    {% if not c.ddb_id %}<span class="note">Not linked to D&amp;D Beyond yet</span>{% elif snap and snap.status == "error" %}<span class="warn-text">{{ snap.error }}</span>{% if snap.fetched_at %} <span class="note">Last good copy {{ snap.fetched_at | ago }}</span>{% endif %}{% elif snap %}<span class="note">Linked · updated {{ snap.fetched_at | ago }}</span>{% else %}<span class="note">Linked · not read yet</span>{% endif %}
     {% if c.copy_of_id %}<span class="note">{{ originals.get(c.copy_of_id) }}</span>{% endif %}
     <div class="row tight">
       {% if can_refresh and c.ddb_id %}<form method="post" action="{{ cbase }}/characters/{{ c.id }}/refresh?from=table" class="inline"><button class="btn small" type="submit" data-busy="Refreshing…">Refresh</button></form>{% endif %}
@@ -31,10 +31,8 @@
       <p class="note">The character must be set to Public on D&amp;D Beyond.</p></details>{% endif %}
   </div>{% endmacro %}
   {# Remove says what it will do before it does it (Brett, 2026-10-30), and never deletes #}
-  {% macro remove_character(c, who) %}<details class="seat-ask"><summary class="btn link small danger">Remove {{ c.name }}</summary>
-    <p><b>Remove {{ c.name }} from {{ campaign.name }}?</b> It leaves the table and the fight. Its story, rolls and notes stay.{% if who %} {{ who }} stays at the table with no character.{% endif %}</p>
-    <form method="post" action="{{ cbase }}/manage/table/characters/{{ c.id }}/remove" class="inline"><button class="btn primary small" type="submit">Remove {{ c.name }}</button></form>
-  </details>{% endmacro %}
+  {% macro remove_character(c, who) %}{% set ask %}Remove {{ c.name }} from {{ campaign.name }}? It leaves the table and the fight. Its story, rolls and notes stay.{% if who %} {{ who }} stays at the table with no character.{% endif %}{% endset %}
+  <form method="post" action="{{ cbase }}/manage/table/characters/{{ c.id }}/remove" class="inline" data-confirm="{{ ask }}"><button class="btn link danger small" type="submit">Remove {{ c.name }}</button></form>{% endmacro %}
   {# One row of the list: click it for everything about that seat #}
   {% macro seat(s, n) %}{% set p, c = s.person, s.character %}{% set snap = c.snapshot if c else none %}{% set pic = (snap.summary or {}).get("portrait") if snap else "" %}
   <details class="seat">
@@ -45,10 +43,10 @@
       <span class="tag{{ ' seat-dm' if p.role == 'dm' }}">{{ role_labels[p.role] }}</span></summary>
     <div class="seat-panel">
       {% if can_change %}
-      <form method="post" action="{{ cbase }}/manage/table/people" class="seat-field"><input type="hidden" name="email" value="{{ p.email }}">
-        <label class="field"><span>Role here</span><select name="role" data-autosave aria-label="Role in {{ campaign.name }} for {{ p.email }}">{% for r in roles %}<option value="{{ r }}" {{ "selected" if p.role == r }}>{{ role_labels[r] }}</option>{% endfor %}</select></label></form>
-      {% if p.user %}<form method="post" action="{{ cbase }}/manage/table/plays" class="seat-field"><input type="hidden" name="email" value="{{ p.email }}">
-        <label class="field"><span>Plays</span><select name="character_id" data-autosave aria-label="What {{ p.name or p.email }} plays"><option value="">No character</option>{% if c %}<option value="{{ c.id }}" selected>{{ c.name }}</option>{% endif %}{% for f in free %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></label></form>{% endif %}
+      <form method="post" action="{{ cbase }}/manage/table/people"><input type="hidden" name="email" value="{{ p.email }}">
+        {% call field("Role here", size="mid") %}<select name="role" data-autosave aria-label="Role in {{ campaign.name }} for {{ p.email }}">{% for r in roles %}<option value="{{ r }}" {{ "selected" if p.role == r }}>{{ role_labels[r] }}</option>{% endfor %}</select>{% endcall %}</form>
+      {% if p.user %}<form method="post" action="{{ cbase }}/manage/table/plays"><input type="hidden" name="email" value="{{ p.email }}">
+        {% call field("Plays", size="mid") %}<select name="character_id" data-autosave aria-label="What {{ p.name or p.email }} plays"><option value="">No character</option>{% if c %}<option value="{{ c.id }}" selected>{{ c.name }}</option>{% endif %}{% for f in free %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select>{% endcall %}</form>{% endif %}
       {% endif %}
       {% if c %}<p><a href="/characters/{{ c.id }}">Open {{ c.name }}</a></p>{{ link_tools(c) }}{% endif %}
       <p class="note">{{ p.summary }}{% if p.from_railway %} Reviewer everywhere (Railway list).{% endif %}{% if p.name %} {{ p.email }}{% endif %}</p>
@@ -56,10 +54,8 @@
       {% if can_change %}
       <div class="seat-remove">
         {% if c %}{{ remove_character(c, p.name or p.email) }}{% endif %}
-        <details class="seat-ask"><summary class="btn link small danger">Remove from the table</summary>
-          <p><b>Remove {{ p.name or p.email }} from {{ campaign.name }}?</b> They stop seeing this campaign.{% if c %} {{ c.name }} stays at the table, with nobody playing it.{% endif %} Their account stays, and their other campaigns aren't touched.</p>
-          <form method="post" action="{{ cbase }}/manage/table/people" class="inline"><input type="hidden" name="email" value="{{ p.email }}"><input type="hidden" name="role" value="none"><button class="btn primary small" type="submit">Remove {{ p.name or p.email }}</button></form>
-        </details>
+        {% set ask %}Remove {{ p.name or p.email }} from {{ campaign.name }}? They stop seeing this campaign.{% if c %} {{ c.name }} stays at the table, with nobody playing it.{% endif %} Their account stays, and their other campaigns aren't touched.{% endset %}
+        <form method="post" action="{{ cbase }}/manage/table/people" class="inline" data-confirm="{{ ask }}"><input type="hidden" name="email" value="{{ p.email }}"><input type="hidden" name="role" value="none"><button class="btn link danger small" type="submit" data-confirm-go="Remove {{ p.name or p.email }}">Remove from the table</button></form>
       </div>
       {% endif %}
     </div>
@@ -69,7 +65,7 @@
   <section class="section seats">
     {% if running %}<h2 class="plabel">Running the game</h2>{% for s in running %}{{ seat(s, loop.index) }}{% endfor %}{% endif %}
     <h2 class="plabel">Players</h2>
-    {% for s in playing %}{{ seat(s, loop.index) }}{% else %}<p class="note">No players in {{ campaign.name }} yet.</p>{% endfor %}
+    {% for s in playing %}{{ seat(s, loop.index) }}{% else %}{{ empty_state("No players in " ~ campaign.name ~ " yet.") }}{% endfor %}
     {% if free %}<h2 class="plabel">Characters nobody plays</h2>
     {% for c in free %}{% set snap = c.snapshot %}{% set pic = (snap.summary or {}).get("portrait") if snap else "" %}
     <details class="seat">
@@ -77,8 +73,8 @@
         <span class="seat-who"><b>{{ c.name }}{% if c.copy_of_id %} <span class="tag faint">Test copy</span>{% endif %}</b><span class="note">{{ classes[c.id] }}</span></span>
         <span class="tag seat-owner">{% if c.owner_id %}{{ names.get(c.owner_id, "Someone") }} (not here){% else %}Nobody plays it{% endif %}</span></summary>
       <div class="seat-panel">
-        {% if can_change %}<form method="post" action="{{ cbase }}/manage/table/characters/{{ c.id }}" class="seat-field">
-          <label class="field"><span>Played by</span><select name="user_id" data-autosave aria-label="Who plays {{ c.name }}"><option value="">Nobody yet</option>{% for p in people if p.user %}<option value="{{ p.user.id }}">{{ p.name or p.email }}</option>{% endfor %}</select></label></form>{% endif %}
+        {% if can_change %}<form method="post" action="{{ cbase }}/manage/table/characters/{{ c.id }}">
+          {% call field("Played by", size="mid") %}<select name="user_id" data-autosave aria-label="Who plays {{ c.name }}"><option value="">Nobody yet</option>{% for p in people if p.user %}<option value="{{ p.user.id }}">{{ p.name or p.email }}</option>{% endfor %}</select>{% endcall %}</form>{% endif %}
         <p><a href="/characters/{{ c.id }}">Open {{ c.name }}</a></p>
         {{ link_tools(c) }}
         {% if can_change %}<div class="seat-remove">{{ remove_character(c, "") }}</div>{% endif %}

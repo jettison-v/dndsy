@@ -48,10 +48,12 @@
 {# The state line under a title: the word, then one sentence saying what it means for you #}
 {# Something that needs you, said once at the top of its page (Brett's pick AU3 on docs/mockups/end-of-day-audit/, Nov 25):
    a full-width line in its colour, its word, what's wrong in a sentence, and from a call block the one button that fixes
-   it. tone: one of app/states.py's: ask (amber, waiting on you), failed (red), passed (green: all is well, where a page
-   always says how it stands). #}
-{% macro needs_line(word, tone, sentence, key="") -%}
-<div class="needs-line" data-tone="{{ tone }}"{% if key %} data-needs="{{ key }}"{% endif %}><b class="needs-word">{{ word }}</b><span class="needs-says">{{ sentence }}</span>{% if caller is defined %}<span class="needs-act">{{ caller() }}</span>{% endif %}</div>
+   it. Its word and colour come from its state's key in the one table (app/states.py; Workshop's design system, phase 4:
+   Overview said "Broken" in a notice and "Trouble" on its card for the same thing): "needs you" (amber), "trouble"
+   (red), "ok" (green: all is well, where a page always says how it stands), or a kind's own. `word` only where the
+   table's word can't hold it. A single action is this line; an item's several decisions are the needs box (.rm-needs). #}
+{% macro needs_line(state, sentence, key="", word=none) -%}
+<div class="needs-line" data-tone="{{ state_tone(state) }}" data-state="{{ state }}"{% if key %} data-needs="{{ key }}"{% endif %}><b class="needs-word">{{ word or state_said(state) }}</b><span class="needs-says">{{ sentence }}</span>{% if caller is defined %}<span class="needs-act">{{ caller() }}</span>{% endif %}</div>
 {%- endmacro %}
 
 {% macro state_line(key, sentence, word=none) -%}

@@ -13,8 +13,8 @@
   <p class="subtitle">What askdnd has spent on Claude, from the exact token counts of every call, and on OpenAI (drawn pictures and Listen's voice, at their price). The <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener">Anthropic Console</a> and <a href="{{ u.openai_billing }}" target="_blank" rel="noopener">OpenAI's billing page</a> have the official balances. Only admins can see this page.</p>
 
   {# What needs you, once, on top (Brett's pick AU3, Nov 25) #}
-  {% if u.limit_reached %}{% call needs_line("Reached", "failed", "This month's limit of $" ~ ("%.2f" | format(u.limit)) ~ " is reached: new drafts and pictures wait until the 1st, or until you raise it.", "limit") %}<button class="btn small" type="button" data-modal-url="/manage/usage/limit-window">Raise the limit</button>{% endcall %}
-  {% elif u.limit is none %}{% call needs_line("Needs you", "ask", "No monthly limit: askdnd keeps spending with no stop.", "limit") %}<button class="btn small" type="button" data-modal-url="/manage/usage/limit-window">Set a limit</button>{% endcall %}{% endif %}
+  {% if u.limit_reached %}{% call needs_line("trouble", "This month's limit of $" ~ ("%.2f" | format(u.limit)) ~ " is reached: new drafts and pictures wait until the 1st, or until you raise it.", "limit") %}<button class="btn small" type="button" data-modal-url="/manage/usage/limit-window">Raise the limit</button>{% endcall %}
+  {% elif u.limit is none %}{% call needs_line("needs you", "No monthly limit: askdnd keeps spending with no stop.", "limit") %}<button class="btn small" type="button" data-modal-url="/manage/usage/limit-window">Set a limit</button>{% endcall %}{% endif %}
   <div class="stats usage-tiles">
     <div class="stat" data-tile="limit"><span>Monthly limit</span>
       <b>{% if u.limit is not none %}${{ "%.2f" | format(u.limit) }}{% else %}None set{% endif %}</b>
@@ -33,7 +33,7 @@
     <h2 class="plabel">Credit top-ups{{ count_pill(topups | length) }}</h2>
     <ul class="records">{% for t in topups %}
       <li class="record"><span class="record-main"><b>${{ "%.2f" | format(t.amount_usd) }}</b><span class="note">{{ t.added_on.strftime("%b %-d, %Y") }}{% if t.note %} · {{ t.note }}{% endif %}</span></span>
-        <form class="record-actions" method="post" action="/manage/usage/topups/{{ t.id }}/delete" data-confirm="Remove this top-up?"><button type="submit" class="btn link danger small">Remove</button></form></li>
+        <form class="record-actions" method="post" action="/manage/usage/topups/{{ t.id }}/delete" data-confirm="Remove this top-up of ${{ '%.2f' | format(t.amount_usd) }}? Claude's balance left is estimated without it."><button type="submit" class="btn link danger small">Remove</button></form></li>
     {% endfor %}</ul>
   </section>
   {% endif %}

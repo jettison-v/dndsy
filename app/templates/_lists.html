@@ -136,8 +136,14 @@
 {% if n %} <span class="count" data-count="{{ n }}">{{ n }}{{ " " ~ words if words }}</span>{% endif %}
 {%- endmacro %}
 
-{% macro empty_state(what) -%}
-<div class="empty-state" data-empty><span>{{ what }}</span>{% if caller is defined %} {{ caller() }}{% endif %}</div>
+{% macro empty_state(what, attrs="") -%}
+<div class="empty-state" data-empty{{ attrs | safe }}><span>{{ what }}</span>{% if caller is defined %} {{ caller() }}{% endif %}</div>
+{%- endmacro %}
+
+{# The one "Nothing matches." (Workshop's design system, phase 4): what a search or a filter leaves when it finds nothing,
+   in the empty state's look; the list engine shows it (app.js, [data-ls-empty]). #}
+{% macro no_match() -%}
+<div class="empty-state" data-ls-empty hidden><span>Nothing matches.</span></div>
 {%- endmacro %}
 
 {# The status track (docs/DESIGN.md, Backstage › Global › Design system): where something stands as its steps, the one it's

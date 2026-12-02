@@ -1,7 +1,8 @@
 {# Found, Fixed, Tried's shared pieces (app/fft; Backstage › Global › Design system › Admin): a note as evidence, a line of
    conversation, an issue's history. Imported `with context` (they read `me_id`). #}
 
-{% from "_lists.html" import count_pill, empty_state, search_box %}
+{% from "_lists.html" import count_pill, empty_state, search_box, no_match %}
+{% from "_form_bits.html" import opt_row %}
 
 {# A note as evidence (screens 10, 13): who sent it and when, from which page, its words, then its safe pictures in a part
    of their own. `unjoin`: the issue's change address, for a note joined to it by mistake. #}
@@ -11,7 +12,7 @@
     <p class="note"><b>{{ "You" if v.mine else n.first_name }}</b> · <time datetime="{{ n.created_at.isoformat() }}" data-clock="when">{{ n.created_at | ago }}</time>
       {% if n.page or n.url %} · {% set href = n.url | local_href %}{% if href %}<a href="{{ href }}">{{ n.page or "the page" }}</a>{% else %}{{ n.page }}{% endif %}{% endif %}
       {% if n.context.viewing_as %} · viewing as {{ n.context.viewing_as }}{% endif %}
-      {% if v.covered %} · <span class="fft-covered" data-covered>safe copy: {{ n.first_name }}'s character notes covered (only {{ n.first_name }} sees the full picture)</span>{% endif %}
+      {% if v.covered %} · <span class="warn-text" data-covered>safe copy: {{ n.first_name }}'s character notes covered (only {{ n.first_name }} sees the full picture)</span>{% endif %}
       {% if n.html %} · <a href="/manage/feedback/notes/{{ n.id }}/page" target="_blank" rel="noopener">the page as drawn</a>{% endif %}</p>
     <p class="fft-words">{{ n.text }}</p>
     {% if unjoin %}<form method="post" action="{{ unjoin }}" class="fft-unjoin"><input type="hidden" name="do" value="unjoin"><input type="hidden" name="note" value="{{ n.id }}"><button class="btn link small" type="submit" data-do="unjoin">Unjoin: an issue of its own</button></form>{% endif %}
@@ -110,13 +111,15 @@
 {% macro decision_form(d, back, offer=False, reviewing=False) -%}
 {% set drafted = offer and d.draft_at %}
 <form method="post" action="/manage/testing/questions/{{ d.id }}" class="rm-dec-form{{ ' rm-dec-pick' if offer }}" data-decision-form="{{ d.id }}"{% if drafted %} data-drafted{% endif %}><input type="hidden" name="back" value="{{ back }}">
-  <div class="rm-dec-opts">{% for c in d.choices %}{% if offer %}<label class="rm-opt{{ ' sug' if d.mine == loop.index0 }}" data-choice="{{ loop.index0 }}"><input class="rm-pick" type="radio" name="choice" value="{{ loop.index0 }}"{% if drafted and d.draft_choice == loop.index0 %} checked{% endif %}><b>{{ c.label }}</b>{% if c.detail %}<small>{{ c.detail }}</small>{% endif %}{% if d.mine == loop.index0 %}<small class="rm-mine">Claude suggests</small>{% endif %}</label>
-    {%- else %}<button class="rm-opt{{ ' sug' if d.mine == loop.index0 }}" type="submit" name="choice" value="{{ loop.index0 }}" data-choice="{{ loop.index0 }}"><b>{{ c.label }}</b>{% if c.detail %}<small>{{ c.detail }}</small>{% endif %}{% if d.mine == loop.index0 %}<small class="rm-mine">Claude suggests</small>{% endif %}</button>{% endif %}{% endfor %}
-    {% set in_words = drafted and d.draft_text and d.draft_choice is none %}
-    {% if offer %}<label class="rm-opt" data-in-words><input class="rm-pick" type="radio" name="choice" value="words"{% if in_words %} checked{% endif %}><b>{{ "Something else…" if d.choices else "Answer…" }}</b><small>In your words</small></label>{# (one of the answers, so picking it unpicks the others: Brett, Dec 1) #}
-    {%- else %}<button class="rm-opt" type="button" data-show="rm-else-{{ d.id }}" aria-expanded="false" data-in-words><b>{{ "Something else…" if d.choices else "Answer…" }}</b><small>In your words</small></button>{% endif %}</div>
+  <div class="fft-options" role="radiogroup" aria-label="{{ d.text }}">{# (its answers as the one row list, a name and its line beneath: Brett's pick 7A, Dec 1, "better than the pill option") #}
+    {%- for c in d.choices %}{% set mine = "Claude suggests" if d.mine == loop.index0 else "" %}
+    {%- if offer %}{{ opt_row("choice", loop.index0, c.label, c.detail, mine, ' data-choice="' ~ loop.index0 ~ '"' ~ (' data-mine' if mine else ''), checked=drafted and d.draft_choice == loop.index0, input_attrs=' data-dec-pick') }}
+    {%- else %}{{ opt_row("choice", loop.index0, c.label, c.detail, mine, ' data-choice="' ~ loop.index0 ~ '"' ~ (' data-mine' if mine else ''), submit=True) }}{% endif %}{% endfor %}
+    {% set in_words = drafted and d.draft_text and d.draft_choice is none %}{% set else_label = "Something else…" if d.choices else "Answer…" %}
+    {% if offer %}{{ opt_row("choice", "words", else_label, "In your words", attrs=" data-in-words", checked=in_words, input_attrs=" data-dec-pick") }}{# (one of the answers, so picking it unpicks the others: Brett, Dec 1) #}
+    {%- else %}{{ opt_row("", "", else_label, "In your words", attrs=' data-show="rm-else-' ~ d.id ~ '" aria-expanded="false" data-in-words', button=True) }}{% endif %}</div>
   <div class="rm-else-body" id="rm-else-{{ d.id }}"{% if not offer %} hidden{% endif %}><textarea name="text" rows="2" maxlength="4000" aria-label="Your answer in words"{% if offer and not in_words %} disabled{% endif %}>{{ d.draft_text if drafted }}</textarea>
-    {% if not offer %}<div class="row tight"><button class="btn primary small" type="submit" data-do="answer-words">Send answer</button><button class="btn link small" type="button" data-cancel="rm-else-{{ d.id }}">Cancel</button></div>{% endif %}</div>{# (it stays in the row, marked open; the box opens below: Brett's look, Dec 1) #}
+    {% if not offer %}<div class="row tight"><button class="btn primary small" type="submit" data-do="answer-words">Send answer</button><button class="btn link small" type="button" data-cancel="rm-else-{{ d.id }}">Cancel</button></div>{% endif %}</div>{# (it stays in the row list, marked open; the box opens below: Brett's look, Dec 1) #}
   {% if offer %}<div class="row tight rm-dec-send" data-dec-send>{{ review_buttons(True, reviewing, drafted=drafted) }}<button class="btn link small" type="button" data-cancel="rm-else-{{ d.id }}" data-reset>Cancel</button>
     {% if drafted %}<span class="note" data-draft-answer>A draft in your review</span><input type="hidden" name="question" value="{{ d.id }}"><button class="btn link small" type="submit" formaction="/manage/roadmap/{{ d.item_id }}" name="do" value="undraft" data-do="undraft">Delete draft</button>{% endif %}</div>{% endif %}
 </form>
@@ -142,6 +145,6 @@
       {%- else %}{{ line_words }}{% endif %}</span>
       <time class="otl-when" datetime="{{ r.at.isoformat() }}">{{ r.at | clock }}</time></div>
   {% else %}{{ empty_state("Nothing has happened yet.") }}{% endfor %}</div>
-  {% if rows | length > 8 %}<p class="note" data-ls-empty hidden>Nothing matches.</p>{% endif %}
+  {% if rows | length > 8 %}{{ no_match() }}{% endif %}
 </section>
 {%- endmacro %}

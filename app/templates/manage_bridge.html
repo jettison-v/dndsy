@@ -13,9 +13,8 @@
   <section class="section" data-bridge-now>
     <h2 class="plabel">Right now</h2>
     {# Its health, once, as the needs-you line with what to do (Brett's picks BR1 and AU3, Nov 25); app.js keeps it current #}
-    {% set tone = {'live': 'passed', 'wait': 'ask', 'off': 'failed', 'asleep': 'passed'}[health.state] %}
     {% set says %}<span data-bridge-health>{{ health.said }}{% if health.checked_at %} (checked {{ health.checked_at | clock }}){% endif %}</span> <span class="note" data-bridge-todo>{{ health.todo }}</span>{% endset %}
-    {% call needs_line({'live': 'Working', 'wait': 'Waiting', 'off': 'Problem', 'asleep': 'Asleep'}[health.state], tone, says, "bridge") %}<button type="button" class="btn small" data-br-check data-confirm="Run the check? It changes the test character's sheet on D&amp;D Beyond and puts it back.">Run the check…</button>{% endcall %}
+    {% call needs_line("bridge:" ~ health.state, says, "bridge") %}<button type="button" class="btn small" data-br-check data-confirm="Run the check? It changes the test character's sheet on D&amp;D Beyond and puts it back.">Run the check…</button>{% endcall %}
     {% set awake %}{% if a.awake %}Yes, until {{ a.until | clock }}{% else %}No. {{ a.why }}{% endif %}{% endset %}
     {% set ext %}{% if health.extension %}Connected{% if health.sheets %} · sheets open: {{ health.sheets | length }}{% endif %}{% else %}Not connected{% endif %}{% endset %}
     {% set rt = health.round_trip %}{% set check %}{% if rt and rt.done_at %}{{ rt.state | capitalize }}{{ " (everything)" if rt.full }}, {{ rt.done_at | clock }}{% if rt.error %}. {{ rt.error }}{% endif %}{% else %}None yet: Run the check above{% endif %}{% endset %}

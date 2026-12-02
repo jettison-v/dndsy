@@ -1,3 +1,4 @@
+{% from "_lists.html" import empty_state %}
 {# A lane rule in the one window (app/fft/work_page.py `lane_rule_window`; issue 199, Brett's pick A on
    docs/mockups/lane-rules/, Nov 29: the rules kept in askdnd, his to edit): its name, the kind of change it watches
    (files, or a database change's words), the lane it raises a plan to, whether Claude runs the Mac Mini's test seats
@@ -20,5 +21,5 @@
   {% call field("Why", help="Optional, kept in its History.", key="why") %}<input name="why" maxlength="300">{% endcall %}
   {% if r %}{% call rd_section("Its changes", count=changes | length, attrs=' data-lane-rule-history') %}
     {% if changes %}{{ timeline(changes, key="rule-tl-" ~ r.key) }}
-    {% else %}<p class="note">None yet: it's as askdnd started.</p>{% endif %}{% endcall %}{% endif %}
+    {% else %}{{ empty_state("None yet: it's as askdnd started.") }}{% endif %}{% endcall %}{% endif %}
 {% endcall %}

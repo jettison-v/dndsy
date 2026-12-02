@@ -43,6 +43,8 @@ STATES: dict[str, tuple[str, str]] = {
     "in play": ("In play", "passed"), "unused": ("Unused", "quiet"),
     # a piece of sync work (the Sync page, app/sync_page.py)
     "queued": ("Waiting", "ready"), "not yet": ("Not yet", "ask"),
+    # the D&D Beyond bridge's health (its needs-you line; app.js keeps it current with the same words)
+    "bridge:live": ("Working", "passed"), "bridge:wait": ("Waiting", "ask"), "bridge:off": ("Problem", "failed"), "bridge:asleep": ("Asleep", "passed"),
     # whose turn an issue or a note is (app/fft/views.py turn_pill; a player's carries their name)
     "turn:yours": ("Yours", "ask"), "turn:claude": ("Claude's", "claude"), "turn:player": ("A player's", "ready"),
     "turn:closed": ("Closed", "quiet"),

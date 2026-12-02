@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_lists.html" import search_box, count_pill, empty_state, show_more %}
+{% from "_lists.html" import search_box, count_pill, empty_state, show_more, no_match %}
 {% from "_tables.html" import table_box %}
 {% block title %}{{ "History" if in_campaign else "askdnd history" }} · Backstage · askdnd{% endblock %}
 {% block content %}
@@ -12,8 +12,9 @@
   <div class="title-row"><h1>{{ "History" if in_campaign else "askdnd history" }}</h1></div>
   {% if in_campaign %}<p class="subtitle">Every change in {{ campaign.name if campaign else "this campaign" }}: entries, the glossary, sessions, house rules, its characters, roles and players' notes. What it was, what it became, who and how. <b>Restore</b> puts the earlier version back (and that's recorded too).</p>
   {% else %}<p class="subtitle">Changes that belong to askdnd as a whole rather than one campaign: accounts, and characters that are in no campaign. Each campaign's own changes are on its History. Only admins can see this page.</p>{% endif %}
-  {% if focus %}<p class="flash">Showing the history of <b>{{ focus }}</b>. <a href="{{ page_url }}">Show everything</a></p>{% endif %}
-  {% if batch %}<p class="flash">Showing one import. <a href="{{ page_url }}">Show everything</a></p>{% endif %}
+  {# (which history is showing is a filter, said on its line, not a notice: Workshop's design system, phase 4) #}
+  {% if focus %}<p class="note" data-focus>Showing the history of <b>{{ focus }}</b> · <a href="{{ page_url }}">Show everything</a></p>{% endif %}
+  {% if batch %}<p class="note" data-focus>Showing one import · <a href="{{ page_url }}">Show everything</a></p>{% endif %}
   <div class="hist-list" data-list="history" data-default-sort="default" data-ls-group-count>
     <div class="ls-toolbar">
       <div class="filters" role="group" aria-label="Show">{% for f in filters %}<a class="chip{{ ' on' if f.on }}" href="{{ page_url }}{{ '?show=' ~ f.show if f.show }}" aria-pressed="{{ 'true' if f.on else 'false' }}" data-filter="{{ f.key }}">{{ f.label }}</a>{% endfor %}</div>{# (chips that turn on and off, several at once, none on for everything: Brett's pick AU4) #}
@@ -39,7 +40,7 @@
       </tr>
     {% endfor %}{% endfor %}
     {% endcall %}{% endif %}
-    <p class="note ls-empty" data-ls-empty hidden>Nothing matches.</p>
+    {{ no_match() }}
     {% if not days %}{{ empty_state(("No changes recorded yet." if in_campaign or batch else "No askdnd-wide changes recorded yet.") ~ " History began on 19 October 2026; changes made before that weren't recorded.") }}{% endif %}
     {{ show_more("Show older days", "Fold older days") }}
   </div>

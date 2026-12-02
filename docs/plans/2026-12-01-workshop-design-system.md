@@ -79,3 +79,10 @@ reviews, his local try.
   Labs, violet elsewhere; Ready green on Labs, violet as a Board column; Waiting blue on Sync, grey as a column.
 - Phase 3 left for phase 4: the hidden forms a menu reveals under a table (Development's Rename…, Merge into…, Move…; Deploys' Pause asks why; an issue's Rename…) and Same as…'s server search box (`input.search-input`, it asks the server as you type, so it isn't the list engine's search box).
 - Phase 3 left for phase 6: askdnd's own folds (`details.done` on World entries, `.faq`) and `table.list` (Show the Math, a level plan) stay askdnd's; the help tip grew from 16px to 18px as the one round mark with a popover's i.
+- Phase 4 left for phase 5: the session review's read/edit blocks (Answer, Ask…, a suggestion's, a chapter's, a key
+  moment's, an award's Edit; the recap's Edit) stay in place: a drafted text edited where it's read, htmx swaps, as
+  askdnd's inline edit; Brett's call if they should open in the window. Same as…'s server search box (it asks the server
+  as you type) is still its own. The Design system page's `Form row` sample still shows `label.field` (askdnd's piece).
+- Phase 4 left for phase 6 (askdnd's side, not Workshop's): `hx-confirm` on the table, World entries, notes and pictures
+  still uses the browser's box; Your notes' revealed composer keeps `.fb-fold`; `.quiet-warn`, `.all-clear` (the
+  glossary, a suggestion's answer), `.btn.small.danger` (Concentration, the Spell Book) and `.stat.needs` are askdnd's.

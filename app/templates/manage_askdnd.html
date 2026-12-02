@@ -11,7 +11,7 @@
   <p class="subtitle">How askdnd stands, the same in every campaign. Open a card for its page. Only admins can see this page.</p>
   {# What needs you, said once on top, each with the page that fixes it (Brett's pick AU3, Nov 25); the cards keep their states #}
   {% for name, cards in sections %}{% for c in cards if c.state[1] %}
-  {% call needs_line(state_said(c.state[1]), state_tone(c.state[1]), c.label ~ ": " ~ c.state[0], c.key) %}<a class="btn small" href="{{ c.href }}">Open {{ c.label }}</a>{% endcall %}
+  {% call needs_line(c.state[1], c.label ~ ": " ~ c.state[0], c.key) %}<a class="btn small" href="{{ c.href }}">Open {{ c.label }}</a>{% endcall %}
   {% endfor %}{% endfor %}
   {% for name, cards in sections %}
   <section class="section" aria-labelledby="ov-{{ loop.index }}">

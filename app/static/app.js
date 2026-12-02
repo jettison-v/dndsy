@@ -700,12 +700,12 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // A decision's answers are one choice (Brett, Dec 1): Something else… is one of them, and its words go only while it's
   // the one picked (a box hidden by another pick keeps what was typed, sent only if it's picked again)
   const wordsFollow = form => {
-    const box = form.querySelector('.rm-else-body textarea'), words = form.querySelector('input.rm-pick[value="words"]');
+    const box = form.querySelector('.rm-else-body textarea'), words = form.querySelector('input[data-dec-pick][value="words"]');
     if (!box || !words) return;
     box.disabled = !words.checked;
     if (words.checked) box.focus();
   };
-  document.addEventListener('change', e => { if (e.target.matches && e.target.matches('.rm-dec-pick input.rm-pick')) wordsFollow(e.target.form); });
+  document.addEventListener('change', e => { if (e.target.matches && e.target.matches('.rm-dec-pick input[data-dec-pick]')) wordsFollow(e.target.form); });
   document.addEventListener('reset', e => { if (e.target.matches && e.target.matches('.rm-dec-pick')) setTimeout(() => wordsFollow(e.target)); });
   // A press that opens and folds what it names (data-toggle="<id>", aria-expanded: a scope line's comments, Dec 1)
   document.addEventListener('click', e => {
@@ -738,7 +738,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // Save closed Change…). Caught first, so it closes the form and not the window or page around it.
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    const form = e.target.closest && e.target.closest('form.fb-fold:not([hidden])');
+    const form = e.target.closest && e.target.closest('form.composer[id]:not([hidden])');
     const cancel = form && form.querySelector('[data-cancel]');
     if (!cancel) return;
     e.preventDefault();
@@ -973,8 +973,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     panel.classList.toggle('large', modal === 'large' || modal === 'full');
     panel.classList.toggle('full', modal === 'full');  // (nearly the whole window: a mockup to look at)
     backdrop.classList.toggle('dim', !!modal);
-    fetch(url, { headers: { 'HX-Request': 'true' } })
-      .then(r => (r.ok ? r.text() : Promise.reject(r.status)))
+    // (a short form's window is drawn with the page, in a <template> (_window.html window_tpl): "#<its id>" opens it as it is)
+    const tpl = url.startsWith('#') && document.getElementById(url.slice(1));
+    (tpl ? Promise.resolve(tpl.innerHTML) : fetch(url, { headers: { 'HX-Request': 'true' } }).then(r => (r.ok ? r.text() : Promise.reject(r.status))))
       .then(html => {
         panel.innerHTML = html;
         panel.dataset.url = url;
@@ -1689,7 +1690,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (t === 'fft') {  // (Found, Fixed, Tried changed: Feedback, Testing and Notes you sent show their new copy; a round's card too)
       // (never over something half done: words typed but not sent, a fold opened, a row being dragged; the next change catches up)
       const drafting = [...document.querySelectorAll('main textarea, main input[type=text], main input[type=search]')].some(el => el.value !== el.defaultValue)
-        || document.querySelector('main .fb-fold:not([hidden]), main .sortable-chosen, main details.act-more[open], main details.fft-hands[open]');
+        || document.querySelector('main form.composer[id]:not([hidden]), main .sortable-chosen, main details.act-more[open], main details.fft-hands[open]');
       if (document.querySelector('[data-fft-page], [data-fft-yours]') && !drafting) showInPlace();
       const slot = document.getElementById('check-card');
       if (slot && window.htmx && !slot.contains(document.activeElement)) htmx.ajax('GET', '/manage/testing/card?at=' + encodeURIComponent(location.pathname), { target: slot, swap: 'innerHTML' });
@@ -5217,8 +5218,11 @@ document.addEventListener('click', e => {
     if (health) {
       const line = pill.closest('.needs-line');  // (Backstage › D&D Beyond bridge: its health as the needs-you line, AU3)
       if (line) {
-        line.dataset.tone = { live: 'done', wait: 'you', off: 'broken', asleep: 'done' }[health.state] || 'you';
-        line.querySelector('.needs-word').textContent = { live: 'Working', wait: 'Waiting', off: 'Problem', asleep: 'Asleep' }[health.state] || 'Waiting';
+        // (app/states.py's bridge:* keys, the line's word and tone: the same as the page drew)
+        const st = ['live', 'wait', 'off', 'asleep'].includes(health.state) ? health.state : 'wait';
+        line.dataset.state = 'bridge:' + st;
+        line.dataset.tone = { live: 'passed', wait: 'ask', off: 'failed', asleep: 'passed' }[st];
+        line.querySelector('.needs-word').textContent = { live: 'Working', wait: 'Waiting', off: 'Problem', asleep: 'Asleep' }[st];
       }
       pill.textContent = health.text.replace(/^D&D Beyond( bridge)? · /, '') + (health.checked_at ? ' (checked ' + new Date(health.checked_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ')' : '');
       pill.title = health.state === 'asleep' ? (health.awake.why || 'Asleep')
@@ -5823,7 +5827,11 @@ document.addEventListener('click', e => {
         const i = Object.assign(document.createElement('input'), { type: 'radio', name: 'fb-still', value });
         if (value === '') i.checked = true;
         l.dataset.still = value;
-        l.append(i, Object.assign(document.createElement('span'), { textContent: label }), Object.assign(document.createElement('small'), { className: 'note', textContent: small }));
+        const words = document.createElement('span');  // (opt_row's row: its name, then its mark at the right)
+        words.append(Object.assign(document.createElement('b'), { textContent: label }));
+        const mark = Object.assign(document.createElement('small'), { className: 'note', textContent: small });
+        mark.dataset.mark = '';
+        l.append(i, words, mark);
         stillBox.append(l);
       };
       j.issues.forEach(i => opt(String(i.id), i.title, i.said));  // (fixed since and still happening, or sent from this check already: issue 16)
@@ -6316,7 +6324,7 @@ document.addEventListener('click', e => {
   }
   shotChip.addEventListener('click', hide);
   const close = () => { win.close(); hidden = false; pics = []; };
-  win.querySelectorAll('[data-fb-cancel]').forEach(b => b.addEventListener('click', close));  // (✕ and Cancel)
+  win.querySelectorAll('[data-fb-cancel], .peek-close').forEach(b => b.addEventListener('click', close));  // (✕, the one window's, and Cancel)
   win.addEventListener('cancel', e => { if (typingAt) { e.preventDefault(); return; } pics = []; });
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -7226,19 +7234,49 @@ document.addEventListener('askdnd:mention', e => {
 
 // ---------------------------------------------------------------- markers instead of inline handlers
 // (Nov 13: no inline handlers or evaluated text, so the Content Security Policy can run only askdnd's own files)
-//   data-confirm="…" on a form     asks before it's sent (once each form's onsubmit="return confirm(…)"); on a button, before its click
+//   data-confirm="…" on a form     asks before it's sent, in the confirm window; on a button, before its click
 //   data-reset-after on an htmx form  empties it once its request succeeded (once hx-on::after-request)
 //   data-ds-toast="…" (-kind, -undo)  the Design system page's sample corner cards
 (function () {
+  // Confirm first (Workshop's design system, phase 4, Brett's pick 10A, Dec 1): data-confirm="Its question? What happens."
+  // on a form (asked before it's sent) or a button (before its own click runs: the bridge's checks, a button of an htmx
+  // form) opens the one confirm window (_confirm_window.html, the one window in a <dialog>): the question its title, the
+  // rest its words, Go ahead named for the button pressed (or data-confirm-go). Go ahead sends the same press on, once;
+  // Cancel, ✕ or Escape leaves everything as it was. Never the browser's own box.
+  const box = document.getElementById('confirm-win');
+  let allowed = null;  // (the form or button whose next press Go ahead let through)
+  // (Escape closes only the confirm window, never the window or side panel it was asked over)
+  if (box) box.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); });
+  const ask = (said, go, label, then) => {
+    if (!box) return;  // (every signed-in page has it; without it nothing goes ahead unasked)
+    const cut = said.search(/\?(\s|$)/), title = cut < 0 ? said : said.slice(0, cut + 1), rest = cut < 0 ? '' : said.slice(cut + 1).trim();
+    box.querySelector('[data-confirm-title]').textContent = title;
+    const words = box.querySelector('[data-confirm-words]');
+    words.textContent = rest; words.hidden = !rest;
+    const yes = box.querySelector('[data-confirm-yes]');
+    yes.textContent = (go || label || 'Go ahead').replace(/…$/, '');
+    const done = ok => { box.close(); if (ok) then(); };
+    yes.onclick = () => done(true);
+    box.querySelector('[data-confirm-no]').onclick = () => done(false);
+    box.querySelector('.peek-close').onclick = () => done(false);
+    box.showModal();
+    yes.focus();
+  };
+  const wordsOf = el => (el.textContent || '').trim();
   document.addEventListener('submit', e => {
     const f = e.target.closest && e.target.closest('form[data-confirm]');
-    if (f && !confirm(f.dataset.confirm)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (!f) return;
+    if (allowed === f) { allowed = null; return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    const by = e.submitter;
+    ask(f.dataset.confirm, (by && by.dataset.confirmGo) || f.dataset.confirmGo, by && wordsOf(by), () => { allowed = f; f.requestSubmit(by && by.form === f ? by : undefined); allowed = null; });  // (sent at once, or refused by its own checks: either way the next press asks again)
   }, true);
-  // data-confirm="…" on a button that isn't a form's: asked before its own click runs (the bridge's checks; the
-  // end-of-day review, Nov 25: confirms were done two ways)
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('button[data-confirm]');
-    if (b && !b.closest('form[data-confirm]') && !confirm(b.dataset.confirm)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (!b || b.closest('form[data-confirm]')) return;
+    if (allowed === b) { allowed = null; return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    ask(b.dataset.confirm, b.dataset.confirmGo, wordsOf(b), () => { allowed = b; b.click(); allowed = null; });
   }, true);
   document.body.addEventListener('htmx:afterRequest', e => {
     const f = e.detail.elt && e.detail.elt.closest && e.detail.elt.closest('form[data-reset-after]');

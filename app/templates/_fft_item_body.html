@@ -1,4 +1,5 @@
-{% from "_form_bits.html" import field, pick_chips %}
+{% from "_form_bits.html" import field, pick_chips, opt_row %}
+{% from "_window.html" import window_tpl %}
 {# One item, read and acted on (Brett, Nov 20, issue 44 and The Work Pages: one window for any single item, from any
    page): a check, a question or decision, a change to try on your Mac, a note, an issue, an idea or a Roadmap step.
    Drawn in the item window (app/fft/item_page.py, _fft_item.html); every form posts to its own route as before, and
@@ -19,7 +20,7 @@
   {% if picked.turn == "yours" %}
   <div class="act-bar" data-check-acts>
     <form method="post" action="/manage/testing/checks/{{ c.id }}/go" data-reload>{# (it takes you to the check's page: a full load) #}<button class="btn primary small" type="submit" data-do="try-it">▶ Try it</button></form>
-    {% if picked.here %}<form method="post" action="/manage/testing/checks/{{ c.id }}/try"><input type="hidden" name="result" value="passed"><input type="hidden" name="seen" value="{{ picked.devices.get(device, '') }}"><button class="btn small ts-pass" type="submit" data-do="passed">✓ Passed</button></form>
+    {% if picked.here %}<form method="post" action="/manage/testing/checks/{{ c.id }}/try"><input type="hidden" name="result" value="passed"><input type="hidden" name="seen" value="{{ picked.devices.get(device, '') }}"><button class="btn small" type="submit" data-do="passed">✓ Passed</button></form>
     <button class="btn small" type="button" data-fb-open data-fb-check="{{ c.id }}" data-fb-check-title="{{ c.title }}" data-do="wrong">✗ Something's wrong…</button>{% endif %}
     <button class="btn link small" type="button" data-modal-url="/manage/testing/checks/{{ c.id }}/cant" data-do="cant">Can't try…</button>
   </div>
@@ -55,7 +56,7 @@
   {% if picked.doc %}<div class="act-bar fft-doc" data-doc><a class="btn primary small" href="{{ picked.doc.href }}" data-modal-url="{{ picked.doc.href }}?part=1" data-modal-size="full" data-open-doc>Open mockup</a>{% if picked.doc.link %}<a class="btn link small" href="{{ picked.doc.link }}" target="_blank" rel="noopener">On claude.ai ↗</a>{% endif %}<span class="note" data-picks-answer>{% if q.choices %}Look at “{{ picked.doc.title }}” first, then answer here.{% else %}Your picks on it are your answer: pick, then Save my picks, here or on claude.ai. Nothing to type.{% endif %}</span></div>{% endif %}
   <form method="post" action="/manage/testing/questions/{{ q.id }}" class="composer" data-answer>
     {% if q.choices %}<div class="fft-options" role="radiogroup" aria-label="Answers">{% for ch in q.choices %}
-      <label class="fft-opt" data-choice="{{ loop.index0 }}"><input type="radio" name="choice" value="{{ loop.index0 }}"><span><b>{{ ch.label }}</b>{% if ch.detail %} · {{ ch.detail }}{% endif %}</span><small class="note">{% if q.mine == loop.index0 %}Claude's pick{% endif %}</small></label>{% endfor %}</div>{% endif %}
+      {% set mine = "Claude suggests" if q.mine == loop.index0 else "" %}{{ opt_row("choice", loop.index0, ch.label, ch.detail, mine, ' data-choice="' ~ loop.index0 ~ '"' ~ (' data-mine' if mine else '')) }}{% endfor %}</div>{% endif %}
     {% set fld_name %}{{ "Or in your words" if q.choices else "Only if you'd rather answer in words" if picked.doc else "Your answer" }}{% endset %}{% call field(fld_name) %}<textarea name="text" rows="2" maxlength="4000"></textarea>{% endcall %}
     <div class="row tight"><button class="btn primary small" type="submit" data-do="answer">Send answer</button></div>
   </form>
@@ -74,11 +75,12 @@
   <div class="act-bar" data-local-acts>
     <a class="btn primary small" href="{{ picked.open }}" target="_blank" rel="noopener" data-do="open-local">Open on your Mac ↗</a>
     <form method="post" action="/manage/for-you/local/{{ lt.id }}"><input type="hidden" name="answer" value="good"><button class="btn small" type="submit" data-do="local-good">Looks good</button></form>
-    <button class="btn small" type="button" data-show="fft-local-off-{{ lt.id }}" data-do="local-off">Something's off…</button>
+    <button class="btn small" type="button" data-modal-url="#w-fft-local-off-{{ lt.id }}" data-do="local-off">Something's off…</button>
   </div>
-  <form method="post" action="/manage/for-you/local/{{ lt.id }}" class="composer fb-fold" id="fft-local-off-{{ lt.id }}" hidden><input type="hidden" name="answer" value="off">
-    {% call field("What's off") %}<textarea name="words" rows="3" maxlength="4000" required></textarea>{% endcall %}
-    <div class="row tight"><button class="btn primary small" type="submit">Send to Claude</button><button class="btn link small" type="button" data-cancel="fft-local-off-{{ lt.id }}">Cancel</button></div></form>
+  {% set w_form %}method="post" action="/manage/for-you/local/{{ lt.id }}" id="fft-local-off-{{ lt.id }}"{% endset %}
+  {% set w_foot %}<button class="btn primary" type="submit">Send to Claude</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
+  {% call window_tpl("w-fft-local-off-" ~ lt.id, "Try locally · " ~ lt.title, "Something's off", foot=w_foot, form=w_form) %}<input type="hidden" name="answer" value="off">
+    {% call field("What's off") %}<textarea name="words" rows="3" maxlength="4000" required></textarea>{% endcall %}{% endcall %}
   <p class="note">Opens Claude's local copy on your Mac, signed in, on its page. Looks good merges it; for a picture, press \ on that page.</p>
 </article>
 {% elif picked.kind == "note" and picked.n.state == "waiting" %}{% set v = picked %}{% set n = v.n %}
@@ -95,17 +97,20 @@
       {% for k, label in (("fix", "A fix"), ("improvement", "An improvement")) if (k == "fix") != fix_first %}<form method="post" action="/manage/feedback/notes/{{ n.id }}?tab=approve"><input type="hidden" name="do" value="{{ k }}"><input type="hidden" name="seen" value="{{ v.seen }}"><button class="btn small" type="submit" data-do="{{ k }}">{{ label }}</button></form>{% endfor %}
       <button class="btn small" type="button" data-modal-url="/manage/feedback/same?note={{ n.id }}" data-do="same">Same as…</button>
       <form method="post" action="/manage/feedback/notes/{{ n.id }}?tab=approve"><input type="hidden" name="do" value="idea"><input type="hidden" name="seen" value="{{ v.seen }}"><button class="btn small" type="submit" data-do="idea">A Roadmap idea</button></form>
-      <button class="btn small" type="button" data-show="fft-answer-{{ n.id }}" data-do="answer">A question, answered…</button>
-      <button class="btn link small" type="button" data-show="fft-decline-{{ n.id }}" data-do="decline">Decline with why…</button>
+      <button class="btn small" type="button" data-modal-url="#w-fft-answer-{{ n.id }}" data-do="answer">A question, answered…</button>
+      <button class="btn link small" type="button" data-modal-url="#w-fft-decline-{{ n.id }}" data-do="decline">Decline with why…</button>
     </div>
-    <form method="post" action="/manage/feedback/notes/{{ n.id }}?tab=approve" class="composer fb-fold" id="fft-answer-{{ n.id }}" hidden>
+    {% set w_kind = "Note · " ~ (n.text | note_title) %}
+    {% set w_form %}method="post" action="/manage/feedback/notes/{{ n.id }}?tab=approve" id="fft-answer-{{ n.id }}"{% endset %}
+    {% set w_foot %}<button class="btn primary" type="submit">Answer</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
+    {% call window_tpl("w-fft-answer-" ~ n.id, w_kind, "A question, answered", foot=w_foot, form=w_form) %}
       <input type="hidden" name="do" value="answer"><input type="hidden" name="seen" value="{{ v.seen }}">
-      {% set fld_name %}Your answer, for {{ n.first_name }} (on Notes you sent){% endset %}{% call field(fld_name) %}<textarea name="words" rows="2" required maxlength="4000"></textarea>{% endcall %}
-      <div class="row tight"><button class="btn primary small" type="submit">Answer</button><button class="btn link small" type="button" data-cancel="fft-answer-{{ n.id }}">Cancel</button></div></form>
-    <form method="post" action="/manage/feedback/notes/{{ n.id }}?tab=approve" class="composer fb-fold" id="fft-decline-{{ n.id }}" hidden>
+      {% set fld_help %}{{ n.first_name }} reads it on Notes you sent.{% endset %}{% call field("Your answer", help=fld_help) %}<textarea name="words" rows="3" required maxlength="4000"></textarea>{% endcall %}{% endcall %}
+    {% set w_form %}method="post" action="/manage/feedback/notes/{{ n.id }}?tab=approve" id="fft-decline-{{ n.id }}"{% endset %}
+    {% set w_foot %}<button class="btn primary" type="submit">Decline</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
+    {% call window_tpl("w-fft-decline-" ~ n.id, w_kind, "Decline it", foot=w_foot, form=w_form) %}
       <input type="hidden" name="do" value="decline"><input type="hidden" name="seen" value="{{ v.seen }}">
-      {% set fld_name %}Why, for {{ n.first_name }} (they read it on Notes you sent; leave it blank if you like){% endset %}{% call field(fld_name) %}<textarea name="words" rows="2" maxlength="1000"></textarea>{% endcall %}
-      <div class="row tight"><button class="btn small danger" type="submit">Decline</button><button class="btn link small" type="button" data-cancel="fft-decline-{{ n.id }}">Cancel</button></div></form>
+      {% set fld_help %}{{ n.first_name }} reads it on Notes you sent; leave it blank if you like.{% endset %}{% call field("Why", help=fld_help) %}<textarea name="words" rows="3" maxlength="1000"></textarea>{% endcall %}{% endcall %}
     <p class="note">Whichever you press, a corner card offers Undo for a minute. {{ n.first_name }} hears the outcome on Notes you sent.</p>
   </div>
   {% endcall %}
@@ -132,15 +137,16 @@
    conversation, its history #}
 <article class="reader-article fb-read" data-reader-id="i{{ i.id }}" data-fft-issue="{{ i.id }}" data-state="{{ i.state }}">
   <h2 class="nt-h">{{ i.title }}</h2>
-  {% set feat %}<span data-feature="{{ i.feature }}">{% if v.feature %}{{ v.pa.title }} <span aria-hidden="true">›</span> {{ v.feature.title }}{% else %}No Feature yet{% endif %}</span>{% if i.state != "closed" %} <button class="btn small quiet" type="button" data-show="fft-feature-{{ i.id }}" data-do="feature">Change…</button>{% endif %}{% endset %}
+  {% set feat %}<span data-feature="{{ i.feature }}">{% if v.feature %}{{ v.pa.title }} <span aria-hidden="true">›</span> {{ v.feature.title }}{% else %}No Feature yet{% endif %}</span>{% if i.state != "closed" %} <button class="btn link small" type="button" data-modal-url="#w-fft-feature-{{ i.id }}" data-do="feature">Change…</button>{% endif %}{% endset %}
   {% set fix %}{% if i.pr %}<a href="{{ i.pr }}" target="_blank" rel="noopener">Open it ↗</a>{% endif %}{% endset %}
   {{ facts([("Kind", kind_tag(i.kind)), ("Feature", feat), ("Plan", v.area.title if v.area and not v.area.key else none),
             ("From", (v.notes | length) ~ " note" ~ ("s" if v.notes | length != 1 else "") if v.notes else v.source_from), ("Its fix", fix)], "row") }}
-  <form method="post" action="/manage/feedback/issues/{{ i.id }}?tab={{ tab }}" class="composer fb-fold" id="fft-feature-{{ i.id }}" hidden><input type="hidden" name="do" value="feature">
+  {% set w_form %}method="post" action="/manage/feedback/issues/{{ i.id }}?tab={{ tab }}" id="fft-feature-{{ i.id }}"{% endset %}
+  {% set w_foot %}<button class="btn primary" type="submit">Save</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
+  {% call window_tpl("w-fft-feature-" ~ i.id, "Issue · " ~ i.title, "Its Feature", foot=w_foot, form=w_form) %}<input type="hidden" name="do" value="feature">
     {% call field("Which Feature is this about?") %}<select name="feature" class="ls-select" required data-feature-pick>{% if not v.feature %}<option value="">Pick one</option>{% endif %}{% for a in taxonomy %}<optgroup label="{{ a.title }}">{% for f in a.features %}<option value="{{ f.key }}"{% if f.key == i.feature %} selected{% endif %}>{{ f.title }}</option>{% endfor %}</optgroup>{% endfor %}</select>{% endcall %}
     {# (and whether it's a fix or an improvement, in the same window: the cramped It's an improvement button went, issue 191) #}
-    {% call field("Is it a fix or an improvement?", tag="div") %}{{ pick_chips("kind", (("fix", "A fix"), ("improvement", "An improvement")), i.kind, "Is it a fix or an improvement?", extra=" data-kind-pick") }}{% endcall %}
-    <div class="row tight"><button class="btn primary small" type="submit">Save</button><button class="btn link small" type="button" data-cancel="fft-feature-{{ i.id }}">Cancel</button></div></form>
+    {% call field("Is it a fix or an improvement?", tag="div") %}{{ pick_chips("kind", (("fix", "A fix"), ("improvement", "An improvement")), i.kind, "Is it a fix or an improvement?", extra=" data-kind-pick") }}{% endcall %}{% endcall %}
   {% call rd_section("Where it stands", tone=state_tone(v.pill[1]), attrs=' data-sec="stands"') %}
   {{ state_line(v.pill[1], v.sentence, v.pill[0]) }}
   {{ its_checks(v.checks) }}
@@ -154,11 +160,12 @@
     <button class="btn small" type="button" data-modal-url="/manage/feedback/split?issue={{ i.id }}" data-do="split">Split…</button>
     <button class="btn small" type="button" data-modal-url="/manage/feedback/close?issue={{ i.id }}" data-do="close">Close with a reason…</button>
     {% endif %}
-    {% call more_menu("More for this issue") %}<button type="button" data-show="fft-title-{{ i.id }}">Rename…</button>{% endcall %}
+    {% call more_menu("More for this issue") %}<button type="button" data-modal-url="#w-fft-title-{{ i.id }}" data-do="rename">Rename…</button>{% endcall %}
   </div>
-  <form method="post" action="/manage/feedback/issues/{{ i.id }}?tab={{ tab }}" class="composer fb-fold" id="fft-title-{{ i.id }}" hidden><input type="hidden" name="do" value="title">
-    {% call field("Title") %}<input type="text" name="words" value="{{ i.title }}" maxlength="120" required>{% endcall %}
-    <div class="row tight"><button class="btn primary small" type="submit">Rename</button><button class="btn link small" type="button" data-cancel="fft-title-{{ i.id }}">Cancel</button></div></form>
+  {% set w_form %}method="post" action="/manage/feedback/issues/{{ i.id }}?tab={{ tab }}" id="fft-title-{{ i.id }}"{% endset %}
+  {% set w_foot %}<button class="btn primary" type="submit">Rename</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
+  {% call window_tpl("w-fft-title-" ~ i.id, "Issue · " ~ i.title, "Rename it", foot=w_foot, form=w_form) %}<input type="hidden" name="do" value="title">
+    {% call field("Title") %}<input type="text" name="words" value="{{ i.title }}" maxlength="120" required>{% endcall %}{% endcall %}
   {% endcall %}
   {% if v.found or v.notes %}{% call rd_section("What was found", count=(v.found | length) + (v.notes | length), attrs=' data-sec="found"') %}
   {% for f in v.found %}<div class="fft-trial" data-try="{{ f.t.id }}">{{ state_word("tried:" ~ (f.t.result if f.t.result in ("failed", "passed") else "cant")) }}
@@ -170,7 +177,7 @@
   {% set lines = v.lines + (v.notes | map(attribute="lines") | sum(start=[])) %}
   {% call rd_section("Conversation", count=(lines | length) + (v.asked | length), attrs=' data-sec="talk"') %}
   <div class="convo" aria-label="The conversation">
-    {% for at, x in talk(lines, v.asked) %}{% if x.q is defined %}{{ asked_bub(x, new=x.q.id in v.new_asked) }}{% else %}{{ convo_line(x, "", v.senders, new=x.id in v.new_lines) }}{% endif %}{% else %}<p class="note">Nothing said yet.</p>{% endfor %}</div>
+    {% for at, x in talk(lines, v.asked) %}{% if x.q is defined %}{{ asked_bub(x, new=x.q.id in v.new_asked) }}{% else %}{{ convo_line(x, "", v.senders, new=x.id in v.new_lines) }}{% endif %}{% else %}{{ empty_state("Nothing said yet.") }}{% endfor %}</div>
   {% if i.state != "closed" %}
   <form method="post" action="/manage/feedback/issues/{{ i.id }}?tab={{ tab }}" class="composer" data-composer><input type="hidden" name="do" value="line">
     <fieldset class="composer-to"><legend class="note">Write to</legend>
@@ -194,10 +201,11 @@
   {{ state_line(picked.state, picked.says) }}
   <div class="act-bar">{% for to, label in (("roadmap", "On the Roadmap"), ("shipped", "Built"), ("new", "Back to new")) if to != d.state %}
     <form method="post" action="/manage/feedback/ideas/{{ d.id }}"><input type="hidden" name="do" value="{{ to }}"><button class="btn small{{ ' primary' if loop.first }}" type="submit" data-do="{{ to }}">{{ label }}</button></form>{% endfor %}
-    <button class="btn link small" type="button" data-show="fft-idea-no-{{ d.id }}">Decline with why…</button></div>
-  <form method="post" action="/manage/feedback/ideas/{{ d.id }}" class="composer fb-fold" id="fft-idea-no-{{ d.id }}" hidden><input type="hidden" name="do" value="declined">
-    {% call field("Why (those who sent it read it)") %}<textarea name="words" rows="2" maxlength="500"></textarea>{% endcall %}
-    <div class="row tight"><button class="btn small danger" type="submit">Decline</button><button class="btn link small" type="button" data-cancel="fft-idea-no-{{ d.id }}">Cancel</button></div></form>
+    <button class="btn link small" type="button" data-modal-url="#w-fft-idea-no-{{ d.id }}" data-do="decline">Decline with why…</button></div>
+  {% set w_form %}method="post" action="/manage/feedback/ideas/{{ d.id }}" id="fft-idea-no-{{ d.id }}"{% endset %}
+  {% set w_foot %}<button class="btn primary" type="submit">Decline</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
+  {% call window_tpl("w-fft-idea-no-" ~ d.id, "Idea · " ~ d.title, "Decline it", foot=w_foot, form=w_form) %}<input type="hidden" name="do" value="declined">
+    {% call field("Why", help="Those who sent it read it.") %}<textarea name="words" rows="3" maxlength="500"></textarea>{% endcall %}{% endcall %}
   {% endcall %}
   {% if picked.notes %}{% call rd_section("Its notes", count=picked.notes | length, attrs=' data-sec="found"') %}{% for nv in picked.notes %}{{ report(nv) }}{% endfor %}{% endcall %}{% endif %}
 </article>
@@ -211,7 +219,7 @@
   {% call rd_section("Its open issues", count=picked.issues | length, attrs=' data-sec="plan-issues"') %}
     {% if picked.issues %}<ul class="fft-plan-list">{% for i in picked.issues %}
       <li data-panel-url="/manage/item/i{{ i.id }}" tabindex="0" data-row="i{{ i.id }}"><span class="dt-id">{{ mark("i" ~ i.id) }}</span><span class="ts-title">{{ i.title }}</span>{% if picked.turns.get(i.id) %}{{ state_word(picked.turns[i.id][1], picked.turns[i.id][0]) }}{% endif %}</li>{% endfor %}</ul>
-    {% else %}<p class="note">Nothing open in this plan.</p>{% endif %}
+    {% else %}{{ empty_state("Nothing open in this plan.") }}{% endif %}
   {% endcall %}
   {% if picked.checks %}{% call rd_section("Its checks now", count=picked.checks | length, attrs=' data-sec="plan-checks"') %}
     <ul class="fft-plan-list">{% for r in picked.checks %}

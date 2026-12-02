@@ -1,4 +1,5 @@
 {% from "_form_bits.html" import field %}
+{% from "_window.html" import window_tpl %}
 {# How things stand, one bar, on For you and Development (Brett's pick A on docs/mockups/status-bar/, issue 42, Nov 19).
    Its top row never wraps: whether Claude is listening on the left (its grey note the first thing to shorten with …,
    never Deploys: his comment), and Deploys on the right as one pill with a menu, the lane menu's pieces (`act-more`,
@@ -33,13 +34,13 @@
         <form method="post" action="/manage/for-you/mode"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="here" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
           <button type="submit" name="mode" value="{{ k }}" data-mode-pick="{{ k }}" aria-pressed="{{ 'true' if mode == k else 'false' }}"><span class="ck" aria-hidden="true">{{ "✓" if mode == k }}</span><span class="pick">{{ said[k] }}</span><small>{{ does[k] }}</small></button></form>
         {% endfor %}
-        <button type="button" data-mode-pick="frozen" aria-pressed="{{ 'true' if mode == 'frozen' else 'false' }}" data-show="fft-pause-why"><span class="ck" aria-hidden="true">{{ "✓" if mode == "frozen" }}</span><span class="pick">{{ said.frozen }}</span><small>{{ does.frozen }}</small></button>
-        {# Pausing asks why, optional (Brett's pick, Nov 19): the bar then says it, whole, on its own line #}
-        <form method="post" action="/manage/for-you/mode" class="fft-pause" id="fft-pause-why" hidden><input type="hidden" name="mode" value="frozen"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="here" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
-          {% if bar.flight and mode != "frozen" %}<p class="fft-holds" data-holds-flight>⚠ {{ bar.flight | length }} change{{ "s" if bar.flight | length != 1 }} of Claude's on the way: any already merged still go{{ "es" if bar.flight | length == 1 }} live; the rest wait until you resume: {{ bar.flight | map(attribute="titles") | map("first") | join("; ") }}</p>{% endif %}{# (the heads-up, Brett's pick A) #}
-          {% set fld_name %}Why pause? <span class="note">(optional)</span>{% endset %}{% call field(fld_name) %}<input type="text" name="why" maxlength="120" value="{{ bar.freeze.why if mode == 'frozen' else '' }}" placeholder="e.g. a demo tomorrow">{% endcall %}
-          <div class="row tight"><button class="btn primary small" type="submit" data-do="pause">{{ "Change the reason" if mode == "frozen" else "Pause deploys" }}</button><button class="btn link small" type="button" data-cancel="fft-pause-why">Cancel</button></div>
-        </form>
+        <button type="button" data-mode-pick="frozen" aria-pressed="{{ 'true' if mode == 'frozen' else 'false' }}" data-modal-url="#w-fft-pause-why"><span class="ck" aria-hidden="true">{{ "✓" if mode == "frozen" }}</span><span class="pick">{{ said.frozen }}</span><small>{{ does.frozen }}</small></button>
+        {# Pausing asks why, optional (Brett's pick, Nov 19), in the one window (pick 8A, Dec 1): the bar then says it, whole, on its own line #}
+        {% set w_form %}method="post" action="/manage/for-you/mode" id="fft-pause-why"{% endset %}
+        {% set w_foot %}<button class="btn primary" type="submit" data-do="pause">{{ "Change the reason" if mode == "frozen" else "Pause deploys" }}</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
+        {% call window_tpl("w-fft-pause-why", "Deploys", "Pause deploys" if mode != "frozen" else "Change the reason", foot=w_foot, form=w_form) %}<input type="hidden" name="mode" value="frozen"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="here" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
+          {% if bar.flight and mode != "frozen" %}<p class="warn-text" data-holds-flight>⚠ {{ bar.flight | length }} change{{ "s" if bar.flight | length != 1 }} of Claude's on the way: any already merged still go{{ "es" if bar.flight | length == 1 }} live; the rest wait until you resume: {{ bar.flight | map(attribute="titles") | map("first") | join("; ") }}</p>{% endif %}{# (the heads-up, Brett's pick A) #}
+          {% call field("Why pause?", help="Optional. The bar says it, whole, on its own line.") %}<input type="text" name="why" maxlength="120" value="{{ bar.freeze.why if mode == 'frozen' else '' }}" placeholder="e.g. a demo tomorrow">{% endcall %}{% endcall %}
     {% endcall %}</span>
   </div>
   {% if bar.usage.tone in ("over", "wait") %}<div class="fft-status-line" data-stat="usage"><span>{{ "Claude stopped" if bar.usage.tone == "over" else "Claude paused" }}: {{ bar.usage.why }}</span></div>{% endif %}{# (over a limit: no new work starts; Roadmap item 34) #}
@@ -56,7 +57,7 @@
   {% set waiting = bar.hands | rejectattr("late") | list if late_panel else bar.hands %}
   {% set late_here = [] if late_panel else bar.late %}
   {% if waiting %}
-  <details class="fold fft-hands fft-status-line" data-stat="hands"><summary class="note">{{ waiting | length }} thing{{ "s" if waiting | length != 1 }} in Claude's hands now{% if late_here %} · <span class="fft-late" data-late-count>{{ late_here | length }} waiting too long</span>{% endif %}</summary>{{ hands_list(waiting, bar.gap_words) }}</details>{% endif %}
+  <details class="fold fft-hands fft-status-line" data-stat="hands"><summary class="note">{{ waiting | length }} thing{{ "s" if waiting | length != 1 }} in Claude's hands now{% if late_here %} · <span class="warn-text" data-late-count>{{ late_here | length }} waiting too long</span>{% endif %}</summary>{{ hands_list(waiting, bar.gap_words) }}</details>{% endif %}
   {# (a handoff past its usual time, beside what's in Claude's hands: Roadmap item 45, Brett's pick CQ4) #}
-  {% if bar.missed %}<a class="fft-status-line fft-late" href="/manage/work?tab=handoffs" data-stat="missed">{{ bar.missed | length }} handoff{{ "s" if bar.missed | length != 1 }} missed</a>{% endif %}
+  {% if bar.missed %}<a class="fft-status-line warn-text" href="/manage/work?tab=handoffs" data-stat="missed">{{ bar.missed | length }} handoff{{ "s" if bar.missed | length != 1 }} missed</a>{% endif %}
 </div>

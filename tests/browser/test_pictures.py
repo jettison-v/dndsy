@@ -64,6 +64,7 @@ def test_pictures_of_every_main_page(people, server, browser_db, who, monkeypatc
         check_card(person, server, browser_db)
         email_window(people("dm"))  # (as the DM: their own row, their campaign's switch)
         lane_windows(person, browser_db)
+        workshop_forms(person, browser_db)
 
 
 def band(person, server, browser_db):
@@ -235,3 +236,57 @@ def book_panel(person, server):
         page.evaluate(SAME)
         page.screenshot(path=str(OUT / name("admin", "rule-books-with-a-book-open", width_name)), mask=[page.locator(MASK)], mask_color="#888")
 
+
+def _shot(page, who, shot, width_name):
+    page.wait_for_load_state("networkidle")
+    page.add_style_tag(content=STILL)
+    page.evaluate(SAME)
+    page.screenshot(path=str(OUT / name(who, shot, width_name)), mask=[page.locator(MASK)], mask_color="#888")
+
+
+def workshop_forms(person, browser_db):
+    """Workshop's design system, phase 4 (Brett's picks, Dec 1): a Roadmap item's decisions as the one row list (7A), a
+    short form in the one window (8A: Needs changes…) and the confirm window (10A): states only a decision or a press
+    shows. The item goes after."""
+    from app.fft import rules
+
+    page = person.page
+    engine = create_engine(browser_db[0])
+    with Session(engine) as db:
+        it = rules.new_idea(db, "claude", "Usage limits", "Stop before a limit runs out.", section="now", where="chat")
+        rules.write_scope(db, "claude", it, what="Claude stops before a usage limit runs out.", inside=["A limit Brett sets", "A push when it stops"],
+                          questions=["Which limit counts?"], suggested=["85% of the week"])
+        asked = "At the limit, pause or stop?"
+        rules.ask(db, "claude", about="item", about_id=it.id, text=asked,
+                  choices=[{"label": "Pause", "detail": "New work waits for the 5-hour window to reset."},
+                           {"label": "Stop", "detail": "Nothing new starts until you raise the limit."}], mine=0)
+        item = it.id
+        db.commit()
+    engine.dispose()
+    try:
+        for width_name, width in WIDTHS.items():
+            page.set_viewport_size({"width": width, "height": 800})
+            person.open(f"/manage/roadmap/{item}")
+            page.locator("[data-needs] [data-decision-form]").first.wait_for()
+            _shot(page, "admin", "roadmap-decision-rows", width_name)
+            page.locator('[data-do="changes"]').first.click()
+            page.locator(f"#rm-changes-{item}").wait_for()
+            _shot(page, "admin", "a-short-form-window", width_name)
+            page.keyboard.press("Escape")
+            page.locator(f"#rm-changes-{item}").wait_for(state="hidden")
+            if not page.locator("#confirm-win").count():
+                continue  # (the base side, before the confirm window: no picture of it there, the report says "new")
+            page.evaluate("""() => { const f = document.createElement('form'); f.method = 'post'; f.action = '/nowhere';
+              f.dataset.confirm = 'Remove Cole from The Main Campaign? It leaves the table and the fight. Its story, rolls and notes stay.';
+              f.innerHTML = '<button type="submit" class="btn link danger small">Remove Cole</button>'; document.querySelector('main').append(f); f.querySelector('button').click(); }""")
+            page.locator("#confirm-win[open]").wait_for()
+            _shot(page, "admin", "the-confirm-window", width_name)
+            page.locator("#confirm-win [data-confirm-no]").click()
+    finally:
+        engine = create_engine(browser_db[0])
+        with engine.begin() as conn:
+            qs = [r[0] for r in conn.execute(text("SELECT id FROM fft_questions WHERE item_id = :i"), {"i": item})]
+            conn.execute(text("DELETE FROM fft_events WHERE (thing = 'item' AND thing_id = :i) OR (thing = 'question' AND thing_id = ANY(:q))"), {"i": item, "q": qs})
+            conn.execute(text("DELETE FROM fft_questions WHERE item_id = :i"), {"i": item})
+            conn.execute(text("DELETE FROM fft_items WHERE id = :i"), {"i": item})  # (its scopes and additions go with it)
+        engine.dispose()

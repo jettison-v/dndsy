@@ -139,7 +139,7 @@ def rows(db: Session, now: datetime | None = None) -> list[dict]:
 def needs(db: Session, now: datetime | None = None) -> dict | None:
     """What needs someone, said once (Brett's pick SQ5): failed work of the last day not since put right, changes not
     made yet, and changes waiting over 10 minutes; a test campaign's never (the review of #526: a live test's seat
-    turned Overview red). {word, tone, says} or None. The same on Overview's Sync card."""
+    turned Overview red). {state, says} or None. The same on Overview's Sync card."""
     now = now or _now()
     failed = db.scalar(text(f"SELECT count(*) FROM jobs j LEFT JOIN campaigns cp ON cp.id = j.campaign_id WHERE j.kind = ANY(:kinds) "  # noqa: S608 (a constant)
                             f"AND j.state = 'failed' AND j.finished_at > :since AND NOT {_PUT_RIGHT} AND NOT COALESCE(cp.is_test, false)"),
@@ -153,7 +153,7 @@ def needs(db: Session, now: datetime | None = None) -> dict | None:
         + ([f"{late} change{'s' if late != 1 else ''} waiting over 10 minutes"] if late else [])
     if not parts:
         return None
-    return {"word": "Failed" if failed or stuck else "Waiting", "tone": "failed" if failed or stuck else "ask",
+    return {"state": "trouble" if failed or stuck else "needs you",  # (app/states.py's key: the notice and Overview's card say it one way)
             "says": "; ".join(parts) + ". Open one for what happened, then Retry it."}
 
 
@@ -161,7 +161,7 @@ def card_state(db: Session) -> tuple[str, str]:
     """Overview's Sync card: (words, its state: "" when all is well, else "needs you" or "trouble", app/states.py's keys)."""
     n = needs(db)
     if n:
-        return n["says"].split(".")[0].capitalize(), "trouble" if n["tone"] == "failed" else "needs you"
+        return n["says"].split(".")[0].capitalize(), n["state"]
     c = jobs.counts(db)
     return (f"{c.get('queued', 0) + c.get('running', 0)} under way" if c.get("queued") or c.get("running") else "Nothing waiting"), ""
 

@@ -20,15 +20,15 @@
     {% if backup.last and backup.last.status != "ok" %}{% set says = "Last night's backup failed: " ~ (backup.last.detail or "it didn't say why.") %}
     {% elif backup.last %}{% set says = backup.text ~ ". The last one that worked was " ~ (backup.good.finished_at | clock(date=True) if backup.good else "never") ~ ": the nightly job on Railway (askdnd-backup) hasn't run, or hasn't finished, since." %}
     {% else %}{% set says = backup.text ~ ". The first one runs tonight at 2:00 AM Pacific." %}{% endif %}
-    {% call needs_line("Broken", "failed", says, "backup-attention") %}{% if backup.last %}<a class="btn small" href="https://railway.com/" target="_blank" rel="noopener">Railway ↗</a>{% endif %}{% endcall %}
+    {% call needs_line("trouble", says, "backup-attention") %}{% if backup.last %}<a class="btn small" href="https://railway.com/" target="_blank" rel="noopener">Railway ↗</a>{% endif %}{% endcall %}
     {% if backup.last %}<p class="note">What to check: its last run on Railway › askdnd-backup › Deployments. Or tell Claude "check the backups".</p>{% endif %}
     {% else %}
-    {% call needs_line("Worked", "passed", backup.text ~ ". Every night at 2:00 AM Pacific (3:00 AM in summer) the whole database is copied to askdnd's private file storage, keeping 30 days.", "backup-ok") %}{% endcall %}
+    {% call needs_line("ok", backup.text ~ ". Every night at 2:00 AM Pacific (3:00 AM in summer) the whole database is copied to askdnd's private file storage, keeping 30 days.", "backup-ok") %}{% endcall %}
     {% endif %}
     {# The runs as the one table (AU1), the newest week showing and older nights in place (AU5) #}
     <div data-list="backup-runs" data-default-sort="default">
     {% call table_box("runs", "Nightly backups", backups | length, cols=[("Night", ""), ("Result", ""), ("Size", "num dt-w2"), ("Rows", "num dt-w2"), ("Files", "num dt-w2")], empty="No runs recorded yet. The next one is tonight.", body_attrs=" data-ls-rows", own_list=false) %}
-      {% if backup.missed %}<tr class="backup-missed" data-ls-row data-sort-default="0"><td>Since {{ backup.last.finished_at | clock(date=True) }}</td><td colspan="4">{{ backup.missed }} night{{ "s" if backup.missed != 1 }} missed</td></tr>{% endif %}
+      {% if backup.missed %}<tr class="bad-text" data-missed-nights data-ls-row data-sort-default="0"><td>Since {{ backup.last.finished_at | clock(date=True) }}</td><td colspan="4">{{ backup.missed }} night{{ "s" if backup.missed != 1 }} missed</td></tr>{% endif %}
       {% for b in backups %}{% set later = loop.index > shown %}{% set n = loop.index %}{% include "_backup_row.html" %}{% endfor %}
     {% endcall %}
     {{ show_more("Show older nights", "Fold older nights") }}
@@ -42,7 +42,7 @@
   <section class="section import-preview">
     <div class="section-head"><h2 class="plabel">Preview: {{ filename }}</h2>{{ state_word("unsaved") }}</div>
     {% if pv.nothing %}
-    <p class="note">Nothing would change: everything in this file is already here{% if pv.unchanged %} ({{ pv.unchanged }} entries the same){% endif %}.</p>
+    {{ empty_state("Nothing would change: everything in this file is already here" ~ (" (" ~ pv.unchanged ~ " entries the same)" if pv.unchanged else "") ~ ".") }}
     {% else %}
     <ul class="import-summary">
       {% if pv.created %}<li><b>{{ pv.created | length }}</b> new {{ "entry" if pv.created | length == 1 else "entries" }}</li>{% endif %}
