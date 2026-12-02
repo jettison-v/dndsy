@@ -90,6 +90,9 @@ form.decide .saved.ok { color: var(--green); }
     <h2 id="h-sketched" style="margin-top:14px">02 Vibes, sketched (after your reference)</h2>
     <p class="note">Your reference: heavy letters shaded with pencil hatching, construction lines running through and past them. Taken as an influence, drawn fresh: Workshop stays typed and steady, and Vibes is the drawing still in progress.</p>
     <div class="fonts" id="sketched"></div>
+    <h2 id="h-serious" style="margin-top:14px">02 Vibes, lettered after the sketch (serious)</h2>
+    <p class="note">Your reference as a strong influence, held serious: wide geometric capitals drawn to a grid, shaded with a dense pencil crosshatch, the construction lines left running past every edge, and a clean slice cut through, as in the drawing. No tilt and no play: exact, like a title on a set of plans.</p>
+    <div class="fonts" id="serious"></div>
     <p class="note" style="margin-top:6px">Inside the circle:</p>
     <div class="inners" id="inners"></div>
   </section>
@@ -262,6 +265,43 @@ form.decide .saved.ok { color: var(--green); }
   ];
   document.getElementById("sketched").innerHTML = SK.map(([k, n, w, draw]) => `<label class="font"><svg viewBox="0 0 330 90" role="img" aria-label="Workshop typed and Vibes sketched: ${n}">${SEC}${WORK}${draw("hatch-" + k)}</svg><span class="cap"><input type="radio" name="vibes" value="sketch-${k}"><b>${n}</b><span>${w}</span></span></label>`).join("");
 
+  // Vibes lettered after Brett's reference, serious (Dec 2): geometric capitals on a grid, crosshatched, construction lines, a slice
+  const ST = 6.2, CH = 26, BL = 55, TP = BL - CH;  // stroke weight, cap height, baseline, cap line
+  const GEO = {  // [width, skeleton path(x)], drawn with a square-ended stroke of weight ST
+    V: [19, x => `M${x} ${TP}L${x + 9.5} ${BL - 1.5}L${x + 19} ${TP}`],
+    I: [0, x => `M${x} ${TP}V${BL}`],
+    B: [15, x => `M${x} ${BL}V${TP}H${x + 8.5}a5.8 5.8 0 0 1 0 11.6H${x}M${x + 9} ${TP + 11.6}a6.9 6.9 0 0 1 0 13.8H${x - ST / 2}`],
+    E: [14, x => `M${x + 14} ${TP + ST / 2}H${x}V${BL - ST / 2}H${x + 14}M${x} ${TP + CH / 2}H${x + 11.5}`],
+    S: [16, x => `M${x + 15.6} ${TP + 5.2}a7.9 6.4 0 0 0 -7.9 -3.5a7.4 5.8 0 0 0 -.5 11.6l1.4 .1a7.3 6.2 0 0 1 -.6 12.4a8.4 6.2 0 0 1 -8 -3.9`],
+  };
+  const XHATCH = (id, dense = 1.7, w = .8) => `<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="${dense}" height="${dense}" patternTransform="rotate(32)"><line x1="0" y1="0" x2="0" y2="${dense}" stroke="currentColor" stroke-width="${w}"/></pattern><pattern id="${id}b" patternUnits="userSpaceOnUse" width="${dense * 1.6}" height="${dense * 1.6}" patternTransform="rotate(-24)"><line x1="0" y1="0" x2="0" y2="${dense * 1.6}" stroke="currentColor" stroke-width="${w * .7}"/></pattern></defs>`;
+  const serious = (x0, id, { fill = "hatch", edge = 0, slice = true, guides = .5 } = {}) => {
+    let x = x0, shapes = "", lines = "";
+    const gapL = 7.5;
+    [..."VIBES"].forEach(ch => {
+      const [w, f] = GEO[ch], d = f(x);
+      const paint = fill === "solid" ? `stroke="currentColor"` : `stroke="url(#${id})"`;
+      shapes += `<path d="${d}" ${paint} stroke-width="${ST}" fill="none" stroke-linecap="butt" stroke-linejoin="miter"/>`;
+      if (fill === "hatch") shapes += `<path d="${d}" stroke="url(#${id}b)" stroke-width="${ST}" fill="none" stroke-linecap="butt" stroke-linejoin="miter" opacity=".8"/>`;
+      if (edge) shapes += `<path d="${d}" stroke="currentColor" stroke-width="${ST}" fill="none" stroke-linecap="butt" stroke-linejoin="miter" opacity="0"/>`;
+      const l = x - ST / 2, r = x + w + ST / 2;
+      lines += `<path d="M${l} ${TP - 10}V${BL + 9}M${r} ${TP - 7}V${BL + 11}"/>`;
+      x += w + ST + gapL;
+    });
+    const end = x - ST - gapL + ST / 2;
+    lines += `<path d="M${x0 - 16} ${TP}H${end + 13}M${x0 - 11} ${BL}H${end + 18}M${x0 - 6} ${TP + CH / 2}H${end + 9}M${x0 - 9} ${TP + ST}H${end + 6}M${x0 - 4} ${BL - ST}H${end + 11}"/>`;
+    const cut = slice ? `<path d="M${x0 + 11} ${BL + 3}L${x0 + 27} ${TP - 3}M${end - 20} ${BL + 3}L${end - 6} ${TP - 3}" stroke="var(--bg)" stroke-width="1.7"/>` : "";
+    const ticks = `<g stroke="currentColor" stroke-width=".6">${[x0 - ST / 2, end].map(v => `<path d="M${v - 2.5} ${TP}h5M${v} ${TP - 2.5}v5M${v - 2.5} ${BL}h5M${v} ${BL - 2.5}v5"/>`).join("")}</g>`;
+    return `<g stroke="currentColor" stroke-width=".45" opacity="${guides}" fill="none">${lines}</g>${shapes}${cut}${ticks}`;
+  };
+  const SERIOUS = [
+    ["xhatch", "Crosshatched, guides through", "Closest to the drawing: dense pencil crosshatch inside wide capitals, every construction line run past, two clean slices", id => XHATCH(id) + serious(VX + 2, id)],
+    ["xhatch-noslice", "Crosshatched, no slices", "The same letters whole: quieter, and every letter reads at a glance", id => XHATCH(id) + serious(VX + 2, id, { slice: false })],
+    ["ink", "Solid ink on the grid", "The most serious: solid letters, only the construction lines and corner marks show it was drawn", id => serious(VX + 2, id, { fill: "solid", guides: .55 })],
+    ["fine", "Fine hatch, single direction", "A lighter pencil, one direction only: drawn with care rather than shaded hard", id => HATCH(id, 1.6, .7, 32) + serious(VX + 2, id, { fill: "single" })],
+  ];
+  document.getElementById("serious").innerHTML = SERIOUS.map(([k, n, w, draw]) => `<label class="font"><svg viewBox="0 0 340 90" role="img" aria-label="Workshop typed and Vibes lettered after the sketch: ${n}">${SEC}${WORK}${draw("ser-" + k)}</svg><span class="cap"><input type="radio" name="vibes" value="serious-${k}"><b>${n}</b><span>${w}</span></span></label>`).join("");
+
   // Picks: saved in askdnd when opened there (its Documents), else in this page's claude.ai store.
   const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
   const LABEL = Object.fromEntries(MARKS.map(([k, n]) => [k, n]));
@@ -274,7 +314,7 @@ form.decide .saved.ok { color: var(--green); }
   const picks = () => [{ name: "favourite", value: fav(), label: fav() ? "Favourite: " + LABEL[fav()] : "" },
     { name: "font", value: one("font"), label: one("font") ? "Section mark's name in " + FONT_SAID[one("font")] : "" },
     { name: "inner", value: one("inner"), label: one("inner") ? "Inside the circle: " + INNER_SAID[one("inner")] : "" },
-    { name: "vibes", value: one("vibes"), label: one("vibes") ? "Vibes drawn: " + ([...DRAWN, ...SK.map(x => ["sketch-" + x[0], x[1]])].find(d => d[0] === one("vibes")) || [, ""])[1] : "" }];
+    { name: "vibes", value: one("vibes"), label: one("vibes") ? "Vibes drawn: " + ([...DRAWN, ...SK.map(x => ["sketch-" + x[0], x[1]]), ...SERIOUS.map(x => ["serious-" + x[0], x[1]])].find(d => d[0] === one("vibes")) || [, ""])[1] : "" }];
   const fill = (list, notes) => { (list || []).forEach(p => { if (p.value) document.querySelectorAll(`input[name="${p.name}"]`).forEach(i => { i.checked = i.value === p.value; }); }); form.querySelector("textarea").value = notes || ""; };
   document.querySelector(".wrap").addEventListener("change", () => show("Not saved yet"));
   form.addEventListener("input", () => show("Not saved yet"));
