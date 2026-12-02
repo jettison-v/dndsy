@@ -271,14 +271,24 @@ def test_a_refusal_that_may_pass_later_is_tried_again(db, monkeypatch, stand_in)
         assert wv.REFUSED not in n.context and wv.outbox(db) == [n.id]
 
 
-def test_sending_from_a_page_saves_it_and_queues_it(admin, db, monkeypatch, stand_in):
+def test_sending_from_a_page_saves_it_and_queues_it(admin, player, db, monkeypatch, stand_in):
+    """The owner's own note goes straight in there (trusted, Brett's pick), and says so; a player's still waits for an
+    admin. Both are saved here and held for Workshop Vibes, filed as nothing here."""
+    from app import access
+    from tests.roles import set_role
+
     at(monkeypatch, "wv")
-    r = admin.post("/feedback", json={"text": "Rest wraps", "kind": "problem", "url": "/party", "html": "<main></main>",
-                                      "context": {"page": "Party"}, "pictures": []})
-    assert r.status_code == 200 and r.json()["waits"] is True and "an admin reads it first" in r.json()["said"]
+    body = {"text": "Rest wraps", "kind": "problem", "url": "/party", "html": "<main></main>", "context": {"page": "Party"}, "pictures": []}
+    r = admin.post("/feedback", json=body)
+    assert r.status_code == 200 and r.json()["said"] == "Sent: it goes straight to Claude."  # (the owner's own)
     n = db.get(FftNote, r.json()["id"])
-    assert n.state == "waiting" and db.scalar(select(FftIssue)) is None
-    assert wv.outbox(db) == [n.id]
+    assert n.state == "waiting" and db.scalar(select(FftIssue)) is None  # (filed there, never here)
+    set_role(db, "player@example.com", "player")
+    admin.post("/manage/accounts/feedback", data={"email": "player@example.com", "on": "1"})
+    access.invalidate()
+    r = player.post("/feedback", json=body)
+    assert r.status_code == 200 and r.json()["waits"] is True and r.json()["said"] == "Sent: an admin reads it first, then Claude."
+    assert wv.outbox(db) == [n.id, r.json()["id"]]
 
 
 def test_staging_sends_straight_to_workshop_vibes_never_through_the_relay(admin, db, monkeypatch, stand_in):
@@ -723,3 +733,19 @@ def test_the_owner_s_own_note_says_it_goes_straight_in(db, monkeypatch):
     at(monkeypatch, "wv")
     assert views.send_line(db, True, sent=True, owner=True) == "Sent: it goes straight to Claude."
     assert views.send_line(db, True, sent=True) == "Sent: an admin reads it first, then Claude."
+
+
+def test_nothing_but_askdnd_s_own_addresses_there_is_ever_asked(db, monkeypatch, stand_in, signer):
+    """The pause is asked by anyone, signed out: what they send never reaches Workshop Vibes but as a time, and every
+    address askdnd asks there is one of its own, at WV_URL's host alone."""
+    at(monkeypatch, "wv")
+    stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer())
+    wv.freeze(db, "1764700000")
+    wv._freeze_cache.clear()
+    wv.freeze(db, "../../other?x=1#")
+    assert [u for _, u, _, _ in stand_in.calls] == [WV + "/v1/products/askdnd/deploys?merged=1764700000", WV + "/v1/products/askdnd/deploys"]
+    for bad in ("/v1/products/other/notes", "/v1/products/askdnd/notes/../../x", "/v1/products/askdnd/jobs/A%2F"):
+        with pytest.raises(ValueError):
+            wv.request("GET", bad)
+    with pytest.raises(wv.Refused):
+        wv.job("mini", "../notes", {})
