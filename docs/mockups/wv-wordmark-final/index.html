@@ -1,0 +1,180 @@
+<title>Workshop Vibes Wordmark Final</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE one wordmark on a clean sheet, with a few dials for small adjustments
+   IDEA the mark large, then at the sizes it has to work at, and sliders that change it live; Save keeps the settings
+   COLOUR Workshop Vibes' approved tokens, light and dark
+   TYPE IBM Plex Sans and Mono
+   LAYOUT laptop: the mark across the top, dials beside the sizes below; phone stacks */
+:root { color-scheme: light;
+  --bg: #ffffff; --ink: #161616; --muted: #5c5c5c; --line: #e6e6e6; --strong: #c6c6c6; --layer: #f4f4f4;
+  --blue: #2e5288; --on-blue: #ffffff; --green: #2f7d4f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222;
+  --blue: #94aed6; --on-blue: #101820; --green: #7fbf95; } }
+:root[data-theme="dark"] { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222;
+  --blue: #94aed6; --on-blue: #101820; --green: #7fbf95; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "IBM Plex Sans", system-ui, sans-serif; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 28px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 14px; }
+h1 { margin: 0; font-size: 24px; font-weight: 600; }
+.top { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
+.switch { display: inline-flex; border: 1px solid var(--strong); border-radius: 3px; overflow: hidden; }
+.switch button { font: 500 13px "IBM Plex Sans", sans-serif; padding: 5px 12px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.switch button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.note { color: var(--muted); font-size: 13px; margin: 0; max-width: 80ch; }
+.mono { font: 500 12px "IBM Plex Mono", monospace; color: var(--muted); }
+.sheet { border: 1px solid var(--line); border-radius: 4px; padding: 28px 24px; }
+.sheet svg { width: 100%; height: auto; display: block; color: var(--ink); }
+.lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+@media (max-width: 860px) { .lower { grid-template-columns: minmax(0, 1fr); } }
+.dials { display: grid; gap: 10px; align-content: start; }
+.dial { display: grid; grid-template-columns: 170px minmax(0, 1fr) 52px; gap: 10px; align-items: center; font-size: 13px; }
+.dial input { width: 100%; accent-color: var(--blue); }
+.dial output { font: 500 12px "IBM Plex Mono", monospace; color: var(--muted); text-align: right; }
+.sizes { display: grid; gap: 12px; align-content: start; }
+.size { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: center; }
+.bar { display: flex; align-items: center; height: 48px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; }
+.bar svg { height: 26px; width: auto; color: var(--ink); }
+.tab { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-bottom: 0; border-radius: 4px 4px 0 0; background: var(--layer); font-size: 12.5px; }
+.tab svg { width: 16px; height: 16px; color: var(--ink); }
+.app { width: 96px; height: 96px; border-radius: 20px; background: var(--layer); display: grid; place-items: center; }
+.app svg { width: 64px; height: 64px; color: var(--ink); }
+form.decide { border-top: 2px solid var(--ink); padding-top: 10px; display: grid; gap: 8px; }
+form.decide textarea { width: 100%; min-height: 54px; font: 14px "IBM Plex Sans", sans-serif; padding: 8px; border: 1px solid var(--muted); border-radius: 3px; background: var(--bg); color: var(--ink); }
+form.decide .go { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+form.decide .saved { font-size: 12.5px; color: var(--muted); }
+form.decide .saved.ok { color: var(--green); }
+.btn { font: 500 13px "IBM Plex Sans"; padding: 7px 12px; border: 1px solid var(--blue); border-radius: 3px; background: var(--blue); color: var(--on-blue); cursor: pointer; }
+.btn.q { background: transparent; color: var(--blue); }
+</style>
+
+<div class="wrap">
+  <div class="top"><h1>Workshop Vibes wordmark</h1>
+    <div class="switch" role="group" aria-label="Light or dark"><button type="button" data-t="light" aria-pressed="true">Light</button><button type="button" data-t="dark" aria-pressed="false">Dark</button></div></div>
+  <p class="note">Your direction, on its own sheet for small adjustments: the section mark with a W, Workshop in black and Vibes in pencil, one size and one baseline. Move the dials to try a change live; Save keeps the settings (and anything you write) for me to apply. Comment on the mark itself for anything the dials don't cover.</p>
+
+  <div class="sheet" id="big"></div>
+
+  <div class="lower">
+    <div class="dials" id="dials"></div>
+    <div class="sizes">
+      <div class="size"><span class="mono">Menu bar</span><div class="bar" id="bar"></div></div>
+      <div class="size"><span class="mono">Browser tab</span><div><span class="tab" id="tab"></span></div></div>
+      <div class="size"><span class="mono">App icon</span><div class="app" id="app"></div></div>
+    </div>
+  </div>
+
+  <form class="decide" aria-label="Your adjustments">
+    <textarea name="notes" placeholder="Anything else to adjust (optional)" aria-label="Notes"></textarea>
+    <div class="go"><button class="btn" type="submit">Save these settings</button><button class="btn q" type="button" id="reset">Back to the start</button><span class="saved">Not saved yet</span></div>
+  </form>
+</div>
+
+<script>
+{
+  // The dials: [key, label, min, max, step, start, unit]
+  const DIALS = [
+    ["pencil", "Vibes' pencil (grey)", 30, 95, 1, 62, "%"],
+    ["streaks", "Light streaks in the pencil", 0, 100, 1, 45, "%"],
+    ["guides", "Vibes' construction lines", 0, 100, 1, 55, "%"],
+    ["baseline", "Ruled baseline under the name", 0, 100, 1, 55, "%"],
+    ["gap", "Space between Workshop and Vibes", -4, 20, 1, 2, "px"],
+    ["weight", "Weight of the words", 500, 700, 100, 700, ""],
+    ["tracking", "Letter spacing", -3, 2, .5, -1, "px"],
+    ["wsize", "The W in the circle", 18, 40, 1, 30, "px"],
+    ["ring", "The circle's line", 2, 8, .5, 5, "px"],
+  ];
+  const START = Object.fromEntries(DIALS.map(d => [d[0], d[5]]));
+  let v = { ...START };
+
+  const mark = (id, o) => {
+    const base = 100, size = 64, x0 = 150;
+    const t = (cls, fill, extra = "") => `<text class="${cls}" x="0" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}" fill="${fill}"${extra}>Vibes</text>`;
+    return `<svg viewBox="0 0 900 150" role="img" aria-label="Workshop Vibes: the section mark with a W, Workshop in black, Vibes in pencil on the same baseline" data-mark>`
+      + `<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(-35)"><rect width="5" height="5" style="fill:color-mix(in srgb, currentColor ${o.pencil}%, transparent)"/><line x1="1" y1="0" x2="1" y2="5" style="stroke:var(--bg)" stroke-width=".5" opacity="${o.streaks / 100 * 1.1}"/><line x1="3.3" y1="0" x2="3.3" y2="5" style="stroke:var(--bg)" stroke-width=".8" opacity="${o.streaks / 100 * .65}"/></pattern>`
+      + `<pattern id="${id}x" patternUnits="userSpaceOnUse" width="3.2" height="3.2" patternTransform="rotate(28)"><line x1="0" y1="0" x2="0" y2="3.2" stroke="currentColor" stroke-width=".45" opacity="${o.streaks / 100}"/></pattern></defs>`
+      + `<g stroke="currentColor" stroke-width="${o.ring}" fill="none"><circle cx="62" cy="${base - 25}" r="46"/><path d="M16 ${base - 25}H108"/></g><path d="M106 ${base - 25}l20 -12v24z" fill="currentColor"/>`
+      + `<text x="62" y="${base - 30 - o.wsize * .28}" text-anchor="middle" font-family="'IBM Plex Sans'" font-weight="700" font-size="${o.wsize}" fill="currentColor">W</text>`
+      + `<text class="fw" x="${x0}" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}" fill="currentColor">Workshop</text>`
+      + `<g>${t("fv", `url(#${id})`)}${t("fv2", `url(#${id}x)`)}${t("fv3", "none", ' stroke="currentColor" stroke-width=".7" opacity=".7"')}`
+      + `<g class="vlines" stroke="currentColor" stroke-width=".7" opacity="${o.guides / 100}" fill="none"></g></g>`
+      + `<path class="baseline" d="" stroke="currentColor" stroke-width="1" opacity="${o.baseline / 100}"/></svg>`;
+  };
+  const icon = o => `<svg viewBox="0 0 100 100" role="img" aria-label="The section mark with a W"><g stroke="currentColor" stroke-width="${o.ring * 1.2}" fill="none"><circle cx="46" cy="50" r="36"/><path d="M10 50H82"/></g><path d="M80 50l16 -10v20z" fill="currentColor"/><text x="46" y="${44 - (o.wsize - 30) * .1}" text-anchor="middle" font-family="'IBM Plex Sans'" font-weight="700" font-size="${o.wsize * .9}" fill="currentColor">W</text></svg>`;
+
+  const lay = () => document.querySelectorAll("svg[data-mark]").forEach(svg => {
+    try {
+      const fw = svg.querySelector(".fw"), b = fw.getBBox(), x = b.x + b.width + v.gap, base = +fw.getAttribute("y");
+      svg.querySelectorAll(".fv, .fv2, .fv3").forEach(t => t.setAttribute("x", x));
+      const fv = svg.querySelector(".fv"), vb = fv.getBBox(), cap = base - 64 * .698, xh = base - 64 * .516;
+      let lines = `<path d="M${x - 14} ${cap}H${vb.x + vb.width + 16}M${x - 8} ${xh}H${vb.x + vb.width + 10}"/>`;
+      for (let i = 0; i < fv.getNumberOfChars(); i++) {
+        const e = fv.getExtentOfChar(i);
+        lines += `<path d="M${e.x + 1} ${cap - 10}V${base + 12}M${e.x + e.width - 2} ${cap - 6}V${base + 9}"/>`;
+      }
+      svg.querySelector(".vlines").innerHTML = lines;
+      svg.querySelector(".baseline").setAttribute("d", `M${b.x - 6} ${base + 1.5}H${vb.x + vb.width + 22}`);
+    } catch (e) { /* (not drawn yet) */ }
+  });
+  const draw = () => {
+    document.getElementById("big").innerHTML = mark("pn-big", v);
+    document.getElementById("bar").innerHTML = mark("pn-bar", v);
+    document.getElementById("tab").innerHTML = icon(v) + "For you";
+    document.getElementById("app").innerHTML = icon(v);
+    lay();
+  };
+  document.getElementById("dials").innerHTML = DIALS.map(([k, l, min, max, step, start, unit]) =>
+    `<label class="dial"><span>${l}</span><input type="range" name="${k}" min="${min}" max="${max}" step="${step}" value="${start}"><output data-for="${k}">${start}${unit}</output></label>`).join("");
+  const show = () => DIALS.forEach(([k, , , , , , unit]) => { document.querySelector(`output[data-for="${k}"]`).textContent = v[k] + unit; document.querySelector(`input[name="${k}"]`).value = v[k]; });
+  document.getElementById("dials").addEventListener("input", e => { if (e.target.name) { v[e.target.name] = +e.target.value; show(); draw(); said("Not saved yet"); } });
+  document.getElementById("reset").addEventListener("click", () => { v = { ...START }; show(); draw(); said("Back to the start: not saved yet"); });
+  draw();
+  addEventListener("load", lay);
+  if (document.fonts) { document.fonts.ready.then(lay); document.fonts.addEventListener("loadingdone", lay); document.fonts.load("700 64px 'IBM Plex Sans'").then(lay, () => {}); }
+
+  // Saving: in askdnd (its Documents) or this page's claude.ai store
+  const form = document.querySelector("form.decide"), out = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
+  let db = null, inAskdnd = false;
+  const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  function said(text, ok) { out.textContent = text; out.classList.toggle("ok", !!ok); }
+  const picks = () => DIALS.map(([k, l, , , , start, unit]) => ({ name: k, value: String(v[k]), label: v[k] === start ? "" : `${l}: ${v[k]}${unit}` }));
+  const fill = (list, notes) => { (list || []).forEach(p => { if (p.name in v && p.value !== "") v[p.name] = +p.value; }); form.querySelector("textarea").value = notes || ""; show(); draw(); };
+  form.addEventListener("input", e => { if (e.target.tagName === "TEXTAREA") said("Not saved yet"); });
+  addEventListener("message", e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.askdnd !== "picks") return;
+    inAskdnd = true;
+    if (d.loaded) { if (d.picks && d.picks.length) { fill(d.picks, d.notes); said("Saved in askdnd " + when(d.at), true); } }
+    else if (d.saved) { said("Saved in askdnd " + when(d.at) + " · Claude reads it now", true); save.disabled = false; }
+    else { said(d.said || "Couldn't save it. Try again."); save.disabled = false; }
+  });
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const list = picks(), notes = form.querySelector("textarea").value.trim();
+    if (inAskdnd) { save.disabled = true; said("Saving…"); parent.postMessage({ askdnd: "picks-save", picks: list, notes }, "*"); return; }
+    if (!db) { said("Open this page on claude.ai or in askdnd, signed in, to save; or tell Claude in chat."); return; }
+    save.disabled = true;
+    const at = new Date().toISOString(), doc = { notes, at, ...Object.fromEntries(list.map(p => [p.name, p.value])) };
+    try { await db.collection("answers").doc("verdict").set(doc); said("Saved " + when(at) + " · Claude reads it when it next checks", true); }
+    catch (err) { said("Couldn't save it. Try again."); }
+    save.disabled = false;
+  });
+  if (parent !== window) parent.postMessage({ askdnd: "picks-load" }, "*");
+  (async () => {
+    try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
+    if (!db) return;
+    try { const d = await db.collection("answers").doc("verdict").get(); if (!d.exists) return; const a = d.data(); fill(DIALS.map(([k]) => ({ name: k, value: a[k] ?? "" })), a.notes); said("Saved " + when(a.at) + " · change anything and Save again", true); } catch (err) { /* nothing saved yet */ }
+  })();
+
+  const buttons = document.querySelectorAll(".switch button");
+  buttons.forEach(btn => btn.addEventListener("click", () => {
+    document.documentElement.setAttribute("data-theme", btn.dataset.t);
+    buttons.forEach(o => o.setAttribute("aria-pressed", String(o === btn)));
+  }));
+  if (matchMedia("(prefers-color-scheme: dark)").matches) buttons.forEach(o => o.setAttribute("aria-pressed", String(o.dataset.t === "dark")));
+}
+</script>
