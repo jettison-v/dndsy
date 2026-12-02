@@ -402,7 +402,19 @@ CORNERS = (("--r-sm", "6px", "Small chips, inner boxes"), ("--r-md", "8px", "But
 
 @router.get("/manage/design")
 def design_page(request: Request):
-    """Admins: every token and component with the app's own markup (made-up content only)."""
+    """Admins: Workshop's design system, every token and every piece Backstage is built from, with the app's own markup
+    (made-up content only). askdnd's own pieces are on /manage/design/askdnd (Workshop's design system, phase 6, Dec 1)."""
+    return _design(request, "design.html")
+
+
+@router.get("/manage/design/askdnd")
+def design_askdnd_page(request: Request):
+    """Admins: askdnd's design system, every piece only askdnd's own pages use (the table, Battle, the Sheet, rolls, Story),
+    drawn in Table mode. The tokens and the pieces both systems use are on Workshop's page."""
+    return _design(request, "design_askdnd.html")
+
+
+def _design(request: Request, page: str):
     user = current_user(request)
     if not user:
         return RedirectResponse("/login", status_code=303)
@@ -410,10 +422,10 @@ def design_page(request: Request):
         return web.forbidden(request, "The design system page is for admins.")
     demo = {"c": {"id": 0}, "picks": {"star": {"spell:Fire Bolt"}, "fav": {"spell:Fire Bolt", "spell:Shield"}, "remind": set(),
                                        "notes": {"spell:Shield": "Save it for the big hit"}}}
-    return templates.TemplateResponse(request, "design.html", {"colors": COLOR_TOKENS, "sizes": TEXT_SIZES, "space": SPACE,
-                                                               "corners": CORNERS, "sample_moments": sample_moments(),
-                                                               "plain": Linker(None, {}), "timeline_sample": timeline_sample(), "report_sample": report_sample(),
-                                                               **demo, **board_sample()})
+    return templates.TemplateResponse(request, page, {"colors": COLOR_TOKENS, "sizes": TEXT_SIZES, "space": SPACE,
+                                                      "corners": CORNERS, "sample_moments": sample_moments(),
+                                                      "plain": Linker(None, {}), "timeline_sample": timeline_sample(), "report_sample": report_sample(),
+                                                      **demo, **board_sample()})
 
 
 def report_sample() -> dict:

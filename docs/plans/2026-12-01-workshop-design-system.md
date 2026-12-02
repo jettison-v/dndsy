@@ -58,15 +58,17 @@ breadcrumb above the title on sub-pages; Brett's reasons in docs/DECISIONS.md, D
 
 ## Phases (each: build, tests, visual_compare, commit)
 
-1. Text roles and secondary text; Facts macro and its folds; title row and breadcrumb; section headings and parts.
-2. States (one key table, one pill), counts, kinds and IDs.
-3. Tables, finished rows, menus and popovers, filters, search, folds, tabs in place.
-4. Fields, choices, composer, short forms into windows, confirm windows, window() for Send a note, notices and needs,
-   empty states, buttons.
-5. Threads, decision form everywhere, timeline for askdnd history and `.tl`, evidence, cards, steps, action rows.
-6. Workshop's own Design system page (Backstage › Global › Design system shows Workshop's pieces; askdnd's table pieces on
-   their own page), docs/DESIGN.md split into Workshop's and askdnd's, a guard test (tests/test_design_system.py: no new
-   variant class on a Backstage template), the dead-code tidy-up.
+1. Done. Text roles and secondary text; Facts macro and its folds; title row and breadcrumb; section headings and parts.
+2. Done. States (one key table, one pill), counts, kinds and IDs.
+3. Done. Tables, finished rows, menus and popovers, filters, search, folds, tabs in place.
+4. Done. Fields, choices, composer, short forms into windows, confirm windows, window() for Send a note, notices and
+   needs, empty states, buttons.
+5. Done. Threads, decision form everywhere, timeline for askdnd history and `.tl`, evidence, cards, steps, action rows.
+6. Done. Workshop's own Design system page (Backstage › Global › Design system shows Workshop's pieces, `/manage/design`;
+   askdnd's on its askdnd tab, `/manage/design/askdnd`), docs/DESIGN.md split (askdnd's, with what both share) and
+   docs/DESIGN-workshop.md (Workshop's), a guard test (tests/test_design_system.py `test_backstage_draws_only_workshops_pieces`:
+   seven rules, each with its reason), the dead-code tidy-up, and the near-duplicate state words settled (one word, one
+   tone: `test_every_state_word_has_one_tone`).
 
 Then step 2: item 55's module mockup redrawn from these pieces with Brett's five comments, his look, the rebuild, both
 reviews, his local try.
@@ -94,3 +96,8 @@ reviews, his local try.
   which redraws both. Left for Brett: the session review's read/edit blocks stay the one in-place editor for drafted text,
   an exception to "a reply in place, everything else in the window" (8A). Left for phase 6: `.rm-unanswered` (a comment
   waiting on Claude) and the step row's Claude dot are the same violet dot drawn twice.
+- Phase 6 settled: the near-duplicate states are one word, one tone (Yours; Building violet; Ready green; Waiting grey),
+  and the two violet dots are one `.claude-dot`. Left for later: askdnd's own `hx-confirm` (the table, World entries,
+  notes, pictures), `label.field` (an item's creature, the glossary) and `.tag` status colours on players' pages stay
+  askdnd's; the tone exceptions the state test names (Next by whose, Deploys' Paused amber, Tidy up's past-tense words
+  green) are Brett's call if he wants them one tone too.

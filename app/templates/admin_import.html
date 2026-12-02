@@ -39,7 +39,7 @@
   {% if counts %}<div class="flash"><b>Imported {{ filename }}.</b>{% if kept %} Existing descriptions were kept.{% endif %}<ul>{% for k, v in counts.items() %}<li>{{ k }}: {{ v }}</li>{% endfor %}</ul></div>{% endif %}
 
   {% if preview %}{% set pv = preview %}
-  <section class="section import-preview">
+  <section class="section">
     <div class="section-head"><h2 class="plabel">Preview: {{ filename }}</h2>{{ state_word("unsaved") }}</div>
     {% if pv.nothing %}
     {{ empty_state("Nothing would change: everything in this file is already here" ~ (" (" ~ pv.unchanged ~ " entries the same)" if pv.unchanged else "") ~ ".") }}
@@ -56,7 +56,7 @@
     <p class="note">The left side is what's here now; the right side is what the file has. Check these: a file made earlier can undo edits made here since.</p>
     {% for c in pv.changed %}
     <div class="import-change">
-      <div class="row"><b>{{ c.name }}</b><span class="tag">{{ c.kind }}</span>{% if c.rewritten %}<span class="tag edited" title="This description was rewritten with Claude and accepted here">Rewritten here</span>{% endif %}</div>
+      <div class="row"><b>{{ c.name }}</b><span class="tag">{{ c.kind }}</span>{% if c.rewritten %}{{ state_word("rewritten", attrs=' title="This description was rewritten with Claude and accepted here"') }}{% endif %}</div>
       {% for field, (old, new) in c.diffs.items() %}
         {% if field == "summary" %}
         <div class="import-diff"><div><small>Description now</small><p>{{ old or "—" }}</p></div><div><small>Description in the file</small><p>{{ new or "—" }}</p></div></div>

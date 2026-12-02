@@ -40,7 +40,7 @@
   {% macro row(r, from_, done=False) %}
   <tr data-panel-url="/manage/item/{{ r.key }}?from={{ from_ | urlencode }}" tabindex="0" data-row="{{ r.key }}"{% if r.key == pick %} aria-current="true"{% endif %}{% if done %} data-ls-finished hidden{% endif %} data-f='{{ (r.f or {}) | tojson }}'>
     <td class="num"><span class="dt-id">{{ mark(r.key) }}</span></td>
-    <td class="dt-title"><span class="ts-title">{{ r.title }}</span>{% if r.sub %}<span class="dt-why nt-sum">{{ r.sub }}</span>{% endif %}</td>
+    <td class="dt-title"><span>{{ r.title }}</span>{% if r.sub %}<span class="dt-why nt-sum">{{ r.sub }}</span>{% endif %}</td>
     {% if issues_on %}<td>{% if r.kind %}{{ kind_tag(r.kind) }}{% endif %}</td>{% endif %}
     <td>{{ state_word(r.state, r.word, ' data-turn="' ~ r.state.split(":")[-1] ~ '"') }}</td>
   </tr>

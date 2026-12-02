@@ -134,12 +134,15 @@ def test_design_system_page_is_for_admins(monkeypatch, db):
     admin = client_for(monkeypatch, db, "brett@example.com")
     page = admin.get("/manage/design").text
     assert ">Design system</a>" in admin.get("/manage/design").text  # in the menu
-    for part in ("--fs-2xl", "Roll chip", "search_box()", 'data-panel-url="/manage/design/panel"'):
+    for part in ("--fs-2xl", "search_box()", 'data-panel-url="/manage/design/panel"', "table_box("):
         assert part in page
+    askdnds = admin.get("/manage/design/askdnd").text  # (askdnd's own pieces on their own page: Workshop's design system, phase 6)
+    assert "Roll chip" in askdnds and "Roll chip" not in page and 'data-ds-mode="table">' in askdnds
+    assert 'data-ds-system="askdnd" aria-current="page"' in askdnds and 'data-ds-system="workshop" aria-current="page"' in page
     assert 'id="peek-title">Fire Bolt' in admin.get("/manage/design/panel").text
     monkeypatch.setattr(config, "REVIEWER_EMAILS", parse_allowlist("dm@example.com"))
     reviewer = client_for(monkeypatch, db, "dm@example.com")
-    assert reviewer.get("/manage/design").status_code == 403 and reviewer.get("/manage/design/panel").status_code == 403
+    assert all(reviewer.get(p).status_code == 403 for p in ("/manage/design", "/manage/design/askdnd", "/manage/design/panel"))
 
 
 def test_dm_guide_shows_the_backlog_to_the_dm_only(monkeypatch, db):

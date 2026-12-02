@@ -13,7 +13,7 @@
         {% for key, name, _, _ in places %}<a href="#{{ key }}" class="{{ 'on' if loop.first }}" data-place="{{ key }}"{% if loop.first %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}
       </nav>
       {% for key, name, why, groups in places %}
-      <div class="tn-place" data-place-panel="{{ key }}"{% if not loop.first %} hidden{% endif %}>
+      <div data-place-panel="{{ key }}"{% if not loop.first %} hidden{% endif %}>
         <p class="tn-why">{{ why }}</p>
         {% for title, keys in groups %}
         <div class="tn-group"><h3>{{ title }}</h3>
@@ -23,7 +23,7 @@
             <div class="tn-ctl">
               {% if how == "toggle" %}
               <input type="hidden" name="{{ key }}.{{ k }}" value="{{ '1' if v }}">
-              <label class="check tn-check"><input type="checkbox" data-tn-check{% if v %} checked{% endif %} aria-label="{{ label }}"> On</label>{# (a checkbox, saved with Save like the sliders: a switch looked as if it saved at once; Brett's pick DT1, Nov 25) #}
+              <label class="check"><input type="checkbox" data-tn-check{% if v %} checked{% endif %} aria-label="{{ label }}"> On</label>{# (a checkbox, saved with Save like the sliders: a switch looked as if it saved at once; Brett's pick DT1, Nov 25) #}
               {% else %}
               <span class="tn-range"><input type="range" name="{{ key }}.{{ k }}" min="{{ lo }}" max="{{ hi }}" step="{{ step }}" value="{{ v }}" aria-label="{{ label }}"></span>
               <output>{{ shown(v, how) }}</output>

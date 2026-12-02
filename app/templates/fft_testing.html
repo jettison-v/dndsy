@@ -25,7 +25,7 @@
     <button class="btn small" type="button" data-push-off>Turn off</button>
   </div>{% endif %}
   {% if tidy %}{# (what Tidy up proposes, only Brett's to do: one ticked list, Roadmap item 53, his pick 3A on docs/mockups/tidy-up/) #}
-  <form method="post" action="/manage/for-you/tidy" class="flash warn tidy-proposals" data-tidy-proposals="{{ tidy | length }}">
+  <form method="post" action="/manage/for-you/tidy" class="flash warn" data-tidy-proposals="{{ tidy | length }}">
     <p><b>Tidy up proposes {{ tidy | length }}</b> <span class="note">only you close an issue or move a Roadmap item</span></p>
     <div class="stack">{% for p in tidy %}<label class="check"><input type="hidden" name="shown" value="{{ p.id }}"><input type="checkbox" name="ids" value="{{ p.id }}" checked> <b>{{ p.ref | upper }}</b> {{ p.said }}{% if p.section %} to {{ p.section | capitalize }}{% endif %}: {{ p.why }}</label>{% endfor %}</div>
     <div class="row tight"><button class="btn primary small" type="submit" name="do" value="do" data-do="tidy-do">Do these</button><button class="btn link small" type="submit" name="do" value="let_go" formnovalidate data-do="tidy-let-go">Not now</button></div>
@@ -48,7 +48,7 @@
         {% if g.key == "local" %}<tr class="dt-group" data-group="local"><td colspan="5">{{ g.title }}</td></tr>
         {% else %}
           {% if (loop.first or loop.previtem.need != g.need) and (g.need != device_need or several_needs) %}{% set gc = need_counts[g.need] %}{# (another device's checks, or more than one kind here: a row of their own with their round) #}
-          <tr class="dt-group fft-need" data-need="{{ g.need }}"><td colspan="5"><span class="fft-need-name">{{ need_said[g.need] }}</span> <span class="note">{{ gc.n }} check{{ "s" if gc.n != 1 }} · about {{ gc.minutes }} min</span>
+          <tr class="dt-group" data-need="{{ g.need }}"><td colspan="5"><span class="fft-need-name">{{ need_said[g.need] }}</span> <span class="note">{{ gc.n }} check{{ "s" if gc.n != 1 }} · about {{ gc.minutes }} min</span>
             {% if not round_open and g.need != device_need %}<span class="note" data-need-elsewhere>· do the steps {{ device_on[need_device[g.need]] }}</span>
             {% if round_flight %}<button class="btn link small" type="button" data-modal-url="/manage/testing/round/heads-up?need={{ g.need }}" data-do="start-round">▶ Start round</button>
             {% else %}<form method="post" action="/manage/testing/round" class="inline"><input type="hidden" name="need" value="{{ g.need }}"><button class="btn link small" type="submit" data-do="start-round">▶ Start round</button></form>{% endif %}{% endif %}</td></tr>
@@ -60,7 +60,7 @@
         <tr data-panel-url="/manage/item/{{ r.key }}?from={{ from_ | urlencode }}" tabindex="0" data-row="{{ r.key }}" data-kind="{{ r.kind }}"{% if r.key == pick %} aria-current="true"{% endif %}>
           <td>{{ state_word("act:" ~ r.kind, attrs=' data-act="' ~ r.kind ~ '"') }}</td>
           <td><span class="dt-id">{{ mark(r.key) }}</span></td>
-          <td class="dt-title"><span class="ts-title">{{ r.title }}</span><span class="dt-why nt-sum">{{ r.sub }}</span></td>
+          <td class="dt-title"><span>{{ r.title }}</span><span class="dt-why nt-sum">{{ r.sub }}</span></td>
           <td class="num">{% if r.minutes %}{{ r.minutes }} min{% endif %}</td>
           <td>{% if r.kind == "check" %}<form method="post" action="/manage/testing/checks/{{ r.key[1:] }}/go" class="inline"><button class="btn primary small" type="submit" data-do="try-it">▶ Try it</button></form>{% endif %}</td>
         </tr>
@@ -76,7 +76,7 @@
         <tr data-panel-url="/manage/item/{{ r.key }}?from={{ from_ | urlencode }}" tabindex="0" data-row="{{ r.key }}" data-kind="{{ r.kind }}"{% if r.key == pick %} aria-current="true"{% endif %}>
           <td>{{ state_word("act:" ~ r.kind, attrs=' data-act="' ~ r.kind ~ '"') }}</td>
           <td><span class="dt-id">{{ mark(r.key) }}</span></td>
-          <td class="dt-title"><span class="ts-title">{{ r.title }}</span><span class="dt-why nt-sum">{{ r.sub }}</span>
+          <td class="dt-title"><span>{{ r.title }}</span><span class="dt-why nt-sum">{{ r.sub }}</span>
             {%- if r.step %}<form method="post" action="/manage/roadmap/{{ r.item }}" class="fy-choices" data-step-done><input type="hidden" name="do" value="tick"><input type="hidden" name="step" value="{{ r.step }}"><input type="hidden" name="back" value="/manage/for-you"><button type="submit" class="btn small" data-do="step-done" title="{{ r.step_text }}">{{ "Step done" if r.kind == "scope" else "Done" }}</button></form>{% endif %}{# (your Roadmap step is marked done here, its one place: Brett, Dec 1) #}
             {%- if r.choices %}{{ decision_form({"id": r.qid, "text": r.title, "choices": r.choices | map(attribute=1) | list, "mine": r.mine}, "", cls="fy-choices", attrs=" data-answer-in-place", key="row-" ~ r.qid) }}{% endif %}{# (on a phone: the choices in the card, Roadmap item 49, N2; answering Claude the one way, 16A) #}</td>
           <td class="dt-wrap note">{{ r.from }}</td>

@@ -3,7 +3,7 @@
 {% block content %}
 {# One document (app/documents.py): a plan's Markdown in the page; any other page in the sealed frame (its own address,
    a key good for an hour, no askdnd sign-in inside it); a design's boards as tabs. #}
-<main class="page manage-page doc-page">
+<main class="page manage-page">
   {% include "_manage_head.html" %}
   <p class="doc-back"><a href="/manage/documents">← Documents</a></p>
   <div class="title-row"><h1>{{ e.title }}</h1><span class="tag">{{ e.status }}</span></div>

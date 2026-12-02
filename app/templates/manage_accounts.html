@@ -22,7 +22,7 @@
       <td class="dt-wrap">{% for c, r in p.campaigns %}<a href="/c/{{ c.slug }}/manage/table">{{ c.name }}</a> ({{ role_labels[r] | lower if r != "dm" else "DM" }}){{ ", " if not loop.last }}{% else %}<span class="note">No campaign yet</span>{% endfor %}</td>
       {# Admin and Feedback: switches that save themselves (the UI review's pick 1, Nov 16, docs/mockups/one-switch/); an owner or
          yourself is always an admin, an admin always sends feedback, and someone not invited yet gets Invite first #}
-      <td class="acct-set" data-col="admin">{% if fixed and p.invited %}<span class="tag published">Admin</span>
+      <td class="acct-set" data-col="admin">{% if fixed and p.invited %}<span class="note" data-admin-always>Always</span>
         {% elif p.invited %}{{ switch("/manage/accounts/update", p.level == "admin", "Admin: " ~ (p.name or p.email), name="admin", extra={"email": p.email}) }}{% endif %}</td>
       <td class="acct-set" data-col="feedback">{% if p.invited and p.level == "admin" %}<span class="note">Always</span>
         {% elif p.user and p.invited %}{{ switch("/manage/accounts/feedback", p.user.feedback, "Sends feedback: " ~ (p.name or p.email), extra={"email": p.email}) }}{% endif %}</td>

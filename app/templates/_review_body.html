@@ -54,7 +54,7 @@
   <div class="layout">
     <div>
       <div class="tabbar review-steps" role="tablist" data-tab-param aria-label="Review steps">
-        {% for x in steps %}<button type="submit" role="tab" aria-selected="{{ 'true' if tab == x.key else 'false' }}" data-tab="t-{{ x.key }}" title="{{ x.label }}"><span class="step-l"><span class="step-n">{{ x.n }}</span><span class="step-name">{{ x.tab or x.label }}</span></span><small class="step-st">{% if x.left and x.key != "recap" %}<span class="notes-tab-new">{{ x.left }} left</span>{% elif x.left %}to draft{% else %}<span class="step-done" aria-label="done">✓</span>{% if x.count is defined %} {{ x.count }}{% endif %}{% endif %}</small></button>{% endfor %}
+        {% for x in steps %}<button type="submit" role="tab" aria-selected="{{ 'true' if tab == x.key else 'false' }}" data-tab="t-{{ x.key }}" title="{{ x.label }}"><span><span class="step-n">{{ x.n }}</span><span class="step-name">{{ x.tab or x.label }}</span></span><small class="step-st">{% if x.left and x.key != "recap" %}<span class="notes-tab-new">{{ x.left }} left</span>{% elif x.left %}to draft{% else %}<span class="step-done" aria-label="done">✓</span>{% if x.count is defined %} {{ x.count }}{% endif %}{% endif %}</small></button>{% endfor %}
       </div>
       {# 1. Questions #}
       <div id="t-questions" role="tabpanel"{% if tab != "questions" %} hidden{% endif %}>
@@ -392,7 +392,7 @@
         <div class="section-head"><h2 class="plabel"><span class="num">7</span>The session in numbers</h2></div>
         {% include "_session_numbers.html" %}
         {# When the recording began (Brett, Nov 10): the numbers count only the session's own rolls; the Processor sends it #}
-        <form class="row rec-start" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/start" {{ hx | safe }}>
+        <form class="row" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/start" {{ hx | safe }}>
           <label class="grow">Recording started at <input type="time" name="start" value="{{ (s.talk or {}).get('start', '') }}" aria-label="When the recording started"></label>
           <button type="submit" class="btn small">Save</button>
         </form>

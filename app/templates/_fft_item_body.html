@@ -41,7 +41,7 @@
   {% call rd_section("On the page, the card says", attrs=' data-card-says') %}
     {% if v %}{{ walkthrough({"id": c.id, "steps": picked.steps}) }}{% endif %}
     {% if v and v.expect %}<div class="cc-exp"><b>You should see</b>{{ v.expect }}</div>{% endif %}{% endcall %}
-  <details class="fold fft-history" data-history><summary class="note">History · every try, fix and change</summary>
+  <details class="fold" data-history><summary class="note">History · every try, fix and change</summary>
     {{ timeline(picked.history, key="check-tl-" ~ c.id) }}</details>
 </article>
 
@@ -60,7 +60,7 @@
 
 {% elif picked.kind == "local" %}{% set lt = picked.lt %}
 {# ---- a change to try on your Mac while you're Available (Brett, Nov 19; docs/mockups/available/) #}
-<article class="reader-article fb-read fft-local" data-fft-local="{{ lt.id }}">
+<article class="reader-article fb-read" data-fft-local="{{ lt.id }}">
   <h2 class="nt-h">{{ lt.title }}</h2>
   {% set ready %}<time datetime="{{ lt.created_at.isoformat() }}" data-clock="ago">{{ lt.created_at | ago }}</time>{% endset %}
   {% set pr %}{% if lt.pr %}<a href="{{ lt.pr }}" target="_blank" rel="noopener">Open it ↗</a>{% endif %}{% endset %}
@@ -213,12 +213,12 @@
   {{ plan_facts(picked.row, picked.col, picked.lane_said, picked.item) }}
   {% call rd_section("Its open issues", count=picked.issues | length, attrs=' data-sec="plan-issues"') %}
     {% if picked.issues %}<ul class="fft-plan-list">{% for i in picked.issues %}
-      <li data-panel-url="/manage/item/i{{ i.id }}" tabindex="0" data-row="i{{ i.id }}"><span class="dt-id">{{ mark("i" ~ i.id) }}</span><span class="ts-title">{{ i.title }}</span>{% if picked.turns.get(i.id) %}{{ state_word(picked.turns[i.id][1], picked.turns[i.id][0]) }}{% endif %}</li>{% endfor %}</ul>
+      <li data-panel-url="/manage/item/i{{ i.id }}" tabindex="0" data-row="i{{ i.id }}"><span class="dt-id">{{ mark("i" ~ i.id) }}</span><span>{{ i.title }}</span>{% if picked.turns.get(i.id) %}{{ state_word(picked.turns[i.id][1], picked.turns[i.id][0]) }}{% endif %}</li>{% endfor %}</ul>
     {% else %}{{ empty_state("Nothing open in this plan.") }}{% endif %}
   {% endcall %}
   {% if picked.checks %}{% call rd_section("Its checks now", count=picked.checks | length, attrs=' data-sec="plan-checks"') %}
     <ul class="fft-plan-list">{% for r in picked.checks %}
-      <li data-panel-url="/manage/item/{{ r.key }}" tabindex="0" data-row="{{ r.key }}"><span class="dt-id">{{ mark(r.key) }}</span><span class="ts-title">{{ r.c.title }}</span>{% set st = r.devices.values() | list %}{% if st %}{{ state_word(st[0]) }}{% endif %}</li>{% endfor %}</ul>
+      <li data-panel-url="/manage/item/{{ r.key }}" tabindex="0" data-row="{{ r.key }}"><span class="dt-id">{{ mark(r.key) }}</span><span>{{ r.c.title }}</span>{% set st = r.devices.values() | list %}{% if st %}{{ state_word(st[0]) }}{% endif %}</li>{% endfor %}</ul>
   {% endcall %}{% endif %}
   {% if picked.events %}{% call rd_section("Lately", attrs=' data-sec="plan-lately"') %}
     <ul class="fft-plan-lately">{% for e, words, who in picked.events %}<li><time datetime="{{ e.at.isoformat() }}" data-clock="ago">{{ e.at | ago }}</time> · {{ who }} · {{ words }}</li>{% endfor %}</ul>

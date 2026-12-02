@@ -4,6 +4,7 @@
    checklist (manage.backlog). Keep it in step with the workflows: docs/plans/2026-10-22-content-workflows.md. #}
 {% block content %}
 {% from "_admin_bits.html" import facts %}
+{% from "_lists.html" import empty_state %}
 <main class="page manage-page help dm-guide">
   {% include "_manage_head.html" %}
   <div class="title-row"><h1>DM guide</h1></div>
@@ -65,7 +66,7 @@
     {% if b %}
     <p>Brett's campaign notes cover many sessions that haven't been turned into recaps yet. <b>{{ b.published }} of {{ b.total }}</b> sessions are published. These numbers update as you work.</p>
     <ol class="guide-steps">
-      <li class="{{ 'done' if not b.to_review and not b.to_draft }}"><b>One session at a time, oldest first</b>{% if b.to_review %} <span class="tag draft">{{ b.to_review | length }} ready to review</span>{% endif %}{% if b.to_draft %} <span class="tag faint">{{ b.to_draft | length }} not drafted yet</span>{% endif %}
+      <li class="{{ 'done' if not b.to_review and not b.to_draft }}"><b>One session at a time, oldest first</b>{% if b.to_review %} {{ state_word("needs you", (b.to_review | length) ~ " ready to review") }}{% endif %}{% if b.to_draft %} <span class="tag faint">{{ b.to_draft | length }} not drafted yet</span>{% endif %}
         <p>If nothing is ready to review, press <b>Draft the next one</b> on <a href="{{ cbase }}/manage/sessions">Sessions</a> or Needs you (about a minute, about $0.13; Draft all, in Sessions' ⋯, drafts every one at once and says what it will cost first). After that it runs itself: <b>publishing a session starts drafting the next one</b>, so it's waiting for you next time.</p>
         <p class="note">Why one at a time: each draft only knows the people and places you've already accepted. Drafting all at once would suggest the same new NPC again in every session, and ask the same questions twice.</p>
         {% if b.to_review %}<p>Next up: {% for r in b.to_review[:3] %}<a href="{{ cbase }}/manage/sessions/{{ r.s.id }}">{{ r.label }}{% if r.s.title %}: {{ r.s.title }}{% endif %}</a>{{ ", " if not loop.last }}{% endfor %}{% if b.to_review | length > 3 %} and {{ b.to_review | length - 3 }} more{% endif %}.</p>{% endif %}
@@ -84,7 +85,7 @@
         <p>These need Brett to send the transcript from the Processor on his Mac. Nothing to do here until he does.</p></li>{% endif %}
       <li><b>Tidy as you go</b>{% if b.hidden %} <span class="tag faint">{{ b.hidden }} hidden {{ "entry" if b.hidden == 1 else "entries" }}</span>{% endif %}
         <p>Drafts sometimes create the same person twice ("Capt Trager Grill" and "Captain Trager Grill"). Open one on the <a href="{{ cbase }}/campaign">Campaign</a> page, press <b>Edit</b>, and <b>Merge</b> it into the other. See <a href="#tidy">Tidying and undo</a>.</p></li>
-      <li class="{{ 'done' if not b.suggestions }}"><b>Players' suggestions</b>{% if b.suggestions %} <span class="tag draft">{{ b.suggestions }} waiting</span>{% else %} <span class="tag done">None waiting</span>{% endif %}
+      <li class="{{ 'done' if not b.suggestions }}"><b>Players' suggestions</b>{% if b.suggestions %} {{ state_word("needs you", b.suggestions ~ " waiting") }}{% else %} {{ state_word("none waiting") }}{% endif %}
         <p>On <a href="{{ cbase }}/manage/inbox">Backstage › Inbox</a>. See <a href="#players">The inbox</a>.</p></li>
     </ol>
     <div class="guide-tips"><b>Tips</b>
@@ -93,7 +94,7 @@
         <li><b>Small bites work.</b> One or two sessions before each game night clears it in a few weeks.</li>
         <li><b>Good enough is fine.</b> Everything stays editable, and History keeps every earlier version.</li>
       </ul></div>
-    {% else %}<p class="note">No campaign yet.</p>{% endif %}
+    {% else %}{{ empty_state("No campaign yet.") }}{% endif %}
   </section>
 
   <section class="section" id="after">

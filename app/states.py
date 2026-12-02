@@ -15,7 +15,13 @@ and the tone its colour. There are seven tones, and no others:
 Pages draw a state with `state_word(key)` (a template global), never by choosing a class or a tone by hand; `word=` only
 where the word carries a name or a number the table can't hold (a player's name, "You · 3"). Keys of one kind of thing
 share a prefix ("roadmap:scoping"); the plain keys are the states several things share (Failed, Done, Running). Code that
-needs a kind's words reads them from here (`words("issue")`), so a word is changed in one place."""
+needs a kind's words reads them from here (`words("issue")`), so a word is changed in one place.
+
+One word, one tone (Workshop's design system, phase 6, Dec 1): a word means one thing in one colour wherever it shows.
+Waiting on you is said "Yours" (four keys said Yours, two Waiting on you); Building is violet, Claude's, as on the Roadmap,
+a plan and the Board (Labs' Building was blue); Ready is green, as Labs' Ready and an issue's Ready to try (the Board's
+column was violet); Waiting is grey, as the Board's column and Waiting its turn (the Sync page's was blue, the bridge's
+amber). tests/test_design_system.py fails on a word drawn in two tones."""
 
 from markupsafe import Markup, escape
 
@@ -30,21 +36,24 @@ STATES: dict[str, tuple[str, str]] = {
     "cancelled": ("Cancelled", "quiet"), "needs you": ("Needs you", "ask"), "trouble": ("Trouble", "failed"),
     "unsaved": ("Nothing saved yet", "ask"), "no books": ("Nothing taken yet", "quiet"), "mac ready": ("On your Mac", "passed"),
     "undone": ("Undone", "quiet"), "elsewhere": ("Elsewhere", "quiet"), "not reported": ("Not reported", "quiet"),
+    "none waiting": ("None waiting", "passed"),
+    # what an entry is missing, or how it came (the session review, Imports, the Inbox)
+    "no race": ("Race not known", "ask"), "rewritten": ("Rewritten here", "ready"), "new description": ("New description", "ask"),
     # a session's recap (Sessions, its review page, the Inbox)
     "draft": ("Draft", "ask"), "edited": ("Edited", "ready"), "published": ("Published", "passed"),
     "drafting": ("Drafting…", "working"), "no draft": ("Not drafted", "quiet"), "read": ("To draft", "ask"),
     # a proposal in a session's review
     "accepted": ("Accepted", "passed"), "rejected": ("Rejected", "quiet"), "skipped": ("Skipped", "quiet"),
     # a Labs feature (Settings)
-    "building": ("Building", "ready"), "ready": ("Ready", "passed"),
+    "building": ("Building", "claude"), "ready": ("Ready", "passed"),
     # a document (Documents)
     "waiting": ("Yours", "ask"), "current": ("Current", "passed"), "earlier": ("Earlier", "quiet"),
     # a homebrew item (Items)
     "in play": ("In play", "passed"), "unused": ("Unused", "quiet"),
     # a piece of sync work (the Sync page, app/sync_page.py)
-    "queued": ("Waiting", "ready"), "not yet": ("Not yet", "ask"),
+    "queued": ("Waiting", "quiet"), "not yet": ("Not yet", "ask"),
     # the D&D Beyond bridge's health (its needs-you line; app.js keeps it current with the same words)
-    "bridge:live": ("Working", "passed"), "bridge:wait": ("Waiting", "ask"), "bridge:off": ("Problem", "failed"), "bridge:asleep": ("Asleep", "passed"),
+    "bridge:live": ("Working", "passed"), "bridge:wait": ("Waiting", "quiet"), "bridge:off": ("Problem", "failed"), "bridge:asleep": ("Asleep", "passed"),
     # whose turn an issue or a note is (app/fft/views.py turn_pill; a player's carries their name)
     "turn:yours": ("Yours", "ask"), "turn:claude": ("Claude's", "claude"), "turn:player": ("A player's", "ready"),
     "turn:closed": ("Closed", "quiet"),
@@ -63,7 +72,7 @@ STATES: dict[str, tuple[str, str]] = {
     "check:deploying": ("Deploying", "claude"), "check:passed": ("Passed", "passed"), "check:retired": ("Retired", "quiet"),
     # one try of a check
     "tried:failed": ("Failed", "failed"), "tried:passed": ("Passed", "passed"), "tried:cant": ("Can't try", "quiet"),
-    "tried:untried": ("To try", "quiet"),
+    "tried:untried": ("To try", "ask"),
     # what a row in For you asks of Brett (app/fft/testing_page.py)
     "act:local": ("Try locally", "ask"), "act:check": ("Try", "ask"), "act:question": ("Answer", "claude"),
     "act:decision": ("Answer", "claude"), "act:merge": ("Approve", "passed"), "act:note": ("Approve", "passed"),
@@ -77,11 +86,11 @@ STATES: dict[str, tuple[str, str]] = {
     "step:brett": ("Next", "ask"), "step:claude": ("Next", "claude"),
     # a plan's stage on Development (app/fft/work_page.py)
     "plan:blocker": ("Blocker", "failed"), "plan:held": ("Held", "quiet"), "plan:frozen": ("Paused", "quiet"),
-    "plan:round": ("In your round", "ask"), "plan:try": ("Try it", "ask"), "plan:yours": ("Waiting on you", "ask"),
+    "plan:round": ("In your round", "ask"), "plan:try": ("Try it", "ask"), "plan:yours": ("Yours", "ask"),
     "plan:building": ("Building", "claude"), "plan:next": ("Claude's next", "claude"), "plan:waiting": ("Waiting its turn", "quiet"),
     "plan:done": ("Done", "passed"),
     # a Board column (app/fft/work_page.py COLUMNS)
-    "column:waiting": ("Waiting", "quiet"), "column:ready": ("Ready", "claude"), "column:building": ("Building", "claude"),
+    "column:waiting": ("Waiting", "quiet"), "column:ready": ("Ready", "passed"), "column:building": ("Building", "claude"),
     "column:shipping": ("Shipping", "passed"), "column:yours": ("Yours to try", "ask"),
     # a pull request's step in Shipping (app/fft/work_page.py pull_stage)
     "pull:review": ("In review", "claude"), "pull:behind": ("Behind main", "claude"), "pull:merging": ("Merging", "claude"),
@@ -89,7 +98,7 @@ STATES: dict[str, tuple[str, str]] = {
     "pull:red": ("Tests failed", "failed"), "pull:going_live": ("Going live", "claude"), "pull:live": ("Live", "passed"),
     # a review's run (app/fft/reviews.py)
     "run:asked": ("Waiting its turn", "quiet"), "run:starting": ("Starting", "ready"), "run:running": ("Running", "ready"),
-    "run:waiting": ("Waiting on you", "ask"), "run:done": ("Done", "passed"), "run:stopped": ("Stopped", "quiet"),
+    "run:waiting": ("Yours", "ask"), "run:done": ("Done", "passed"), "run:stopped": ("Stopped", "quiet"),
     "run:skipped": ("Skipped", "quiet"),
     # what Tidy up changed (app/fft/tidy.py)
     "tidy:retire": ("Retired", "passed"), "tidy:withdraw": ("Withdrawn", "passed"), "tidy:join": ("Joined", "passed"),

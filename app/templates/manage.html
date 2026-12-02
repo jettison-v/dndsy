@@ -21,7 +21,7 @@
   </ul>
   {% endif %}
   {% if who %}
-  <section class="section ws-table" data-workbench="table">
+  <section class="section" data-workbench="table">
     <h2 class="plabel">The table</h2>
     <ul class="ws-who">{% for w in who %}<li data-tone="{{ w.tone }}"><span class="char-av" aria-hidden="true">{{ w.name[:1] | upper }}{% if w.portrait %}<img src="{{ w.portrait }}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>{% endif %}</span><b>{{ w.name }}</b>{% if w.says %}<small>{{ w.says }}</small>{% endif %}</li>{% endfor %}</ul>
   </section>

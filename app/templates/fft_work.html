@@ -60,12 +60,12 @@
   <td class="dt-wrap" data-stage-word="{{ r.stage }}">{{ board_stage("a" ~ r.a.id, r.stage) }}</td>
   <td class="num" data-fixed>{% if r.issues %}{{ r.fixed }} of {{ r.issues }}{% else %}<span class="dt-id">—</span>{% endif %}</td>
   <td class="num" data-passed>{% if r.checks %}{{ r.passed }} of {{ r.checks }}{% else %}<span class="dt-id">—</span>{% endif %}</td>
-  <td class="dt-wrap wk-waits">{{ r.waits }}</td>
+  <td class="dt-wrap">{{ r.waits }}</td>
   <td>{{ plan_more(r) }}</td>
 </tr>
 {% endmacro %}
 {% macro build_row(r, drag=True) %}{# A Roadmap build in the one queue (issue 62): its steps as progress; it opens the item on the Roadmap #}
-<tr class="wk-plan wk-build wk-top{{ ' is-next' if r.stage == 'next' }}" data-kind="roadmap" data-key="i{{ r.it.id }}" data-build="{{ r.it.id }}" data-panel-url="/manage/item/r{{ r.it.id }}" data-stage="{{ r.stage }}" tabindex="0"{% if r.his %} data-his data-ls-out{% endif %}>
+<tr class="wk-plan wk-top{{ ' is-next' if r.stage == 'next' }}" data-kind="roadmap" data-key="i{{ r.it.id }}" data-build="{{ r.it.id }}" data-panel-url="/manage/item/r{{ r.it.id }}" data-stage="{{ r.stage }}" tabindex="0"{% if r.his %} data-his data-ls-out{% endif %}>
   <td class="wk-grip">{% if drag %}{{ grip() }}{% endif %}</td>
   <td class="dt-title"><a href="/manage/roadmap/{{ r.it.id }}" class="wk-name">{% if r.n %}<span data-sort-n>{{ r.n }}</span>. {% endif %}{{ r.it.title }}</a>
     <span class="dt-why">{{ kind_tag('roadmap') }} · {{ r.section }}{% if r.size %} · Size {{ r.size }}{% endif %}</span></td>
@@ -73,7 +73,7 @@
   <td class="dt-wrap" data-stage-word="{{ r.stage }}">{{ board_stage("i" ~ r.it.id, r.stage) }}</td>
   <td class="num" data-steps title="Its steps done">{% if r.steps %}{{ r.done }} of {{ r.steps }}{% else %}<span class="dt-id">—</span>{% endif %}</td>
   <td class="num" data-passed>{% if r.checks %}{{ r.passed }} of {{ r.checks }}{% else %}<span class="dt-id">—</span>{% endif %}</td>
-  <td class="dt-wrap wk-waits"{% if r.ship %} data-waits="ship"{% endif %}>{{ r.waits }}</td>
+  <td class="dt-wrap"{% if r.ship %} data-waits="ship"{% endif %}>{{ r.waits }}</td>
   <td>{% call more_menu("More for " ~ r.it.title) %}<form method="post" action="/manage/roadmap/{{ r.it.id }}"><input type="hidden" name="do" value="{{ 'unhold' if r.it.held else 'hold' }}"><button type="submit" data-do="{{ 'unhold' if r.it.held else 'hold' }}">{{ "Let it go: back above the line" if r.it.held else "Hold: below the line" }}</button></form>{% endcall %}</td>
 </tr>
 {% endmacro %}
@@ -113,9 +113,9 @@
   {% macro done_row(d) %}<tr class="wk-plan" data-ls-finished data-area="{{ d.a.id }}" data-panel-url="/manage/item/a{{ d.a.id }}" tabindex="0">
       <td class="wk-grip"></td><td class="dt-title"><a href="/manage/work/{{ d.a.id }}" class="wk-name">{{ d.a.title }}</a><span class="dt-why">{{ d.item.title if d.item else "" }}{% if d.last %} · <time datetime="{{ d.last.isoformat() }}" data-clock="ago">{{ d.last | ago }}</time>{% endif %}</span></td>
       <td>{{ lane_said[d.lane] if d.lane else "—" }}</td><td>{{ state_word("done") }}</td>
-      <td class="num">{{ d.closed }} closed</td><td class="num">{{ d.passed }}</td><td class="dt-wrap wk-waits">—</td>
+      <td class="num">{{ d.closed }} closed</td><td class="num">{{ d.passed }}</td><td class="dt-wrap">—</td>
       <td>{% if not d.a.key %}<form method="post" action="/manage/testing/areas/{{ d.a.id }}" class="inline"><input type="hidden" name="do" value="archive"><input type="hidden" name="back" value="/manage/work?tab=queue"><button class="btn link small" type="submit">Archive</button></form>{% endif %}</td></tr>{% endmacro %}
-  {% set q_rows %} data-queue data-sort-column="queue" data-sort-url="/manage/testing/order" data-sort-item="tr.wk-top" data-sort-handle=".wk-grip .grip" class="wk-rows" data-ls-rows{% endset %}
+  {% set q_rows %} data-queue data-sort-column="queue" data-sort-url="/manage/testing/order" data-sort-item="tr.wk-top" data-sort-handle=".wk-grip .grip" data-ls-rows{% endset %}
   {% call table_box("queue", "Your order", (q.rows + q.held) | rejectattr("his") | list | length, "",
                     [("", "dt-w0"), ("Plan", ""), ("Lane", "dt-w2"), ("Stage", "dt-w3"), ("Progress", "num dt-w2"), ("Passed", "num dt-w2"), ("Waits on", "dt-w4"), ("", "dt-w0")],
                     "Nothing being built: a Roadmap item joins when you say its scope looks right, and a Product Area's fixes when they come in.",

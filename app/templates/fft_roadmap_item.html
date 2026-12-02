@@ -108,7 +108,7 @@
   {% macro said(a, quote=False) %}
   <div class="comment" data-addition="{{ a.id }}">
     {% if quote and a.on_line %}<p class="comment-on" data-on="{{ a.on_line }}">{{ "Answer to: " if a.on_line.startswith("q:") }}{{ a.line_text }}</p>{% endif %}
-    <p class="comment-words">{% if not a.answer %}<span class="rm-unanswered" data-answer="none" title="Claude's to answer" aria-label="Claude's to answer"></span>{% endif %}“{{ a.words }}” <span class="comment-by">· {{ {"chat": "in chat", "discussion": "in a discussion"}.get(a.where, "you") }}, <time datetime="{{ a.created_at.isoformat() }}" data-clock="when">{{ a.created_at | ago }}</time>{% set v = a.on_version or a.scope_version %}{% if v and not (shown and v == shown.version) %}, on v{{ v }}{% endif %}</span></p>
+    <p class="comment-words">{% if not a.answer %}<span class="claude-dot" data-answer="none" title="Claude's to answer" aria-label="Claude's to answer"></span>{% endif %}“{{ a.words }}” <span class="comment-by">· {{ {"chat": "in chat", "discussion": "in a discussion"}.get(a.where, "you") }}, <time datetime="{{ a.created_at.isoformat() }}" data-clock="when">{{ a.created_at | ago }}</time>{% set v = a.on_version or a.scope_version %}{% if v and not (shown and v == shown.version) %}, on v{{ v }}{% endif %}</span></p>
     {% if a.answer %}<p class="comment-ans" data-clamp tabindex="0">Claude, <b data-answer="{{ a.answer }}">{{ {"in": "in scope", "later": "later", "question": "a question back"}[a.answer] }}</b>: {{ a.answer_words }}</p>{% endif %}{# (one row, Claude's answer under it folded to two lines; waiting, a dot: Brett's look at the compact view, Dec 1) #}
   </div>
   {% endmacro %}
@@ -237,7 +237,7 @@
     <div class="rm-two rm-act-top">{# (Why's points and what was decided, above the timeline: Brett's five tabs, Dec 1) #}
     <section class="section rm-why" data-why>
       <h2 class="plabel">Why</h2>
-      {% if why %}<p class="rm-why-line">{{ why[0] }}</p>{% else %}{{ empty_state("Its why comes with its first scope.") }}{% endif %}
+      {% if why %}<p>{{ why[0] }}</p>{% else %}{{ empty_state("Its why comes with its first scope.") }}{% endif %}
       {% if why | length > 1 %}<ul>{% for x in why[1:] %}<li>{{ x | trim("-• ") }}</li>{% endfor %}</ul>{% endif %}
       {% if it.why_from %}<h3 class="group-label">Where it came from</h3><p class="rm-why-from" data-why-from>{{ it.why_from }}</p>{% endif %}
     </section>
