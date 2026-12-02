@@ -1,5 +1,16 @@
 [
  {
+  "title": "Workshop Vibes Market",
+  "kind": "plan",
+  "status": "For your read",
+  "state": "current",
+  "date": "Dec 2",
+  "what": "Roadmap item 14: a competitive scan (Dec 2): who covers which parts of the owner's product workflow among app builders, internal-tool platforms, coding agents, software factories and Anthropic's own pieces; the open ground (the owner's seat, for the long run), the risks, and five moves.",
+  "line": "Nobody does what Workshop Vibes does; where the ground is open",
+  "source": "docs/mockups/wv-market/index.html",
+  "link": "https://claude.ai/artifact/KjKLNmry995taMvmDiZuib"
+ },
+ {
   "title": "Workshop Vibes Look",
   "kind": "design",
   "status": "Waiting for your pick",
