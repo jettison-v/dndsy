@@ -42,9 +42,9 @@ h2 { margin: 22px 0 2px; font-size: 18px; font-weight: 600; }
 @media (max-width: 760px) { .where { grid-template-columns: minmax(0, 1fr); } .where > div { border-left: 0; border-top: 1px solid var(--line); } .where > div:first-child { border-top: 0; } }
 
 /* a piece */
-.piece { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px; padding: 18px 0; border-top: 1px solid var(--strong); }
+.piece { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px; padding: 18px 0; border-top: 1px solid var(--strong); align-items: start; }
 @media (max-width: 860px) { .piece { grid-template-columns: minmax(0, 1fr); } }
-.piece h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.piece h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; line-height: 1.35; }
 .piece p { margin: 0 0 8px; }
 .supplies { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 12px; font-size: 13px; margin: 6px 0 10px; }
 .supplies dt { color: var(--muted); }
@@ -55,16 +55,17 @@ h2 { margin: 22px 0 2px; font-size: 18px; font-weight: 600; }
 .opt input { accent-color: var(--blue); margin: 0; }
 
 /* askdnd's look, drawn */
-.prod { background: var(--a-bg); color: var(--a-text); font: 14px/1.5 Inter, system-ui, sans-serif; border-radius: 4px; padding: 16px; position: relative; overflow: hidden; min-height: 220px; }
-.prod .lbl { position: absolute; top: 8px; right: 10px; font: 500 11px "IBM Plex Mono", monospace; color: var(--a-muted); }
-.p-win { background: var(--a-surface); border: 1px solid var(--a-line); border-radius: 12px; padding: 14px 16px; box-shadow: 0 10px 28px #0006; max-width: 440px; }
+.prod { background: var(--a-bg); color: var(--a-text); font: 14px/1.5 Inter, system-ui, sans-serif; border-radius: 4px; padding: 0 16px 16px; position: relative; overflow: hidden; height: 236px; }
+.prod .lbl { display: block; margin: 0 -16px 14px; padding: 7px 16px; border-bottom: 1px solid var(--a-line); font: 500 11px "IBM Plex Mono", monospace; color: var(--a-muted); }
+.prod > :is(.p-win, .p-list) { width: 100%; max-width: 460px; }
+.p-win { background: var(--a-surface); border: 1px solid var(--a-line); border-radius: 12px; padding: 14px 16px; box-shadow: 0 10px 28px #0006; }
 .p-win h4 { margin: 0 0 8px; font-size: 15px; }
 .p-box { background: var(--a-bg); border: 1px solid var(--a-line); border-radius: 8px; padding: 8px 10px; color: var(--a-text); font-size: 13.5px; min-height: 58px; }
 .p-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 12.5px; color: var(--a-muted); }
 .p-chip { background: var(--a-surface2); border-radius: 999px; padding: 2px 9px; font-size: 12px; color: var(--a-text); }
 .p-btn { background: var(--a-amber); color: #1b1408; border-radius: 8px; padding: 6px 12px; font-weight: 600; font-size: 13px; margin-left: auto; }
 .p-btn.q { background: transparent; color: var(--a-link); padding: 6px 4px; font-weight: 500; }
-.p-list { display: grid; gap: 8px; max-width: 520px; }
+.p-list { display: grid; gap: 8px; }
 .p-item { background: var(--a-surface); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; }
 .p-item .t { display: flex; gap: 8px; align-items: baseline; }
 .p-item .t b { font-weight: 600; }
@@ -76,15 +77,18 @@ h2 { margin: 22px 0 2px; font-size: 18px; font-weight: 600; }
 .p-msg.me { margin-left: auto; background: #f08a8a1f; }
 .p-msg small { display: block; color: var(--a-muted); font-size: 11.5px; }
 .p-card { position: absolute; right: 14px; bottom: 14px; background: var(--a-surface); border: 1px solid var(--a-line); border-top: 3px solid var(--a-amber); border-radius: 10px; padding: 10px 12px; width: 270px; font-size: 13px; box-shadow: 0 8px 22px #0007; }
-.p-bar { display: flex; gap: 14px; align-items: center; height: 40px; border-bottom: 1px solid var(--a-line); margin: -16px -16px 14px; padding: 0 16px; font-size: 13px; color: var(--a-muted); }
+.p-bar { display: flex; gap: 14px; align-items: center; height: 40px; border-bottom: 1px solid var(--a-line); margin: -14px -16px 14px; padding: 0 16px; font-size: 13px; color: var(--a-muted); }
 .p-bar b { color: var(--a-text); font-family: Inter, sans-serif; }
 .p-av { margin-left: auto; position: relative; width: 26px; height: 26px; border-radius: 50%; background: var(--a-surface2); display: grid; place-items: center; color: var(--a-text); font-size: 12px; }
 .p-av i { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--a-amber); border: 2px solid var(--a-bg); }
 
 /* ways in */
-.ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-@media (max-width: 900px) { .ways { grid-template-columns: minmax(0, 1fr); } }
-.way { border: 1px solid var(--strong); border-radius: 4px; padding: 14px; display: grid; gap: 8px; align-content: start; cursor: pointer; }
+.ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: auto; gap: 0 16px; }
+@media (max-width: 900px) { .ways { grid-template-columns: minmax(0, 1fr); gap: 16px; } .way { grid-row: auto; grid-template-rows: none; } }
+.way { border: 1px solid var(--strong); border-radius: 4px; padding: 14px; display: grid; grid-template-rows: subgrid; grid-row: span 8; row-gap: 6px; cursor: pointer; }
+.way .tag { font-size: 12px; color: var(--green); min-height: 18px; }
+.way .row { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 10px; font-size: 13px; padding-top: 6px; border-top: 1px solid var(--line); }
+.way .row span:first-child { color: var(--muted); }
 .way:has(input:checked) { border-color: var(--blue); box-shadow: inset 0 3px 0 var(--blue); }
 .way .h { display: flex; gap: 8px; align-items: baseline; }
 .way .h b { font-size: 15px; }
@@ -175,23 +179,23 @@ form.decide .saved.ok { color: var(--green); }
       <div>${draw}</div>
       <div><h3 id="h-${k}">${n}</h3><p>${w}</p>
         <dl class="supplies">${sup.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
-        <div class="opts" role="radiogroup" aria-label="${n}">${CHOICES.map(([v, l]) => `<label class="opt"><input type="radio" name="${k}" value="${v}"${v === mine ? " checked" : ""}>${l}${v === mine ? '<span class="mine">pick</span>' : ""}</label>`).join("")}</div>
+        <div class="opts" role="radiogroup" aria-label="${n}">${CHOICES.map(([v, l]) => `<label class="opt"><input type="radio" name="${k}" value="${v}"${v === mine ? " checked" : ""}>${l}${v === mine ? '<span class="mine">my pick</span>' : ""}</label>`).join("")}</div>
       </div></section>`).join("");
 
   const W = [
-    ["claude", "A · Built into each product by its Claude", true,
+    ["claude", "A · Built by the product's Claude", true,
       [["Who draws", "The product's own Claude, from a Workshop Vibes skill and a reference of how each piece behaves"], ["Look", "Exactly the product's: its design system, its words"], ["Code", "Lives in the product's repo, reviewed like any change"], ["Safety", "No outside code in the product's pages; the key stays on its server"], ["Upkeep", "A check kit tells the product's Claude when a piece falls behind the API"]],
       "How askdnd works today, and the way that fits Workshop Vibes: the product, its code and its Claude stay the customer's. A kickoff builds them once."],
-    ["script", "B · A drop-in script from Workshop Vibes", false,
+    ["script", "B · A drop-in script", false,
       [["Who draws", "Workshop Vibes, as ready-made pieces the product loads"], ["Look", "Close: it takes the product's colours and type, not its layout or words"], ["Code", "Ours, running inside every product's pages"], ["Safety", "Our script runs with each product's signed-in people: one mistake of ours reaches every customer (askdnd's own rule forbids this)"], ["Upkeep", "We update it for everyone at once"]],
       "Fastest to install, but it breaks the rule that nothing from outside runs in a product's pages."],
-    ["frame", "C · A sealed panel from Workshop Vibes", false,
+    ["frame", "C · A sealed panel", false,
       [["Who draws", "Workshop Vibes, in a sealed frame on the product's page"], ["Look", "Ours, inside their product: it looks bolted on"], ["Code", "Ours, kept apart from the product's page"], ["Safety", "Good: sealed off; needs a sign-in hand-off per person"], ["Upkeep", "We update it for everyone"]],
       "Safe and quick, but the product's people would feel they left the product."],
   ];
   document.getElementById("ways").innerHTML = W.map(([k, t, mine, rows, why]) => `
-    <label class="way"><span class="h"><input type="radio" name="way" value="${k}"${mine ? " checked" : ""}><b>${t}</b>${mine ? '<span class="mine">Claude\'s pick</span>' : ""}</span>
-      <dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl><span class="note">${why}</span></label>`).join("");
+    <label class="way"><span class="h"><input type="radio" name="way" value="${k}"${mine ? " checked" : ""}><b>${t}</b></span><span class="tag">${mine ? "My pick" : ""}</span>
+      ${rows.map(([a, b]) => `<span class="row"><span>${a}</span><span>${b}</span></span>`).join("")}<span class="note">${why}</span></label>`).join("");
 
   // Picks: saved in askdnd when opened there (its Documents), else in this page's claude.ai store.
   const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
