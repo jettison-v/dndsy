@@ -1754,8 +1754,10 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 /* Roadmap item 55 (Brett's picks, docs/mockups/roadmap-item-page-2/ and roadmap-item-tabs/): the Why's headline under
    the title, one quiet line of facts, Needs you first, then the tabs */
 .rm-sub { margin: 0 0 var(--sp-5); max-width: 110ch; color: var(--muted); }  /* (the header set apart from what follows: Brett, Dec 1) */
-.rm-needs { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--amber); border-radius: var(--r-md); background: var(--amber-soft); }
-.rm-dec { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
+.rm-needs { display: grid; gap: var(--sp-3); margin: var(--sp-2) 0 var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--amber); border-radius: var(--r-md); background: var(--amber-soft); }
+.rm-dec { display: grid; gap: var(--sp-2); min-width: 0; }  /* (a decision is a part of Needs you, not a box in it: version 3) */
+.rm-dec + .rm-dec { border-top: 1px solid color-mix(in srgb, var(--amber) 25%, transparent); padding-top: var(--sp-3); }
+.rm-needs > .plabel { color: var(--amber); }
 .rm-dec-q { margin: 0; font-weight: 400; color: var(--text-strong); overflow-wrap: anywhere; }  /* (bold only for short labels: Brett, Dec 1) */
 /* The one timeline (Brett's pick B, Dec 1) */
 .otl { display: grid; gap: var(--sp-1); max-width: 900px; }
@@ -4788,7 +4790,7 @@ details.rd-sec.fold[open] > .rd-sec-h { border-bottom: 1px solid var(--line-soft
 .fft-opt { display: flex; align-items: baseline; gap: var(--sp-2); width: 100%; min-height: var(--control-h); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); cursor: pointer; text-align: left; color: var(--text); font: inherit; }
 .fft-opt > input { flex: none; margin: 0; accent-color: var(--blue); }
 .fft-opt > span { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
-.fft-opt > span > b { font-weight: 600; color: var(--text-strong); }
+.fft-opt > span > b { font-weight: 400; color: var(--text-strong); }  /* (an answer reads as words, not a shout: bold only for short labels, Brett Dec 1) */
 .fft-opt > span > small { color: var(--muted); font-size: var(--fs-xs); }
 .fft-opt > [data-mark] { flex: none; }
 .fft-opt:hover, .fft-opt:focus-visible { border-color: var(--line-strong); }

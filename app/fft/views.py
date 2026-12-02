@@ -724,8 +724,15 @@ def timeline_details(db: Session, events) -> dict[int, dict]:
     out: dict[int, dict] = {}
     for e in events:
         d, said, href = e.data or {}, "", ""
-        if e.kind in ("item_addition", "item_answered") and (a := adds.get(int(d.get("addition") or 0))):
+        if e.kind == "item_addition" and (a := adds.get(int(d.get("addition") or 0))):
             said = a.words + (f"\n\nClaude: {a.answer_words}" if a.answer_words else "")
+            href = f"/manage/roadmap/{e.thing_id}?tab=scope"
+            # (the words are the person's, even when Claude filed them from chat: the line carries their mark)
+            out[e.id] = {"said": said.strip(), "href": href, "mine": True,
+                         "who": (first_name_of(db, a.user_id) if a.user_id else "") or "You"}
+            continue
+        elif e.kind == "item_answered" and (a := adds.get(int(d.get("addition") or 0))):
+            said = (a.answer_words or "") + (f"\n\nOn: {a.words}" if a.words else "")  # (an answer quotes the answer)
             href = f"/manage/roadmap/{e.thing_id}?tab=scope"
         elif e.kind.startswith("item_step") and (st := steps.get(int(d.get("step") or 0))):
             said, href = st.text, f"/manage/roadmap/{e.thing_id}?tab=build"

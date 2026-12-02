@@ -20,7 +20,7 @@
 {%- endmacro %}
 <main class="page manage-page rm-item" data-fft-page="roadmap-item" data-item="{{ it.id }}">
   {% include "_manage_head.html" %}
-  {{ crumbs([("Roadmap", "/manage/roadmap")], it.title) }}{# (a sub-page's breadcrumb above its title: the menu at the left may not always be in view; Brett's pick, Dec 1) #}
+  {{ crumbs([("Roadmap", "/manage/roadmap")], "") }}{# (a sub-page's breadcrumb above its title: the menu at the left may not always be in view; Brett's pick, Dec 1) #}
   <div class="title-row"><h1><span class="dt-id" data-item-mark>{{ mark("r" ~ it.id) }}</span>{{ it.title }} {# (the ID set apart from the title; Brett, Dec 1) #}{% call popover("Details", "i", mark=True, face_attrs=' data-do="details"') %}{{ info_facts() }}{% endcall %}</h1>{# (its number, as everywhere else: issue 202) #}
     {% if it.section not in ("shipped", "not_doing") %}
     {% if r.owed %}{{ state_word("turn:yours", ("Yours · " ~ r.owed) if r.owed > 1 else none, ' data-owed="' ~ r.owed ~ '"') }}{% elif r.next[0] == "claude" %}{{ state_word("turn:claude", attrs=' data-turn="claude"') }}{% endif %}{# (whose turn; its stage is in the facts line) #}
@@ -51,7 +51,7 @@
 
   {% if decisions or waits %}{# (what needs Brett, first: each decision on the item, then the scope's OK; Roadmap item 55) #}
   <section class="rm-needs" data-needs aria-labelledby="rm-needs-h">
-    <h2 class="plabel" id="rm-needs-h">Needs you{{ count_pill(decisions | length + (1 if waits else 0)) }}</h2>
+    <h2 class="plabel" id="rm-needs-h">Needs you</h2>{# (the box holds what waits; nothing boxed inside it: version 3, Brett's OK Dec 1) #}
     {% for d in decisions %}{% set doc = docs.get(d.doc_path) %}
     <div class="rm-dec" data-decision="{{ d.id }}">
       <p class="rm-dec-q">{{ d.text }}{% if d.from_scope %} <span class="note">· from scope version {{ d.from_scope }}</span>{% endif %}</p>

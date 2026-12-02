@@ -847,3 +847,18 @@ def test_a_timeline_line_opens_to_what_it_is_about(db, admin):
     tl = page[page.index("data-timeline"):]
     assert re.search(r'class="otl-said">([^<]*)</p>', tl).group(1) == "Group them by section, please."  # (the words are the point here)
     assert f'href="/manage/roadmap/{it.id}?tab=scope&amp;ver=1"' in tl
+
+
+def test_a_timeline_answer_quotes_the_answer_and_an_addition_is_its_writers(db, admin):
+    """The local look of Dec 1: "Claude answered an addition" quoted the comment, not the answer, and a comment Claude
+    filed from chat carried Claude's mark. An answer's line quotes the answer; an addition's line is its writer's."""
+    it = _scoped(db)
+    a = rules.add_to_item(db, "claude", it, "Group them by section.", user_id=None)
+    rules.answer_addition(db, "claude", a, "in", "Sections, in v2.", scope_version=2)
+    db.commit()
+    tl = admin.get(f"/manage/roadmap/{it.id}?tab=activity").text
+    tl = tl[tl.index("data-timeline"):]
+    answered = tl[tl.index('data-event="item_answered"'):]
+    assert re.search(r'class="otl-said">([^<]*)', answered).group(1).startswith("Sections, in v2.")
+    added = tl[tl.index('data-event="item_addition"'):]
+    assert 'otl-mark you' in added[:400]
