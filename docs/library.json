@@ -1,5 +1,16 @@
 [
  {
+  "title": "Workshop's design system: the build",
+  "kind": "plan",
+  "status": "Building",
+  "state": "building",
+  "date": "Dec 1",
+  "what": "Roadmap item 14, step 1: every Backstage piece settled to one way from Brett's picks (text roles and Facts, the inventory's 16), in six phases on pull request 613 with item 55's rebuild; Backstage only, askdnd's table unchanged.",
+  "line": "The plan for Workshop's design system",
+  "source": "docs/plans/2026-12-01-workshop-design-system.md",
+  "link": ""
+ },
+ {
   "title": "Workshop Design System Inventory",
   "kind": "design",
   "status": "Picked: 15 as marked, 1B breadcrumb",
