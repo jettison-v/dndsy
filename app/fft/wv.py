@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session
 from app import config
 from app.fft import host
 from app.fft.host import ToolSetting
-from app.fft.models import FftIssue, FftLine, FftNote, FftPicture
+from app.fft.models import FftIdea, FftIssue, FftLine, FftNote, FftPicture
 
 log = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ KEPT = "wv_deploys"  # (a ToolSetting: the last signed Deploys answer, {"signed"
 SWEEP_SECONDS = 300
 LOCK = 72_042_050
 NOTES = f"/v1/products/{host.WV_PRODUCT}/notes"
-DEPLOY = f"/v1/products/{host.WV_PRODUCT}/deploy"  # (a product key's `deploy` scope: Workshop Vibes' step 7, s7)
+DEPLOY = f"/v1/products/{host.WV_PRODUCT}/deploy"  # (a product key's `deploy` scope, the commit only: Workshop Vibes' s7)
 DEPLOYS = f"/v1/products/{host.WV_PRODUCT}/deploys"
 FREEZE = f"/v1/products/{host.WV_PRODUCT}/freeze"
 KEYS = {"product": "WV_PRODUCT_KEY", "github": "WV_GITHUB_KEY", "runner": "WV_RUNNER_KEY"}
@@ -155,24 +155,28 @@ def _no_email(v):
 TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 
 
-def _data_url(key: str | None) -> str | None:
-    """A stored picture as a data: URL (askdnd's own file storage: S3 under v2/files/), or None when it's gone."""
+def _bytes(key: str | None) -> dict | None:
+    """A stored picture as Workshop Vibes takes one ({"type", "data": its base64}; askdnd's own file storage: S3 under
+    v2/files/), or None when it's gone."""
     from app import files
 
     data = files.read(key) if key else None
     kind = TYPES.get("." + (key or "").rsplit(".", 1)[-1].lower())
-    return f"data:{kind};base64,{base64.b64encode(data).decode()}" if data and kind else None
+    return {"type": kind, "data": base64.b64encode(data).decode()} if data and kind else None
 
 
 def picture(pic: FftPicture) -> dict | None:
-    """One picture as Workshop Vibes takes it with a note ({"kind", "full", "safe"}: data URLs, the safe copy the one its
-    admins see, T5), or None when storage no longer has it. The one form: a forwarded note's, and the copy's
-    (scripts/wv_pictures.py)."""
-    safe = _data_url(pic.safe_key)
-    full = _data_url(pic.key) if pic.key != pic.safe_key else safe
-    if not (safe or full):
-        return None
-    return {"kind": pic.kind, "full": full or safe, "safe": safe}
+    """One picture as Workshop Vibes takes it with a note: {"type", "data", "kind": page | added, "safe": {"type",
+    "data"} or None}: the full copy (only its sender's), and the safe one, with their character notes covered, that
+    admins see (T5; None: nothing private was on screen, the full one is safe). None when storage no longer has it. The
+    one form: a forwarded note's, a forwarded line's, and the copy's (scripts/wv_pictures.py)."""
+    full = _bytes(pic.key)
+    safe = _bytes(pic.safe_key) if pic.safe_key and pic.safe_key != pic.key else None
+    if full is None:
+        if safe is None:
+            return None
+        full, safe = safe, None  # (the full copy gone: the safe one is all there is)
+    return {**full, "kind": pic.kind if pic.kind in ("page", "added") else "page", "safe": safe}
 
 
 def payload(db: Session, note: FftNote) -> dict:
@@ -358,37 +362,33 @@ host.job_kind(LINE, QUEUE, _line_run, max_attempts=3, timeout=60, backoff=(30, 1
 
 REPLIES, SINCE = "wv_replies", "wv_replies_since"  # (the job; a ToolSetting: the cursor Workshop Vibes last gave)
 REPLIES_SECONDS = 60
+
 WHO = {"claude": "claude", "admin": "admin", "owner": "admin", "app": "askdnd", "sender": "sender"}
-BY = {"Claude": "claude", "An admin": "admin", "Workshop Vibes": "askdnd"}
 NOTE_STATES = ("waiting", "filed", "declined")
 ISSUE_STATES = ("to_fix", "fixing", "asks", "merge_ok", "ready", "closed")
 
 
 def read_changes(answer: dict) -> tuple[list[dict], str]:
-    """Workshop Vibes' answer to `GET …/notes?since=` as (changes, the next cursor): the one function that knows its
-    shape (written before docs/move-askdnd.md named it). Each change: {"number", "askdnd_note" (None: born there),
-    "state", "filed_as", "issue": {"number", "title", "state", "close_reason", "close_words", "confirm"} or None,
-    "lines": [{"key", "who", "to", "text", "at"}]}."""
+    """Workshop Vibes' answer to `GET …/notes?since=` with the product key (wv/replies.py: {"cursor", "notes": [what
+    each sender reads of their note]}) as (changes, the next cursor): the one function that knows its shape. Each
+    change: {"number", "askdnd_note" (None: born there), "state", "filed_as", "issue": {"number", "state",
+    "close_reason", "close_words", "confirm"} or None, "idea": {"state", "reason"} or None, "lines": [{"on": note |
+    issue, "number", "who", "text"}]}: only what its sender may read (R2, T1), never anything internal."""
     out = []
-    for n in answer.get("items") or []:
+    for n in answer.get("notes") or []:
         if not isinstance(n, dict) or not isinstance(n.get("number"), int):
             continue
-        ctx = n.get("context") if isinstance(n.get("context"), dict) else {}
-        issue = n.get("issue")
-        if isinstance(issue, int):
-            issue = {"number": issue, "state": n.get("issue_state"), "title": n.get("issue_title") or "",
-                     "confirm": bool(n.get("confirm_by_person") or n.get("confirm"))}
-        lines = []
-        for x in n.get("lines") or []:
-            text = x.get("text") if isinstance(x.get("text"), str) else x.get("quoted")
-            who = WHO.get(x.get("who") or "") or BY.get(x.get("by") or "") or "sender"
-            if isinstance(text, str) and text.strip():
-                lines.append({"key": str(x.get("id") or f"{x.get('at')}|{who}"), "who": who,
-                              "to": "sender" if x.get("to") in ("sender", "senders") else (x.get("to") or ""), "text": text, "at": x.get("at")})
-        out.append({"number": n["number"], "askdnd_note": ctx.get("askdnd_note") if isinstance(ctx.get("askdnd_note"), int) else None,
-                    "state": n.get("state"), "filed_as": n.get("filed_as") or "", "issue": issue if isinstance(issue, dict) else None,
-                    "lines": lines})
-    return out, str(answer.get("next") or answer.get("since") or "")
+        issues = [i for i in n.get("issues") or [] if isinstance(i, dict) and isinstance(i.get("number"), int)]
+        issue = issues[0] if issues else None  # (the one it was filed as; its parts follow)
+        lines = [{"on": "issue" if x.get("on") == "issue" else "note", "number": x.get("number"), "who": WHO.get(x.get("who") or "", "askdnd"),
+                  "text": x["text"]} for x in n.get("lines") or [] if isinstance(x, dict) and isinstance(x.get("text"), str) and x["text"].strip()]
+        out.append({"number": n["number"], "askdnd_note": n.get("askdnd_note") if isinstance(n.get("askdnd_note"), int) else None,
+                    "state": n.get("state"), "filed_as": n.get("filed_as") or "", "lines": lines,
+                    "idea": n.get("idea") if isinstance(n.get("idea"), dict) else None,
+                    "issue": {"number": issue["number"], "state": issue.get("state"), "close_reason": issue.get("close_reason") or "",
+                              "close_words": issue.get("close_words") or "", "confirm": bool(issue.get("yours"))} if issue else None})
+    cursor = answer.get("cursor")
+    return out, str(cursor) if isinstance(cursor, int | str) and str(cursor) else ""
 
 
 def _mirror_issue(db: Session, note: FftNote, got: dict) -> FftIssue | None:
@@ -397,13 +397,10 @@ def _mirror_issue(db: Session, note: FftNote, got: dict) -> FftIssue | None:
     if not isinstance(got.get("number"), int):
         return None
     issue = db.get(FftIssue, got["number"])
-    if issue is None:
-        issue = FftIssue(id=got["number"], title=(got.get("title") or note.text or "")[:120] or "An issue", from_player=note.role != "admin",
-                         source="note")
+    if issue is None:  # (its title is the team's, never shown its sender: R2; the note's first words stand in)
+        issue = FftIssue(id=got["number"], title=(note.text or "An issue")[:120], from_player=note.role != "admin", source="note")
         db.add(issue)
         db.flush()
-    if got.get("title"):
-        issue.title = got["title"][:120]
     if got.get("state") in ISSUE_STATES and got["state"] != issue.state:
         issue.state = got["state"]
         if issue.state == "ready" and got.get("confirm") and note.user_id:
@@ -437,13 +434,18 @@ def apply_changes(db: Session, changes: list[dict]) -> dict:
         if c["issue"]:
             issue = _mirror_issue(db, note, c["issue"])
             note.issue_id = issue.id if issue is not None else note.issue_id
-        seen = {(x.who, x.text) for x in db.scalars(select(FftLine).where(FftLine.note_id == note.id))}
-        for x in c["lines"]:
-            if x["who"] == "sender" or (x["who"], x["text"]) in seen:
-                continue
-            db.add(FftLine(note_id=note.id, who=x["who"], to=x["to"], text=x["text"], approved=True))
-            seen.add((x["who"], x["text"]))
+        for x in c["lines"]:  # (all meant for its sender: on the note, or to every sender on its issue)
+            if x["who"] == "sender":
+                continue  # (their own words: askdnd's already)
+            on = {"issue_id": x["number"]} if x["on"] == "issue" and isinstance(x["number"], int) and db.get(FftIssue, x["number"]) else {"note_id": note.id}
+            col = FftLine.issue_id if "issue_id" in on else FftLine.note_id
+            if db.scalar(select(FftLine.id).where(col == next(iter(on.values())), FftLine.who == x["who"], FftLine.text == x["text"])):
+                continue  # (already brought back)
+            db.add(FftLine(**on, who=x["who"], to="sender", text=x["text"], approved=True))
+            db.flush()
             got["lines"] += 1
+        if c["idea"] and note.idea_id and (idea := db.get(FftIdea, note.idea_id)) is not None and c["idea"].get("state"):
+            idea.state, idea.reason = c["idea"]["state"], c["idea"].get("reason") or idea.reason
         if (note.context or {}).get(OUTBOX):
             note.context = {**note.context, NUMBER: c["number"]}
         got["notes"] += 1
@@ -459,7 +461,8 @@ def _replies_run(db: Session, job: dict) -> dict:
     row = db.get(ToolSetting, SINCE)
     since = row.value if row is not None else ""
     try:
-        answer = call("GET", NOTES + (f"?{urllib.parse.urlencode({'since': since})}" if since else ""))
+        answer = call("GET", NOTES + (f"?{urllib.parse.urlencode({'since': since})}" if since else ""))  # (none yet: from the start,
+        # written back the same way, so what's already here is left as it is)
     except Unreachable as e:
         raise host.job_expected(f"Workshop Vibes didn't answer: {e}") from None
     changes, nxt = read_changes(answer)
@@ -488,7 +491,7 @@ def app_note(db: Session, app: str, text: str, page: str = "", kind: str = "prob
 
 def deploy_live(commit: str) -> dict:
     """After a deploy: the commit askdnd runs now, for Workshop Vibes to release what it carries."""
-    return call("POST", DEPLOY, {"commit": commit[:40], "prs": []})
+    return call("POST", DEPLOY, {"commit": commit[:40]})  # (a product key says the commit alone: no pull requests, no rollback)
 
 
 def _kept(db: Session) -> dict | None:

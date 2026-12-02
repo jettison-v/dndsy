@@ -1,28 +1,27 @@
 """Switching askdnd's Workshop back from Workshop Vibes (Roadmap item 14, step 7; the plan's §4 › Switching back).
 
 After `WORKSHOP=askdnd`, Workshop Vibes' `python -m wv.moves.askdnd export --since-switch` writes every row of product
-askdnd made or changed after the switch, and the events after it. This applies that file to askdnd's database, run
-inside askdnd's server (`railway ssh`, as restore_db.py is on staging):
+askdnd made or changed after the switch, as askdnd's tables name it, and the events after the copy's. This applies
+that file to askdnd's database, run inside askdnd's server (`railway ssh`, as restore_db.py is on staging):
 
     uv run python scripts/workshop_back.py --file export.json[.gz] [--dry-run]
 
 How each row is placed:
-- a numbered thing (an issue, note, idea, check, area, item, question, addition, step, chat, review run) by its number,
-  which is askdnd's id: updated where it's there, added with that id where it isn't;
+- a numbered thing (an issue, note, idea, check, area, item, question, addition, step, chat, review run) carries its
+  number as `id`, which is askdnd's id: updated where it's there, added with that id where it isn't;
 - a note that started in askdnd and was forwarded matches its askdnd note (`askdnd_note` in its context), whatever
-  number Workshop Vibes gave it; one born in Workshop Vibes whose number askdnd has already used is added with a new id;
-- everything else (a scope, a check's version, a line, a try, a link between two things…) by its parent's number and
-  its version or place (`PLACE`); a link to such a row is written `{"$ref": table, "match": {…}}` and found the same way;
-- the events after the switch are added at the end, each with a new id;
-- the settings Workshop Vibes and askdnd share (`SETTINGS`) are replaced;
+  number Workshop Vibes gave it; one born there whose number askdnd's outbox already used is added with a new id;
+- every other row by `askdnd_id` (one copied from askdnd), else by `match`: its parent's number and its version, or
+  its place among its group (`place`: the nth by id); a link to a new row of that kind is in `refs`, found the same way;
+- the events after the copy's are added at the end, each with a new id;
+- askdnd's own settings (`SETTINGS`) are replaced; Workshop Vibes' own (`wv_settings`) and its own columns (`wv`) are not
+  askdnd's and are left out; what Workshop Vibes no longer has (`gone`) is reported, never deleted here;
 - then every table's id sequence is moved past its highest id.
 
 It prints how many rows of each table it updated, added and couldn't place, and each it couldn't place with why. One
 transaction: nothing is kept unless all of it is (`--dry-run` keeps nothing). Values are as askdnd's backups write them
-(`{"$dt": …}`, `{"$b64": …}`).
-
-The export's shape is read in one place, `read_export`: written against the plan before Workshop Vibes'
-docs/move-askdnd.md was; when that lands with another shape, only `read_export` changes.
+(`{"$dt": …}`, `{"$b64": …}`). The file's shape is Workshop Vibes' `wv.moves.askdnd.export` (format
+"wv-askdnd-back/1"), read in one place, `read_export`.
 """
 
 import argparse
@@ -35,30 +34,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-FORMAT = "wv-askdnd-export"
-# Tables whose id is the thing's number in Workshop Vibes (numbers.start_after carries askdnd's ids on)
-NUMBERED = ("fft_items", "fft_areas", "fft_ideas", "fft_issues", "fft_notes", "fft_checks", "fft_questions", "fft_additions",
-            "fft_steps", "fft_chats", "fft_review_runs")
-# Everything else, found by what identifies it among its parent's rows: its version, its place, or when it was made
-PLACE = {
-    "fft_scopes": ("item_id", "version"),
-    "fft_check_versions": ("check_id", "version"),
-    "fft_lines": ("note_id", "issue_id", "created_at"),
-    "fft_tries": ("check_id", "created_at"),
-    "fft_try_issues": ("try_id", "issue_id"),
-    "fft_check_issues": ("check_id", "issue_id"),
-    "fft_note_issues": ("note_id", "issue_id"),
-    "fft_check_waits": ("check_id", "pr"),
-    "fft_rounds": ("user_id", "created_at"),
-    "fft_local_tries": ("title", "created_at"),
-    "fft_doc_comments": ("doc", "created_at"),
-    "fft_pulls": ("number",),
-    "fft_reviews": ("key",),
-    "fft_listeners": ("workspace_id", "name"),
-    "fft_usage_readings": ("created_at",),
-    "fft_seen": ("user_id", "issue_id"),
-}
+FORMAT = "wv-askdnd-back/1"
 SETTINGS = ("fft_freeze", "fft_available", "fft_round_after", "fft_lane_rules", "tidy_up", "fft_usage_limits")
+META = ("made", "wv", "refs", "askdnd_id", "match", "wv_read_id", "wv_id")  # (the export's own words about a row, never columns)
 # Parents before children, so a child's parent is there when it's placed
 ORDER = ("fft_items", "fft_areas", "fft_ideas", "fft_issues", "fft_notes", "fft_checks", "fft_check_versions", "fft_scopes",
          "fft_additions", "fft_steps", "fft_questions", "fft_lines", "fft_check_issues", "fft_note_issues", "fft_check_waits",
@@ -67,19 +45,15 @@ ORDER = ("fft_items", "fft_areas", "fft_ideas", "fft_issues", "fft_notes", "fft_
 
 
 def read_export(path: Path) -> dict:
-    """The export as {"tables": {askdnd table: [rows in askdnd's columns]}, "events": [fft_events rows], "settings":
-    {key: value}}: the one function that knows the file's shape. Expected: {"format": "wv-askdnd-export", "version": 1,
-    "tables": {…}, "events": […], "settings": {…}} (gzipped or not), its rows already in askdnd's names (the move's one
-    mapping table, run backward in Workshop Vibes)."""
+    """The export as {"tables": {askdnd table: [rows]}, "events": [fft_events rows], "settings": {key: JSON text},
+    "gone": {table: [askdnd ids]}}: the one function that knows the file's shape (gzipped or not)."""
     raw = path.read_bytes()
     data = json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
     if not isinstance(data, dict) or data.get("format") != FORMAT:
         raise SystemExit(f"{path} isn't Workshop Vibes' export for askdnd (format {FORMAT!r}).")
-    if data.get("version") != 1:
-        raise SystemExit(f"{path} is version {data.get('version')!r}; this reads version 1.")
-    tables = data.get("tables") or {}
-    return {"tables": {t: list(rows or []) for t, rows in tables.items()}, "events": list(data.get("events") or []),
-            "settings": dict(data.get("settings") or {})}
+    return {"tables": {t: list(rows or []) for t, rows in (data.get("tables") or {}).items()},
+            "events": list(data.get("events") or []), "settings": dict(data.get("settings") or {}),
+            "gone": {t: list(ids or []) for t, ids in (data.get("gone") or {}).items()}}
 
 
 class Report:
@@ -99,40 +73,44 @@ class Report:
         return out + (["", "Not placed:"] + [f"  {m}" for m in self.missed] if self.missed else ["", "Every row placed."])
 
 
-def _value(v, column):
+def _value(v):
     from app.backup import _back
 
-    return _back(v, column)
+    return _back(v, None)
 
 
 def _clean(table, row: dict, report: Report, name: str) -> dict:
     """The row's values for askdnd's columns; any column askdnd doesn't have is reported, never written."""
-    cols = {c.name: c for c in table.columns}
-    unknown = sorted(k for k in row if k not in cols)
+    cols = {c.name for c in table.columns}
+    unknown = sorted(k for k in row if k not in cols and k not in META)
     if unknown:
         report.missed.append(f"{name}: columns askdnd doesn't have, left out: {', '.join(unknown)}")
-    return {k: _value(v, cols[k]) for k, v in row.items() if k in cols}
+    return {k: _value(v) for k, v in row.items() if k in cols}
 
 
-def _find(db, table, match: dict):
+def _find(db, table, match: dict) -> list:
+    """The ids of the rows matching `match` (its columns), oldest first (a link table without ids: one True per row);
+    with `place`, only the nth of them. A column askdnd doesn't have matches nothing."""
     from sqlalchemy import and_, select
 
-    conds = [table.c[k].is_(None) if v is None else table.c[k] == v for k, v in match.items()]
-    return db.execute(select(table).where(and_(*conds)).limit(2)).mappings().all()
+    match = dict(match)
+    place = match.pop("place", None)
+    if any(k not in table.c for k in match):
+        return []
+    conds = [table.c[k].is_(None) if v is None else table.c[k] == _value(v) for k, v in match.items()]
+    if "id" in table.c:
+        ids = list(db.scalars(select(table.c.id).where(and_(*conds)).order_by(table.c.id)))
+    else:
+        ids = [True] * len(db.execute(select(table).where(and_(*conds))).all())
+    if isinstance(place, int):
+        return ids[place - 1:place] if 0 < place <= len(ids) else []
+    return ids
 
 
-def _refs(db, meta, row: dict, report: Report, name: str) -> dict | None:
-    """Links written as {"$ref": table, "match": {…}} turned into that row's id; None when one can't be found."""
-    out = dict(row)
-    for k, v in row.items():
-        if isinstance(v, dict) and "$ref" in v:
-            target = meta.tables.get(v["$ref"])
-            found = _find(db, target, {mk: _value(mv, None) for mk, mv in (v.get("match") or {}).items()}) if target is not None else []
-            if len(found) != 1:
-                report.miss(name, f"its {k} points at {v['$ref']} {v.get('match')}, which askdnd has {len(found) or 'none'} of")
-                return None
-            out[k] = found[0]["id"]
-    return out
+def _target(table, col: str):
+    """The askdnd table a column links to (its foreign key), or None."""
+    fk = next(iter(table.c[col].foreign_keys), None) if col in table.c else None
+    return fk.column.table if fk is not None else None
 
 
 def _forwarded(db, table, row: dict) -> int | None:
@@ -142,9 +120,69 @@ def _forwarded(db, table, row: dict) -> int | None:
     return nid if isinstance(nid, int) and _find(db, table, {"id": nid}) else None
 
 
+def _numbered(db, table, name: str, raw: dict, row: dict, report: Report) -> None:
+    from sqlalchemy import insert, select, update
+
+    rid = _forwarded(db, table, row) if name == "fft_notes" else None
+    if rid is not None:  # (askdnd's own note: its outbox marks stay beside what Workshop Vibes says of it)
+        mine = db.execute(select(table.c.context).where(table.c.id == rid)).scalar() or {}
+        row["context"] = {**mine, **(row.get("context") or {}), "wv_number": row.get("id") or mine.get("wv_number")}
+    else:
+        rid = row.get("id")
+        if not isinstance(rid, int):
+            report.miss(name, f"a row without its number: {str(raw)[:80]}")
+            return
+        if name == "fft_notes" and _find(db, table, {"id": rid}):
+            held = db.execute(select(table.c.context).where(table.c.id == rid)).scalar() or {}
+            if held.get("wv_outbox") and held.get("wv_number") != rid:  # (askdnd's own outbox note has this id: a new id here)
+                row.pop("id")
+                db.execute(insert(table).values(**row))
+                report.count(name, "added with a new id")
+                return
+    row["id"] = rid
+    if _find(db, table, {"id": rid}):
+        db.execute(update(table).where(table.c.id == rid).values(**{k: v for k, v in row.items() if k != "id"}))
+        report.count(name, "updated")
+    else:
+        db.execute(insert(table).values(**row))
+        report.count(name, "added")
+
+
+def _unnumbered(db, table, name: str, raw: dict, row: dict, report: Report) -> None:
+    from sqlalchemy import insert, update
+
+    for col, key in (raw.get("refs") or {}).items():  # (a link to a new row of an unnumbered kind, by that row's own key)
+        target = _target(table, col)
+        found = _find(db, target, key or {}) if target is not None else []
+        if len(found) != 1:
+            report.miss(name, f"its {col} names a row askdnd has {len(found) or 'none'} of ({key})")
+            return
+        row[col] = found[0]
+    if isinstance(raw.get("askdnd_id"), int) and "id" in table.c:
+        found = _find(db, table, {"id": raw["askdnd_id"]})
+    else:
+        match = raw.get("match")
+        if not isinstance(match, dict) or not match:
+            report.miss(name, f"a row with nothing to place it by: {str(raw)[:80]}")
+            return
+        found = _find(db, table, match)
+        if len(found) > 1:
+            report.miss(name, f"{len(found)} rows match {match}")
+            return
+    row.pop("id", None)
+    if found and "id" in table.c:
+        db.execute(update(table).where(table.c.id == found[0]).values(**row))
+        report.count(name, "updated")
+    elif found:  # (a link table without ids: it's there already)
+        report.count(name, "already there")
+    else:
+        db.execute(insert(table).values(**row))
+        report.count(name, "added")
+
+
 def apply(db, data: dict) -> Report:
     """Place every row of the export (see the module's docstring), in the caller's transaction."""
-    from sqlalchemy import insert, select, update
+    from sqlalchemy import insert
 
     from app.db import Base
     from app.fft import models  # noqa: F401  (registers the tool's tables)
@@ -157,54 +195,14 @@ def apply(db, data: dict) -> Report:
     for name in ORDER:
         table = meta.tables[name]
         for raw in tables.get(name, []):
-            row = _refs(db, meta, _clean(table, raw, report, name), report, name)
-            if row is None:
-                continue
-            if name in NUMBERED:
-                rid = _forwarded(db, table, row) if name == "fft_notes" else None
-                if rid is not None:  # (askdnd's own note: its outbox marks stay beside what Workshop Vibes says of it)
-                    mine = db.execute(select(table.c.context).where(table.c.id == rid)).scalar() or {}
-                    row["context"] = {**mine, **(row.get("context") or {}), "wv_number": row.get("id") or mine.get("wv_number")}
-                if rid is None:
-                    rid = row.get("id")
-                    if not isinstance(rid, int):
-                        report.miss(name, f"a row without its number: {str(raw)[:80]}")
-                        continue
-                    if name == "fft_notes" and _find(db, table, {"id": rid}):
-                        held = db.execute(select(table.c.context).where(table.c.id == rid)).scalar() or {}
-                        if held.get("wv_outbox") and held.get("wv_number") != rid:  # (askdnd's own outbox note has this id: a new id here)
-                            row.pop("id")
-                            db.execute(insert(table).values(**row))
-                            report.count(name, "added with a new id")
-                            continue
-                row["id"] = rid
-                if _find(db, table, {"id": rid}):
-                    db.execute(update(table).where(table.c.id == rid).values(**{k: v for k, v in row.items() if k != "id"}))
-                    report.count(name, "updated")
-                else:
-                    db.execute(insert(table).values(**row))
-                    report.count(name, "added")
-                continue
-            key = PLACE[name]
-            if any(k not in row for k in key):
-                report.miss(name, f"a row without {', '.join(k for k in key if k not in row)}: {str(raw)[:80]}")
-                continue
-            found = _find(db, table, {k: row[k] for k in key})
-            row.pop("id", None)
-            if len(found) > 1:
-                report.miss(name, f"{len(found)} rows match {', '.join(f'{k}={row[k]}' for k in key)}")
-            elif found:
-                where = [table.c[k] == row[k] if row[k] is not None else table.c[k].is_(None) for k in key]
-                db.execute(update(table).where(*where).values(**row))
-                report.count(name, "updated")
+            row = _clean(table, raw, report, name)
+            if "match" in raw or "askdnd_id" in raw:
+                _unnumbered(db, table, name, raw, row, report)
             else:
-                db.execute(insert(table).values(**row))
-                report.count(name, "added")
+                _numbered(db, table, name, raw, row, report)
     events = meta.tables["fft_events"]
     for raw in data["events"]:
-        row = _refs(db, meta, _clean(events, raw, report, "fft_events"), report, "fft_events")
-        if row is None:
-            continue
+        row = _clean(events, raw, report, "fft_events")
         row.pop("id", None)
         db.execute(insert(events).values(**row))
         report.count("fft_events", "added")
@@ -216,6 +214,9 @@ def apply(db, data: dict) -> Report:
         row.value = v if isinstance(v, str) else json.dumps(v)
         db.merge(row)
         report.count("tool_settings", "replaced")
+    for name, ids in data["gone"].items():
+        if ids:
+            report.missed.append(f"{name}: Workshop Vibes no longer has {len(ids)} (askdnd ids {', '.join(map(str, ids[:10]))}); kept here")
     _bump(db, meta)
     return report
 

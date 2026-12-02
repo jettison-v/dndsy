@@ -340,7 +340,7 @@ def test_the_deploy_posts_its_commit_to_workshop_vibes(db, monkeypatch, stand_in
     at(monkeypatch, "wv")
     monkeypatch.setattr(config, "running_version", lambda: "abc123")
     assert main.release_now() == {}
-    assert stand_in.sent("/v1/products/askdnd/deploy") == [{"commit": "abc123", "prs": []}]
+    assert stand_in.sent("/v1/products/askdnd/deploy") == [{"commit": "abc123"}]  # (the commit alone: Workshop Vibes refuses more from a product key)
     at(monkeypatch, "moving")
     assert main.release_now() == {} and len(stand_in.calls) == 1  # (nothing while moving)
 
@@ -435,8 +435,10 @@ def test_a_forwarded_note_carries_its_pictures(db, monkeypatch, stand_in):
     wv._run(db, {"note": n.id})
     sent = stand_in.sent("/notes")[0]
     (pic,) = sent["pictures"]
-    assert pic["kind"] == "page" and sent["context"]["pictures"] == 1
-    assert base64.b64decode(pic["safe"].split(",", 1)[1]) == PNG + b"safe" and pic["full"].startswith("data:image/png;base64,")
+    assert pic["kind"] == "page" and pic["type"] == "image/png" and sent["context"]["pictures"] == 1
+    assert base64.b64decode(pic["data"]) == PNG + b"full" and base64.b64decode(pic["safe"]["data"]) == PNG + b"safe"
+    plain = _picture(db, note_id=n.id, safe=False)  # (nothing private on screen: the full copy is the safe one)
+    assert wv.picture(plain)["safe"] is None
 
 
 def test_the_pictures_for_the_copy_are_in_the_same_form(db, monkeypatch):
@@ -454,7 +456,7 @@ def test_the_pictures_for_the_copy_are_in_the_same_form(db, monkeypatch):
     data, missing = wv_pictures.export(db)
     assert data["format"] == "askdnd-pictures" and missing == [gone.id]
     (got,) = data["pictures"]
-    assert got["askdnd_picture"] == pic.id and got["askdnd_note"] == n.id and got["note_number"] == n.id and got["safe"].startswith("data:")
+    assert got["askdnd_picture"] == pic.id and got["askdnd_note"] == n.id and got["note_number"] == n.id and got["safe"]["type"] == "image/png"
 
 
 def test_a_reply_round_trip(db, monkeypatch, stand_in):
@@ -473,18 +475,19 @@ def test_a_reply_round_trip(db, monkeypatch, stand_in):
     db.commit()
     wv._run(db, {"note": n.id})
     number = n.context[wv.NUMBER]
-    stand_in.answers["/v1/products/askdnd/notes"] = (200, {"items": [{
-        "number": number, "state": "filed", "filed_as": "issue", "issue": {"number": 7000, "title": "Coins don't add up", "state": "fixing"},
-        "context": {"askdnd_note": n.id},
-        "lines": [{"id": 1, "who": "claude", "to": "sender", "text": "Which coins?", "at": "2026-12-04T10:00:00Z"},
-                  {"id": 2, "who": "claude", "to": "", "text": "Internal: look at the purse.", "at": "2026-12-04T10:01:00Z"}]}],
-        "next": "cursor-1"})
+    # (as wv/replies.py answers: only what its sender may read)
+    stand_in.answers["/v1/products/askdnd/notes"] = (200, {"cursor": 41, "notes": [{
+        "number": number, "askdnd_note": n.id, "person": str(u.id), "state": "filed", "filed_as": "issue", "idea": None,
+        "issues": [{"number": 7000, "state": "fixing", "close_reason": "", "close_words": "", "yours": False}],
+        "lines": [{"on": "note", "number": number, "place": 1, "who": "claude", "text": "Which coins?", "at": "2026-12-04T10:00:00+00:00"},
+                  {"on": "issue", "number": 7000, "place": 1, "who": "admin", "text": "We're on it.", "at": "2026-12-04T10:01:00+00:00"}]}]})
     assert wv._replies_run(db, {}) == {"notes": 1, "lines": 2, "unknown": 0}
     db.refresh(n)
     assert n.state == "filed" and n.issue_id == 7000 and db.get(FftIssue, 7000).state == "fixing"
-    assert [x.text for x in views.sender_lines(db, n)] == ["Which coins?"]  # (only what's meant for its sender)
+    assert db.get(FftIssue, 7000).title == "The coins"  # (the team's title never reaches its sender: R2)
+    assert sorted(x.text for x in views.sender_lines(db, n)) == ["We're on it.", "Which coins?"]
     assert wv._replies_run(db, {})["lines"] == 0  # (the same lines again: nothing twice)
-    assert stand_in.calls[-1][1].endswith("?since=cursor-1")
+    assert stand_in.calls[-1][1].endswith("?since=41")
     # the player answers on Notes you sent: it goes forward onto the note in Workshop Vibes
     line = rules.add_line(db, f"user:{u.id}", "The gold ones", note=n, who="sender", user_id=u.id, approved=True)
     db.commit()
@@ -494,8 +497,9 @@ def test_a_reply_round_trip(db, monkeypatch, stand_in):
     assert body["text"] == "The gold ones" and body["person"] == {"external_id": str(u.id), "first_name": "Cole"} and "works" not in body
     assert wv.lines_out(db) == [] and wv._line_run(db, {"line": line.id}) == {"skipped": True}  # (once)
     # the fix is ready for them to try; their yes goes forward
-    stand_in.answers["/v1/products/askdnd/notes"] = (200, {"items": [{"number": number, "state": "filed", "filed_as": "issue",
-        "issue": {"number": 7000, "state": "ready", "confirm": True}, "context": {"askdnd_note": n.id}, "lines": []}], "next": "cursor-2"})
+    stand_in.answers["/v1/products/askdnd/notes"] = (200, {"cursor": 45, "notes": [{"number": number, "askdnd_note": n.id, "state": "filed",
+        "filed_as": "issue", "issues": [{"number": 7000, "state": "ready", "yours": True, "trying": {"steps": ["Open it."], "expect": "It adds up."}}],
+        "lines": []}]})
     wv._replies_run(db, {})
     issue = db.get(FftIssue, 7000)
     assert issue.state == "ready" and issue.confirm_by == u.id
@@ -512,8 +516,9 @@ def test_replies_about_a_note_from_before_the_move_find_it_by_its_own_number(db,
     old = _note(db)
     db.commit()
     at(monkeypatch, "wv")
-    stand_in.answers["/v1/products/askdnd/notes"] = (200, {"items": [{"number": old.id, "state": "declined", "context": {},
-        "lines": [{"by": "An admin", "to": "senders", "quoted": "We won't change that."}]}, {"number": 99999, "state": "filed"}]})
+    stand_in.answers["/v1/products/askdnd/notes"] = (200, {"cursor": 3, "notes": [{"number": old.id, "askdnd_note": None, "state": "declined",
+        "lines": [{"on": "note", "number": old.id, "place": 1, "who": "admin", "text": "We won't change that."}]},
+        {"number": 99999, "askdnd_note": None, "state": "filed", "lines": []}]})
     assert wv._replies_run(db, {}) == {"notes": 1, "lines": 1, "unknown": 1}
     db.refresh(old)
     assert old.state == "declined"

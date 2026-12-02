@@ -191,8 +191,10 @@ def test_feedback_py_hands_over_once_home_is_workshop_vibes(monkeypatch):
 # ------------------------------------------------------------------ switching back
 
 
-def _export(tmp_path, tables=None, events=None, settings=None, gz=False) -> Path:
-    data = {"format": workshop_back.FORMAT, "version": 1, "tables": tables or {}, "events": events or [], "settings": settings or {}}
+def _export(tmp_path, tables=None, events=None, settings=None, gone=None, gz=False) -> Path:
+    """A file as Workshop Vibes' `wv.moves.askdnd.export` writes it (format wv-askdnd-back/1)."""
+    data = {"format": workshop_back.FORMAT, "made_at": "2026-12-04T12:00:00+00:00", "moved_in": {}, "tables": tables or {},
+            "gone": gone or {}, "events": events or [], "settings": settings or {}, "wv_settings": {"timezone": "America/Los_Angeles"}}
     raw = json.dumps(data).encode()
     f = tmp_path / ("export.json.gz" if gz else "export.json")
     f.write_bytes(gzip.compress(raw) if gz else raw)
@@ -208,36 +210,52 @@ def test_the_export_is_read_in_one_place_and_refuses_another_shape(tmp_path):
 
 
 def test_switching_back_places_rows_by_number_and_children_by_parent_and_version(db, tmp_path):
+    from app.fft.models import FftCheck, FftLine, FftTry
+
     item = FftItem(title="The move", section="now")
     db.add(item)
     db.flush()
     held = rules.send_note(db, user_id=None, first_name="Cole", role="player", kind="problem", text="Before", url="/", page="")
     held.context = {"wv_outbox": True, "wv_number": 900}
+    check = FftCheck(title="Fits", version=1)
+    db.add(check)
     db.flush()
     at = {"$dt": "2026-12-04T09:30:00+00:00"}
     tables = {
-        "fft_items": [{"id": item.id, "title": "The move, renamed", "section": "now"}],
-        "fft_issues": [{"id": 5000, "title": "Born in Workshop Vibes", "state": "to_fix", "feature": "feedback", "created_at": at}],
-        "fft_scopes": [{"item_id": item.id, "version": 1, "what": "Copy it", "created_at": at}],
+        "fft_items": [{"id": item.id, "title": "The move, renamed", "section": "now", "made": False, "wv": {"color": "x"}}],
+        "fft_issues": [{"id": 5000, "title": "Born in Workshop Vibes", "state": "to_fix", "feature": "feedback", "created_at": at, "made": True}],
+        "fft_scopes": [{"item_id": item.id, "version": 1, "what": "Copy it", "created_at": at, "askdnd_id": None,
+                        "match": {"item_id": item.id, "version": 1}, "made": True}],
         "fft_notes": [{"id": 900, "first_name": "Cole", "role": "player", "kind": "problem", "text": "Before", "state": "filed",
                        "filed_as": "issue", "issue_id": 5000, "context": {"askdnd_note": held.id}},
                       {"id": held.id, "first_name": "Ann", "role": "player", "kind": "idea", "text": "Born there", "state": "waiting"}],
-        "fft_lines": [{"issue_id": 5000, "note_id": None, "who": "claude", "to": "senders", "text": "On it", "approved": True, "created_at": at},
-                      {"issue_id": {"$ref": "fft_issues", "match": {"title": "Nowhere"}}, "who": "claude", "text": "x", "created_at": at}],
+        "fft_lines": [{"issue_id": 5000, "note_id": None, "who": "claude", "to": "sender", "text": "On it", "approved": True, "created_at": at,
+                       "askdnd_id": None, "match": {"issue_id": 5000, "note_id": None, "place": 1}}],
+        "fft_tries": [{"check_id": check.id, "version": 1, "result": "passed", "device": "laptop", "where": "live", "created_at": at,
+                       "askdnd_id": None, "match": {"check_id": check.id, "place": 1}}],
+        "fft_try_issues": [{"issue_id": 5000, "try_id": None, "blocking": False, "how": "found", "askdnd_id": None,
+                            "match": {"try_id": None, "issue_id": 5000}, "refs": {"try_id": {"check_id": check.id, "place": 1}}},
+                           {"issue_id": 5000, "try_id": None, "askdnd_id": None, "match": {"issue_id": 5000},
+                            "refs": {"try_id": {"check_id": check.id, "place": 7}}}],
         "fft_nonsense": [{"id": 1}],
     }
-    events = [{"actor": "claude", "kind": "issue_new", "thing": "issue", "thing_id": 5000, "data": {}, "at": at}]
-    report = workshop_back.apply(db, workshop_back.read_export(_export(tmp_path, tables, events, {"fft_freeze": {"on": False}, "secret": 1})))
+    events = [{"wv_id": 1, "actor": "claude", "kind": "issue_new", "thing": "issue", "thing_id": 5000, "data": {}, "at": at, "area_id": None}]
+    report = workshop_back.apply(db, workshop_back.read_export(_export(tmp_path, tables, events, {"fft_freeze": json.dumps({"on": False}), "secret": "1"},
+                                                                       gone={"fft_lines": [3]})))
     db.expire_all()  # (it writes rows directly: read them again)
     assert db.get(FftItem, item.id).title == "The move, renamed"
     assert db.get(FftIssue, 5000).title == "Born in Workshop Vibes"
     assert db.get(FftNote, held.id).state == "filed" and db.get(FftNote, held.id).issue_id == 5000  # (matched by askdnd_note)
+    assert db.get(FftNote, held.id).context["wv_outbox"] is True  # (its own marks kept)
     born = db.scalar(text("SELECT id FROM fft_notes WHERE text = 'Born there'"))
     assert born not in (held.id, None)  # (its number was askdnd's outbox note's: a new id)
     assert db.query(FftScope).filter_by(item_id=item.id, version=1).one().what == "Copy it"
+    assert db.query(FftLine).filter_by(issue_id=5000).one().text == "On it"
+    t = db.query(FftTry).filter_by(check_id=check.id).one()
+    assert db.execute(text("SELECT try_id FROM fft_try_issues WHERE issue_id = 5000")).scalars().all() == [t.id]  # (its try found by its key)
     assert db.query(FftEvent).filter_by(kind="issue_new", thing_id=5000).count() == 1
     said = "\n".join(report.lines())
-    assert "fft_nonsense" in said and "Nowhere" in said and "setting secret" in said
+    assert "fft_nonsense" in said and "place': 7" in said and "setting secret" in said and "no longer has 1" in said
     again = workshop_back.apply(db, workshop_back.read_export(_export(tmp_path, {"fft_scopes": tables["fft_scopes"]})))
     assert again.counts["fft_scopes"]["updated"] == 1  # (the same row again: updated, never twice)
     nxt = rules.new_issue(db, "claude", "After", feature="feedback")
