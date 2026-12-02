@@ -3,6 +3,7 @@ shim to the plugin's `wv` (scripts/feedback_wv.py), and scripts/workshop_back.py
 after a switch back. No internet: askdnd's answer and the tool are stand-ins."""
 
 import argparse
+import base64
 import gzip
 import io
 import json
@@ -190,6 +191,8 @@ def test_feedback_py_hands_over_once_home_is_workshop_vibes(monkeypatch):
 
 # ------------------------------------------------------------------ switching back
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+
 
 def _export(tmp_path, tables=None, events=None, settings=None, gone=None, gz=False) -> Path:
     """A file as Workshop Vibes' `wv.moves.askdnd.export` writes it (format wv-askdnd-back/1)."""
@@ -237,6 +240,9 @@ def test_switching_back_places_rows_by_number_and_children_by_parent_and_version
                             "match": {"try_id": None, "issue_id": 5000}, "refs": {"try_id": {"check_id": check.id, "place": 1}}},
                            {"issue_id": 5000, "try_id": None, "askdnd_id": None, "match": {"issue_id": 5000},
                             "refs": {"try_id": {"check_id": check.id, "place": 7}}}],
+        "fft_pictures": [{"note_id": None, "line_id": None, "kind": "page", "askdnd_id": None, "match": {"note_id": None, "n": 1},
+                          "made": True, "wv": {"n": 1, "content_type": "image/png", "size": 12, "body": {"$b64": base64.b64encode(PNG).decode()},
+                                               "safe_type": "", "safe_size": 0, "safe_body": None}}],
         "fft_nonsense": [{"id": 1}],
     }
     events = [{"wv_id": 1, "actor": "claude", "kind": "issue_new", "thing": "issue", "thing_id": 5000, "data": {}, "at": at, "area_id": None}]
@@ -254,6 +260,11 @@ def test_switching_back_places_rows_by_number_and_children_by_parent_and_version
     t = db.query(FftTry).filter_by(check_id=check.id).one()
     assert db.execute(text("SELECT try_id FROM fft_try_issues WHERE issue_id = 5000")).scalars().all() == [t.id]  # (its try found by its key)
     assert db.query(FftEvent).filter_by(kind="issue_new", thing_id=5000).count() == 1
+    from app import files
+    from app.fft.models import FftPicture
+
+    (pic,) = db.query(FftPicture).all()  # (its bytes kept in askdnd's storage, its key filled in)
+    assert files.read(pic.key) == PNG and pic.safe_key == pic.key
     said = "\n".join(report.lines())
     assert "fft_nonsense" in said and "place': 7" in said and "setting secret" in said and "no longer has 1" in said
     again = workshop_back.apply(db, workshop_back.read_export(_export(tmp_path, {"fft_scopes": tables["fft_scopes"]})))

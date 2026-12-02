@@ -440,26 +440,28 @@ def test_a_forwarded_note_carries_its_pictures(db, monkeypatch, stand_in):
     (pic,) = sent["pictures"]
     assert pic["kind"] == "page" and pic["type"] == "image/png" and sent["context"]["pictures"] == 1
     assert base64.b64decode(pic["data"]) == PNG + b"full" and base64.b64decode(pic["safe"]["data"]) == PNG + b"safe"
-    plain = _picture(db, note_id=n.id, safe=False)  # (nothing private on screen: the full copy is the safe one)
-    assert wv.picture(plain)["safe"] is None
+    plain = _picture(db, note_id=n.id, safe=False)  # (nothing private on screen: the full copy is the safe one, sent as both)
+    assert wv.picture(plain)["safe"] == {"type": "image/png", "data": wv.picture(plain)["data"]}
 
 
-def test_the_pictures_for_the_copy_are_in_the_same_form(db, monkeypatch):
+def test_the_pictures_file_for_the_copy(db):
+    """Workshop Vibes' docs/move-askdnd.md › The pictures file: every file the backup's fft_pictures name, from askdnd's
+    storage, as {"format": "askdnd-pictures/1", "backup_made_at", "files": {key: {"type", "data"}}}."""
+    import base64
+
     from scripts import wv_pictures
 
     n = _note(db)
     pic = _picture(db, note_id=n.id)
-    from app.models import StoredFile
+    backup = {"made_at": "2026-12-04T08:35:00+00:00", "tables": {"fft_pictures": [
+        {"id": pic.id, "note_id": n.id, "key": pic.key, "safe_key": pic.safe_key},
+        {"id": 99, "note_id": n.id, "key": "tool/gone.png", "safe_key": "tool/gone.png"}]}}
+    from app import files
 
-    db.add(StoredFile(key="tool/missing.png", content_type="image/png", size=1))  # (listed, but storage doesn't have it)
-    db.flush()
-    gone = _picture(db, note_id=n.id)
-    gone.key = gone.safe_key = "tool/missing.png"
-    db.flush()
-    data, missing = wv_pictures.export(db)
-    assert data["format"] == "askdnd-pictures" and missing == [gone.id]
-    (got,) = data["pictures"]
-    assert got["askdnd_picture"] == pic.id and got["askdnd_note"] == n.id and got["note_number"] == n.id and got["safe"]["type"] == "image/png"
+    data, missing = wv_pictures.files_of(backup, files.read)
+    assert data["format"] == "askdnd-pictures/1" and data["backup_made_at"] == "2026-12-04T08:35:00+00:00"
+    assert set(data["files"]) == {pic.key, pic.safe_key} and missing == ["tool/gone.png"]
+    assert base64.b64decode(data["files"][pic.key]["data"]) == PNG + b"full" and data["files"][pic.key]["type"] == "image/png"
 
 
 def test_a_reply_round_trip(db, monkeypatch, stand_in):
@@ -506,6 +508,10 @@ def test_a_reply_round_trip(db, monkeypatch, stand_in):
     wv._replies_run(db, {})
     issue = db.get(FftIssue, 7000)
     assert issue.state == "ready" and issue.confirm_by == u.id
+    from app import your_notes
+
+    shown = your_notes.fft_note(db, db.get(FftNote, n.id), u.id)["trying"]  # (Notes you sent: what to try, from the reply)
+    assert shown == {"issue": 7000, "steps": ["Open it."], "expect": "It adds up."}
     rules.player_confirms(db, f"user:{u.id}", issue, True, user_id=u.id)
     db.commit()
     said = db.scalar(select(FftLine).where(FftLine.note_id == n.id).order_by(FftLine.id.desc()))

@@ -166,17 +166,15 @@ def _bytes(key: str | None) -> dict | None:
 
 
 def picture(pic: FftPicture) -> dict | None:
-    """One picture as Workshop Vibes takes it with a note: {"type", "data", "kind": page | added, "safe": {"type",
-    "data"} or None}: the full copy (only its sender's), and the safe one, with their character notes covered, that
-    admins see (T5; None: nothing private was on screen, the full one is safe). None when storage no longer has it. The
-    one form: a forwarded note's, a forwarded line's, and the copy's (scripts/wv_pictures.py)."""
-    full = _bytes(pic.key)
-    safe = _bytes(pic.safe_key) if pic.safe_key and pic.safe_key != pic.key else None
-    if full is None:
-        if safe is None:
-            return None
-        full, safe = safe, None  # (the full copy gone: the safe one is all there is)
-    return {**full, "kind": pic.kind if pic.kind in ("page", "added") else "page", "safe": safe}
+    """One picture as Workshop Vibes takes it with a note (its docs/api.md › Notes): {"type", "data", "kind": page |
+    added, "safe": {"type", "data"}}: the full copy (only its sender's) and the safe one, their character notes covered,
+    that everyone else sees (T5; the same as the full one when nothing private was on screen: a picture never goes
+    without its safe copy). None when storage no longer has either. The one form: a forwarded note's and line's."""
+    safe = _bytes(pic.safe_key or pic.key)
+    full = _bytes(pic.key) if pic.key != pic.safe_key else safe
+    if safe is None:
+        return None  # (never the full copy without the safe one)
+    return {**(full or safe), "kind": pic.kind if pic.kind in ("page", "added") else "page", "safe": safe}
 
 
 def payload(db: Session, note: FftNote) -> dict:
@@ -361,6 +359,7 @@ host.job_kind(LINE, QUEUE, _line_run, max_attempts=3, timeout=60, backoff=(30, 1
 # ------------------------------------------------------------------ what Workshop Vibes did, back onto askdnd's notes
 
 REPLIES, SINCE = "wv_replies", "wv_replies_since"  # (the job; a ToolSetting: the cursor Workshop Vibes last gave)
+TRYING = "wv_trying"  # (in a note's context: {"issue", "steps", "expect"}, what its sender tries when the fix is theirs to confirm)
 REPLIES_SECONDS = 60
 
 WHO = {"claude": "claude", "admin": "admin", "owner": "admin", "app": "askdnd", "sender": "sender"}
@@ -382,11 +381,14 @@ def read_changes(answer: dict) -> tuple[list[dict], str]:
         issue = issues[0] if issues else None  # (the one it was filed as; its parts follow)
         lines = [{"on": "issue" if x.get("on") == "issue" else "note", "number": x.get("number"), "who": WHO.get(x.get("who") or "", "askdnd"),
                   "text": x["text"]} for x in n.get("lines") or [] if isinstance(x, dict) and isinstance(x.get("text"), str) and x["text"].strip()]
+        trying = issue.get("trying") if issue and isinstance(issue.get("trying"), dict) else {}
         out.append({"number": n["number"], "askdnd_note": n.get("askdnd_note") if isinstance(n.get("askdnd_note"), int) else None,
                     "state": n.get("state"), "filed_as": n.get("filed_as") or "", "lines": lines,
                     "idea": n.get("idea") if isinstance(n.get("idea"), dict) else None,
                     "issue": {"number": issue["number"], "state": issue.get("state"), "close_reason": issue.get("close_reason") or "",
-                              "close_words": issue.get("close_words") or "", "confirm": bool(issue.get("yours"))} if issue else None})
+                              "close_words": issue.get("close_words") or "", "confirm": bool(issue.get("yours")),
+                              "trying": {"steps": [x for x in trying.get("steps") or [] if isinstance(x, str)],
+                                         "expect": trying.get("expect") if isinstance(trying.get("expect"), str) else ""}} if issue else None})
     cursor = answer.get("cursor")
     return out, str(cursor) if isinstance(cursor, int | str) and str(cursor) else ""
 
@@ -434,6 +436,10 @@ def apply_changes(db: Session, changes: list[dict]) -> dict:
         if c["issue"]:
             issue = _mirror_issue(db, note, c["issue"])
             note.issue_id = issue.id if issue is not None else note.issue_id
+            ctx = {k: v for k, v in (note.context or {}).items() if k != TRYING}
+            if c["issue"]["confirm"]:  # (theirs to confirm: what to try, as Workshop Vibes' check says, for Notes you sent)
+                ctx[TRYING] = {"issue": c["issue"]["number"], **c["issue"]["trying"]}
+            note.context = ctx
         for x in c["lines"]:  # (all meant for its sender: on the note, or to every sender on its issue)
             if x["who"] == "sender":
                 continue  # (their own words: askdnd's already)

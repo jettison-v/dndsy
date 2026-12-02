@@ -1,17 +1,19 @@
-"""askdnd's note pictures for Workshop Vibes' copy (Roadmap item 14, step 7; run on the day of the move, after the load).
+"""askdnd's note pictures for Workshop Vibes' copy (Roadmap item 14, step 7; Workshop Vibes' docs/move-askdnd.md ›
+The pictures file). askdnd's pictures are in its file storage, not its backup: this reads every key the backup's
+`fft_pictures` names (`key` and `safe_key`) from askdnd's own file storage (app/files.py: S3 under v2/files/ on
+askdnd.ai; nothing is written to S3) and writes the file `wv.moves.askdnd load --pictures` takes:
 
-Every picture on a note or a line (fft_pictures), read from askdnd's own file storage (app/files.py: S3 under v2/files/
-on askdnd.ai; nothing is written there or anywhere else in S3), in the one form a forwarded note carries its pictures
-(app/fft/wv.py `picture`: {"kind", "full", "safe"} as data: URLs), with the note or line it belongs to:
+    railway run --service askdnd-v2 -- uv run python scripts/wv_pictures.py \
+        --backup private/backups/<the backup>.json.gz --out private/backups/askdnd-pictures-<when>.json.gz
 
-    railway ssh -s askdnd-v2 -- python scripts/wv_pictures.py --out - > private/wv-pictures.json.gz
+    {"format": "askdnd-pictures/1", "backup_made_at": "<the backup's own made_at, exactly>",
+     "files": {"<key>": {"type": "image/png", "data": "<base64>"}}}
 
-The file is gzipped JSON: {"format": "askdnd-pictures", "version": 1, "pictures": [{"askdnd_picture", "askdnd_note",
-"askdnd_line", "kind", "full", "safe"}]}. A note's number in Workshop Vibes is its askdnd id (a forwarded one's is in
-its context); `wv.moves.askdnd` attaches each by it. It prints how many it read, and each picture storage no longer has.
-Written against the plan before Workshop Vibes' docs/move-askdnd.md named the form: `entry` is the one place it's shaped."""
+gzipped. It prints how many files it wrote, and each key storage no longer has (the copy skips and counts those).
+`files_of` is the one place the file is shaped."""
 
 import argparse
+import base64
 import gzip
 import json
 import sys
@@ -20,54 +22,44 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-FORMAT = "askdnd-pictures"
+FORMAT = "askdnd-pictures/1"
 
 
-def entry(db, pic) -> dict | None:
-    """One picture as the copy takes it, or None when storage no longer has it."""
+def keys_of(backup: dict) -> list[str]:
+    """Every file the backup's note pictures name, full and safe copies, in the backup's order, each once."""
+    out: dict[str, None] = {}
+    for row in (backup.get("tables") or {}).get("fft_pictures") or []:
+        for k in (row.get("key"), row.get("safe_key")):
+            if isinstance(k, str) and k:
+                out[k] = None
+    return list(out)
+
+
+def files_of(backup: dict, read) -> tuple[dict, list[str]]:
+    """(the pictures file, the keys storage no longer has); `read(key)` gives a file's bytes or None."""
     from app.fft import wv
-    from app.fft.models import FftLine, FftNote
 
-    got = wv.picture(pic)
-    if got is None:
-        return None
-    note_id = pic.note_id or (db.get(FftLine, pic.line_id).note_id if pic.line_id and db.get(FftLine, pic.line_id) else None)
-    note = db.get(FftNote, note_id) if note_id else None
-    return {"askdnd_picture": pic.id, "askdnd_note": note_id, "askdnd_line": pic.line_id,
-            "note_number": wv.number_of(note) if note is not None else None, **got}
-
-
-def export(db) -> tuple[dict, list[int]]:
-    """(the file's contents, the pictures storage no longer has)."""
-    from sqlalchemy import select
-
-    from app.fft.models import FftPicture
-
-    out, missing = [], []
-    for pic in db.scalars(select(FftPicture).order_by(FftPicture.id)):
-        got = entry(db, pic)
-        if got is None:
-            missing.append(pic.id)
-        else:
-            out.append(got)
-    return {"format": FORMAT, "version": 1, "pictures": out}, missing
+    files, missing = {}, []
+    for key in keys_of(backup):
+        data = read(key)
+        kind = wv.TYPES.get("." + key.rsplit(".", 1)[-1].lower())
+        if data is None or kind is None:
+            missing.append(key)
+            continue
+        files[key] = {"type": kind, "data": base64.b64encode(data).decode()}
+    return {"format": FORMAT, "backup_made_at": backup.get("made_at"), "files": files}, missing
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="askdnd's note pictures, for Workshop Vibes' copy.")
-    p.add_argument("--out", required=True, help="a file to write (gzipped JSON), or - for standard output")
+    p = argparse.ArgumentParser(description="askdnd's note pictures, for Workshop Vibes' copy (--pictures).")
+    p.add_argument("--backup", required=True, type=Path, help="the askdnd backup the copy loads (.json.gz)")
+    p.add_argument("--out", required=True, type=Path, help="the pictures file to write (.json.gz)")
     a = p.parse_args(argv)
-    from app.db import SessionLocal
+    from app import backup, files
 
-    with SessionLocal() as db:
-        data, missing = export(db)
-    raw = gzip.compress(json.dumps(data).encode())
-    if a.out == "-":
-        sys.stdout.buffer.write(raw)
-    else:
-        Path(a.out).write_bytes(raw)
-    print(f"{len(data['pictures'])} pictures" + (f"; storage no longer has {len(missing)}: {', '.join(map(str, missing))}" if missing else ""),
-          file=sys.stderr)
+    data, missing = files_of(backup.from_bytes(a.backup.read_bytes()), files.read)
+    a.out.write_bytes(gzip.compress(json.dumps(data).encode()))
+    print(f"{len(data['files'])} files written to {a.out}" + (f"; storage no longer has {len(missing)}: {', '.join(missing)}" if missing else ""))
     return 0
 
 

@@ -39,7 +39,7 @@ SETTINGS = ("fft_freeze", "fft_available", "fft_round_after", "fft_lane_rules", 
 META = ("made", "wv", "refs", "askdnd_id", "match", "wv_read_id", "wv_id")  # (the export's own words about a row, never columns)
 # Parents before children, so a child's parent is there when it's placed
 ORDER = ("fft_items", "fft_areas", "fft_ideas", "fft_issues", "fft_notes", "fft_checks", "fft_check_versions", "fft_scopes",
-         "fft_additions", "fft_steps", "fft_questions", "fft_lines", "fft_check_issues", "fft_note_issues", "fft_check_waits",
+         "fft_additions", "fft_steps", "fft_questions", "fft_lines", "fft_pictures", "fft_check_issues", "fft_note_issues", "fft_check_waits",
          "fft_rounds", "fft_tries", "fft_try_issues", "fft_local_tries", "fft_doc_comments", "fft_pulls", "fft_reviews",
          "fft_review_runs", "fft_chats", "fft_listeners", "fft_usage_readings", "fft_seen")
 
@@ -95,8 +95,17 @@ def _find(db, table, match: dict) -> list:
 
     match = dict(match)
     place = match.pop("place", None)
+    if table.name == "fft_pictures":  # (a picture's `n`: its place among its note's, from 1)
+        place = match.pop("n", place)
     if any(k not in table.c for k in match):
         return []
+    for k, v in list(match.items()):  # (a link to an unnumbered row, named by that row's own match: a try's in try_issues)
+        if isinstance(v, dict) and "$dt" not in v and "$b64" not in v:
+            target = _target(table, k)
+            found = _find(db, target, v) if target is not None else []
+            if len(found) != 1:
+                return []
+            match[k] = found[0]
     conds = [table.c[k].is_(None) if v is None else table.c[k] == _value(v) for k, v in match.items()]
     if "id" in table.c:
         ids = list(db.scalars(select(table.c.id).where(and_(*conds)).order_by(table.c.id)))
@@ -170,6 +179,9 @@ def _unnumbered(db, table, name: str, raw: dict, row: dict, report: Report) -> N
             report.miss(name, f"{len(found)} rows match {match}")
             return
     row.pop("id", None)
+    if name == "fft_pictures":
+        _picture(db, table, raw, row, found, report)
+        return
     if found and "id" in table.c:
         db.execute(update(table).where(table.c.id == found[0]).values(**row))
         report.count(name, "updated")
@@ -178,6 +190,36 @@ def _unnumbered(db, table, name: str, raw: dict, row: dict, report: Report) -> N
     else:
         db.execute(insert(table).values(**row))
         report.count(name, "added")
+
+
+def _picture(db, table, raw: dict, row: dict, found: list, report: Report) -> None:
+    """A picture Workshop Vibes has that askdnd doesn't: its bytes (`wv.body`, `wv.safe_body`; its `content_type` and
+    `safe_type`) stored in askdnd's file storage (S3 under v2/files/), `key` and `safe_key` filled in. One askdnd has is
+    never changed; a line's picture (no note: its `n` counts on its note there) is new unless it came from askdnd."""
+    import base64
+
+    from sqlalchemy import insert
+
+    from app import files
+
+    if found and (row.get("note_id") is not None or isinstance(raw.get("askdnd_id"), int)):
+        report.count("fft_pictures", "already there")
+        return
+    wv = raw.get("wv") or {}
+
+    def body(v) -> bytes:
+        return bytes(_value(v)) if isinstance(v, dict) else base64.b64decode(v)
+
+    try:
+        full = body(wv["body"])
+        safe = body(wv["safe_body"]) if wv.get("safe_body") else full
+        row["key"] = files.put(db, None, full, wv["content_type"])
+        row["safe_key"] = files.put(db, None, safe, wv.get("safe_type") or wv["content_type"]) if safe != full else row["key"]
+    except (KeyError, ValueError, TypeError, files.FileError) as e:
+        report.miss("fft_pictures", f"a picture on note {row.get('note_id')} that can't be kept ({type(e).__name__}: {e})")
+        return
+    db.execute(insert(table).values(**row))
+    report.count("fft_pictures", "added")
 
 
 def apply(db, data: dict) -> Report:
