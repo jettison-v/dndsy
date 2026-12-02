@@ -105,14 +105,19 @@ def replay_chats(w, out: Path) -> int:
         kept = json.loads(f.read_text()) if f.exists() else []
     except (OSError, ValueError):
         return 0
-    sent = 0
+    sent, left = 0, []
     for c in kept:
         got = subprocess.run([w.path, "chat", "said"], env=w.env, input=json.dumps({"prompt": c["words"], "session_id": c.get("session", "")}),
                              capture_output=True, text=True, check=False)
-        sent += got.returncode == 0
-        if got.stdout.strip():
+        if got.returncode == 0 and got.stdout.strip():  # (`wv chat said` says the number it saved it as; silence: not saved)
+            sent += 1
             print(got.stdout.strip() + f" (askdnd's chat {c['askdnd_chat']}, said while the Workshop moved)")
-    f.unlink(missing_ok=True)
+        else:
+            left.append(c)
+    try:
+        f.write_text(json.dumps(left)) if left else f.unlink(missing_ok=True)  # (only what went is let go)
+    except OSError:
+        pass
     return sent
 
 
@@ -332,7 +337,8 @@ def run(a, where: dict, root: Path, branch_files, pr_files) -> int:
         if hook:
             return 0
         raise
-    replay_chats(w, root / "private" / "fft")
+    if not hook:  # (never before a hook's own answer: the end-of-turn hook's is JSON)
+        replay_chats(w, root / "private" / "fft")
     if a.cmd == "lane":
         from app.fft import lanes
 
