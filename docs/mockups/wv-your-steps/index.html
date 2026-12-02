@@ -54,9 +54,9 @@ a { color: var(--blue); }
   </header>
 
   <div class="strip" aria-label="Where things stand">
-    <div class="cell"><b id="n-now">1</b><span>to do now</span></div>
-    <div class="cell"><b>4</b><span>later, Claude says when</span></div>
-    <div class="cell"><b>5</b><span>already done</span></div>
+    <div class="cell"><b id="n-now">2</b><span>to do now</span></div>
+    <div class="cell"><b>3</b><span>later, Claude says when</span></div>
+    <div class="cell"><b>6</b><span>already done</span></div>
   </div>
 
   <h2>Now</h2>
@@ -80,16 +80,33 @@ a { color: var(--blue); }
     <div class="tell">Then tell Claude "Google is set". Claude makes your company and the askdnd product, and sends you an invite link to sign in with.</div></div>
   </section>
 
+  <section class="step now" id="dns">
+    <div class="head"><input type="checkbox" aria-label="Done: point the domain at Workshop Vibes"><div class="t"><b>2. Point workshop-vibes.com at Workshop Vibes</b><div>About 10 minutes, then a wait of minutes to a few hours · the domain stays registered at GoDaddy; only its DNS moves to Cloudflare, as askdnd's is</div></div><span class="tag t-now">Now</span></div>
+    <div class="body"><ol>
+      <li>Open <a href="https://dash.cloudflare.com">dash.cloudflare.com</a> › <b>Add a domain</b> (or <b>Onboard a domain</b>), type <span class="copy"><code>workshop-vibes.com</code><button type="button" data-copy>Copy</button></span>, keep <b>Quick scan</b>, press <b>Continue</b>, and choose the <b>Free</b> plan.</li>
+      <li>Cloudflare lists the records it found. Delete the two <b>A</b> records for <code>workshop-vibes.com</code> (they point at GoDaddy's parked page). Then <b>Add record</b> twice:
+        <ol>
+          <li>Type <b>CNAME</b>, Name <span class="copy"><code>@</code><button type="button" data-copy>Copy</button></span>, Target <span class="copy"><code>24htncil.up.railway.app</code><button type="button" data-copy>Copy</button></span>, Proxy status <b>DNS only</b> (grey cloud)</li>
+          <li>Type <b>TXT</b>, Name <span class="copy"><code>_railway-verify</code><button type="button" data-copy>Copy</button></span>, Content <span class="copy"><code>railway-verify=c7441ce5f29d3eb0c3f8cfa7a007835b4fb04a9c16c75e1b632e289808d63555</code><button type="button" data-copy>Copy</button></span></li>
+        </ol>
+        Press <b>Continue</b>. Cloudflare shows two <b>nameservers</b> (two names ending in .ns.cloudflare.com): keep that page open.</li>
+      <li>Open <a href="https://dcc.godaddy.com/control/portfolio">GoDaddy › My Products › Domains</a> › <b>workshop-vibes.com</b> › <b>DNS</b> › <b>Nameservers</b> › <b>Change Nameservers</b> › <b>I'll use my own nameservers</b>. Enter Cloudflare's two names, press <b>Save</b>, and confirm.</li>
+      <li>Back in Cloudflare press <b>Check nameservers</b>. Cloudflare emails you when the domain is active (usually within an hour).</li>
+      <li>Add the new address to Google: <a href="https://console.cloud.google.com/auth/clients">Google Auth Platform › Clients</a> › <b>Workshop Vibes</b> › <b>Authorized redirect URIs</b> › <b>Add URI</b>: <span class="copy"><code>https://workshop-vibes.com/sign-in/callback</code><button type="button" data-copy>Copy</button></span> (keep the Railway one too) › <b>Save</b>.</li>
+    </ol>
+    <div class="tell">Then tell Claude "the domain is active". Claude checks Railway has its certificate, switches Workshop Vibes to https://workshop-vibes.com, and gives you the go for the GitHub App.</div></div>
+  </section>
+
   <section class="step now" id="github">
-    <div class="head"><input type="checkbox" aria-label="Done: the GitHub App"><div class="t"><b>2. The GitHub App</b><div>About 15 minutes · lets GitHub tell Workshop Vibes about pull requests and checks. Wait for Claude's go: it's being finished now</div></div><span class="tag t-now">Next</span></div>
+    <div class="head"><input type="checkbox" aria-label="Done: the GitHub App"><div class="t"><b>3. The GitHub App</b><div>About 15 minutes · lets GitHub tell Workshop Vibes about pull requests and checks. Do it once the domain is active and Claude gives the go</div></div><span class="tag t-now">Next</span></div>
     <div class="body"><ol>
       <li>Make the webhook secret: in Terminal run this and keep the line it prints (you'll paste it twice): <span class="copy"><code>python3 -c "import secrets; print(secrets.token_urlsafe(32))"</code><button type="button" data-copy>Copy</button></span></li>
       <li>Open <a href="https://github.com/settings/apps/new">github.com/settings/apps/new</a> and fill in:
         <ol>
           <li><b>GitHub App name</b>: Workshop Vibes (if it's taken: Workshop Vibes Brett)</li>
-          <li><b>Homepage URL</b>: <span class="copy"><code>https://workshop-vibes-production.up.railway.app</code><button type="button" data-copy>Copy</button></span></li>
-          <li><b>Callback URL</b>: <span class="copy"><code>https://workshop-vibes-production.up.railway.app/github/setup</code><button type="button" data-copy>Copy</button></span>, then tick <b>Request user authorization (OAuth) during installation</b> and <b>Expire user authorization tokens</b>. Tick <b>Redirect on update</b>.</li>
-          <li><b>Webhook</b>: <b>Active</b> ticked; <b>Webhook URL</b>: <span class="copy"><code>https://workshop-vibes-production.up.railway.app/github/webhook</code><button type="button" data-copy>Copy</button></span>; <b>Secret</b>: the line from step 1.</li>
+          <li><b>Homepage URL</b>: <span class="copy"><code>https://workshop-vibes.com</code><button type="button" data-copy>Copy</button></span></li>
+          <li><b>Callback URL</b>: <span class="copy"><code>https://workshop-vibes.com/github/setup</code><button type="button" data-copy>Copy</button></span>, then tick <b>Request user authorization (OAuth) during installation</b> and <b>Expire user authorization tokens</b>. Tick <b>Redirect on update</b>.</li>
+          <li><b>Webhook</b>: <b>Active</b> ticked; <b>Webhook URL</b>: <span class="copy"><code>https://workshop-vibes.com/github/webhook</code><button type="button" data-copy>Copy</button></span>; <b>Secret</b>: the line from step 1.</li>
           <li><b>Repository permissions</b>: <b>Checks</b> Read-only and <b>Pull requests</b> Read-only. Everything else, and every Account permission, stays No access.</li>
           <li><b>Subscribe to events</b>: tick <b>Check run</b>, <b>Check suite</b>, <b>Pull request</b>.</li>
           <li><b>Where can this GitHub App be installed?</b> <b>Only on this account</b>. Press <b>Create GitHub App</b>.</li>
@@ -105,25 +122,21 @@ a { color: var(--blue); }
           <li><code>WV_GITHUB_PRIVATE_KEY</code> = the whole <code>.pem</code> file (open it in TextEdit, copy everything, paste). Then delete the file from Downloads.</li>
         </ol></li>
     </ol>
-    <div class="tell">Then tell Claude "GitHub app is set". Claude adds the two keys it makes itself, checks GitHub's test delivery answers, and walks you through linking askdnd's repository when askdnd moves in.</div></div>
+    <div class="tell">Then tell Claude "GitHub app is set". Claude has already set the keys it makes itself; checks GitHub's test delivery answers, and walks you through linking askdnd's repository when askdnd moves in.</div></div>
   </section>
 
   <h2>Later (Claude tells you when)</h2>
 
   <section class="step" id="token">
-    <div class="head"><input type="checkbox" aria-label="Done: Claude subscription token"><div class="t"><b>3. A Claude token for scheduled jobs</b><div>2 minutes · step 6 · nightly reviews and sweeps run on your subscription</div></div><span class="tag t-later">Later</span></div>
+    <div class="head"><input type="checkbox" aria-label="Done: Claude subscription token"><div class="t"><b>4. A Claude token for scheduled jobs</b><div>2 minutes · step 6 · nightly reviews and sweeps run on your subscription</div></div><span class="tag t-later">Later</span></div>
     <div class="body"><ol><li>In Terminal run <span class="copy"><code>claude setup-token</code><button type="button" data-copy>Copy</button></span> and sign in with your Claude account when it asks.</li><li>Claude then runs a command that asks you to paste it, so it never goes in chat.</li></ol></div>
   </section>
 
   <section class="step" id="sentry">
-    <div class="head"><input type="checkbox" aria-label="Done: Sentry project"><div class="t"><b>4. A Sentry project</b><div>3 minutes · step 6 · catches errors and missed runs</div></div><span class="tag t-later">Later</span></div>
+    <div class="head"><input type="checkbox" aria-label="Done: Sentry project"><div class="t"><b>5. A Sentry project</b><div>3 minutes · step 6 · catches errors and missed runs</div></div><span class="tag t-later">Later</span></div>
     <div class="body"><ol><li>At <a href="https://sentry.io">sentry.io</a> › <b>Projects › Create Project</b>, platform <b>FastAPI</b>, name <b>workshop-vibes</b>. Or tell Claude it may make it through the Sentry connection.</li></ol></div>
   </section>
 
-  <section class="step" id="domain">
-    <div class="head"><input type="checkbox" aria-label="Done: the domain"><div class="t"><b>5. Buy workshop-vibes.com</b><div>5 minutes · before askdnd moves in · about $10–15 a year</div></div><span class="tag t-later">Later</span></div>
-    <div class="body"><ol><li>In <a href="https://dash.cloudflare.com">dash.cloudflare.com</a> › <b>Domain Registration › Register Domains</b>, search <b>workshop-vibes.com</b>, then <b>Purchase</b>. Until then Workshop Vibes answers at its Railway address.</li></ol></div>
-  </section>
 
   <section class="step" id="move">
     <div class="head"><input type="checkbox" aria-label="Done: askdnd's move day"><div class="t"><b>6. Pick askdnd's move day</b><div>Step 7 · a weekday morning, at least two days from a game night · be around for about an hour</div></div><span class="tag t-later">Later</span></div>
@@ -132,6 +145,7 @@ a { color: var(--blue); }
 
   <h2>Already done</h2>
   <ul class="done-list">
+    <li><span class="tag t-done">Done</span> Bought workshop-vibes.com (at GoDaddy) <span>Dec 2</span></li>
     <li><span class="tag t-done">Done</span> The Google sign-in client, in Railway <span>Dec 2</span></li>
     <li><span class="tag t-done">Done</span> OK'd scope v10 on Roadmap item 14 <span>Dec 2</span></li>
     <li><span class="tag t-done">Done</span> The private repository, jettison-v/workshop-vibes <span>Dec 2</span></li>
