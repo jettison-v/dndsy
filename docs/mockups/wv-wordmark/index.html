@@ -91,7 +91,7 @@ form.decide .saved.ok { color: var(--green); }
     <p class="note">Your reference: heavy letters shaded with pencil hatching, construction lines running through and past them. Taken as an influence, drawn fresh: Workshop stays typed and steady, and Vibes is the drawing still in progress.</p>
     <div class="fonts" id="sketched"></div>
     <h2 id="h-serious" style="margin-top:14px">02 Vibes, lettered after the sketch (serious)</h2>
-    <p class="note">After your close-up: the letters drawn almost exactly like it, near-solid pencil with light streaks running through, crisp edges, and a minimal grid where only each letter's own edges run on as thin lines. Parts of the S are cut away as in the first drawing. The circle is drawn the same way: a heavy pencil ring with its edges run on. Serious, no tilt, no play.</p>
+    <p class="note">After your close-up: the letters drawn almost exactly like it, near-solid pencil with light streaks running through, crisp edges, and a minimal grid where only each letter's own edges run on as thin lines. Parts of the S are cut away as in the first drawing. The circle is drawn the same way: a heavy pencil ring with its edges run on, and now a W drawn into it above the section line. Vibes is set smaller than Workshop and on its baseline, so Workshop leads. Serious, no tilt, no play.</p>
     <div class="fonts" id="serious"></div>
     <p class="note" style="margin-top:6px">Inside the circle:</p>
     <div class="inners" id="inners"></div>
@@ -304,7 +304,7 @@ form.decide .saved.ok { color: var(--green); }
   const EDGES = {  // where each letter's edges run on, as thin lines: [verticals as x offsets, horizontals as y]
     V: [[-ST / 2, 19 + ST / 2], [TP]], I: [[-ST / 2, ST / 2], []], B: [[-ST / 2], [TP, BL]], E: [[-ST / 2, 14], [TP, BL]], S: [[], [TP, BL]],
   };
-  const pencil = (x0, id, { grid = true } = {}) => {
+  const pencil = (x0, id, { grid = true, small = true } = {}) => {
     let x = x0, shapes = "", lines = "";
     [..."VIBES"].forEach(ch => {
       const [w, f] = GEO[ch], d = f(x);
@@ -316,16 +316,27 @@ form.decide .saved.ok { color: var(--green); }
     });
     const sx = x - ST - 7.5 - 16 - ST / 2;
     const sCut = `<g style="stroke:var(--bg)" stroke-linecap="butt"><path d="M${sx + 2} ${TP + 9}L${sx + 9} ${TP - 3}" stroke-width="1.4"/><path d="M${sx + 9} ${BL + 3}L${sx + 15} ${BL - 9}" stroke-width="1.2"/></g>`;
-    return (grid ? `<g stroke="currentColor" stroke-width=".55" opacity=".75" fill="none">${lines}</g>` : "") + shapes + sCut;
+    const k = small ? .6 : 1;  // (Brett, Dec 2: Vibes quieter than Workshop, on its baseline)
+    const body = (grid ? `<g stroke="currentColor" stroke-width="${.55 / k}" opacity=".75" fill="none">${lines}</g>` : "") + shapes + sCut;
+    return small ? `<g transform="translate(${x0} 53) scale(${k}) translate(${-x0} ${-BL})">${body}</g>` : body;
   };
   const SEC_PENCIL = id => `<g stroke="currentColor" stroke-width=".55" opacity=".75" fill="none"><path d="M13 16V74M63 16V74M10 20.5H66M10 69.5H66"/></g>`
     + `<circle cx="38" cy="45" r="21.5" stroke="currentColor" stroke-width="5.6" fill="none"/><circle cx="38" cy="45" r="21.5" stroke="url(#${id})" stroke-width="4.8" fill="none"/>`
-    + `<path d="M9 45H64" stroke="currentColor" stroke-width="1.8"/><path d="M60 45l10-6v12z" fill="currentColor"/>`;
+    + `<path d="M9 45H64" stroke="currentColor" stroke-width="1.8"/><path d="M60 45l10-6v12z" fill="currentColor"/>`
+    + `<path d="M27.5 29.5L32 42L38 32.5L44 42L48.5 29.5" stroke="currentColor" stroke-width="4" fill="none" stroke-linejoin="miter" stroke-linecap="butt"/><path d="M27.5 29.5L32 42L38 32.5L44 42L48.5 29.5" stroke="url(#${id})" stroke-width="3.3" fill="none" stroke-linejoin="miter" stroke-linecap="butt"/>`;
   const SERIOUS = [
-    ["pencil-grid", "Pencil letters, their edges run on", "Near-solid pencil with light streaks, crisp edges, and only each letter's own edges continued as thin lines, as in your close-up", id => SCRIBBLE(id) + pencil(VX + 2, id)],
-    ["pencil", "Pencil letters, no lines", "The same letters and circle with nothing around them: the cleanest at small sizes", id => SCRIBBLE(id) + pencil(VX + 2, id, { grid: false })],
+    ["pencil-grid", "Pencil letters, their edges run on", "Near-solid pencil with light streaks, crisp edges, and only each letter's own edges continued as thin lines, as in your close-up", id => SCRIBBLE(id) + pencil(VX + 4, id)],
+    ["pencil", "Pencil letters, no lines", "The same letters and circle with nothing around them: the cleanest at small sizes", id => SCRIBBLE(id) + pencil(VX + 4, id, { grid: false })],
   ];
-  document.getElementById("serious").innerHTML = SERIOUS.map(([k, n, w, draw]) => `<label class="font"><svg viewBox="0 0 340 90" role="img" aria-label="Workshop typed and Vibes lettered after the sketch: ${n}">${SCRIBBLE("cir-" + k)}${k === "pencil" ? SEC_PENCIL("cir-" + k).replace(/<g stroke="currentColor" stroke-width=".55"[^]*?<\/g>/, "") : SEC_PENCIL("cir-" + k)}${WORK}${draw("ser-" + k)}</svg><span class="cap"><input type="radio" name="vibes" value="serious-${k}"><b>${n}</b><span>${w}</span></span></label>`).join("");
+  document.getElementById("serious").innerHTML = SERIOUS.map(([k, n, w, draw]) => `<label class="font"><svg viewBox="0 0 340 90" role="img" aria-label="Workshop typed and Vibes lettered after the sketch: ${n}">${SCRIBBLE("cir-" + k)}${k === "pencil" ? SEC_PENCIL("cir-" + k).replace(/<g stroke="currentColor" stroke-width=".55"[^]*?<\/g>/, "") : SEC_PENCIL("cir-" + k)}${WORK}<g class="vibes-g" data-x0="${VX + 4}">${draw("ser-" + k)}</g></svg><span class="cap"><input type="radio" name="vibes" value="serious-${k}"><b>${n}</b><span>${w}</span></span></label>`).join("");
+  // Vibes follows Workshop's own width, a word space after it, whatever face the browser has (Plex once it loads)
+  const fitVibes = () => document.querySelectorAll("#serious svg").forEach(svg => {
+    const t = svg.querySelector("text"), g = svg.querySelector(".vibes-g");
+    if (!t || !g) return;
+    try { const b = t.getBBox(); g.setAttribute("transform", `translate(${b.x + b.width + 9 - (+g.dataset.x0)} 0)`); } catch (e) { /* (not drawn yet) */ }
+  });
+  fitVibes();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitVibes);
 
   // Picks: saved in askdnd when opened there (its Documents), else in this page's claude.ai store.
   const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
