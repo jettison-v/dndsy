@@ -84,6 +84,9 @@ form.decide .saved.ok { color: var(--green); }
     <h2 id="h-study">02 Section mark: type study</h2>
     <p class="note">Your comment: keep the shape, not the letters. The same section mark with the name set in eight typefaces (each loaded from Google Fonts here; the chosen one would be bundled with Workshop Vibes, as Plex is), and five ways to fill the circle. Pick one of each.</p>
     <div class="fonts" id="fonts"></div>
+    <h2 id="h-drawn" style="margin-top:14px">02 Section mark: Workshop typed, Vibes drawn</h2>
+    <p class="note">Your next comment: a wordmark is drawn, not typed. Workshop stays as it is; Vibes is lettered by hand, the way an architect letters a drawing, and it's the word that gets to play. Four hands to choose from; the chosen one gets redrawn carefully as the final art.</p>
+    <div class="fonts" id="drawn"></div>
     <p class="note" style="margin-top:6px">Inside the circle:</p>
     <div class="inners" id="inners"></div>
   </section>
@@ -184,6 +187,50 @@ form.decide .saved.ok { color: var(--green); }
   document.getElementById("fonts").innerHTML = FONTS.map(f => `<label class="font">${nameSvg(f)}<span class="cap"><input type="radio" name="font" value="${f[0]}"><b>${f[1]}</b><span>${f[6]}</span></span></label>`).join("");
   document.getElementById("inners").innerHTML = Object.keys(INNER).map(k => `<label class="inner"><svg viewBox="8 15 70 60" role="img" aria-label="${INNER_SAID[k]}">${MARK(k)}${INNER[k]}</svg><input type="radio" name="inner" value="${k}"><span>${INNER_SAID[k]}</span></label>`).join("");
 
+  // Vibes, lettered by hand (Brett, Dec 2: "draw a font, not use a font… Vibes is a fun word that can be played with")
+  const H = 22, BASE = 53, TOP = BASE - H;  // (cap height and baseline, matching Workshop's)
+  const CAPS = {  // single-stroke capitals, each [width, path(x, top, bottom, over)]
+    V: [13, (x, t, b, o) => `M${x - o / 2} ${t - o}L${x + 6.5} ${b}L${x + 13 + o / 2} ${t - o}`],
+    I: [2, (x, t, b, o) => `M${x + 1} ${t - o}V${b + o}`],
+    B: [11, (x, t, b, o) => `M${x} ${t - o}V${b + o}M${x} ${t}H${x + 6}q5 0 5 5.2t-5 5.3H${x}M${x} ${t + 10.5}H${x + 6.5}q5 0 5 5.5t-5 5.5H${x}`],
+    E: [10, (x, t, b, o) => `M${x + 10 + o} ${t}H${x}V${b}H${x + 10 + o}M${x} ${t + 10.5}H${x + 8}M${x} ${t - o}V${t}M${x} ${b}V${b + o}`],
+    S: [11, (x, t, b, o) => `M${x + 11} ${t + 3}q-1.5 -3 -5.5 -3q-5.5 0 -5.5 5.3q0 4.7 5.7 5.5q5.5 0.8 5.5 5.7q0 5.5 -5.7 5.5q-4.4 0 -5.6 -3.2`],
+  };
+  const lettered = (word, x0, { over = 0, tilt = [], gap = 6.5, lift = () => 0, sw = 1.9 }) => {
+    let x = x0, out = "";
+    [...word].forEach((ch, i) => {
+      const [w, f] = CAPS[ch];
+      const dy = lift(i), rot = tilt[i] || 0, cx = x + w / 2;
+      out += `<path d="${f(x, TOP + dy, BASE + dy, over)}" transform="rotate(${rot} ${cx} ${BASE})" stroke="currentColor" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+      x += w + gap;
+    });
+    return { svg: out, end: x - gap };
+  };
+  const lower = x0 => {  // a relaxed single-line lowercase, pen never too careful
+    const b = BASE, xh = BASE - 14, asc = BASE - 23, x = x0;
+    return `<g stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">`
+      + `<path d="M${x} ${xh}L${x + 5.5} ${b}L${x + 11} ${xh - 1}"/>`
+      + `<path d="M${x + 16} ${xh}V${b}"/><circle cx="${x + 16.3}" cy="${xh - 5.5}" r="1.4" fill="currentColor" stroke="none"/>`
+      + `<path d="M${x + 22} ${asc}V${b}M${x + 22} ${b - 6.5}a6.6 6.8 0 1 0 13.2 0a6.6 6.8 0 1 0 -13.2 0"/>`
+      + `<path d="M${x + 40} ${b - 7}h12.4a6.3 6.6 0 1 0 -1.6 5.2"/>`
+      + `<path d="M${x + 66} ${xh + 2}q-2.2 -2.6 -5 -2.4q-4 .3 -3.8 3.7q.3 3 4.6 3.9q4.6 1 4.4 4.6q-.3 3.6 -4.8 3.6q-3.4 0 -5 -2.6"/>`
+      + `</g>`;
+  };
+  const SEC = `<g stroke="currentColor" stroke-width="2" fill="none"><circle cx="38" cy="45" r="22"/><path d="M16 45h44"/></g><path d="M60 45l10-6v12z" fill="currentColor"/>`;
+  const WORK = `<text x="84" y="${BASE}" font-family="'IBM Plex Sans'" font-weight="600" font-size="26" fill="currentColor">Workshop</text>`;
+  const VX = 210;
+  const DRAWN = [
+    ["capitals", "Architect's capitals", "Single-stroke capitals with the lines run a little past the corners, as on a hand-lettered drawing title", () => lettered("VIBES", VX, { over: 2.2, tilt: [-1.5, 0, 1, -1, 1.5] }).svg],
+    ["guides", "Lettered on its guidelines", "The same hand, with the faint guidelines an architect rules first left showing past the word", () => {
+      const L = lettered("VIBES", VX, { over: 1.2, tilt: [-1, 0, .8, -.8, 1] });
+      return `<g stroke="currentColor" stroke-width=".7" opacity=".45"><path d="M${VX - 8} ${TOP}H${L.end + 12}M${VX - 12} ${BASE}H${L.end + 8}"/></g>` + L.svg; }],
+    ["wave", "Vibes on a wave", "Each letter rides a gentle wave, the word itself vibrating, with the wave drawn once beneath it", () => {
+      const L = lettered("VIBES", VX, { tilt: [-4, 2, -3, 3, -2], lift: i => Math.sin(i * 1.3) * 2.6 });
+      return L.svg + `<path d="M${VX - 2} ${BASE + 9}q6 -4 12 0t12 0t12 0t12 0t12 0t12 0" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/>`; }],
+    ["script", "A relaxed lowercase", "vibes in one easy pen line, lowercase, beside a steady Workshop: the work is exact, the feel is human", () => lower(VX + 2)],
+  ];
+  document.getElementById("drawn").innerHTML = DRAWN.map(([k, n, w, draw]) => `<label class="font"><svg viewBox="0 0 330 90" role="img" aria-label="Workshop typed and Vibes drawn: ${n}">${SEC}${WORK}${draw()}</svg><span class="cap"><input type="radio" name="vibes" value="${k}"><b>${n}</b><span>${w}</span></span></label>`).join("");
+
   // Picks: saved in askdnd when opened there (its Documents), else in this page's claude.ai store.
   const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
   const LABEL = Object.fromEntries(MARKS.map(([k, n]) => [k, n]));
@@ -195,7 +242,8 @@ form.decide .saved.ok { color: var(--green); }
   const FONT_SAID = Object.fromEntries(FONTS.map(f => [f[0], f[1]]));
   const picks = () => [{ name: "favourite", value: fav(), label: fav() ? "Favourite: " + LABEL[fav()] : "" },
     { name: "font", value: one("font"), label: one("font") ? "Section mark's name in " + FONT_SAID[one("font")] : "" },
-    { name: "inner", value: one("inner"), label: one("inner") ? "Inside the circle: " + INNER_SAID[one("inner")] : "" }];
+    { name: "inner", value: one("inner"), label: one("inner") ? "Inside the circle: " + INNER_SAID[one("inner")] : "" },
+    { name: "vibes", value: one("vibes"), label: one("vibes") ? "Vibes drawn: " + (DRAWN.find(d => d[0] === one("vibes")) || [, ""])[1] : "" }];
   const fill = (list, notes) => { (list || []).forEach(p => { if (p.value) document.querySelectorAll(`input[name="${p.name}"]`).forEach(i => { i.checked = i.value === p.value; }); }); form.querySelector("textarea").value = notes || ""; };
   document.querySelector(".wrap").addEventListener("change", () => show("Not saved yet"));
   form.addEventListener("input", () => show("Not saved yet"));
@@ -210,12 +258,12 @@ form.decide .saved.ok { color: var(--green); }
   form.addEventListener("submit", async e => {
     e.preventDefault();
     const list = picks(), notes = form.querySelector("textarea").value.trim();
-    if (!fav() && !one("font") && !one("inner") && !notes) { show("Pick something or describe a version first."); return; }
+    if (!fav() && !one("font") && !one("inner") && !one("vibes") && !notes) { show("Pick something or describe a version first."); return; }
     if (inAskdnd) { save.disabled = true; show("Saving…"); parent.postMessage({ askdnd: "picks-save", picks: list, notes }, "*"); return; }
     if (!db) { show("Open this page on claude.ai or in askdnd, signed in, to save; or tell Claude in chat."); return; }
     save.disabled = true;
     const at = new Date().toISOString();
-    try { await db.collection("answers").doc("verdict").set({ favourite: fav(), font: one("font"), inner: one("inner"), notes, at }); show("Saved " + when(at) + " · Claude reads it when it next checks", true); }
+    try { await db.collection("answers").doc("verdict").set({ favourite: fav(), font: one("font"), inner: one("inner"), vibes: one("vibes"), notes, at }); show("Saved " + when(at) + " · Claude reads it when it next checks", true); }
     catch (err) { show("Couldn't save it. Try again."); }
     save.disabled = false;
   });
@@ -223,7 +271,7 @@ form.decide .saved.ok { color: var(--green); }
   (async () => {
     try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
     if (!db) return;
-    try { const d = await db.collection("answers").doc("verdict").get(); if (!d.exists) return; const a = d.data(); fill([{ name: "favourite", value: a.favourite || "" }, { name: "font", value: a.font || "" }, { name: "inner", value: a.inner || "" }], a.notes); show("Saved " + when(a.at) + " · change anything and Save again", true); } catch (err) { /* nothing saved yet */ }
+    try { const d = await db.collection("answers").doc("verdict").get(); if (!d.exists) return; const a = d.data(); fill([{ name: "favourite", value: a.favourite || "" }, { name: "font", value: a.font || "" }, { name: "inner", value: a.inner || "" }, { name: "vibes", value: a.vibes || "" }], a.notes); show("Saved " + when(a.at) + " · change anything and Save again", true); } catch (err) { /* nothing saved yet */ }
   })();
 
   const buttons = document.querySelectorAll(".switch button");
