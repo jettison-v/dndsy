@@ -93,7 +93,7 @@ ol.steps p { margin: 2px 0 0; }
     <p class="say">Five places, and what travels between them. Blue is WV, which your team runs. Amber, green and violet are the customer's: their product, their GitHub and their Claude.</p>
     <figure>
       <div class="dia">
-        <svg viewBox="0 0 1240 650" role="img" aria-label="Workshop Vibes' architecture. Your team's browser opens WV's pages and signs in with Google, and opens mockups on a separate sandbox address in a sealed frame. Your team's Claude Code sessions call WV's API with a key and read Claude's inbox there, and push branches and pull requests to the customer's GitHub. A product such as askdnd sends notes to WV's API through its in-app package, with a product key; people are sent only as an id and a first name. The customer's GitHub sends webhooks to WV's GitHub App, and receives a signed copy of the Deploys state. WV's scheduler starts runs on the customer's runner, which runs full Claude Code sessions with the customer's own Anthropic key and reports results back with a narrow key. WV's service makes small Claude calls with the company's key.">
+        <svg viewBox="0 0 1240 650" role="img" aria-label="Workshop Vibes' architecture. Your team's browser opens WV's pages and signs in with Google, and opens mockups on a separate sandbox address in a sealed frame. Your team's Claude Code sessions call WV's API with a key and read Claude's inbox there, and push branches and pull requests to the customer's GitHub. A product such as askdnd sends notes to WV's API through its in-app package, with a product key; people are sent only as an id and a first name. The customer's GitHub sends webhooks to WV's GitHub App, and receives a signed copy of the Deploys state. WV's scheduler starts runs on the customer's runner, which runs full Claude Code sessions on a member's Claude subscription and reports results back with a narrow key. WV's service never calls Claude itself.">
           <defs>
             <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
@@ -183,10 +183,10 @@ ol.steps p { margin: 2px 0 0; }
           <!-- Claude -->
           <rect class="box cl" x="1000" y="430" width="220" height="190" rx="12"/>
           <text class="th th-cl" x="1016" y="458">Claude</text>
-          <text class="tm" x="1072" y="458">Anthropic's API</text>
-          <text class="tm" x="1016" y="482">each company's own key</text>
-          <text class="tm" x="1016" y="498">and Anthropic bill,</text>
-          <text class="tm" x="1016" y="514">under a spending limit</text>
+          <text class="tm" x="1072" y="458">Claude Code</text>
+          <text class="tm" x="1016" y="482">on the customer's own</text>
+          <text class="tm" x="1016" y="498">subscription; WV never</text>
+          <text class="tm" x="1016" y="514">calls Claude itself</text>
 
           <!-- arrows: browser -->
           <path class="ar" d="M250 120 H428"/>
@@ -221,12 +221,9 @@ ol.steps p { margin: 2px 0 0; }
           <text class="ta" x="768" y="390">narrow key</text>
 
           <!-- arrows: to Claude -->
-          <path class="ar" d="M810 234 H900 V428"/>
-          <text class="ta" x="908" y="330">small calls,</text>
-          <text class="ta" x="908" y="344">the company's key</text>
           <path class="ar" d="M810 540 H998"/>
           <text class="ta" x="905" y="518" text-anchor="middle">code-reading runs,</text>
-          <text class="ta" x="905" y="532" text-anchor="middle">the customer's own key</text>
+          <text class="ta" x="905" y="532" text-anchor="middle">a member's subscription token</text>
         </svg>
       </div>
       <figcaption>WV's server never reads a customer's code. It only schedules, watches and records; anything that needs the code runs on the customer's own runner and reports back with a key that can do nothing else. Each product still deploys from its own repo to its own Railway, as askdnd does today.</figcaption>
@@ -262,19 +259,30 @@ ol.steps p { margin: 2px 0 0; }
 
   <section aria-labelledby="h-claude">
     <h2 id="h-claude">Where Claude runs and who pays</h2>
-    <p class="say">Small calls run on WV's server. Anything that reads the code is a full Claude Code session on the customer's own runner. Either way, the customer's key pays.</p>
+    <p class="say">WV never calls Claude itself. All of Claude's work runs in Claude Code on the customer's own Claude subscription, the seats they already pay for, so they need no API key and no second Claude bill.</p>
     <div class="tw"><table>
-      <thead><tr><th>Job</th><th>Where it runs</th><th>Whose key</th><th>Rough cost</th></tr></thead>
+      <thead><tr><th>Job</th><th>Where it runs</th><th>Whose Claude</th><th>Extra cost</th></tr></thead>
       <tbody>
-        <tr><td>Sorting a note, titling it, Claude's first take<span class="note">A short call, no code</span></td><td>WV's server</td><td>The company's key, scoped to that product and action</td><td class="amt">about $10 a month per product, together</td></tr>
-        <tr><td>Shaping a product idea or a scope</td><td>WV's server</td><td>The company's key</td><td class="amt">in the $10 above</td></tr>
-        <tr><td>A review of every pull request<span class="note">Reads the code, writes findings back to WV</span></td><td>The customer's runner (GitHub Actions in their repo)</td><td>The customer's own Anthropic key, kept in their repo</td><td class="amt">about $75–250 a month per product</td></tr>
-        <tr><td>The nightly "go over the day" and the weekly phone sweep</td><td>The customer's runner</td><td>The customer's own key</td><td class="amt">smaller than reviews, same bill</td></tr>
+        <tr><td>Sorting a note, titling it, Claude's first take<span class="note">As your sessions do today</span></td><td>The team's Claude Code sessions, listening to WV</td><td>Their subscriptions</td><td class="amt">none beyond their seats</td></tr>
+        <tr><td>Shaping a product idea or a scope</td><td>A Claude Code session during setup</td><td>Their subscriptions</td><td class="amt">none beyond their seats</td></tr>
+        <tr><td>A review of every pull request<span class="note">Reads the code, writes findings back to WV</span></td><td>The customer's runner (GitHub Actions in their repo)</td><td>A member's subscription token, kept in their repo</td><td class="amt">none beyond their seats, within the plan's limits</td></tr>
+        <tr><td>The nightly "go over the day" and the weekly phone sweep</td><td>The customer's runner</td><td>The same token</td><td class="amt">the same</td></tr>
         <tr><td>Your team building with Claude Code</td><td>Your team's Macs</td><td>Your own Claude subscriptions</td><td class="amt">as today</td></tr>
-        <tr><td>The product's own Claude calls<span class="note">Such as askdnd's recap drafting</span></td><td>The product's own server</td><td>The product's key</td><td class="amt">under the product's own limit</td></tr>
+        <tr><td>The product's own Claude calls<span class="note">Such as askdnd's recap drafting</span></td><td>The product's own server</td><td>The product's API key</td><td class="amt">the product's own, under its limit</td></tr>
       </tbody>
     </table></div>
-    <p class="foot"><b>Estimates to check, not quotes.</b> Every Claude cost lands on the customer's Anthropic bill, under the company's spending limit. Your side is hosting WV itself: about $10–100 a month at the start, as worked out on the Pieces page.</p>
+    <p class="foot"><b>To confirm before the first outside customer.</b> Anthropic's docs say Claude Code on GitHub can run on a Pro, Max, Team or Enterprise subscription through a token. They say nothing on a token running a team's shared jobs, and suggest an API key for shared secrets, so we check their terms first. A company that prefers an API key can still use one. If it did, reviews on every pull request would come to about $75–250 a month per product. Your side is hosting WV itself: about $10–100 a month at the start, as worked out on the Pieces page.</p>
+  </section>
+
+  <section aria-labelledby="h-live">
+    <h2 id="h-live">Live testing for every product</h2>
+    <p class="say">Each product is tried for real, the way askdnd's Mac Mini tries it every night. WV gives every product the same pieces; the machines stay the customer's.</p>
+    <ul style="margin:0;padding-left:18px;display:grid;gap:6px;max-width:85ch">
+      <li><b>A live test plan</b> kept in WV: what runs by itself, what needs a person, which test accounts it uses (never their passwords). Claude drafts it at the kickoff.</li>
+      <li><b>Runs on GitHub's own machines</b> for web products: browser tests against their staging or live site, every night, after each deploy and before a risky merge. Nothing to keep running.</li>
+      <li><b>A kit for a machine of their own</b>, for what GitHub can't do: a real signed-in browser on another company's site, an iPhone simulator, hardware. One command sets it up with its own key and schedule. askdnd's Mac Mini becomes the first.</li>
+      <li><b>What WV adds to every run</b>: its result with screenshots, a merge held until its required run passes, a run that never reported shown as missed, failures filed as issues, and the steps only a person can do sent to their For you as checks.</li>
+    </ul>
   </section>
 
   <section aria-labelledby="h-move">
@@ -320,8 +328,8 @@ ol.steps p { margin: 2px 0 0; }
         <p class="where"><b>Where:</b> <a href="https://railway.com/new">railway.com/new</a> › Empty Project. Rename it "workshop-vibes" (Settings, top right). Claude adds the database and the service.</p></div></li>
       <li><div><div class="head-line"><b>A Google sign-in client</b><span class="tag t-grey">By slice 2</span></div>
         <p class="where"><b>Where:</b> <a href="https://console.cloud.google.com/apis/credentials">console.cloud.google.com/apis/credentials</a>. Make a new project "Workshop Vibes" from the project picker at the top, then Create credentials › OAuth client ID › Web application. Claude gives you the addresses to paste in at that point.</p></div></li>
-      <li><div><div class="head-line"><b>An Anthropic API key for your team's company</b><span class="tag t-grey">By slice 3</span></div>
-        <p class="where"><b>Where:</b> <a href="https://console.anthropic.com/settings/keys">console.anthropic.com/settings/keys</a> › Create Key, named "workshop-vibes-team". Don't paste it in chat: Claude runs a command that asks you for it.</p></div></li>
+      <li><div><div class="head-line"><b>A Claude subscription token for your team's runs</b><span class="tag t-grey">By slice 6</span></div>
+        <p class="where"><b>Where:</b> in a terminal on your Mac, run <code>claude setup-token</code> and sign in with your Claude account. Don't paste the token in chat: Claude runs a command that asks you for it and stores it in the repository's secrets.</p></div></li>
       <li><div><div class="head-line"><b>A Sentry project</b><span class="tag t-grey">By slice 6</span></div>
         <p class="where"><b>Where:</b> <a href="https://sentry.io">sentry.io</a> › Projects › Create Project, platform FastAPI, named "workshop-vibes". It catches errors and missed runs.</p></div></li>
       <li><div><div class="head-line"><b>Buy workshop-vibes.com</b><span class="tag t-amber">Before slice 7, sooner holds the name</span></div>
