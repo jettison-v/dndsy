@@ -65,8 +65,9 @@ a { color: var(--blue); }
     <div class="head"><input type="checkbox" aria-label="Done: Google sign-in client"><div class="t"><b>1. A Google sign-in client</b><div>About 5 minutes · lets you sign in to Workshop Vibes</div></div><span class="tag t-now">Now</span></div>
     <div class="body"><ol>
       <li>Open <a href="https://console.cloud.google.com/apis/credentials">console.cloud.google.com/apis/credentials</a>. In the project picker at the top, choose <b>New project</b>, name it <b>Workshop Vibes</b>, press <b>Create</b>, and make sure it's selected.</li>
-      <li>If Google asks for the <b>OAuth consent screen</b> first: choose <b>External</b>, app name <b>Workshop Vibes</b>, your email as support and developer contact, then <b>Save</b> through to the end. Under <b>Audience</b> (or Test users) add your own Google address.</li>
-      <li>Back on Credentials: <b>Create credentials › OAuth client ID</b>, application type <b>Web application</b>, name <b>Workshop Vibes</b>.</li>
+      <li>Google first asks for <b>branding</b> (Google Auth Platform › Project configuration): <b>App Information</b>: app name <b>Workshop Vibes</b>, your email as support email · <b>Audience</b>: <b>External</b> (Internal needs a Google Workspace organization) · <b>Contact Information</b>: your email · <b>Finish</b>: tick the agreement · press <b>Create</b>.</li>
+      <li>In the left menu, <b>Audience</b> › <b>Test users</b> › <b>Add users</b>: add your own Google address. While the app is in testing, only test users can sign in, which is what we want for now.</li>
+      <li>In the left menu, <b>Clients</b> › <b>Create client</b>: application type <b>Web application</b>, name <b>Workshop Vibes</b>.</li>
       <li>Under <b>Authorized redirect URIs</b> press <b>Add URI</b> and paste: <span class="copy"><code>https://workshop-vibes-production.up.railway.app/sign-in/callback</code><button type="button" data-copy>Copy</button></span></li>
       <li>Press <b>Create</b>. Google shows a <b>Client ID</b> and a <b>Client secret</b>: keep that window open.</li>
       <li>Open <a href="https://railway.com/dashboard">railway.com/dashboard</a> › the <b>workshop-vibes</b> project › the <b>workshop-vibes</b> service › <b>Variables</b> › <b>New Variable</b>, and add two:
