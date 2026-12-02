@@ -14,6 +14,7 @@ where each opens from its copy here; `scripts/library.py` writes the roadmap's t
 
 | Page | Link on claude.ai | Here | What it was |
 |---|---|---|---|
+| Workshop Vibes Options | [UvnqemrWHgUFMPK3EFwJ7z](https://claude.ai/artifact/UvnqemrWHgUFMPK3EFwJ7z) | `../mockups/wv-options/index.html` | Brett, Dec 2 (Roadmap item 14): the three ways drawn, the panel's votes, his pick |
 | Workshop Vibes Panel | [DfSkyJJU7BWFtfeDKpwA1Q](https://claude.ai/artifact/DfSkyJJU7BWFtfeDKpwA1Q) | `../mockups/wv-panel/index.html` | Brett, Dec 2 (Roadmap item 14): five views on the three ways |
 | Where Workshop Vibes Lives | [CdYoipyBQud9k123aU2cXh](https://claude.ai/artifact/CdYoipyBQud9k123aU2cXh) | `../mockups/wv-where-things-live/index.html` | Brett, Dec 2 (Roadmap item 14): three ways to serve the same customers, what lives where |
 | Workshop's End State | [QiTNfjzNNgz6qrk94GKRXQ](https://claude.ai/artifact/QiTNfjzNNgz6qrk94GKRXQ) | `../mockups/workshop-end-state/index.html` | Brett, Dec 2 (Roadmap item 14): the split's end goals, eight questions and his additions |

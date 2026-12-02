@@ -1,9 +1,20 @@
 [
  {
+  "title": "Workshop Vibes Options",
+  "kind": "design",
+  "status": "Your pick: option 2, a few friendly customers first",
+  "state": "done",
+  "date": "Dec 2",
+  "what": "Roadmap item 14: the three ways to serve Workshop Vibes' customers drawn side by side (where things live, who runs them), how five simulated evaluators voted, and Brett's pick. Combines Where Workshop Vibes Lives and the Workshop Vibes Panel.",
+  "line": "Three ways, drawn, and your pick",
+  "source": "docs/mockups/wv-options/index.html",
+  "link": "https://claude.ai/artifact/UvnqemrWHgUFMPK3EFwJ7z"
+ },
+ {
   "title": "Workshop Vibes Panel",
   "kind": "design",
-  "status": "For tomorrow's discussion",
-  "state": "waiting",
+  "status": "Folded into Workshop Vibes Options",
+  "state": "earlier",
   "date": "Dec 2",
   "what": "Roadmap item 14: five simulated evaluators (a VC, a serial entrepreneur, small-business, mid-market and enterprise buyers) on the three ways to serve Workshop Vibes' customers: recommendations, agreements and splits.",
   "line": "Five views: self-hosted, hosted by you, or a kit",
@@ -13,8 +24,8 @@
  {
   "title": "Where Workshop Vibes Lives",
   "kind": "design",
-  "status": "For tomorrow's discussion",
-  "state": "waiting",
+  "status": "Folded into Workshop Vibes Options",
+  "state": "earlier",
   "date": "Dec 2",
   "what": "Roadmap item 14: for each way of serving Workshop Vibes' customers (self-hosted, hosted by Brett's team, a method and starter kit), what lives in each place (your servers, theirs, their GitHub, their Claude, mockups and comments, updates, improvement requests, sign-in) and who runs it.",
   "line": "Self-hosted, hosted by you, or a kit: what lives where",
