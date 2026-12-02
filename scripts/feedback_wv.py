@@ -1,0 +1,292 @@
+"""feedback.py once askdnd's Workshop is in Workshop Vibes (Roadmap item 14, step 7): a shim to the workshop-vibes
+plugin's own tool, `wv`, so every command, the hooks in .claude/settings.json and the scheduled tasks keep working
+unchanged while askdnd's own Workshop is read-only.
+
+feedback.py asks askdnd where the Workshop lives (`GET /api/fft/home`, kept 5 minutes in private/fft/home.json). While
+it's askdnd (or moving), feedback.py behaves exactly as before. Once it's "wv", each command runs as `wv …` with
+WV_PRODUCT=askdnd, WV_URL from askdnd's answer, and Brett's claude key for Workshop Vibes (WV_KEY, from the environment
+or .env), with these renames: `--whose brett` and `--to brett` say owner; `mini --area N` is `run done N`; `lane --area`
+reads the lane rules with `wv lanes`, picks as before, then runs `wv lane` (and `wv run wanted` for the Mac Mini's run);
+a Product Area's key becomes its plan's number; `sync` says nothing is in play (Workshop Vibes keeps the pages now);
+`live` does nothing (askdnd posts each deploy itself); `features` reads the repo's list, as always.
+
+Where the tool is: WV_TOOL (the environment or .env), else `wv` on the PATH, else
+~/Code/workshop-vibes/plugin/bin/wv."""
+
+import json
+import os
+import shutil
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+HOME_SECONDS = 300  # (how long askdnd's answer is kept)
+OWNER = {"brett": "owner"}
+
+
+def _dotenv(root: Path, name: str) -> str:
+    if os.getenv(name):
+        return os.environ[name].strip()
+    env = root / ".env"
+    for line in env.read_text().splitlines() if env.exists() else []:
+        if line.startswith(name + "="):
+            return line.split("=", 1)[1].strip().strip('"')
+    return ""
+
+
+def home(base: str, key: str, out: Path, now: float | None = None, timeout: float = 5) -> dict:
+    """Where the Workshop lives ({"home", "wv_url", "product"}), asked of askdnd at most every 5 minutes. An askdnd that
+    can't be reached keeps the last answer; one that doesn't know the question (before step 7) is askdnd."""
+    now = time.time() if now is None else now
+    kept = out / "home.json"
+    try:
+        old = json.loads(kept.read_text())
+    except (OSError, ValueError):
+        old = None
+    if isinstance(old, dict) and old.get("base") == base and now - float(old.get("at", 0)) < HOME_SECONDS:
+        return old
+    req = urllib.request.Request(base.rstrip("/") + "/api/fft/home", headers={"X-Fft-Key": key, "Accept": "application/json",
+                                                                              "User-Agent": "askdnd-feedback-script"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            got = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            return old if isinstance(old, dict) else {"home": "askdnd"}
+        got = {"home": "askdnd"}
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return old if isinstance(old, dict) else {"home": "askdnd"}
+    got = {"home": got.get("home") or "askdnd", "wv_url": got.get("wv_url") or "", "product": got.get("product") or "askdnd",
+           "base": base, "at": now}
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        kept.write_text(json.dumps(got))
+    except OSError:
+        pass
+    return got
+
+
+def tool(root: Path) -> str | None:
+    """The plugin's `wv`: WV_TOOL, else on the PATH, else the Workshop Vibes checkout beside this one."""
+    named = _dotenv(root, "WV_TOOL")
+    if named:
+        return named
+    found = shutil.which("wv")
+    if found:
+        return found
+    beside = Path.home() / "Code" / "workshop-vibes" / "plugin" / "bin" / "wv"
+    return str(beside) if beside.exists() else None
+
+
+def env_for(where: dict, root: Path) -> dict:
+    """The tool's settings: Workshop Vibes' address and askdnd's slug as askdnd says, and Brett's claude key (WV_KEY)."""
+    env = dict(os.environ)
+    env["WV_PRODUCT"] = where.get("product") or "askdnd"
+    if where.get("wv_url") and not os.getenv("WV_URL"):
+        env["WV_URL"] = where["wv_url"]
+    got = _dotenv(root, "WV_KEY")
+    if got:
+        env["WV_KEY"] = got
+    return env
+
+
+def _listener(listener: str) -> list[str]:
+    tail = listener.removeprefix("area-")
+    return ["--listener", listener] + (["--area", tail] if listener.startswith("area-") and tail.isdigit() else [])
+
+
+def _opt(flag: str, v) -> list[str]:
+    return [] if v in (None, "", 0, False) else [flag] if v is True else [flag, str(v)]
+
+
+def _many(flag: str, vs) -> list[str]:
+    return [x for v in vs or [] for x in (flag, str(v))]
+
+
+def argv(a, area_number) -> list[str] | str:
+    """The `wv` command for one parsed feedback.py command, or the words to say instead (nothing to run).
+    `area_number(ident)` turns a plan's id or a Product Area's key into its plan's number."""
+    c = a.cmd
+    if c == "inbox":
+        return ["inbox", *_opt("--peek", a.peek), *_listener(a.listener)]
+    if c == "wait":
+        return ["wait", *_listener(a.listener), "--hours", str(a.hours), "--every", str(a.every)]
+    if c in ("next", "notes", "areas", "available"):
+        return [c]
+    if c == "claim":
+        return ["claim", *_opt("--area", a.area), *_opt("--release", a.release), "--listener", a.listener]
+    if c == "pulls":
+        return ["pulls", *_opt("--all", a.all)]
+    if c == "gaps":
+        return ["gaps", *_opt("--hook", a.hook)]
+    if c == "note":
+        page = []
+        if a.page:
+            folder = Path("private") / "fft" / "notes" / str(a.id)
+            folder.mkdir(parents=True, exist_ok=True)
+            page = ["--page", str(folder / "page.html")]
+        return ["note", str(a.id), *page, *_opt("--answer", a.answer), *_opt("--ask", a.ask)]
+    if c == "issues":
+        return ["issues", *_opt("--state", a.state), *_opt("--area", a.area), *_opt("--feature", a.feature)]
+    if c == "issue":
+        return ["issue", str(a.id), *([a.do] if a.do else []), *a.words, *_opt("--area", a.area), *_opt("--feature", a.feature),
+                *_opt("--kind", a.kind), *_opt("--source", a.source), *_opt("--same-as", a.same_as), "--to", OWNER.get(a.to, a.to),
+                *_many("--part", a.part), *_many("--part-feature", a.part_feature)]
+    if c == "sort":
+        return ["sort", str(a.id), *_opt("--title", a.title), *_opt("--feature", a.feature), *_opt("--kind", a.kind),
+                *_opt("--tell", a.tell), "--to", OWNER.get(a.to, a.to), *_opt("--pr", a.pr)]
+    if c == "checks":
+        return ["checks", *_opt("--area", a.area)]
+    if c == "check":
+        return ["check", str(a.id), *([a.do] if a.do else []), *a.words, *_many("--step", a.step), *_opt("--expect", a.expect),
+                *_opt("--path", a.path), *_opt("--why", a.why), *_opt("--before", a.before), *_opt("--now", a.now),
+                *_opt("--people", a.people), *_opt("--area", a.area), *_many("--issue", a.issue), *_many("--device", a.device),
+                *(["--minutes", str(a.minutes)] if a.minutes != 2 else []), *_opt("--makes", a.makes), *_opt("--tried", a.tried),
+                *_opt("--pr", a.pr), *(["--context", f"character={a.as_character}"] if a.as_character else [])]
+    if c == "ask":
+        return ["ask", a.about, str(a.about_id), a.text, *_many("--choice", a.choice), *_opt("--mine", a.mine), *_opt("--doc", a.doc)]
+    if c == "review":
+        return ["review", *a.words, *_many("--input", a.input), *_opt("--file", a.file), *_opt("--result", a.json),
+                *_opt("--cadence", a.cadence), *_opt("--schedule", a.schedule), *_opt("--session", a.session)]
+    if c == "question":
+        return ["question", str(a.id), a.do, a.why]
+    if c == "questions":
+        return ["questions", *_opt("--all", a.all)]
+    if c == "area":
+        n = str(a.id) if a.do == "new" else str(area_number(a.id))
+        return ["area", a.do, n, *a.words, "--owner", a.owner]
+    if c == "item":
+        if a.next is not None:
+            return ["item", str(a.title_or_id), "--next", a.next, *_opt("--whose", OWNER.get(a.whose, a.whose))]
+        return ["item", a.title_or_id, "--section", a.section, *_opt("--standing", a.standing)]
+    if c == "mini":
+        return ["run", "done", str(area_number(a.area)), *a.words]
+    if c == "tidy":
+        return ["tidy", str(a.run), a.do, a.kind, a.ref, *a.why, *_opt("--into", a.into), *_opt("--section", a.section)]
+    if c == "incident":
+        return ["incident", str(area_number(a.area)), *(a.words or ["it broke at the table"])]
+    if c == "local":
+        return ["local", a.title, *_opt("--area", area_number(a.area) if a.area else None), *_many("--changed", a.changed),
+                *_opt("--look", a.look), "--path", a.path, *_opt("--pr", a.pr)]
+    if c == "job":
+        return ["job", a.key, a.result, *a.words]
+    if c == "freeze":
+        return ["freeze", *_opt("--check", a.check)]
+    if c == "deploy":
+        return ["deploy", a.commit, *_many("--pr", a.pr), *_opt("--rollback", a.rollback)]
+    if c == "roadmap":
+        return ["roadmap", *([str(a.id)] if a.id is not None else []), *([a.do] if a.do else []), *a.words, *_opt("--history", a.history),
+                *_opt("--what", a.what), *_many("--in", a.inside), *_many("--not", a.not_now), *_many("--question", a.question),
+                *_opt("--changed", a.changed), *_opt("--version", a.version), *_opt("--whose", OWNER.get(a.whose, a.whose)),
+                *_opt("--undo", a.undo), *_opt("--said", a.words_opt), *(["--section", a.section] if a.id == "new" else []),
+                *_opt("--title", a.title), *_opt("--why", a.why), *_opt("--why-from", a.why_from), *_opt("--size", a.size),
+                *_opt("--status", a.status), *(["--result", a.result] if a.result is not None else []), *_many("--suggest", a.suggest),
+                *_opt("--where", a.where)]
+    if c == "ideas":
+        return ["ideas", *([str(a.id)] if a.id else []), *([a.do] if a.do else [])]
+    if c == "chat":
+        return ["chat", *[str(x) for x in (a.do, a.id, a.as_, a.thing) if x]]
+    if c == "usage":
+        return ["usage", *([a.do] if a.do else []), *_opt("--five", a.five), *_opt("--week", a.week), *_opt("--extra", a.extra),
+                *_opt("--extra-limit", a.extra_limit), *_opt("--five-resets", a.five_resets), *_opt("--week-resets", a.week_resets),
+                "--listener", a.listener]
+    if c == "page":
+        return ["page", a.do, a.path]
+    if c == "sync":
+        return "Nothing in play: Workshop Vibes keeps the pages and their comments now."
+    if c == "live":
+        return "Nothing to do: askdnd posts each deploy to Workshop Vibes itself (app/fft/wv.py deploy_live)."
+    raise SystemExit(f"feedback.py {c} has no Workshop Vibes command: use wv directly.")
+
+
+class Wv:
+    """Runs the tool: `run` (its output to this terminal, its exit code) and `json` (its --json answer)."""
+
+    def __init__(self, path: str, env: dict):
+        self.path, self.env = path, env
+
+    def run(self, args: list[str]) -> int:
+        return subprocess.run([self.path, *args], env=self.env, check=False).returncode
+
+    def json(self, args: list[str]) -> dict:
+        got = subprocess.run([self.path, *args, "--json"], env=self.env, capture_output=True, text=True, check=False)
+        if got.returncode:
+            raise SystemExit(got.stderr.strip() or f"wv {' '.join(args)} failed")
+        return json.loads(got.stdout or "{}")
+
+
+def area_numbers(w: Wv):
+    """A plan's number from its number or a Product Area's key (read once from `wv areas`)."""
+    cache: dict = {}
+
+    def number(ident) -> int:
+        ident = str(ident)
+        if ident.isdigit():
+            return int(ident)
+        if "areas" not in cache:
+            cache["areas"] = {x.get("key"): x["number"] for it in w.json(["areas"]).get("items", []) for x in it.get("areas", []) if x.get("key")}
+        if ident not in cache["areas"]:
+            raise SystemExit(f"No plan for “{ident}” yet: it's made when an issue first gets one of its Features.")
+        return cache["areas"][ident]
+
+    return number
+
+
+def wv_rules(w: Wv) -> list[dict]:
+    """Workshop Vibes' lane rules in askdnd's shape (its `run` is askdnd's `mini`), for app/fft/lanes.py to pick with."""
+    return [r | {"mini": bool(r.get("run"))} for r in w.json(["lanes"]).get("rules", [])]
+
+
+def set_lane(w: Wv, lanes, number: int, files: list[str], read, to: str = "", why_to: str = "") -> None:
+    """The lane a change takes, picked from Workshop Vibes' rules, set on its plan there (up only: Workshop Vibes keeps
+    that), and the live run asked for when a rule wants the Mac Mini's."""
+    kept = wv_rules(w)
+    picked, why = lanes.pick(files, read=read, rules=kept)
+    if to and lanes.higher(to, picked):
+        picked, why = to, why_to or f"Claude moved it up from {picked}: {why}"
+    print(f"{picked}: {why}")
+    if picked in lanes.RAISES:
+        w.run(["lane", str(number), picked, why])
+    found = lanes.hits(files, read, kept)
+    if lanes.mini(found):
+        what = "; ".join(f"{r['name']}: {', '.join(got[:3])}" for r, got in found if r.get("mini"))
+        w.run(["run", "wanted", str(number), what])
+        print(f"  The live run is owed before it merges ({what}): run Part 1 of docs/live-test-plan.md, then feedback.py mini --area {number} \"what it showed\"")
+
+
+def run(a, where: dict, root: Path, branch_files, pr_files) -> int:
+    """One feedback.py command, through `wv`: its exit code. `branch_files(a)` and `pr_files(pr)` are feedback.py's
+    (files, read) of this branch's change and of a pull request's."""
+    hook = (a.cmd == "chat" and a.do == "said") or (a.cmd == "gaps" and a.hook)
+    path = tool(root)
+    if path is None:
+        if hook:
+            return 0  # (a hook never stops Brett's message or the turn)
+        raise SystemExit("askdnd's Workshop is in Workshop Vibes, and its wv tool isn't here: set WV_TOOL in .env (the plugin's bin/wv).")
+    w = Wv(path, env_for(where, root))
+    if a.cmd == "lane":
+        from app.fft import lanes
+
+        files, read = branch_files(a)
+        if a.area:
+            set_lane(w, lanes, area_numbers(w)(a.area), files, read, a.to or "", a.why)
+        else:
+            picked, why = lanes.pick(files, read=read, rules=wv_rules(w))
+            print(f"{picked}: {why}")
+        return 0
+    got = argv(a, area_numbers(w))
+    if isinstance(got, str):
+        print(got)
+        return 0
+    code = w.run(got)
+    pr = (a.words[0] if a.cmd == "issue" and a.do == "pr" and a.words else a.pr if a.cmd == "sort" else "")
+    if code == 0 and pr:  # (a fix never goes without its lane: attaching its pull request picks one, Brett, Nov 19)
+        from app.fft import lanes
+
+        number = w.json(["issue", str(a.id)]).get("area")
+        files, read = pr_files(pr)
+        if number and files:
+            set_lane(w, lanes, int(number), files, read)
+    return 0 if hook else code

@@ -104,6 +104,18 @@ def call(base: str, path: str, body: dict | None = None, raw: bool = False, time
     return data if raw else json.loads(data)
 
 
+def _home(base: str) -> dict:
+    """Where askdnd's Workshop lives (askdnd, moving or wv), asked of askdnd at most every 5 minutes (scripts/feedback_wv.py)."""
+    sys.path.insert(0, str(ROOT))
+    from scripts import feedback_wv
+
+    try:
+        k = key()
+    except SystemExit:
+        return {"home": "askdnd"}  # (no key: the command itself says so)
+    return feedback_wv.home(base, k, OUT)
+
+
 def _quote(t: dict) -> str:
     return f"{t['by']}: «{t['quoted']}»"
 
@@ -342,23 +354,39 @@ def _want_mini(a, lanes, area_id: int, files: list[str], read, kept: list[dict])
         print(f"  Mac Mini run needed before it merges ({what}), but askdnd couldn't keep it: {e}")
 
 
-def lane_from_pr(a, area_id: int, pr: str) -> None:
-    """The plan's lane from the files its pull request touches (app/fft/lanes.py), only ever up."""
+def _pr_files(pr: str):
+    """(the files a pull request touches, a function giving each one's added lines)."""
     import subprocess
 
-    sys.path.insert(0, str(ROOT))
-    from app.fft import lanes
-
     files = subprocess.run(["gh", "pr", "view", pr, "--json", "files", "-q", ".files[].path"], cwd=ROOT, capture_output=True, text=True).stdout.split()
-    if not files:
-        print("  Lane: couldn't read the pull request's files; set it with feedback.py lane --area " + str(area_id))
-        return
-    diff = subprocess.run(["gh", "pr", "diff", pr], cwd=ROOT, capture_output=True, text=True).stdout
+    diff = subprocess.run(["gh", "pr", "diff", pr], cwd=ROOT, capture_output=True, text=True).stdout if files else ""
     parts = {}
     for chunk in diff.split("diff --git a/")[1:]:
         parts[chunk.split(" ", 1)[0]] = "\n".join(x[1:] for x in chunk.splitlines() if x.startswith("+"))
+    return files, lambda f: parts.get(f, "")
+
+
+def _branch_files(a):
+    """(the files this branch's change touches against --base-ref, uncommitted and new ones too; a function reading each)."""
+    import subprocess
+
+    subprocess.run(["git", "fetch", "-q", "origin"], cwd=ROOT, check=False)
+    files = subprocess.run(["git", "diff", "--name-only", f"{a.base_ref}...HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    files += subprocess.run(["git", "diff", "--name-only", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    files += subprocess.run(["git", "ls-files", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    return sorted(set(files)), lambda f: (ROOT / f).read_text() if (ROOT / f).exists() else ""
+
+
+def lane_from_pr(a, area_id: int, pr: str) -> None:
+    """The plan's lane from the files its pull request touches (app/fft/lanes.py), only ever up."""
+    sys.path.insert(0, str(ROOT))
+    from app.fft import lanes
+
+    files, read = _pr_files(pr)
+    if not files:
+        print("  Lane: couldn't read the pull request's files; set it with feedback.py lane --area " + str(area_id))
+        return
     kept = _lane_rules(a, lanes)
-    read = lambda f: parts.get(f, "")
     picked, why = lanes.pick(files, read=read, rules=kept)
     _want_mini(a, lanes, area_id, files, read, kept)
     now = next((x.get("lane", "") for it in call(a.base, "/areas")["items"] for x in it["areas"] if x["id"] == area_id), "")
@@ -490,18 +518,11 @@ def _area_id(a, ident: str) -> int:
 def lane(a) -> None:
     """The lane this branch's change takes (app/fft/lanes.py on the files it touches against origin/main), set on its
     plan: up only (Claude never moves a plan down a lane; Brett does). --to sets one higher by hand, with --why."""
-    import subprocess
-
     sys.path.insert(0, str(ROOT))
     from app.fft import lanes
 
-    subprocess.run(["git", "fetch", "-q", "origin"], cwd=ROOT, check=False)
-    files = subprocess.run(["git", "diff", "--name-only", f"{a.base_ref}...HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.split()
-    files += subprocess.run(["git", "diff", "--name-only", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.split()
-    files += subprocess.run(["git", "ls-files", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.split()
-    files = sorted(set(files))
+    files, read = _branch_files(a)
     kept = _lane_rules(a, lanes)
-    read = lambda f: (ROOT / f).read_text() if (ROOT / f).exists() else ""
     picked, why = lanes.pick(files, read=read, rules=kept)
     if a.to and lanes.higher(a.to, picked):  # (only ever up from what the rules picked)
         picked, why = a.to, a.why or f"Claude moved it up from {picked}: {why}"
@@ -1164,6 +1185,12 @@ def main() -> None:
         p.error(f"{a.cmd} {a.id}: one of {', '.join(known[a.cmd])}")
     if a.cmd == "item":
         a.next = a.step if a.next == "next" else None
+    if a.cmd != "features":  # (the repo's own list, wherever the Workshop lives)
+        where = _home(a.base)
+        if where.get("home") == "wv":  # (askdnd's Workshop is in Workshop Vibes: its wv tool does each command; step 7)
+            from scripts import feedback_wv
+
+            sys.exit(feedback_wv.run(a, where, ROOT, _branch_files, _pr_files))
     {"inbox": inbox, "wait": wait, "next": next_, "gaps": gaps, "notes": notes, "note": note, "issues": issues, "issue": issue, "checks": checks,
      "check": check, "ask": ask, "question": question, "questions": questions, "features": features, "areas": areas, "area": area, "item": item, "deploy": deploy, "live": live,
      "lane": lane, "mini": mini, "tidy": tidy, "incident": incident, "freeze": freeze, "job": job, "sort": sort, "roadmap": roadmap, "ideas": ideas, "available": available, "local": local, "pulls": pulls, "claim": claim, "usage": usage, "page": page, "sync": sync, "chat": chat, "review": review}[a.cmd](a)
