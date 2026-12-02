@@ -115,6 +115,17 @@ input { font: 13.5px "IBM Plex Sans"; width: 100%; color: var(--ink); }
 .verdict { margin-top: 16px; display: grid; gap: 6px; max-width: 92ch; }
 .verdict p { margin: 0; }
 
+/* A touch of rounding on all three (Brett, Dec 2): 4px on containers, 3px on buttons, fields and tags, 2px on the status square */
+:is(.t1,.t2,.t3) :is(.box,.hl,.card,.bar,.tile) { border-radius: 4px; }
+:is(.t1,.t2,.t3) :is(.btn,input) { border-radius: 3px; }
+.t1 .st::before { border-radius: 2px; }
+.t2 .st { border-radius: 3px; }
+.t2 .msg:first-child { border-radius: 4px 4px 0 0; } .t2 .msg:last-child { border-radius: 0 0 4px 4px; }
+.t2 .tabs > span:first-child { border-radius: 3px 0 0 3px; } .t2 .tabs > span:last-child { border-radius: 0 3px 3px 0; }
+.t3 .msg { border-radius: 4px; } .t3 .tabs > span:first-child { border-radius: 3px 0 0 3px; } .t3 .tabs > span:last-child { border-radius: 0 3px 3px 0; }
+.t1 .hl { border-radius: 0 0 4px 4px; } .t1 .box, .t1 .bar, .t1 .tile { border-radius: 0; }
+.t1 input { border-radius: 0; }
+
 /* Picking: each cell is a choice for its piece */
 .pick { display: block; position: relative; cursor: pointer; padding: 28px 8px 8px; border: 2px solid transparent; }
 .pick:hover { border-color: var(--line); }
@@ -142,8 +153,8 @@ form.decide .saved.ok { color: var(--green); }
 <div class="wrap">
   <div class="top"><h1>The three treatments, piece by piece</h1>
     <span class="switch" role="group" aria-label="Light or dark"><button type="button" data-t="light" aria-pressed="true">Light</button><button type="button" data-t="dark" aria-pressed="false">Dark</button></span></div>
-  <p class="lede">Every piece of Workshop's design system as it is today, then in each of round 2's treatments. Click the one you like in each row; the bar at the bottom says whether your picks are one treatment or a mix to merge, and saves them. In 1 Ruled, what needs you now keeps a faint fill (your ask), so the one thing that must stand out still does. The same type, blue and words everywhere; only grouping and emphasis change.</p>
-  <div class="heads"><div><b>Today</b><span>soft, tinted, rounded</span></div><div><b>1 · Ruled</b><span>lines group; what needs you is filled</span></div><div><b>2 · Framed</b><span>square frames, no fills</span></div><div><b>3 · Layered</b><span>flat grey surfaces, no borders</span></div></div>
+  <p class="lede">Every piece of Workshop's design system as it is today, then in each of round 2's treatments, now with a touch of rounding (4px on containers, 3px on buttons, fields and tags). Click the one you like in each row; the bar at the bottom says whether your picks are one treatment or a mix to merge, and saves them. In 1 Ruled, what needs you now keeps a faint fill (your ask), so the one thing that must stand out still does. The same type, blue and words everywhere; only grouping and emphasis change.</p>
+  <div class="heads"><div><b>Today</b><span>soft, tinted, rounded</span></div><div><b>1 · Ruled</b><span>lines group; what needs you is filled</span></div><div><b>2 · Framed</b><span>thin frames, no fills</span></div><div><b>3 · Layered</b><span>flat grey surfaces, no borders</span></div></div>
   <div id="pieces"></div>
   <section class="verdict" aria-label="What to weigh">
     <p><b>What to weigh.</b> Ruled is the quietest but, as you saw, grouping gets harder to read when pages are long. Framed keeps today's clear containers with square corners and no tints, the smallest step from today. Layered groups by surface like today, without borders or pills, and is how IBM's own products stay clear at length; it needs the greys tuned well in both modes.</p>
