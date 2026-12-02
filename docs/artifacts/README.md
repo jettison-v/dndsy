@@ -15,6 +15,7 @@ where each opens from its copy here; `scripts/library.py` writes the roadmap's t
 | Page | Link on claude.ai | Here | What it was |
 |---|---|---|---|
 | Workshop Vibes Pieces | [4gs1WL5W9ASk6uugGsPS4w](https://claude.ai/artifact/4gs1WL5W9ASk6uugGsPS4w) | `../mockups/wv-pieces/index.html` | Brett, Dec 2 (Roadmap item 14): where each piece lives, the setup pages |
+| Workshop Vibes Design System | [1GL6jifsqT5XJPZeNULQT1](https://claude.ai/artifact/1GL6jifsqT5XJPZeNULQT1) | `../mockups/wv-system/index.html` | Brett, Dec 2 (Roadmap item 14): the blended design system from his picks |
 | Workshop Vibes Ruled | [KtmjrFEggDP5yTTfQFJcDW](https://claude.ai/artifact/KtmjrFEggDP5yTTfQFJcDW) | `../mockups/wv-ruled/index.html` | Brett, Dec 2 (Roadmap item 14): today vs ruled, piece by piece |
 | Workshop Vibes Market | [KjKLNmry995taMvmDiZuib](https://claude.ai/artifact/KjKLNmry995taMvmDiZuib) | `../mockups/wv-market/index.html` | Brett, Dec 2 (Roadmap item 14): the competitive scan |
 | Workshop Vibes Look | [2Du3ucfxXPsZphfdgHfNuT](https://claude.ai/artifact/2Du3ucfxXPsZphfdgHfNuT) | `../mockups/wv-look/index.html` | Brett, Dec 2 (Roadmap item 14): four colour and font directions |
