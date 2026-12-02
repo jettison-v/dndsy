@@ -15,6 +15,7 @@ where each opens from its copy here; `scripts/library.py` writes the roadmap's t
 | Page | Link on claude.ai | Here | What it was |
 |---|---|---|---|
 | Workshop Vibes Pieces | [4gs1WL5W9ASk6uugGsPS4w](https://claude.ai/artifact/4gs1WL5W9ASk6uugGsPS4w) | `../mockups/wv-pieces/index.html` | Brett, Dec 2 (Roadmap item 14): where each piece lives, the setup pages |
+| Workshop Vibes Look | [2Du3ucfxXPsZphfdgHfNuT](https://claude.ai/artifact/2Du3ucfxXPsZphfdgHfNuT) | `../mockups/wv-look/index.html` | Brett, Dec 2 (Roadmap item 14): four colour and font directions |
 | Your Setup Steps | [M29zmuEefqpsxH7W8xhg1L](https://claude.ai/artifact/M29zmuEefqpsxH7W8xhg1L) | `../mockups/wv-your-steps/index.html` | Brett, Dec 2 (Roadmap item 14): every manual step, kept current |
 | Workshop Vibes Data | [UVYs1igYDEvJDm5U2rm2cn](https://claude.ai/artifact/UVYs1igYDEvJDm5U2rm2cn) | `../mockups/wv-data/index.html` | Brett, Dec 2 (Roadmap item 14, step 1): the data choices costly to change later |
 | Workshop Vibes Architecture | [4FYYLh5TTEUReKmqnTcGAL](https://claude.ai/artifact/4FYYLh5TTEUReKmqnTcGAL) | `../mockups/wv-architecture/index.html` | Brett, Dec 2 (Roadmap item 14): how it is built, the build order, setup steps |

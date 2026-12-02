@@ -1,5 +1,16 @@
 [
  {
+  "title": "Workshop Vibes Look",
+  "kind": "design",
+  "status": "Waiting for your pick",
+  "state": "waiting",
+  "date": "Dec 2",
+  "what": "Roadmap item 14: four clean colour and font directions for Workshop Vibes' own pages, each in the spirit of a trusted builder brand (Linear, Vercel, Stripe, Notion), painted onto the same real screen in light and dark; Claude suggests A.",
+  "line": "Four looks for Workshop Vibes, light and dark",
+  "source": "docs/mockups/wv-look/index.html",
+  "link": "https://claude.ai/artifact/2Du3ucfxXPsZphfdgHfNuT"
+ },
+ {
   "title": "Your Setup Steps",
   "kind": "guide",
   "status": "Kept current",

@@ -1,0 +1,141 @@
+<title>Workshop Vibes Look</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500&family=Instrument+Sans:wght@400;500;600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: four directions for Workshop Vibes' own look, each drawn on the same real screen
+   IDEA a swatch book: every direction is the same For you and Roadmap piece, so only the look differs
+   PICTURE four live specimens of the real UI (menu bar, status bar, a For you table, a Roadmap item head)
+   COLOUR the page itself stays neutral grey so the four can be judged side by side
+   TYPE system UI for the page; each specimen carries its own face
+   LAYOUT laptop: two specimens per row, a light/dark switch on each; phone: one column */
+:root { --bg: #f4f4f5; --ink: #18181b; --muted: #63636b; --line: #dedee2; --card: #fff; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #111113; --ink: #ececef; --muted: #9b9ba3; --line: #2b2b30; --card: #18181b; color-scheme: dark; } }
+:root[data-theme="dark"] { --bg: #111113; --ink: #ececef; --muted: #9b9ba3; --line: #2b2b30; --card: #18181b; color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 24px; }
+h1 { margin: 0; font-size: 28px; letter-spacing: -.01em; }
+.lede { margin: 6px 0 0; color: var(--muted); max-width: 78ch; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); gap: 20px; }
+.dir { border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; display: grid; }
+.dir-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.dir-head b { font-size: 17px; }
+.dir-head .from { color: var(--muted); font-size: 13px; }
+.dir-head .rec { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #16a34a22; color: #15803d; }
+.switch { margin-left: auto; display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.switch button { font: 500 12px system-ui, sans-serif; padding: 4px 10px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.switch button[aria-pressed="true"] { background: var(--ink); color: var(--card); }
+.why { padding: 12px 16px 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; font-size: 14px; }
+.why p { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.chip i { width: 14px; height: 14px; border-radius: 4px; border: 1px solid #0002; display: inline-block; }
+
+/* The specimen: Workshop Vibes' own pieces, painted only by the tokens below */
+.spec { --r: 8px; background: var(--s-bg); color: var(--s-ink); font-family: var(--s-font); padding: 0 0 16px; }
+.s-menu { display: flex; align-items: center; gap: 18px; padding: 10px 16px; border-bottom: 1px solid var(--s-line); font-size: 13.5px; overflow-x: auto; }
+.s-menu .brand { font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
+.s-menu a { color: var(--s-muted); text-decoration: none; white-space: nowrap; padding: 4px 0; border-bottom: 2px solid transparent; }
+.s-menu a.on { color: var(--s-ink); border-bottom-color: var(--s-accent); }
+.s-menu .count { font-size: 11px; font-weight: 600; background: var(--s-accent); color: var(--s-on-accent); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
+.s-body { padding: 16px 16px 0; display: grid; gap: 12px; }
+.s-h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.015em; }
+.s-sub { margin: -6px 0 0; color: var(--s-muted); font-size: 13.5px; }
+.s-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border: 1px solid var(--s-line); border-radius: var(--r); background: var(--s-surface); font-size: 13px; }
+.s-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--s-good); box-shadow: 0 0 0 3px var(--s-good-soft); }
+.s-pill { margin-left: auto; display: inline-flex; gap: 6px; }
+.s-pill span { border: 1px solid var(--s-line); border-radius: 999px; padding: 1px 9px; color: var(--s-muted); white-space: nowrap; }
+.s-pill b { color: var(--s-ink); font-weight: 600; }
+.s-table { border: 1px solid var(--s-line); border-radius: var(--r); background: var(--s-surface); overflow: hidden; }
+.s-thead { padding: 8px 12px; font-size: 13px; border-bottom: 1px solid var(--s-line); display: flex; gap: 10px; align-items: baseline; }
+.s-thead b { font-size: 14px; }
+.s-thead span { color: var(--s-muted); font-size: 12px; }
+.s-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--s-line-soft); font-size: 13.5px; }
+.s-row:first-of-type { border-top: 0; }
+.s-num { font-family: var(--s-mono); font-size: 12px; color: var(--s-muted); }
+.s-tag { font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.t-warn { background: var(--s-warn-soft); color: var(--s-warn); } .t-acc { background: var(--s-accent-soft); color: var(--s-accent-ink); } .t-good { background: var(--s-good-soft); color: var(--s-good); }
+.s-item { border: 1px solid var(--s-line); border-radius: var(--r); background: var(--s-surface); padding: 12px; display: grid; gap: 8px; }
+.s-item .crumb { font-size: 12px; color: var(--s-muted); }
+.s-item h3 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+.s-item h3 small { font-family: var(--s-mono); font-size: 12px; color: var(--s-muted); font-weight: 500; margin-right: 6px; }
+.s-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-btn { font: 600 13px var(--s-font); border-radius: calc(var(--r) - 2px); padding: 6px 12px; border: 1px solid var(--s-line); background: var(--s-surface); color: var(--s-ink); }
+.s-btn.primary { background: var(--s-accent); border-color: var(--s-accent); color: var(--s-on-accent); }
+.picks { border: 1px solid var(--line); border-radius: 14px; background: var(--card); padding: 16px; display: grid; gap: 10px; }
+.picks label { display: flex; gap: 8px; align-items: baseline; }
+.picks textarea { width: 100%; min-height: 70px; font: 15px/1.4 system-ui, sans-serif; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.note { color: var(--muted); font-size: 13px; margin: 0; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>A look of its own for Workshop Vibes</h1>
+    <p class="lede">Four clean directions, each drawn from a brand that builders already trust, painted onto the same real pieces of Workshop Vibes: the menu bar, the status bar, a For you table and a Roadmap item. Flip each between light and dark. Only Workshop Vibes' own pages take this look; a product's pieces and mockups keep the product's.</p>
+  </header>
+
+  <div class="grid" id="dirs"></div>
+
+  <section class="picks" aria-labelledby="h-picks">
+    <b id="h-picks">Your pick</b>
+    <p class="note">Tell Claude in chat which direction (or a mix, like A's colours with B's font), and whether Workshop Vibes opens in light or dark by default. Nothing here is saved.</p>
+    <div id="pick-list"></div>
+  </section>
+</div>
+
+<script>
+{
+  const DIRS = [
+    { key: "A", name: "Calm indigo", from: "In the spirit of Linear", rec: true,
+      font: "Inter, system-ui, sans-serif", mono: "'Geist Mono', ui-monospace, monospace", fontName: "Inter",
+      why: "Linear is what most builders picture when they think of a tool for issues and roadmaps: quiet greys, one confident indigo, Inter everywhere. It reads as serious software without shouting, and it holds up for hours of daily use. My pick: it fits what Workshop Vibes is, and it stays out of the way of each product's own look.",
+      light: { bg: "#fbfbfc", surface: "#ffffff", ink: "#1b1c1f", muted: "#6b6f76", line: "#e4e5e9", lineSoft: "#eff0f2", accent: "#5e6ad2", accentInk: "#4c55b8", accentSoft: "#5e6ad21f", onAccent: "#ffffff", good: "#2f9e6b", goodSoft: "#2f9e6b1f", warn: "#b7791f", warnSoft: "#f2b33d29" },
+      dark: { bg: "#0f1011", surface: "#17181a", ink: "#f2f2f3", muted: "#8a8f98", line: "#26272b", lineSoft: "#1e1f22", accent: "#6e79d6", accentInk: "#a5acf0", accentSoft: "#6e79d629", onAccent: "#ffffff", good: "#4cb782", goodSoft: "#4cb78226", warn: "#f2b33d", warnSoft: "#f2b33d26" } },
+    { key: "B", name: "Black and white, sharp", from: "In the spirit of Vercel",
+      font: "Geist, system-ui, sans-serif", mono: "'Geist Mono', ui-monospace, monospace", fontName: "Geist",
+      why: "Vercel's look is almost all black and white with crisp hairlines and its own font, Geist, with a single blue for links and focus. The most minimal of the four and the most 'developer'; it can feel cold for people who aren't engineers.",
+      light: { bg: "#ffffff", surface: "#ffffff", ink: "#0a0a0a", muted: "#666666", line: "#eaeaea", lineSoft: "#f2f2f2", accent: "#0a0a0a", accentInk: "#0070f3", accentSoft: "#0070f31a", onAccent: "#ffffff", good: "#0c8a4f", goodSoft: "#0c8a4f1a", warn: "#a35200", warnSoft: "#f5a6231f" },
+      dark: { bg: "#000000", surface: "#0a0a0a", ink: "#ededed", muted: "#a1a1a1", line: "#262626", lineSoft: "#1a1a1a", accent: "#ededed", accentInk: "#52a8ff", accentSoft: "#52a8ff1f", onAccent: "#0a0a0a", good: "#3ecf8e", goodSoft: "#3ecf8e1f", warn: "#f5a623", warnSoft: "#f5a6231f" } },
+    { key: "C", name: "Navy and violet", from: "In the spirit of Stripe",
+      font: "'Instrument Sans', system-ui, sans-serif", mono: "'Geist Mono', ui-monospace, monospace", fontName: "Instrument Sans",
+      why: "Stripe pairs a deep navy ink with a bright violet and cool, airy greys: polished and a little more 'company' than the others, good if Workshop Vibes will be sold to business owners as much as to builders. Instrument Sans is a clean, friendly stand-in for Stripe's own typeface.",
+      light: { bg: "#f6f9fc", surface: "#ffffff", ink: "#0a2540", muted: "#5b6b7f", line: "#e3e8ee", lineSoft: "#edf1f5", accent: "#635bff", accentInk: "#5149e6", accentSoft: "#635bff1f", onAccent: "#ffffff", good: "#1c9a5b", goodSoft: "#1c9a5b1f", warn: "#b45f06", warnSoft: "#ffb02e29" },
+      dark: { bg: "#0a1628", surface: "#0f1f36", ink: "#e9eef5", muted: "#93a3b8", line: "#1f3350", lineSoft: "#172a44", accent: "#7a73ff", accentInk: "#aaa5ff", accentSoft: "#7a73ff2e", onAccent: "#ffffff", good: "#3dd68c", goodSoft: "#3dd68c24", warn: "#ffb02e", warnSoft: "#ffb02e24" } },
+    { key: "D", name: "Warm paper", from: "In the spirit of Notion",
+      font: "Figtree, system-ui, sans-serif", mono: "'Geist Mono', ui-monospace, monospace", fontName: "Figtree",
+      why: "Notion's warm off-white, soft brown-black ink and gentle blue feel like a notebook rather than a control panel: the most welcoming for owners and teams who aren't developers, and the furthest from today's dark Workshop. Figtree is round and very readable.",
+      light: { bg: "#fbfaf8", surface: "#ffffff", ink: "#37352f", muted: "#787774", line: "#e9e8e4", lineSoft: "#f1f0ec", accent: "#2383e2", accentInk: "#1f6fbf", accentSoft: "#2383e21c", onAccent: "#ffffff", good: "#448361", goodSoft: "#4483611f", warn: "#a8642b", warnSoft: "#d9730d1f" },
+      dark: { bg: "#191919", surface: "#202020", ink: "#e6e5e3", muted: "#9b9a97", line: "#2f2f2f", lineSoft: "#262626", accent: "#529cca", accentInk: "#7fb6dc", accentSoft: "#529cca26", onAccent: "#ffffff", good: "#6fb58c", goodSoft: "#6fb58c22", warn: "#d9a066", warnSoft: "#d9a06622" } },
+  ];
+  const vars = (d, mode) => { const p = d[mode]; return `--s-bg:${p.bg};--s-surface:${p.surface};--s-ink:${p.ink};--s-muted:${p.muted};--s-line:${p.line};--s-line-soft:${p.lineSoft};--s-accent:${p.accent};--s-accent-ink:${p.accentInk};--s-accent-soft:${p.accentSoft};--s-on-accent:${p.onAccent};--s-good:${p.good};--s-good-soft:${p.goodSoft};--s-warn:${p.warn};--s-warn-soft:${p.warnSoft};--s-font:${d.font};--s-mono:${d.mono}`; };
+  const specimen = () => `
+    <div class="s-menu"><span class="brand">Workshop Vibes</span><a href="#" class="on" onclick="return false">For you<span class="count">5</span></a><a href="#" onclick="return false">Feedback</a><a href="#" onclick="return false">Development</a><a href="#" onclick="return false">Roadmap</a><a href="#" onclick="return false">Documents</a></div>
+    <div class="s-body">
+      <h2 class="s-h1">For you</h2><p class="s-sub">Everything waiting on you, across your team's products.</p>
+      <div class="s-bar"><span class="s-dot"></span><span>Claude is listening</span><span class="s-pill"><span>Usage: <b>52%</b></span><span>Deploys: <b>When tests pass</b></span></span></div>
+      <div class="s-table"><div class="s-thead"><b>Decide</b><span>one read and one press each</span></div>
+        <div class="s-row"><span class="s-num">I12</span><span>Saved carts lose their prices after a day</span><span class="s-tag t-warn">Your yes</span></div>
+        <div class="s-row"><span class="s-num">Q4</span><span>How many saved carts may one person keep?</span><span class="s-tag t-acc">Question</span></div>
+        <div class="s-row"><span class="s-num">C7</span><span>Saving a cart on a phone</span><span class="s-tag t-good">Passed</span></div></div>
+      <div class="s-item"><span class="crumb">Roadmap › Now</span><h3><small>R2</small>Save a cart for later</h3><div class="s-btns"><button class="s-btn primary" type="button">Scope looks right</button><button class="s-btn" type="button">Needs changes…</button></div></div>
+    </div>`;
+  const host = document.getElementById("dirs");
+  host.innerHTML = DIRS.map(d => `
+    <article class="dir" data-dir="${d.key}">
+      <div class="dir-head"><b>${d.key} · ${d.name}</b><span class="from">${d.from} · ${d.fontName}</span>${d.rec ? '<span class="rec">Claude suggests</span>' : ""}
+        <span class="switch" role="group" aria-label="Light or dark"><button type="button" data-mode="light" aria-pressed="true">Light</button><button type="button" data-mode="dark" aria-pressed="false">Dark</button></span></div>
+      <div class="spec" style="${vars(d, "light")}">${specimen()}</div>
+      <div class="why"><p>${d.why}</p><div class="chips">${["bg","ink","accent","good","warn"].map(k => `<span class="chip"><i style="background:${d.light[k]}"></i><i style="background:${d.dark[k]}"></i>${k === "bg" ? "ground" : k === "ink" ? "text" : k === "good" ? "done" : k === "warn" ? "your turn" : "accent"}</span>`).join("")}</div></div>
+    </article>`).join("");
+  host.querySelectorAll(".dir").forEach(card => {
+    const d = DIRS.find(x => x.key === card.dataset.dir);
+    card.querySelectorAll(".switch button").forEach(b => b.addEventListener("click", () => {
+      card.querySelector(".spec").setAttribute("style", vars(d, b.dataset.mode));
+      card.querySelectorAll(".switch button").forEach(o => o.setAttribute("aria-pressed", String(o === b)));
+    }));
+  });
+  document.getElementById("pick-list").innerHTML = DIRS.map(d => `<label><input type="radio" name="dir" value="${d.key}"${d.rec ? " checked" : ""}> <span><b>${d.key}</b> ${d.name} <span class="note">(${d.from})</span></span></label>`).join("") +
+    '<label><input type="radio" name="dir" value="mix"> <span><b>A mix</b> <span class="note">say which colours and which font</span></span></label>';
+}
+</script>
