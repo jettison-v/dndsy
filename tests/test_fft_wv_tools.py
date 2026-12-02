@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.fft import rules
 from app.fft.models import FftEvent, FftIssue, FftItem, FftNote, FftScope
@@ -346,7 +346,66 @@ def test_words_said_while_moving_are_said_again_in_workshop_vibes(tmp_path, monk
     class Done:
         returncode, stdout = 0, "Workshop Vibes saved this message as chat 300"
 
-    monkeypatch.setattr(shim.subprocess, "run", lambda args, env, input, capture_output, text, check: said.append(json.loads(input)) or Done())
-    assert shim.replay_chats(shim.Wv("/bin/wv", {}), tmp_path) == 2
-    assert [s["prompt"] for s in said] == ["Keep going", "And this"] and not (tmp_path / shim.CHATS).exists()
+    class Silent:
+        returncode, stdout = 0, ""  # (Workshop Vibes away: the hook says nothing, nothing saved)
+
+    answers = [Done(), Silent()]
+    monkeypatch.setattr(shim.subprocess, "run", lambda args, env, input, capture_output, text, check: said.append(json.loads(input)) or answers.pop(0))
+    assert shim.replay_chats(shim.Wv("/bin/wv", {}), tmp_path) == 1
+    assert [s["prompt"] for s in said] == ["Keep going", "And this"]
+    assert [c["askdnd_chat"] for c in json.loads((tmp_path / shim.CHATS).read_text())] == [42]  # (only what went is let go)
+    answers.append(Done())
+    assert shim.replay_chats(shim.Wv("/bin/wv", {}), tmp_path) == 1 and not (tmp_path / shim.CHATS).exists()
     assert shim.replay_chats(shim.Wv("/bin/wv", {}), tmp_path) == 0  # (once)
+
+
+def test_a_hook_hears_nothing_before_its_own_answer(tmp_path, monkeypatch):
+    shim.remember_chat(tmp_path / "private" / "fft", 41, "Keep going", "s1")
+    monkeypatch.setattr(shim, "tool", lambda root: "/bin/wv")
+    monkeypatch.setattr(shim, "replay_chats", lambda *a: pytest.fail("replayed before the hook's answer"))
+
+    class Done:
+        returncode = 0
+
+    monkeypatch.setattr(shim.subprocess, "run", lambda args, env, check: Done())
+    assert shim.run(_parse("gaps", "--hook"), {"home": "wv", "wv_url": "https://wv.test"}, tmp_path, None, None) == 0
+
+
+
+def test_a_note_born_there_on_an_outbox_note_s_number_keeps_its_children(db, tmp_path):
+    """A note made in Workshop Vibes whose number askdnd's outbox already used gets a new id here; its lines, pictures
+    and events follow it, never onto the other player's note, and a re-run finds it again."""
+    import base64
+
+    from app.fft.models import FftLine, FftPicture
+
+    held = rules.send_note(db, user_id=None, first_name="Cole", role="player", kind="problem", text="Cole's", url="/", page="")
+    held.context = {"wv_outbox": True, "wv_number": 900}
+    db.flush()
+    n = held.id  # (Workshop Vibes' own note n: born there, another player's)
+    b64 = {"$b64": base64.b64encode(PNG).decode()}
+    tables = {
+        "fft_notes": [{"id": n, "first_name": "Ann", "role": "player", "kind": "idea", "text": "Ann's", "state": "waiting"}],
+        "fft_lines": [{"note_id": n, "issue_id": None, "who": "admin", "to": "sender", "text": "For Ann", "approved": True,
+                       "askdnd_id": None, "match": {"note_id": n, "issue_id": None, "place": 1}}],
+        "fft_pictures": [{"note_id": n, "line_id": None, "kind": "page", "askdnd_id": None, "match": {"note_id": n, "n": 1},
+                          "wv": {"n": 1, "content_type": "image/png", "body": b64, "safe_type": "", "safe_body": None}},
+                         {"note_id": None, "line_id": None, "kind": "added", "askdnd_id": None, "match": {"note_id": None, "n": 2},
+                          "refs": {"line_id": {"note_id": n, "issue_id": None, "place": 1}},
+                          "wv": {"n": 2, "content_type": "image/png", "body": {"$b64": base64.b64encode(PNG + b"2").decode()}}}],
+    }
+    events = [{"wv_id": 5, "actor": "admin", "kind": "line_added", "thing": "note", "thing_id": n, "data": {}, "at": {"$dt": "2026-12-04T10:00:00+00:00"}}]
+    f = _export(tmp_path, tables, events)
+    workshop_back.apply(db, workshop_back.read_export(f))
+    db.expire_all()
+    ann = db.scalar(select(FftNote).where(FftNote.text == "Ann's"))
+    assert ann.id != held.id and ann.context["wv_number"] == n
+    assert db.query(FftLine).filter_by(note_id=ann.id).one().text == "For Ann" and db.query(FftLine).filter_by(note_id=held.id).count() == 0
+    line = db.query(FftLine).filter_by(note_id=ann.id).one()
+    assert db.query(FftPicture).filter_by(note_id=ann.id).count() == 1 and db.query(FftPicture).filter_by(line_id=line.id).count() == 1
+    assert db.query(FftPicture).filter_by(note_id=held.id).count() == 0
+    assert db.query(FftEvent).filter_by(actor="admin", kind="line_added").one().thing_id == ann.id
+    workshop_back.apply(db, workshop_back.read_export(f))  # (again: nothing twice)
+    db.expire_all()
+    assert db.query(FftNote).filter(FftNote.text == "Ann's").count() == 1 and db.query(FftPicture).count() == 2
+    assert db.query(FftLine).filter_by(note_id=ann.id).count() == 1

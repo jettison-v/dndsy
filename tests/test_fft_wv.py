@@ -50,7 +50,8 @@ class StandIn:
 def stand_in(monkeypatch):
     s = StandIn()
     monkeypatch.setattr(wv, "SEND", s)
-    wv._freeze_cache.clear()  # (the pause is asked once a while per process: each test asks afresh)
+    monkeypatch.setattr(wv, "_last", {"at": 0.0, "got": None})  # (the pause is asked once a while per process: each test asks afresh)
+    monkeypatch.setattr(wv, "_told", {})
     for k, v in (("WV_URL", WV), ("WV_PRODUCT_KEY", "wv_product"), ("WV_GITHUB_KEY", "wv_github"), ("WV_RUNNER_KEY", "wv_runner")):
         monkeypatch.setenv(k, v)
     return s
@@ -196,14 +197,15 @@ def test_in_workshop_vibes_claudes_api_has_moved_but_for_its_exceptions(api, db,
     assert api.get("/api/fft/inbox", headers=_as(CLAUDE)).status_code == 409
     assert api.post("/api/fft/chat", headers=_as(CLAUDE), json={"words": "hi"}).status_code == 409
     home = api.get("/api/fft/home", headers=_as(CLAUDE)).json()
-    assert home == {"home": "wv", "wv_url": WV, "product": "askdnd"}
+    assert home == {"home": "wv", "wv_url": WV, "product": "askdnd", "problems": [
+        "WV_DEPLOYS_PUBLIC_KEY isn't set: no pause answer can be checked, so deploys never pause"]}
     assert api.get("/api/fft/home").status_code == 404  # (no key: no API)
     assert api.post("/api/fft/jobs/nightly", headers=_as(CLAUDE), json={"result": "ok"}).status_code == 409  # (Claude's own: through wv)
 
 
 def test_unset_says_askdnd_and_nothing_else_changes(api, db, monkeypatch):
     at(monkeypatch, None)
-    assert api.get("/api/fft/home", headers=_as(CLAUDE)).json() == {"home": "askdnd", "wv_url": "", "product": ""}
+    assert api.get("/api/fft/home", headers=_as(CLAUDE)).json() == {"home": "askdnd", "wv_url": "", "product": "", "problems": []}
     assert api.get("/api/fft/inbox", headers=_as(CLAUDE)).status_code == 200
     n = _note(db, role="admin", first_name="Brett")
     assert n.state == "filed" and n.issue_id and wv.OUTBOX not in n.context
@@ -349,12 +351,12 @@ def test_the_pause_is_workshop_vibes_signed_answer_kept_and_not_paused_with_none
     assert api.get("/api/fft/freeze").json() == {"frozen": True}
     assert stand_in.calls[-1][3] == "wv_github"  # (askdnd asks with its GitHub key)
     assert api.get("/api/fft/freeze").json() == {"frozen": True} and len(stand_in.calls) == 1  # (asked once a while)
-    wv._freeze_cache.clear()
+    wv._last.update(at=0.0, got=None)
     stand_in.down = True
     assert api.get("/api/fft/freeze?merged=2026-12-04T07:00:00Z").json() == {"frozen": True, "goes": False}  # (the kept answer)
     db.execute(text("DELETE FROM tool_settings WHERE key = :k"), {"k": wv.KEPT})
     db.expire_all()
-    wv._freeze_cache.clear()
+    wv._last.update(at=0.0, got=None)
     assert api.get("/api/fft/freeze").json() == {"frozen": False}  # (none kept: not paused)
 
 
@@ -371,18 +373,18 @@ def test_a_bad_or_expired_answer_is_none_and_a_refusal_holds_nothing(db, monkeyp
                 signer(frozen=True, company="another"), signer(frozen=True, product="other"),
                 {"frozen": True, "goes": False, "signed": "e30", "signature": "sig"}):  # (no signature at all)
         stand_in.answers["/v1/products/askdnd/deploys"] = (200, bad)
-        assert wv._freeze(db, "") == {"frozen": False, "goes": True, "from": "none"}
-    assert len(reported) == 5
+        assert wv._answer(wv._fetch(db, ""), "") == {"frozen": False, "goes": True, "from": "none"}
+    assert len(reported) == 1  # (said once an hour, not at every ask)
     stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=False))
-    wv._freeze(db, "")  # (a valid one, kept)
+    wv._answer(wv._fetch(db, ""), "")  # (a valid one, kept)
     stand_in.answers["/v1/products/askdnd/deploys"] = (403, {"message": "This key can't do that"})
-    assert wv._freeze(db, "") == {"frozen": False, "goes": True, "from": "refused"}  # (a refusal is an answer: never the kept one)
+    assert wv._answer(wv._fetch(db, ""), "") == {"frozen": False, "goes": True, "from": "refused"}  # (a refusal is an answer: never the kept one)
     stand_in.answers["/v1/products/askdnd/deploys"] = (503, {"error": "not_set_up"})
-    assert wv._freeze(db, "")["frozen"] is True  # (not set up there: paused, as its spec says)
+    assert wv._answer(wv._fetch(db, ""), "")["frozen"] is True  # (not set up there: paused, as its spec says)
     stand_in.down = True
-    assert wv._freeze(db, "")["from"] == "kept"
+    assert wv._answer(wv._fetch(db, ""), "")["from"] == "kept"
     monkeypatch.setattr(wv, "_now", lambda: datetime.now(UTC) + timedelta(hours=1))
-    assert wv._freeze(db, "") == {"frozen": False, "goes": True, "from": "none"}  # (the kept one expired: none)
+    assert wv._answer(wv._fetch(db, ""), "") == {"frozen": False, "goes": True, "from": "none"}  # (the kept one expired: none)
 
 
 def test_the_mac_minis_and_githubs_jobs_go_on_with_their_own_keys(api, db, monkeypatch, stand_in):
@@ -739,13 +741,60 @@ def test_nothing_but_askdnd_s_own_addresses_there_is_ever_asked(db, monkeypatch,
     """The pause is asked by anyone, signed out: what they send never reaches Workshop Vibes but as a time, and every
     address askdnd asks there is one of its own, at WV_URL's host alone."""
     at(monkeypatch, "wv")
-    stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer())
-    wv.freeze(db, "1764700000")
-    wv._freeze_cache.clear()
-    wv.freeze(db, "../../other?x=1#")
-    assert [u for _, u, _, _ in stand_in.calls] == [WV + "/v1/products/askdnd/deploys?merged=1764700000", WV + "/v1/products/askdnd/deploys"]
+    import time
+
+    stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=False))
+    assert wv.freeze(db, "1764700000")["frozen"] is True  # (its answer, keyed on nothing)
+    assert wv.freeze(db, "1764700001")["goes"] is False and len(stand_in.calls) == 1  # (another commit: worked out here, not asked)
+    wv._last["at"] = time.monotonic() - wv.OWN_GAP - 1
+    wv.freeze(db, "1764700002")  # (while paused, a commit's own question, now and then: issue 110)
+    wv._last["at"] = time.monotonic() - wv.OWN_GAP - 1
+    wv.freeze(db, "../../other?x=1#")  # (not a time: no question of its own)
+    assert [u for _, u, _, _ in stand_in.calls] == [WV + "/v1/products/askdnd/deploys", WV + "/v1/products/askdnd/deploys?merged=1764700002"]
     for bad in ("/v1/products/other/notes", "/v1/products/askdnd/notes/../../x", "/v1/products/askdnd/jobs/A%2F"):
         with pytest.raises(ValueError):
             wv.request("GET", bad)
     with pytest.raises(wv.Refused):
         wv.job("mini", "../notes", {})
+
+
+
+def test_a_missing_key_is_said_where_the_runbook_looks(api, db, monkeypatch, stand_in):
+    """Without WV_DEPLOYS_PUBLIC_KEY no pause answer can be checked, so deploys never pause (Brett's pick stands): `GET
+    home` says so, Backstage's Overview says so, and Sentry hears it once an hour."""
+    at(monkeypatch, "wv")
+    monkeypatch.delenv("WV_DEPLOYS_PUBLIC_KEY", raising=False)
+    reported = []
+    monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
+    problems = api.get("/api/fft/home", headers=_as(CLAUDE)).json()["problems"]
+    assert any("WV_DEPLOYS_PUBLIC_KEY" in p for p in problems)
+    assert wv.freeze(db) == {"frozen": False, "goes": True, "from": "none"} and len(reported) == 1 and not stand_in.calls
+    wv._last.update(at=0.0, got=None)
+    wv.freeze(db)
+    assert len(reported) == 1  # (once an hour)
+    at(monkeypatch, None)
+    assert api.get("/api/fft/home", headers=_as(CLAUDE)).json()["problems"] == []
+
+
+def test_overview_says_what_is_missing(admin, db, monkeypatch):
+    at(monkeypatch, "wv")
+    monkeypatch.delenv("WV_DEPLOYS_PUBLIC_KEY", raising=False)
+    assert "WV_DEPLOYS_PUBLIC_KEY" in admin.get("/manage/askdnd").text
+
+
+def test_a_deploy_while_moving_waits_for_workshop_vibes(db, monkeypatch, stand_in):
+    from app import main
+
+    at(monkeypatch, "moving")
+    monkeypatch.setattr(config, "running_version", lambda: "def456")
+    monkeypatch.setattr(main, "SessionLocal", lambda: _Same(db))
+    released = []
+    monkeypatch.setattr("app.fft.rules.release_live", lambda *a, **k: released.append(a) or {"live": []})
+    main.release_now()
+    assert not released and not stand_in.calls  # (never released here: it would come after the copy's backup)
+    assert db.execute(text("SELECT count(*) FROM jobs WHERE kind = 'wv_deploy'")).scalar() == 0
+    at(monkeypatch, "wv")
+    wv.tick(db, 1)
+    assert db.execute(text("SELECT payload FROM jobs WHERE kind = 'wv_deploy'")).scalars().all() == [{"commit": "def456"}]
+    wv.tick(db, 2)
+    assert db.execute(text("SELECT count(*) FROM jobs WHERE kind = 'wv_deploy'")).scalar() == 1  # (once)
