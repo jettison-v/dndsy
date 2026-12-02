@@ -13,7 +13,10 @@ How each row is placed:
   number Workshop Vibes gave it; one born there whose number askdnd's outbox already used is added with a new id;
 - every other row by `askdnd_id` (one copied from askdnd), else by `match`: its parent's number and its version, or
   its place among its group (`place`: the nth by id); a link to a new row of that kind is in `refs`, found the same way;
-- the events after the copy's are added at the end, each with a new id;
+- a line by what never changes: askdnd's own id for one from askdnd, else Workshop Vibes' name for it (conversation and
+  place there), kept on a line askdnd wrote back; a player's words are never overwritten;
+- every `note_id` (in a row, its match, its refs, an event) is askdnd's id for a forwarded note (`forwarded_notes`);
+- the events after the copy's are added at the end, each with a new id, never twice (`wv_back_applied` keeps the last);
 - askdnd's own settings (`SETTINGS`) are replaced; Workshop Vibes' own (`wv_settings`) and its own columns (`wv`) are not
   askdnd's and are left out; what Workshop Vibes no longer has (`gone`) is reported, never deleted here;
 - then every table's id sequence is moved past its highest id.
@@ -53,7 +56,7 @@ def read_export(path: Path) -> dict:
         raise SystemExit(f"{path} isn't Workshop Vibes' export for askdnd (format {FORMAT!r}).")
     return {"tables": {t: list(rows or []) for t, rows in (data.get("tables") or {}).items()},
             "events": list(data.get("events") or []), "settings": dict(data.get("settings") or {}),
-            "gone": {t: list(ids or []) for t, ids in (data.get("gone") or {}).items()}}
+            "gone": {t: list(ids or []) for t, ids in (data.get("gone") or {}).items()}, "made_at": data.get("made_at")}
 
 
 class Report:
@@ -222,6 +225,83 @@ def _picture(db, table, raw: dict, row: dict, found: list, report: Report) -> No
     report.count("fft_pictures", "added")
 
 
+APPLIED = "wv_back_applied"  # (a ToolSetting: the last export applied, {"made_at", "last_event"}: a re-run adds no event twice)
+
+
+def _applied(db) -> dict:
+    from app.models import ToolSetting
+
+    row = db.get(ToolSetting, APPLIED)
+    try:
+        return json.loads(row.value) if row is not None and row.value else {}
+    except ValueError:
+        return {}
+
+
+def _save_applied(db, value: dict) -> None:
+    from app.models import ToolSetting
+
+    row = db.get(ToolSetting, APPLIED) or ToolSetting(key=APPLIED)
+    row.value = json.dumps(value)
+    db.merge(row)
+
+
+def forwarded_notes(db, rows: list[dict]) -> dict[int, int]:
+    """Workshop Vibes' number → askdnd's id for every note askdnd forwarded (its number there is its own, not askdnd's):
+    from askdnd's own record (`wv_number` in a note's context) and the export's (`askdnd_note` in its context). A copied
+    note's number is askdnd's id already."""
+    from sqlalchemy import select
+
+    from app.fft.models import FftNote
+
+    out = {n: i for i, n in db.execute(select(FftNote.id, FftNote.context["wv_number"].as_integer())
+                                       .where(FftNote.context.has_key("wv_number"))).all() if isinstance(n, int)}
+    for r in rows:
+        ctx = r.get("context") if isinstance(r.get("context"), dict) else {}
+        if isinstance(r.get("id"), int) and isinstance(ctx.get("askdnd_note"), int):
+            out[r["id"]] = ctx["askdnd_note"]
+    return out
+
+
+def _remap(row: dict, fwd: dict) -> dict:
+    """Every `note_id` (in the row, its `match` and its `refs`) as askdnd's id for a forwarded note."""
+    def one(d):
+        if isinstance(d, dict):
+            return {k: (fwd.get(v, v) if k == "note_id" and isinstance(v, int) else one(v)) for k, v in d.items()}
+        return d
+
+    return one(row)
+
+
+def _line(db, table, raw: dict, row: dict, report: Report) -> None:
+    """A line, by what never changes: askdnd's own id for one that came from askdnd (a sender's line it forwarded, or
+    one copied), else Workshop Vibes' name for it (its conversation and place there), which askdnd keeps on a line it
+    wrote back. Never by its place here (the two sides number differently), and never a player's words overwritten."""
+    from sqlalchemy import insert, select, update
+
+    from app.fft.models import FftLine
+
+    rid = raw.get("askdnd_id") if isinstance(raw.get("askdnd_id"), int) else (raw.get("wv") or {}).get("askdnd_line")
+    match = raw.get("match") or {}
+    on = "note" if match.get("note_id") is not None else "issue"
+    number = match.get("note_id") if on == "note" else match.get("issue_id")
+    name = f"{on}:{number}:{match.get('place')}" if isinstance(number, int) and isinstance(match.get("place"), int) else None
+    found = db.get(FftLine, rid) if isinstance(rid, int) else None
+    if found is None and name:
+        found = db.scalar(select(FftLine).where(FftLine.context["wv_key"].as_string() == name))
+    row.pop("id", None)
+    if found is not None:
+        keep = {k: v for k, v in row.items() if not (k == "text" and found.who == "sender") and k != "context"}
+        db.execute(update(table).where(table.c.id == found.id).values(**keep))
+        report.count("fft_lines", "updated")
+        return
+    if name is None:
+        report.miss("fft_lines", f"a line with nothing to place it by: {str(raw)[:80]}")
+        return
+    db.execute(insert(table).values(**(row | {"context": {**(row.get("context") or {}), "wv_key": name}})))
+    report.count("fft_lines", "added")
+
+
 def apply(db, data: dict) -> Report:
     """Place every row of the export (see the module's docstring), in the caller's transaction."""
     from sqlalchemy import insert
@@ -232,22 +312,36 @@ def apply(db, data: dict) -> Report:
 
     meta, report = Base.metadata, Report()
     tables = data["tables"]
+    fwd = forwarded_notes(db, tables.get("fft_notes", []))
+    applied = _applied(db)
     for name in [t for t in tables if t not in ORDER]:
         report.missed.append(f"{name}: a table askdnd doesn't take back ({len(tables[name])} rows)")
     for name in ORDER:
         table = meta.tables[name]
         for raw in tables.get(name, []):
             row = _clean(table, raw, report, name)
-            if "match" in raw or "askdnd_id" in raw:
-                _unnumbered(db, table, name, raw, row, report)
+            if name == "fft_lines" and "askdnd_id" in raw:
+                _line(db, table, raw, _remap(row, fwd), report)
+            elif "match" in raw or "askdnd_id" in raw:
+                _unnumbered(db, table, name, _remap(dict(raw), fwd), _remap(row, fwd), report)
             else:
-                _numbered(db, table, name, raw, row, report)
+                _numbered(db, table, name, raw, row if name == "fft_notes" else _remap(row, fwd), report)
     events = meta.tables["fft_events"]
+    last = applied.get("last_event") or 0
     for raw in data["events"]:
+        if isinstance(raw.get("wv_id"), int) and raw["wv_id"] <= last:
+            report.count("fft_events", "applied before")  # (a re-run: never twice)
+            continue
         row = _clean(events, raw, report, "fft_events")
         row.pop("id", None)
+        if row.get("thing") == "note" and isinstance(row.get("thing_id"), int):
+            row["thing_id"] = fwd.get(row["thing_id"], row["thing_id"])
+        if isinstance(row.get("data"), dict):
+            row["data"] = {k: fwd.get(v, v) if k in ("note", "from_note") and isinstance(v, int) else v for k, v in row["data"].items()}
         db.execute(insert(events).values(**row))
         report.count("fft_events", "added")
+        last = max(last, raw.get("wv_id") or 0)
+    _save_applied(db, {"made_at": data.get("made_at"), "last_event": last})
     for k, v in data["settings"].items():
         if k not in SETTINGS:
             report.missed.append(f"setting {k}: not one askdnd takes back")
