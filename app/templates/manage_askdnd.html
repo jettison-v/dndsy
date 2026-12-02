@@ -14,8 +14,8 @@
   {% call needs_line("Broken" if c.state[1] == "bad" else "Needs you", "broken" if c.state[1] == "bad" else "you", c.label ~ ": " ~ c.state[0], c.key) %}<a class="btn small" href="{{ c.href }}">Open {{ c.label }}</a>{% endcall %}
   {% endfor %}{% endfor %}
   {% for name, cards in sections %}
-  <section class="ov-section" aria-labelledby="ov-{{ loop.index }}">
-    <h2 class="ov-section-h" id="ov-{{ loop.index }}">{{ name }}</h2>
+  <section class="section" aria-labelledby="ov-{{ loop.index }}">
+    <h2 class="plabel" id="ov-{{ loop.index }}" data-ov-head>{{ name }}</h2>
     <div class="ov-cards">
       {% for c in cards %}
       <a class="ov-card" href="{{ c.href }}" data-card="{{ c.key }}"{% if c.state[1] in ("warn", "bad") %} data-tone="{{ c.state[1] }}"{% endif %}><b>{{ c.label }}</b>{% if c.state[0] %}<span class="ov-state {{ c.state[1] }}">{{ c.state[0] }}</span>{% endif %}<span class="note">{{ c.about }}</span></a>

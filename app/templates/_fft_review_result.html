@@ -3,23 +3,20 @@
    where it went (an issue under its feature, a fix made in the run, a pick in For you), what it didn't cover, and its
    numbers run by run. Words here are Claude's report, never anyone's writing. On the one window. #}
 {% from "_window.html" import window %}
-{% from "_admin_bits.html" import state_word %}
+{% from "_admin_bits.html" import state_word, facts %}
 {% set n = run.result.numbers or {} %}
 {% set i = run.inputs %}
 {% set w_foot %}<button class="btn link peek-close" type="button">Close</button>{% endset %}
 {% set w_kind %}Review · {{ "on its schedule" if run.how == "scheduled" else "on demand" }} · {{ run.state }}{% if run.ended_at %} {{ when(run.ended_at) }}{% endif %}{% endset %}
 {% set w_head %} data-review-result="{{ run.id }}"{% endset %}
 {% call window(w_kind, title, foot=w_foot, attrs=w_head) %}
-  <dl class="mech" data-result-facts>
-    <dt>Asked by</dt><dd>{{ "Its schedule" if run.how == "scheduled" else asker }}</dd>
-    {% if i.issues or i.words %}<dt>Starting from</dt><dd>{% if i.issues %}{% for x in i.issues %}<a class="link-plain" href="/manage/item/i{{ x }}" data-panel-url="/manage/item/i{{ x }}">I{{ x }}</a>{{ ", " if not loop.last }}{% endfor %}{% endif %}{% if i.issues and i.words %} and {% endif %}{% if i.words %}what you wrote{% endif %}</dd>{% endif %}
-    {% if i.against %}<dt>Checked against</dt><dd>{% for a in i.against %}{{ said.against.get(a, a) }}{{ ", " if not loop.last }}{% endfor %}</dd>{% endif %}
-    {% if i.characters or i.device %}<dt>With</dt><dd>{{ i.characters | join(", ") or "No character" }}{% if i.device %}, on {{ said.devices.get(i.device, i.device) | lower }}{% endif %}</dd>{% endif %}
-    {% if i.devices %}<dt>On</dt><dd>{% for d in i.devices %}{{ said.devices.get(d, d) }}{{ ", " if not loop.last }}{% endfor %}</dd>{% endif %}
-    {% if i.focus %}<dt>Focus</dt><dd>{{ i.focus }}</dd>{% endif %}
-    {% if took is not none %}<dt>Took</dt><dd>{{ took }} minute{{ "s" if took != 1 }} (limit {{ r.limit }})</dd>{% endif %}
-    {% if run.why %}<dt>Why it ended</dt><dd>{{ run.why }}</dd>{% endif %}
-  </dl>
+  {% set from_ %}{% if i.issues %}{% for x in i.issues %}<a class="link-plain" href="/manage/item/i{{ x }}" data-panel-url="/manage/item/i{{ x }}">I{{ x }}</a>{{ ", " if not loop.last }}{% endfor %}{% endif %}{% if i.issues and i.words %} and {% endif %}{% if i.words %}what you wrote{% endif %}{% endset %}
+  {% set against %}{% for a in i.against or [] %}{{ said.against.get(a, a) }}{{ ", " if not loop.last }}{% endfor %}{% endset %}
+  {% set with_ %}{% if i.characters or i.device %}{{ i.characters | join(", ") or "No character" }}{% if i.device %}, on {{ said.devices.get(i.device, i.device) | lower }}{% endif %}{% endif %}{% endset %}
+  {% set on %}{% for d in i.devices or [] %}{{ said.devices.get(d, d) }}{{ ", " if not loop.last }}{% endfor %}{% endset %}
+  {% set took_ %}{% if took is not none %}{{ took }} minute{{ "s" if took != 1 }} (limit {{ r.limit }}){% endif %}{% endset %}
+  {{ facts([("Asked by", "Its schedule" if run.how == "scheduled" else asker), ("Starting from", from_), ("Checked against", against),
+            ("With", with_), ("On", on), ("Focus", i.focus), ("Took", took_), ("Why it ended", run.why)], attrs=" data-result-facts") }}
   {% if run.state == "done" %}
   <p data-result-numbers data-found="{{ n.found }}"><b>{{ n.found }} found</b> · {{ n.fixed }} fixed in the run · {{ n.picks }} pick{{ "s" if n.picks != 1 }} for you · {{ n.open }} still open</p>
   <p>{{ run.result.summary }}</p>

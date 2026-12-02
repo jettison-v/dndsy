@@ -18,7 +18,7 @@
     <input type="search" class="search-input" name="q" value="{{ q }}" placeholder="Search issues: rest, slots…" aria-label="Search issues" autocomplete="off"
            hx-get="/manage/feedback/same?part=1&amp;{{ 'note=' ~ note.id if note else 'issue=' ~ issue.id }}" hx-trigger="input changed delay:250ms" hx-target="#fft-same-options" hx-swap="outerHTML" hx-include="this">
     {{ opts() }}
-    <div class="panel fft-what"><span class="plabel">What this does</span>
+    <div class="panel fft-what"><span class="group-label">What this does</span>
       {% if note %}<p class="note">{{ who }}'s note joins the issue you pick. {{ who }} hears that issue's outcome; they don't see the other notes or the issue's title. You can unjoin it from the issue.</p>
       {% else %}<p class="note">“{{ issue.title }}” closes as the same as the one you pick, and its notes join that one: their senders hear its outcome.</p>
       {% call field("What they read", help="What its senders read. Leave it blank if you like.") %}<input type="text" name="words" maxlength="500" autocomplete="off">{% endcall %}{% endif %}

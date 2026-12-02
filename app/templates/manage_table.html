@@ -66,10 +66,10 @@
   {% endmacro %}
 
   <section class="section seats">
-    {% if running %}<h2>Running the game</h2>{% for s in running %}{{ seat(s, loop.index) }}{% endfor %}{% endif %}
-    <h2>Players</h2>
-    {% for s in playing %}{{ seat(s, loop.index) }}{% else %}<p class="muted">No players in {{ campaign.name }} yet.</p>{% endfor %}
-    {% if free %}<h2>Characters nobody plays</h2>
+    {% if running %}<h2 class="plabel">Running the game</h2>{% for s in running %}{{ seat(s, loop.index) }}{% endfor %}{% endif %}
+    <h2 class="plabel">Players</h2>
+    {% for s in playing %}{{ seat(s, loop.index) }}{% else %}<p class="note">No players in {{ campaign.name }} yet.</p>{% endfor %}
+    {% if free %}<h2 class="plabel">Characters nobody plays</h2>
     {% for c in free %}{% set snap = c.snapshot %}{% set pic = (snap.summary or {}).get("portrait") if snap else "" %}
     <details class="seat">
       <summary class="seat-row"><span class="seat-pic">{% if pic %}<img src="{{ pic }}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>{% endif %}{{ c.name[:1] }}</span>
@@ -86,7 +86,7 @@
     {% if can_change and copyable %}
     <details class="fold"><summary>+ Add test copies</summary>
       <form method="post" action="{{ cbase }}/manage/table/test-copies" class="form-narrow">
-        <p class="hint">Copies of the table's characters: the same D&amp;D Beyond sheet, their own play state, so trying VTT pieces never touches the real ones. Their players' notes, pins and reminders aren't copied.</p>
+        <p class="note">Copies of the table's characters: the same D&amp;D Beyond sheet, their own play state, so trying VTT pieces never touches the real ones. Their players' notes, pins and reminders aren't copied.</p>
         {% for ch, copied in copyable %}<label class="check"><input type="checkbox" name="character_ids" value="{{ ch.id }}"{{ ' checked disabled' if copied else ' checked' }}> {{ ch.name }}{% if copied %} (already here){% endif %}</label>{% endfor %}
         <div class="row"><button class="btn primary" type="submit">Add test copies</button></div>
       </form>

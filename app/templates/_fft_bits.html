@@ -35,7 +35,7 @@
 
 {# An issue's history, a folded section (screen 13; Brett's pick A): every change, newest first. #}
 {% macro history(events, rows, key="") -%}
-{% if events %}<details class="rd-sec rd-sec-fold fft-history" data-history data-sec="history"><summary class="rd-sec-h"><h3 class="rd-sec-label">History</h3>{{ count_pill(events | length) }}<span class="rd-sec-show note">Show</span></summary>
+{% if events %}<details class="rd-sec rd-sec-fold fft-history" data-history data-sec="history"><summary class="rd-sec-h"><h3 class="group-label">History</h3>{{ count_pill(events | length) }}<span class="rd-sec-show note">Show</span></summary>
   <div class="rd-sec-in">{{ timeline(rows, key="issue-tl-" ~ key) }}</div></details>{% endif %}
 {%- endmacro %}
 
@@ -80,17 +80,18 @@
 {% endcall %}{% endif %}
 {%- endmacro %}
 
-{# A plan's facts on one line, in the Board's words (Brett's pick P3 on Our Work, page by page, Nov 24): its column (the
-   older stage word only when it isn't on the Board), Stuck, its lane, fixes, checks, minutes to try, whose turn. Its
-   window and its page. #}
-{% macro plan_facts(row, col, lane_said) -%}
-{% from "_admin_bits.html" import state_word %}
-<p class="wk-facts" data-facts>{% if col %}{{ state_word(col.said, col.tone, ' data-col-word="' ~ col.col ~ '"') }}{% if col.stuck %} {{ state_word("Stuck", "ask", " data-stuck") }}{% endif %}{% else %}{{ state_word(row.stage_said[0], row.stage_said[1], ' data-stage-word="' ~ row.stage ~ '"') }}{% endif %}
-  <span>{{ lane_said[row.lane] if row.lane else "No lane yet" }}</span>
-  {% if row.issues %}<span>{{ row.fixed }} of {{ row.issues }} fixed</span>{% endif %}
-  {% if row.checks %}<span>{{ row.passed }} of {{ row.checks }} passed</span>{% endif %}
-  {% if row.minutes %}<span>{{ row.minutes }} min to try</span>{% endif %}
-  <span>Waits on: <b>{{ row.waits }}</b></span></p>
+{# A plan's facts on one line, in the Board's words (Brett's pick P3 on Our Work, page by page, Nov 24), as Facts' Row
+   (Workshop's design system, Dec 1): its column (the older stage word only when it isn't on the Board), Stuck, what kind
+   of plan, the Roadmap item it builds and where it sits among that item's plans (on its page), its lane, fixes, checks,
+   minutes to try, whose turn. Its window and its page. #}
+{% macro plan_facts(row, col, lane_said, item=none, at=none, of=none) -%}
+{% from "_admin_bits.html" import state_word, facts %}
+{% set stage %}{% if col %}{{ state_word(col.said, col.tone, ' data-col-word="' ~ col.col ~ '"') }}{% if col.stuck %} {{ state_word("Stuck", "ask", " data-stuck") }}{% endif %}{% else %}{{ state_word(row.stage_said[0], row.stage_said[1], ' data-stage-word="' ~ row.stage ~ '"') }}{% endif %}{% endset %}
+{% set builds %}{% if item %}<a class="link-plain" href="/manage/roadmap/{{ item.id }}">{{ item.title }}</a>{% endif %}{% endset %}
+{{ facts([("Stage", stage), ("Kind", row.kind), ("Builds", builds), ("Plan", (at ~ " of " ~ of) if at else none),
+          ("Lane", lane_said[row.lane] if row.lane else "No lane yet"), ("Fixed", (row.fixed ~ " of " ~ row.issues) if row.issues else none),
+          ("Passed", (row.passed ~ " of " ~ row.checks) if row.checks else none), ("To try", (row.minutes ~ " min") if row.minutes else none),
+          ("Waits on", row.waits)], "row", attrs=" data-facts") }}
 {%- endmacro %}
 
 {# How something Brett writes on a Roadmap item goes (Roadmap item 55, piece 2; his pick 1A, GitHub's way): while a scope

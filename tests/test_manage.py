@@ -206,7 +206,7 @@ def test_round_one_overview_backups_usage_and_rule_books(monkeypatch, db):
     db.add(JobRun(name="backup", status="ok", detail="v2/backups/a.json.gz · 4.8 MB · 10,682 rows · 236 files", started_at=now, finished_at=now - timedelta(days=3)))
     db.flush()
     ov = admin.get("/manage/askdnd").text
-    heads = [h.split("</h2>")[0] for h in ov.split('class="ov-section-h"')[1:]]
+    heads = [h.split("</h2>")[0] for h in ov.split('data-ov-head')[1:]]
     assert [h.split(">", 1)[1] for h in heads] == ["Workshop", "General", "People", "Tuning"]
     assert 'data-card="backups" data-tone="bad"' in ov and "No backup for 3 nights" in ov
     assert 'data-card="usage" data-tone="warn"' in ov and "No monthly limit set" in ov

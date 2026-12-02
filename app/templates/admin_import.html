@@ -40,20 +40,20 @@
 
   {% if preview %}{% set pv = preview %}
   <section class="section import-preview">
-    <div class="section-head"><h2>Preview: {{ filename }}</h2><span class="tag draft">Nothing saved yet</span></div>
+    <div class="section-head"><h2 class="plabel">Preview: {{ filename }}</h2><span class="tag draft">Nothing saved yet</span></div>
     {% if pv.nothing %}
-    <p class="muted">Nothing would change: everything in this file is already here{% if pv.unchanged %} ({{ pv.unchanged }} entries the same){% endif %}.</p>
+    <p class="note">Nothing would change: everything in this file is already here{% if pv.unchanged %} ({{ pv.unchanged }} entries the same){% endif %}.</p>
     {% else %}
     <ul class="import-summary">
       {% if pv.created %}<li><b>{{ pv.created | length }}</b> new {{ "entry" if pv.created | length == 1 else "entries" }}</li>{% endif %}
       {% if pv.changed %}<li class="warn-text"><b>{{ pv.changed | length }}</b> existing {{ "entry" if pv.changed | length == 1 else "entries" }} would change</li>{% endif %}
-      {% if pv.unchanged %}<li class="muted">{{ pv.unchanged }} already the same</li>{% endif %}
+      {% if pv.unchanged %}<li class="note">{{ pv.unchanged }} already the same</li>{% endif %}
       {% for k, v in pv.other.items() %}<li>{{ k | capitalize }}: <b>{{ v }}</b></li>{% endfor %}
     </ul>
 
     {% if pv.changed %}
-    <h3 class="divider">Existing entries that would change</h3>
-    <p class="hint">The left side is what's here now; the right side is what the file has. Check these: a file made earlier can undo edits made here since.</p>
+    <h3 class="group-label">Existing entries that would change</h3>
+    <p class="note">The left side is what's here now; the right side is what the file has. Check these: a file made earlier can undo edits made here since.</p>
     {% for c in pv.changed %}
     <div class="import-change">
       <div class="row"><b>{{ c.name }}</b><span class="tag">{{ c.kind }}</span>{% if c.rewritten %}<span class="tag edited" title="This description was rewritten with Claude and accepted here">Rewritten here</span>{% endif %}</div>
@@ -69,8 +69,8 @@
     {% endif %}
 
     {% if pv.created %}
-    <h3 class="divider">New entries</h3>
-    <p>{% for c in pv.created %}<span class="chip">{{ c.name }} <span class="muted">· {{ c.kind }}</span></span> {% endfor %}</p>
+    <h3 class="group-label">New entries</h3>
+    <p>{% for c in pv.created %}<span class="chip">{{ c.name }} <span class="note">· {{ c.kind }}</span></span> {% endfor %}</p>
     {% endif %}
     {% endif %}
 

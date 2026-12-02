@@ -3,7 +3,7 @@
    them with your answer; then they say so. Those made on claude.ai come in when Claude checks in (item 39, 6 of 6). Comment (in the window's head) turns the mockup into a pin board: app.js
    "comments on a mockup" and app/static/doc-layer.js. #}
 <aside class="doc-comments" data-doc-comments="{{ doc }}" data-open="{{ 'yes' if open else 'no' }}" data-held="{{ held or 0 }}" data-pins="{{ pins | tojson | forceescape }}" aria-labelledby="doc-comments-h">
-  <h2 class="doc-comments-h" id="doc-comments-h">Comments <span class="note">· {{ count if count is defined else comments | length }}{% if version %} · version {{ version }}{% endif %}</span></h2>
+  <h2 class="plabel" id="doc-comments-h">Comments <span class="note">· {{ count if count is defined else comments | length }}{% if version %} · version {{ version }}{% endif %}</span></h2>
   {% if open %}<p class="note" data-comment-hint="{{ 'with-picks' if asked else 'direct' }}">Press Comment, then click any part of the mockup. {% if asked %}Your comments go to Claude with your picks, or before them with Send now.{% else %}Each goes to Claude as you add it.{% endif %}</p>
   <form class="composer doc-composer" data-comment-composer hidden>
     <p class="note" data-comment-where></p>

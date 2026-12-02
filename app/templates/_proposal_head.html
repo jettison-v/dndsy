@@ -1,6 +1,6 @@
 <div class="sug-head">
   {% if p.kind == "relationship" %}
-  <b>{{ d.from_name }}</b> <span class="muted">{{ d.type | rel_label }}</span> <b>{{ d.to_name }}</b>
+  <b>{{ d.from_name }}</b> <span class="note">{{ d.type | rel_label }}</span> <b>{{ d.to_name }}</b>
   <span class="tag">Relationship</span>
   {% if not d.from_id or not d.to_id %}<span class="tag new">New name</span>{% endif %}
   {% else %}

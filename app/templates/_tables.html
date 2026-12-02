@@ -14,7 +14,7 @@
 {% macro table_box(key, title, n, what="", cols=[], empty="", controls="", attrs="", body_attrs="", search=true, own_list=true, finished=0, bodies=false) -%}
 {%- set rows = n or finished %}{% set own = own_list and rows and (search or finished) %}
 <section class="tbx{{ ' is-empty' if not rows }}" data-table="{{ key }}" aria-labelledby="tbx-h-{{ key }}"{% if own %} data-list="tbx-{{ key }}" data-ls-table{% endif %}>
-  <header class="tbx-head"><h2 class="tbx-name" id="tbx-h-{{ key }}">{{ title }}{{ count_pill(n) }}</h2>
+  <header class="tbx-head"><h2 class="plabel tbx-name" id="tbx-h-{{ key }}">{{ title }}{{ count_pill(n) }}</h2>
     {%- if what %}<span class="tbx-what">{{ what }}</span>{% endif %}
     {%- if controls or (rows and (search or finished)) %}<span class="tbx-ctl">{{ controls }}
       {%- if rows and search %}<span class="ls-search tbx-search"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input type="search" placeholder="Search {{ title | lower }}" aria-label="Search {{ title | lower }}" data-ls-search></span>{% endif %}

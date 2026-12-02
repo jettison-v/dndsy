@@ -3,6 +3,7 @@
 {# For the DM (and reviewers): how the campaign record works, in plain words, plus the notes backlog as a live
    checklist (manage.backlog). Keep it in step with the workflows: docs/plans/2026-10-22-content-workflows.md. #}
 {% block content %}
+{% from "_admin_bits.html" import facts %}
 <main class="page manage-page help dm-guide">
   {% include "_manage_head.html" %}
   <div class="title-row"><h1>DM guide</h1></div>
@@ -15,7 +16,7 @@
   <div id="t-pages" role="tabpanel"{% if tab != "pages" %} hidden{% endif %}>
 
   <section class="section" id="pages">
-    <h2>Your Backstage pages</h2>
+    <h2 class="plabel">Your Backstage pages</h2>
     <p>Everything for running {{ here.name if here else "the campaign" }} is under <b>Backstage</b>, in the menu bar (its This campaign half). They always act on the campaign in the address, so they can't change the wrong one.</p>
     <ul class="guide-list">
       <li><a href="{{ cbase }}/manage"><b>Needs you</b></a>: what's waiting, most important first. Start here.</li>
@@ -30,7 +31,7 @@
 
   {% if on.sync %}
   <section class="section" id="dm-backup">
-    <h2>At the table: your D&amp;D Beyond as a backup</h2>
+    <h2 class="plabel">At the table: your D&amp;D Beyond as a backup</h2>
     <p>Where the campaign has <b>The DM as a backup</b> (part of <b>Sync with D&amp;D Beyond</b>, which you switch on in <a href="{{ cbase }}/manage/settings?tab=features">Settings</a> › Features), a player who forgets to open their sheet doesn't stop the game. While you have any D&amp;D Beyond page open in Chrome with the askdnd bridge (the VTT counts), your browser makes the changes askdnd sends for a character whose own sheet is closed: damage, healing, slots, conditions and the rest. D&amp;D Beyond lets a campaign's DM change its players' sheets, so it uses your sign-in, and only for characters in that D&amp;D Beyond campaign: put its id in <a href="{{ cbase }}/manage/settings">Settings</a> (D&amp;D Beyond campaign id), or nothing is made through you. A player's sheet you have open yourself counts as one of your pages, not as theirs. Nothing asks you first: they're the changes the player or you made in askdnd, and a player's own open sheet always goes first.</p>
     <p>Your Live pill counts them ("4 of 4 connected · 1 through you", yellow), and the Live window says which sheet is made through you, with a <b>Made through you</b> list. If a sheet can't be reached while the table plays, the pill is red and the window offers to open D&amp;D Beyond. The player's pill stays yellow and asks them to open their sheet, as their rolls reach D&amp;D Beyond's Game Log only from there. D&amp;D Beyond doesn't say who made a change; askdnd's log says "made through the DM".</p>
   </section>
@@ -38,7 +39,7 @@
 
   {% if on.table %}
   <section class="section" id="table">
-    <h2>askdnd's table: places, maps and your scene notes</h2>
+    <h2 class="plabel">askdnd's table: places, maps and your scene notes</h2>
     <p>Where the campaign has <b>askdnd's VTT</b> on (Labs, in <a href="{{ cbase }}/manage/settings?tab=features#labs">Settings</a>; being built, so the table still plays on D&amp;D Beyond's VTT), <b>Table</b> in the menu bar is yours to set up. A <b>place</b> is one map (or none) with its tokens and its own fog, like a Location in D&amp;D Beyond's Maps. Add one with <b>+ Place</b>, then <b>Map ▾ › Add a map</b>: a picture (then set its grid: how many squares across) or a Dungeon Alchemist file (.dd2vtt: its grid and walls come with it). <b>Place the party</b> puts everyone's token on it; <b>+ Creatures</b> adds creatures from your books and the SRD, several at once, hidden if you like. Players see only the place you <b>Show to players</b>.</p>
     <p><b>Your scene notes</b> are pins on a place's map (<b>+ Scene pin</b>, then click where), each with your sections: the read-aloud first (shown boxed), Purpose, Outcomes, Location info, Activities and Scene summaries, all optional; type @ and a scene's name to link it. <b>They're yours alone</b>: not the players, not reviewers, not admins (Brett included), and never sent to Claude.</p>
     <p><b>Start a fight</b> takes in every token on the map. Your creatures are rolled for you (one roll for a group of the same creature; type a number on any to split it off), the players roll their own, then <b>Begin Round 1</b> and <b>Next turn</b>. Press a creature for its stat block, its Hit Points (type −7, +5 or a number) and its rolls, which only you see unless you pick otherwise. <b>⋯</b> has Undo, Battle settings (what players see of a creature's Hit Points, how diagonals count) and End the fight.</p>
@@ -49,7 +50,7 @@
   </div>
   <div id="t-recaps" role="tabpanel"{% if tab != "recaps" %} hidden{% endif %}>
   <section class="section" id="idea">
-    <h2>The idea: you own what the table reads</h2>
+    <h2 class="plabel">The idea: you own what the table reads</h2>
     <p>Recaps, key moments, people, places, factions, items, quests and the glossary are the <b>campaign record</b>. Three things feed it, and nothing from Claude or a player reaches the table until you (or a reviewer) say yes:</p>
     <div class="guide-flow" role="img" aria-label="Brett's notes and session recordings are drafted by Claude and reviewed by you; players' suggestions wait for your decision; what you write goes straight to the table.">
       <div class="gf-row"><span class="gf-box gf-in">Brett's notes and recordings</span><span class="gf-arrow">→ Claude drafts →</span><span class="gf-box gf-you">You review</span><span class="gf-arrow">→</span><span class="gf-box gf-out">The table</span></div>
@@ -60,7 +61,7 @@
   </section>
 
   <section class="section" id="backlog">
-    <h2>The backlog (for now)</h2>
+    <h2 class="plabel">The backlog (for now)</h2>
     {% if b %}
     <p>Brett's campaign notes cover many sessions that haven't been turned into recaps yet. <b>{{ b.published }} of {{ b.total }}</b> sessions are published. These numbers update as you work.</p>
     <ol class="guide-steps">
@@ -92,11 +93,11 @@
         <li><b>Small bites work.</b> One or two sessions before each game night clears it in a few weeks.</li>
         <li><b>Good enough is fine.</b> Everything stays editable, and History keeps every earlier version.</li>
       </ul></div>
-    {% else %}<p class="muted">No campaign yet.</p>{% endif %}
+    {% else %}<p class="note">No campaign yet.</p>{% endif %}
   </section>
 
   <section class="section" id="after">
-    <h2>After a game night (once the backlog is done)</h2>
+    <h2 class="plabel">After a game night (once the backlog is done)</h2>
     <ol class="guide-sub">
       <li>Brett records the session; the Processor on his Mac removes table talk and sends only the game to askdnd.</li>
       <li>A draft appears on <a href="{{ cbase }}/manage/sessions">Sessions</a> within a few minutes.</li>
@@ -107,14 +108,13 @@
   </div>
   <div id="t-inbox" role="tabpanel"{% if tab != "inbox" %} hidden{% endif %}>
   <section class="section" id="players">
-    <h2>The inbox: suggestions and Claude's drafts</h2>
+    <h2 class="plabel">The inbox: suggestions and Claude's drafts</h2>
     <p>Everything waiting for your OK is on <a href="{{ cbase }}/manage/inbox">Backstage › Inbox</a>. <b>An email tells you</b> once a day (at 6 PM) when something new has arrived: how many, and a link, never what was written. Turn it off under your picture › <b>Email digest</b>, or with the link at the bottom of the email. Every suggestion from a player gets the same four choices:</p>
-    <dl class="mech guide-words">
-      <dt>Accept</dt><dd>It shows on the page exactly as they wrote it.</dd>
-      <dt>Edit</dt><dd>Change the wording first, then accept.</dd>
-      <dt>Ask Claude to work it in</dt><dd>On a person, place or other entry: Claude writes a new description that includes it. It waits under <i>Claude's drafts to check</i> until you use, edit or discard it. On a session: Claude redrafts the recap with it, and you review and publish again.</dd>
-      <dt>Dismiss</dt><dd>Drop it. Nothing on the page changes.</dd>
-    </dl>
+    {{ facts([
+      ("Accept", "It shows on the page exactly as they wrote it."),
+      ("Edit", "Change the wording first, then accept."),
+      ("Ask Claude to work it in", "On a person, place or other entry: Claude writes a new description that includes it. It waits under <i>Claude's drafts to check</i> until you use, edit or discard it. On a session: Claude redrafts the recap with it, and you review and publish again." | safe),
+      ("Dismiss", "Drop it. Nothing on the page changes.")]) }}
     <ul class="guide-list">
       <li><b>On a recap:</b> <b>Edit the recap</b> yourself and press <b>I fixed it</b>, or <b>Ask Claude</b> to redraft with it. (Sessions you wrote by hand can't be redrafted, so edit those. One from a recording can be, while askdnd keeps its transcript.)</li>
       <li><b>On a glossary term:</b> <b>Edit the term</b> (or <b>Add the term</b> for a new one) right there, and it's accepted when you save.</li>
@@ -128,7 +128,7 @@
   </div>
   <div id="t-writing" role="tabpanel"{% if tab != "writing" %} hidden{% endif %}>
   <section class="section" id="write">
-    <h2>Writing it yourself</h2>
+    <h2 class="plabel">Writing it yourself</h2>
     <ul class="guide-list">
       <li><b>A new person, place, faction, item, quest or creature:</b> <b>+ New entry</b> on the <a href="{{ cbase }}/campaign">Campaign</a> page, or <b>+ New quest</b> on its Quests tab. Prepare an NPC before the party meets them by ticking <i>Hide from the table for now</i>: until you show it, it's as if it doesn't exist. The table never sees it, a key moment that names it waits until you show it (you still see it on the entry), and Claude isn't told about it when drafting recaps, questions or descriptions.</li>
       <li><b>Change an entry:</b> pick it on the Campaign page (or click its name anywhere), then <b>Edit</b>. You can rename it (the old name keeps working), write the description in your own words, add relationships, a picture or a key moment, or hide it.</li>
@@ -145,7 +145,7 @@
   </section>
 
   <section class="section" id="house">
-    <h2>House rules</h2>
+    <h2 class="plabel">House rules</h2>
     <ul class="guide-list">
       <li><b>Your rulings on how askdnd rolls things</b> go on <a href="{{ cbase }}/manage/house-rules">Backstage › House rules</a>: one roll for all of Magic Missile's darts, or a short ruling on any spell ("Fireball: I decide who is in the area"). The roll card shows <b>House rule</b> and your words to whoever rolls it.</li>
       <li><b>Spells: components</b> on the same page: <b>Components without a cost don't matter</b> marks only a component with a cost (no pouch or focus needed). By the rules a pouch or focus covers one without a cost, and askdnd marks a missing component where a spell is chosen and cast, never stopping it. <b>Use up consumed components</b> takes a component the spell consumes (Revivify's diamond) from the inventory on D&amp;D Beyond as it's cast; the cast's Undo puts it back.</li>
@@ -156,7 +156,7 @@
   </section>
 
   <section class="section" id="dm-tools">
-    <h2>What you make: The next game</h2>
+    <h2 class="plabel">What you make: The next game</h2>
     <ul class="guide-list">
       <li><b>Backstage is your workspace</b>: its list (the same down the left of every Backstage page and in Backstage ▾) is grouped by your week: <b>After the game</b> (Needs you, Inbox, Sessions), <b>The next game</b> (what you make) and <b>The table</b> (Table, House rules, Settings, History). <b>Needs you</b> opens with what's waiting, then who's at the table and whether their sheets are connected, then a tile for each kind of thing you make, with + New.</li>
       <li><b>The next game</b>: <a href="{{ cbase }}/dm">Items</a> (your homebrew), <b>Scene notes</b> (every place's pins in one list, only yours) and <b>Places and maps</b> (askdnd's table's places), the last two once askdnd's table is on. Shops, creatures, encounters, loot and handouts are one Coming line on Needs you until they're built.</li>
@@ -166,7 +166,7 @@
   </section>
 
   <section class="section" id="kept">
-    <h2>Your words are kept</h2>
+    <h2 class="plabel">Your words are kept</h2>
     <p>askdnd remembers who wrote each description and recap last. Once you've written or edited one, it's yours:</p>
     <ul class="guide-list">
       <li><b>Claude keeps your wording.</b> When a later session, a redraft or <b>Ask Claude to work it in</b> changes something you wrote, Claude is told to keep your words and only add or fix what's new.</li>
@@ -178,7 +178,7 @@
   </section>
 
   <section class="section" id="tidy">
-    <h2>Tidying and undo</h2>
+    <h2 class="plabel">Tidying and undo</h2>
     <ul class="guide-list">
       <li><b>Merge</b> a duplicate into the entry to keep (Edit › Merge or delete): its name becomes another name there, and its facts, relationships, key moments and picture move over.</li>
       <li><b>Hide</b> an entry (Edit › Details › untick <i>The table can see it</i>) to keep it from the table without losing it.</li>
@@ -190,7 +190,7 @@
   </div>
   <div id="t-privacy" role="tabpanel"{% if tab != "privacy" %} hidden{% endif %}>
   <section class="section" id="privacy">
-    <h2>Who sees what</h2>
+    <h2 class="plabel">Who sees what</h2>
     <ul class="guide-list">
       <li>Everything published is visible to everyone at the table.</li>
       <li>Drafts, hidden entries and these Backstage pages are only for you, reviewers and admins.</li>
@@ -201,18 +201,17 @@
   </section>
 
   <section class="section" id="words">
-    <h2>Words you'll see</h2>
-    <dl class="mech guide-words">
-      <dt>Draft</dt><dd>Written (by Claude or you) but not shown to the table yet.</dd>
-      <dt>Publish</dt><dd>Show a session's recap and key moments to the table.</dd>
-      <dt>Hidden</dt><dd>An entry the table can't see.</dd>
-      <dt>Key moment</dt><dd>One line about something important in a session; shown on the session and on every entry it mentions.</dd>
-      <dt>Inbox</dt><dd>Backstage › Inbox: players' suggestions, Claude's drafts and sessions to review, all waiting for your OK.</dd>
-      <dt>What the table knows</dt><dd>Facts added by players or you, listed on an entry until worked into its description.</dd>
-      <dt>Suggested update</dt><dd>A change Claude proposes while drafting a session (a new person, a spelling, a new description).</dd>
-      <dt>Claude's questions</dt><dd>Things Claude wasn't sure about while drafting; answering them improves this and later drafts.</dd>
-      <dt>Update the draft</dt><dd>Claude changes the session's draft where your new answers and the World show it's wrong or missing, and keeps the rest. <b>Start over</b> drafts it again from the beginning. (A session from notes has <b>Redraft</b>.)</dd>
-    </dl>
+    <h2 class="plabel">Words you'll see</h2>
+    {{ facts([
+      ("Draft", "Written (by Claude or you) but not shown to the table yet."),
+      ("Publish", "Show a session's recap and key moments to the table."),
+      ("Hidden", "An entry the table can't see."),
+      ("Key moment", "One line about something important in a session; shown on the session and on every entry it mentions."),
+      ("Inbox", "Backstage › Inbox: players' suggestions, Claude's drafts and sessions to review, all waiting for your OK."),
+      ("What the table knows", "Facts added by players or you, listed on an entry until worked into its description."),
+      ("Suggested update", "A change Claude proposes while drafting a session (a new person, a spelling, a new description)."),
+      ("Claude's questions", "Things Claude wasn't sure about while drafting; answering them improves this and later drafts."),
+      ("Update the draft", "Claude changes the session's draft where your new answers and the World show it's wrong or missing, and keeps the rest. <b>Start over</b> drafts it again from the beginning. (A session from notes has <b>Redraft</b>.)" | safe)]) }}
   </section>
   </div>
 </main>

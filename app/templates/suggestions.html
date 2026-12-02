@@ -20,7 +20,7 @@
 
   {% if reviews %}
   <section class="section" id="reviews">
-    <h2>Sessions to review{{ count_pill(reviews | length) }}</h2>
+    <h2 class="plabel">Sessions to review{{ count_pill(reviews | length) }}</h2>
     <ul class="records">{% for r in reviews %}
       <li class="record" data-review="{{ r.s.id }}"><span class="record-main"><b>{{ r.label }}{% if r.s.title %}: {{ r.s.title }}{% endif %}</b> {{ state_tag(r.status) }}
         <span class="note">A recap to review, with its key moments, Claude's questions and suggested updates</span></span>
@@ -30,7 +30,7 @@
 
   {% if items %}
   <section class="section">
-    <h2>From the table{{ count_pill(items | length) }}</h2>
+    <h2 class="plabel">From the table{{ count_pill(items | length) }}</h2>
     <p class="note">Accept puts it on the page as written; Edit changes it first; Ask Claude works it into a new draft; Dismiss drops it.</p>{# (one plain line: the help tip is only for an unclear choice, Brett's pick AU6) #}
     {% for it in items %}{% set x = it.x %}{% set key = it.type ~ "-" ~ x.id %}
     <div class="item inbox-item" id="{{ key }}">
@@ -90,7 +90,7 @@
 
   {% if drafts %}
   <section class="section" id="drafts">
-    <h2>Claude's drafts to check{{ count_pill(drafts | length) }}</h2>
+    <h2 class="plabel">Claude's drafts to check{{ count_pill(drafts | length) }}</h2>
     <p class="note">New descriptions Claude wrote from an entry's facts and key moments; nothing changes until you use one.</p>
     {% for e in drafts %}
     <div class="item inbox-item">

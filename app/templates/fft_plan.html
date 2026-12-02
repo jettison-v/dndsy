@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_admin_bits.html" import state_word, kind_word %}
+{% from "_admin_bits.html" import state_word, kind_word, crumbs %}
 {% from "_tables.html" import table_box %}
 {% from "_lists.html" import empty_state, count_pill %}
 {% from "_fft_bits.html" import plan_facts, timeline as timeline_box with context %}
@@ -10,10 +10,11 @@
    one files an issue back here), Timeline (what happened, from the record). One item opens in the item window. #}
 <main class="page manage-page" data-fft-page="plan" data-plan="{{ a.id }}">
   {% include "_manage_head.html" %}
-  <div class="title-row"><h1><a href="/manage/work" class="crumb">Development ›</a> {{ a.title }}</h1>
+  {{ crumbs([("Development", "/manage/work")], a.title) }}
+  <div class="title-row"><h1>{{ a.title }}</h1>
     {% if not a.archived %}<button class="btn title-action" type="button" data-modal-url="/manage/work/{{ a.id }}/discuss" data-do="discuss">Discuss with Claude ↗</button>{% endif %}</div>
-  <p class="subtitle note">{{ row.kind }}{% if item %} · {{ item.title }}{% endif %}{% if at %} · plan {{ at }} of {{ of }}{% endif %}</p>
-  {{ plan_facts(row, col, lane_said) }}{# (one line, the Board's words: P3, Nov 24) #}
+  <p class="subtitle">One batch of work: its issues, the checks that try its fix, and what happened, from the record.</p>
+  {{ plan_facts(row, col, lane_said, item, at, of) }}{# (one line, the Board's words: P3, Nov 24; facts under the title, never in the subtitle: Dec 1) #}
 
   <nav class="tabbar" aria-label="{{ a.title }}">
     {% for key, label in tabs %}<a href="?tab={{ key }}" class="{{ 'on' if key == tab }}" data-tab="{{ key }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}{% if key == "issues" %}{{ count_pill(open_n) }}{% elif key == "round" %}{{ count_pill(now_n) }}{% endif %}</a>{% endfor %}
@@ -69,7 +70,7 @@
 
   {% else %}
   <section class="tbx{{ ' is-empty' if not events }}" data-table="timeline" aria-labelledby="tbx-h-timeline">
-    <header class="tbx-head"><h2 class="tbx-name" id="tbx-h-timeline">Timeline{{ count_pill(events | length) }}</h2></header>
+    <header class="tbx-head"><h2 class="plabel tbx-name" id="tbx-h-timeline">Timeline{{ count_pill(events | length) }}</h2></header>
     {% if events %}{{ timeline_box(timeline, key="plan-tl-" ~ a.id) }}{% else %}<div class="tbx-empty">{{ empty_state("Nothing has happened in this plan yet.") }}</div>{% endif %}
   </section>{# (the one timeline, Brett's pick B, Dec 1: who acted, folded by the minute, with search and filters) #}
   {% endif %}

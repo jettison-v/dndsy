@@ -12,13 +12,13 @@
 {% from "_manage.html" import inline_edit %}
 {% from "_cond_icons.html" import cond_icon %}
 {% from "_math.html" import math_num %}
-{% from "_admin_bits.html" import state_word, lane_tag, state_line, more_menu, rd_section, kind_word, needs_line %}
+{% from "_admin_bits.html" import state_word, lane_tag, state_line, more_menu, rd_section, kind_word, needs_line, facts, crumbs %}
 {% from "_fft_bits.html" import timeline with context %}
 {% block title %}Design system · Backstage · askdnd{% endblock %}
 {# The living component page (roadmap step 9): every token and component with the app's own classes and
    macros, so it changes when they do. Made-up content only. DESIGN.md explains when to use each. #}
 {% macro ds(name, code, about, later="") -%}
-<div class="ds-meta"><b>{{ name }}</b> <code>{{ code }}</code><span class="muted">{{ about }}</span>
+<div class="ds-meta"><b>{{ name }}</b> <code>{{ code }}</code><span class="note">{{ about }}</span>
   {%- if later %}<span class="ds-later">Planned: {{ later }}</span>{% endif %}</div>
 {%- endmacro %}
 {% block content %}
@@ -37,40 +37,40 @@
   </nav>
 
   <section class="section" id="colors">
-    <h2>Colors</h2>
-    <p class="hint">Dark only. Status colors are text on a soft tint of the same color. Only the action economy gets colored headings.</p>
+    <h2 class="plabel">Colors</h2>
+    <p class="note">Dark only. Status colors are text on a soft tint of the same color. Only the action economy gets colored headings.</p>
     {% for group, names in colors %}
-    <h3 class="divider">{{ group }}</h3>
+    <h3 class="group-label">{{ group }}</h3>
     <div class="ds-swatches">{% for n in names %}<div class="ds-swatch"><span style="background:var({{ n }})"></span><code>{{ n }}</code></div>{% endfor %}</div>
     {% endfor %}
   </section>
 
   <section class="section" id="type">
-    <h2>Fonts and sizes</h2>
-    <p class="hint">Three fonts and nothing else (Brett, Nov 13; a test fails on any other). Pick one by its use.</p>
+    <h2 class="plabel">Fonts and sizes</h2>
+    <p class="note">Three fonts and nothing else (Brett, Nov 13; a test fails on any other). Pick one by its use.</p>
     <div class="ds-type">
-      <div><span class="ds-font-sans">The party rests at the Yawning Portal</span><span class="muted"><code>--sans</code> Inter · everything: the UI, story text, recaps, quoted answers, notes</span></div>
-      <div><span class="ds-font-cond">Bonus Action</span><span class="muted"><code>--cond</code> Roboto Condensed · the logo and small uppercase labels</span></div>
-      <div><span class="ds-font-tale">The Observatory</span><span class="muted"><code>--tale-cap</code> Cormorant Garamond · the tale's flourishes: a recap's first letter, a chapter's title, an award's line</span></div>
+      <div><span class="ds-font-sans">The party rests at the Yawning Portal</span><span class="note"><code>--sans</code> Inter · everything: the UI, story text, recaps, quoted answers, notes</span></div>
+      <div><span class="ds-font-cond">Bonus Action</span><span class="note"><code>--cond</code> Roboto Condensed · the logo and small uppercase labels</span></div>
+      <div><span class="ds-font-tale">The Observatory</span><span class="note"><code>--tale-cap</code> Cormorant Garamond · the tale's flourishes: a recap's first letter, a chapter's title, an award's line</span></div>
     </div>
-    <h3 class="divider">Sizes</h3>
-    <p class="hint">Six sizes (Brett, 2026-10-22).</p>
+    <h3 class="group-label">Sizes</h3>
+    <p class="note">Six sizes (Brett, 2026-10-22).</p>
     <div class="ds-type">{% for name, px, use in sizes %}
       <div><span style="font-size:var({{ name }}); font-weight:{{ 700 if px in ('26', '30') else 600 if px == '19' else 400 }}">The party rests at the Yawning Portal</span>
-        <span class="muted"><code>{{ name }}</code> <span data-ds-px="font-size">{{ px }}</span>px · {{ use }}</span></div>{% endfor %}
+        <span class="note"><code>{{ name }}</code> <span data-ds-px="font-size">{{ px }}</span>px · {{ use }}</span></div>{% endfor %}
     </div>
   </section>
 
   <section class="section" id="space">
-    <h2>Space and corners</h2>
-    <p class="hint">Padding, margins and gaps come from a 4px scale. Controls are <code>--control-h</code> tall: 32px on desktop in Table mode (28px in Backstage), 44px on phones. Layouts change at 640px (phone), 900px (tablet) and 1100px (wide).</p>
+    <h2 class="plabel">Space and corners</h2>
+    <p class="note">Padding, margins and gaps come from a 4px scale. Controls are <code>--control-h</code> tall: 32px on desktop in Table mode (28px in Backstage), 44px on phones. Layouts change at 640px (phone), 900px (tablet) and 1100px (wide).</p>
     <div class="ds-space">{% for name, px in space %}<div><span style="width:var({{ name }}); height:var({{ name }})"></span><code>{{ name }}</code> <span data-ds-px="width">{{ px }}</span>px</div>{% endfor %}</div>
-    <div class="ds-corners">{% for name, px, use in corners %}<div><span style="border-radius:var({{ name }})"></span><code>{{ name }}</code> {{ px }}<small class="muted">{{ use }}</small></div>{% endfor %}</div>
-    <p class="hint mt-4">Inline spacing isn't used on any page. Where a block's parent isn't a <code>.row</code> or <code>.stack</code> (whose <code>gap</code> spaces it), a helper does: <code>.mt-1</code>…<code>.mt-5</code> space above, <code>.mb-1</code>…<code>.mb-3</code> below, <code>.m-0</code> none, <code>.byline</code> a note tucked under what it's about ("Added by Big C · Oct 26"), <code>.push</code> a button at the far end of its row, <code>.grow</code> the part of a row that takes the room left, <code>.row.tight</code> small controls that belong together.</p>
+    <div class="ds-corners">{% for name, px, use in corners %}<div><span style="border-radius:var({{ name }})"></span><code>{{ name }}</code> {{ px }}<small class="note">{{ use }}</small></div>{% endfor %}</div>
+    <p class="note mt-4">Inline spacing isn't used on any page. Where a block's parent isn't a <code>.row</code> or <code>.stack</code> (whose <code>gap</code> spaces it), a helper does: <code>.mt-1</code>…<code>.mt-5</code> space above, <code>.mb-1</code>…<code>.mb-3</code> below, <code>.m-0</code> none, <code>.byline</code> a note tucked under what it's about ("Added by Big C · Oct 26"), <code>.push</code> a button at the far end of its row, <code>.grow</code> the part of a row that takes the room left, <code>.row.tight</code> small controls that belong together.</p>
   </section>
 
   <section class="section" id="buttons">
-    <h2>Buttons</h2>
+    <h2 class="plabel">Buttons</h2>
     {{ ds("Four styles, two sizes", ".btn · .primary · .link · .danger · .small", "Primary is the one main action on a screen; Danger always asks first. Regular is --control-h tall (32px, 44px on phones), small --control-h-sm.") }}
     <div class="ds-row"><button class="btn primary" type="button">Publish</button><button class="btn" type="button">Edit</button><button class="btn link" type="button">Cancel</button><button class="btn link danger" type="button">Delete</button></div>
     <div class="ds-row"><button class="btn primary small" type="button">Save</button><button class="btn small" type="button">+ Add a step</button><button class="btn link small" type="button">Clear all</button><button class="btn link danger small" type="button">Remove</button></div>
@@ -84,7 +84,7 @@
   </section>
 
   <section class="section" id="switches">
-    <h2>Switches</h2>
+    <h2 class="plabel">Switches</h2>
     {{ ds("Status track", ".st-track > li.st-done · .st-now · .st-todo · .st-stop · .st-skip · .st-dot", "Where something stands as its steps, the one it's at lit (Your notes, docs/mockups/your-notes-2/, Nov 7): green done, blue under way, amber when it waits on you (st-you, Nov 17), grey for the step that ended it with the skipped ones struck through. A list's row shows the same as one dot. _lists.html status_track.") }}
     <div class="ds-row"><ol class="st-track" aria-label="Sample"><li class="st-done">Sent</li><li class="st-done">Approved</li><li class="st-now">Planned</li><li class="st-todo">Fixed</li></ol></div>
     <div class="ds-row"><ol class="st-track" aria-label="Sample, waiting on you"><li class="st-done">Found</li><li class="st-you">Questions</li><li class="st-todo">Claude fixing</li><li class="st-todo">Ready for you</li><li class="st-todo">Done</li></ol> <span class="note">Amber: it waits on you</span></div>
@@ -119,7 +119,7 @@
   </section>
 
   <section class="section" id="forms">
-    <h2>Forms</h2>
+    <h2 class="plabel">Forms</h2>
     {{ ds("The one field", "_form_bits.html field(name, help, key, tag) · .fld · app.js fieldError(input, words)", "Every field in every form (Roadmap item 47, Brett's pick F1 B, Nov 25): its name in a column beside the box, its help under the box, and its error there too, in red, taking the help's place, set only through fieldError; on a phone the name goes above. tag=\"div\" for a group of chips or several boxes.") }}
     <div class="ds-sample" style="max-width: 640px">
       {% call field("Called", help="What the roll card says, e.g. Fire breath.", key="ds-called") %}<input type="text" placeholder="Its name" aria-label="Called">{% endcall %}
@@ -137,7 +137,7 @@
   </section>
 
   <section class="section" id="pills">
-    <h2>Pills</h2>
+    <h2 class="plabel">Pills</h2>
     {{ ds("Any of a few", "_form_bits.html pick_any(name, options, current, label)", "Chips that each tick on and off (a checkbox each, the chip the control): Run…'s Check it against and With which characters (Roadmap item 46). One of a few is pick_chips.") }}
     {{ ds("A form's sections and box widths", "_form_bits.html form_section(title, help, key) · field(…, size=\"num\" | \"mid\") · window(…, size=\"small\", sub=…)", "Form windows, round 2 (Roadmap item 47, Brett's picks S1–S4 A, Nov 26): a light line under every window's head, its explanation under the title (sub), 12px between fields, 24px and a line before a section, the section's title in amber small capitals. A box is as wide as what it holds: size=\"num\" for an amount, a cost or a weight, \"mid\" for a short choice or a name, the whole row otherwise, and a date picker always one width. A short form's window is size=\"small\" (560px).") }}
     <div class="ds-sample">
@@ -191,7 +191,7 @@
   </section>
 
   <section class="section" id="headings">
-    <h2>Headings</h2>
+    <h2 class="plabel">Headings</h2>
     {{ ds("Page title", "main h1", "One per page.") }}
     <div class="ds-sample"><div class="title-row"><h1>Previously on…</h1></div></div>
     {{ ds("Section heading", ".section h2", "Starts a section card.") }}
@@ -208,7 +208,7 @@
   </section>
 
   <section class="section" id="surfaces">
-    <h2>Sections and tiles</h2>
+    <h2 class="plabel">Sections and tiles</h2>
     {{ ds("Section", ".section", "A card on the page background. This page is made of them.") }}
     {{ ds("Packed cards", ".packed > .panel", "Cards of different heights side by side, packed into columns so a long one never leaves a gap beside the short ones (Backstage › Global › Product areas; Brett's round, Nov 18, issue 26). They read down each column, then across; a card never splits between columns.") }}
     <div class="packed"><div class="panel"><b>Battle</b><p class="note">Hit points · Conditions · Death saves · Casting · Items · Resources</p></div><div class="panel"><b>Rolls and dice</b></div><div class="panel"><b>The table</b><p class="note">Live · Party</p></div><div class="panel"><b>Manage</b></div></div>
@@ -235,8 +235,8 @@
   </section>
 
   <section class="section" id="lists">
-    <h2>Lists</h2>
-    <p class="hint">The shared list pattern (DESIGN.md › Lists and filters): search, views, filter chips, sort, rows that open the side panel.</p>
+    <h2 class="plabel">Lists</h2>
+    <p class="note">The shared list pattern (DESIGN.md › Lists and filters): search, views, filter chips, sort, rows that open the side panel.</p>
     {{ ds("Search box", "_lists.html search_box()", "Searches everything and pauses the filters. --control-h tall.") }}
     <div class="ds-sample ds-narrow">{{ search_box("Search all your spells") }}</div>
     {{ ds("Rule line", "rule_line() · .rule-line.rest | .level · .rl-now.yes | .no · .chg-warn", "A list's own rule where it's changed (Change spells and forms, Nov 16): its count against its number, what you may do and when by the 2024 rules as one plain sentence (Swap 1 when you gain a Druid level), and Now (green) or Not now (grey) for the reason chosen. A full count holds, said quietly; only a swap past the rule is amber, a warning, never blocked.") }}
@@ -261,13 +261,13 @@
   </section>
 
   <section class="section" id="board">
-    <h2>Board</h2>
+    <h2 class="plabel">Board</h2>
     <p class="note">Five columns of cards, each card one piece of work that ends in one pull request (Development › Board; item 39). Its kind is a tag and a coloured left edge: Feedback, Roadmap or Upkeep. Amber when it's stuck. A card opens its plan, its Roadmap item or its pull request.</p>
     <div class="ds-sample">{{ work_board(board_sample, lane_said, board_empty) }}</div>
   </section>
 
   <section class="section" id="marks">
-    <h2>Marks and pips</h2>
+    <h2 class="plabel">Marks and pips</h2>
     {{ ds("Marks", ".pick.star / .fav / .remind", "Pin to Battle, Shortlist, Remind me. Only the player sets them; the DM never sees them. Hover (or long-press) any icon button for its label.") }}
     <div class="ds-row"><span class="pick star on static">{{ pin_icon() }}</span> Pinned <span class="pick fav on static">{{ bookmark_icon() }}</span> Shortlisted <span class="pick remind on static">{{ bell(true) }}</span> Reminder</div>
     {{ ds("Pips", "_char.html pips()", "Uses left out of the maximum; more than 8 shows as 3/10.") }}
@@ -277,7 +277,7 @@
   </section>
 
   <section class="section" id="math">
-    <h2>Show the math</h2>
+    <h2 class="plabel">Show the math</h2>
     {{ ds("A number that adds up", "_math.html math_num(), app.js mathNum()", "Dots under a number that askdnd worked out (a roll's total, a to-hit, a DC): pointing at it or tapping it opens its parts, each with where it came from (app/roll_math.py's rows). Its text stays the number alone.") }}
     <div class="ds-row">{{ math_num(23, {"rows": [{"n": 17, "what": "the d20", "src": ""}, {"n": 2, "what": "Dexterity modifier", "src": "sheet"}, {"n": 3, "what": "Proficiency Bonus", "src": "sheet"}, {"n": 1, "what": "A magic item", "src": "sheet"}], "total": 23}, "To hit") }} <span class="note">point at it</span></div>
     {{ ds("Where a part comes from", ".src.s-sheet / s-rules / s-dm / s-form / s-added", "The D&D Beyond sheet, askdnd's checked 2024 rules, the DM's correction, a Wild Shape form, or something added on the roll card.") }}
@@ -287,7 +287,7 @@
   </section>
 
   <section class="section" id="help">
-    <h2>Help and empty states</h2>
+    <h2 class="plabel">Help and empty states</h2>
     {{ ds("Note", ".note", "Small secondary text: dates, who changed something, footnotes.") }}
     <p class="note">Updated Oct 19. Every player can read this; the DM can't.</p>
     {{ ds("Show more, in place", "_lists.html show_more(closed, opened) · data-ls-cap · data-ls-later", "Under a list that shows its newest few (data-ls-cap=\"20\" on the list) or holds its older rows back (data-ls-later on a row): one quiet fold opens them where they are and folds them again, its count the rows it holds; a search looks through all of them (Brett's pick AU5, Nov 25: History's older days, Usage's older calls).") }}
@@ -300,7 +300,7 @@
   </section>
 
   <section class="section" id="moments">
-    <h2>Key moments and adding to the record</h2>
+    <h2 class="plabel">Key moments and adding to the record</h2>
     {{ ds("Key moment", "_moments.html moment_list(items, lk) · key_moment · .moment-line · .km-slot · details.km-more", "One look on a recap, an entry, a quest and the side panel: the kind and the date in one slot, the moment, the names under it (not the entry's own). The newest 3 (a recap: its major ones), then Show the other N, which carries on the list; an open quest's newest dot is amber.") }}
     <div class="ds-sample" style="max-width: 320px">{{ moment_list(sample_moments, plain, latest=True) }}</div>
     {{ ds("The add fold", "_suggest_form.html add_fold(action, about, attrs) · details.add-fold · label.chip radios", "\"+ Add what the party learned\" rests closed under what it adds to; opened, the form takes its line: two choice chips, the box, Send and Cancel. Cancel or Escape closes it and keeps what's typed; sent, a corner card, and it empties and closes.") }}
@@ -308,7 +308,7 @@
   </section>
 
   <section class="section" id="panels">
-    <h2>Panels, toasts and bands</h2>
+    <h2 class="plabel">Panels, toasts and bands</h2>
     {{ ds("The one window", "_window.html window(kind, title, foot, form, tall, pic, sub, tools, body_class, body_attrs) · [data-window] · [data-window-foot]", "Every window and side panel (Roadmap item 47, Brett's pick W1 A, Nov 25): its head (what it is, its name, ✕), its body, and its foot at the window's bottom edge while the body scrolls, Save and Cancel first and Remove or Retire at the far end (.end). As tall as what's in it, up to the screen (tall=True keeps a list's window one height while it filters). A side panel's head can lead with a picture (pic: a character, a token, a trophy shelf) and say one line under its name (sub); a few quiet buttons sit beside ✕ (tools: ↑ ↓, Open as a page); body_class and body_attrs keep a body's own layout and markers (Battle's panels: detail, a list's data-list). tests/test_design_system.py fails on a window built by hand (only the three immersive heads, IMMERSIVE_HEADS, keep their own); the layout tests open every window and fail on a main button outside its foot.") }}
     <div class="stack">{# (the one window twice: a modal with its foot, a side panel with a picture) #}
     <div class="ds-sample" style="max-width: 480px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-2)">
@@ -338,7 +338,7 @@
     {{ ds("Whose turn (Workshop)", "app/fft/views.py turn_pill(turn, name) · state_word(word, tone)", "Every row and title in Feedback, Testing and Notes you sent answers \"is it mine?\": Yours amber, Claude's violet, a player's blue (their name), Closed grey; the line under a title says what (fft.views.issue_sentence, sender_says).") }}
     <div class="ds-row">{{ state_word("Yours", "ask") }} {{ state_word("Claude's", "claude") }} {{ state_word("Big C's", "ready") }} {{ state_word("Closed", "quiet") }}</div>
     {{ ds("A reader's sections (admin)", "_admin_bits.html rd_section(label, count, tone) · .rd-sec · .rd-sec-fold", "A reader's parts as cards (Brett's pick A, Nov 18, docs/mockups/fft-reader/): a small label with its count over what's in it. The part saying where something stands has its left edge in its state's colour; History folds, its count showing. Feedback's issues read Where it stands, What was found, Conversation, History.") }}
-    <div class="ds-sample" style="display: grid; gap: var(--sp-3); max-width: 560px">{% call rd_section("Where it stands", tone="claude") %}{{ state_line("Claude's", "claude", "To fix: Claude takes it up with its Product Area.") }}{% endcall %}{% call rd_section("Conversation", count=2) %}<div class="convo"><div class="bub claude"><small>Claude · <time>9:31 AM</time></small><p>Thanks: I can see it in your picture.</p></div><div class="bub claude is-new"><small>Claude · <time>10:02 AM</time> <span class="tag new">New</span></small><p>Fixed on the branch.</p></div></div>{% endcall %}<details class="rd-sec rd-sec-fold"><summary class="rd-sec-h"><h3 class="rd-sec-label">History</h3> <span class="count">7</span><span class="rd-sec-show note">Show</span></summary><div class="rd-sec-in"><p class="note">Every change, newest first.</p></div></details></div>
+    <div class="ds-sample" style="display: grid; gap: var(--sp-3); max-width: 560px">{% call rd_section("Where it stands", tone="claude") %}{{ state_line("Claude's", "claude", "To fix: Claude takes it up with its Product Area.") }}{% endcall %}{% call rd_section("Conversation", count=2) %}<div class="convo"><div class="bub claude"><small>Claude · <time>9:31 AM</time></small><p>Thanks: I can see it in your picture.</p></div><div class="bub claude is-new"><small>Claude · <time>10:02 AM</time> <span class="tag new">New</span></small><p>Fixed on the branch.</p></div></div>{% endcall %}<details class="rd-sec rd-sec-fold"><summary class="rd-sec-h"><h3 class="group-label">History</h3> <span class="count">7</span><span class="rd-sec-show note">Show</span></summary><div class="rd-sec-in"><p class="note">Every change, newest first.</p></div></details></div>
     {{ ds("A note as evidence (Workshop)", "_fft_bits.html report(v) · .fft-report · .fft-pic · .fft-covered", "A note on Feedback: who and when, the page it came from, its words, then its pictures in a part of their own under them (the safe copy: a player's character notes covered; issue 31). A picture opens large over the page.") }}
     <div class="ds-sample"><div class="fft-report"><div class="fft-report-body"><p class="note"><b>Cole</b> · Nov 16 · <a href="#">Cole · Battle</a> · <span class="fft-covered">safe copy: Cole's character notes covered (only Cole sees the full picture)</span></p><p class="fft-words">After a Short Rest my 2nd-level slots were full again.</p></div></div></div>
     {{ ds("Choices in a window (Workshop)", ".fft-options · .fft-opt", "One of a few, each a row with what it means at its right: Same as which issue?, Close it: why?") }}
@@ -382,8 +382,8 @@
   </section>
 
   <section class="section" id="menubar">
-    <h2>Menu bar</h2>
-    <p class="hint">One bar for everyone (docs/DESIGN.md › Navigation; Menu Bar by Person, Brett Nov 13): the logo and the campaign, Campaign and Table, your character and Party, Search's bar, then Live, Manage, ⚙, ? and you. As the window narrows: Search's bar first, then the word askdnd (1360px), your character's name (1200px), the pill's short words (1100px), the campaign's name (1000px).</p>
+    <h2 class="plabel">Menu bar</h2>
+    <p class="note">One bar for everyone (docs/DESIGN.md › Navigation; Menu Bar by Person, Brett Nov 13): the logo and the campaign, Campaign and Table, your character and Party, Search's bar, then Live, Manage, ⚙, ? and you. As the window narrows: Search's bar first, then the word askdnd (1360px), your character's name (1200px), the pill's short words (1100px), the campaign's name (1000px).</p>
     {{ ds("Live pill", "#live-pill.live-pill.step | .via | .bad | .warn · .dot · .live-link · .lw-long / .lw-short · _live_pill.html", "Connected is the green chain link alone (_live_link.html, broken when nothing reaches the sheet); every other state says what to do, in its colour; the DM's count says sheets. Below 1100px and on a phone a long one shortens to its .lw-short, never to a bare Live.") }}
     <div class="ds-row"><span class="live-pill step dot">{{ live_link() }}<span class="live-ago sr">Connected</span></span><span class="live-pill via">{{ live_link() }}<span class="live-ago"><span class="lw-long">Via the DM · open your sheet</span><span class="lw-short">Open your sheet</span></span></span><span class="live-pill bad">{{ live_link(true) }}<span class="live-ago"><span class="lw-long">Open your sheet</span></span></span><span class="live-pill">{{ live_link(true) }}<span class="live-ago"><span class="lw-long">Not connected</span></span></span><span class="live-pill bad">{{ live_link() }}<span class="live-ago"><span class="lw-long">1 didn't go through</span><span class="lw-short">1 not sent</span></span></span><span class="live-pill warn">{{ live_link() }}<span class="live-ago"><span class="lw-long">D&amp;D Beyond not answering</span><span class="lw-short">Not answering</span></span></span></div>
     <div class="ds-row"><span class="live-pill step dot">{{ live_link() }}<span class="live-ago sr">Connected</span></span><span class="live-pill via">{{ live_link() }}<span class="live-ago"><span class="lw-long">3 of 4 sheets · 1 via you</span><span class="lw-short">3 of 4 sheets</span></span></span><span class="live-pill bad">{{ live_link() }}<span class="live-ago"><span class="lw-long">2 of 4 sheets</span></span></span><span class="live-pill">{{ live_link(true) }}<span class="live-ago"><span class="lw-long">None connected</span><span class="lw-short">0 of 4</span></span></span></div>
@@ -392,8 +392,8 @@
   </section>
 
   <section class="section" id="narrow">
-    <h2>Narrow screens</h2>
-    <p class="hint">From 375px phones to wide monitors, nothing scrolls sideways, one-line controls stay on one line, and text stays in its box. Each part decides what gives way first. A browser test checks every page at 375, 768, 1000 and 1280px on every change (<code>tests/browser/test_layout.py</code>); <code>docs/DESIGN.md</code> › Narrow screens has the rules.</p>
+    <h2 class="plabel">Narrow screens</h2>
+    <p class="note">From 375px phones to wide monitors, nothing scrolls sideways, one-line controls stay on one line, and text stays in its box. Each part decides what gives way first. A browser test checks every page at 375, 768, 1000 and 1280px on every change (<code>tests/browser/test_layout.py</code>); <code>docs/DESIGN.md</code> › Narrow screens has the rules.</p>
     <div class="table-scroll"><table class="list">
       <thead><tr><th>Part</th><th>As the room runs out</th></tr></thead>
       <tbody>
@@ -415,15 +415,15 @@
   </section>
 
   <section class="section" id="story">
-    <h2>Story text</h2>
+    <h2 class="plabel">Story text</h2>
     {{ ds("Story block", ".story", "An entry's description: a faint parchment a shade warmer than the page, fading into it at the sides.") }}
     <div class="story"><p>The party left Waterdeep at dawn, the dragon's map rolled tight in a waxed case. By dusk the road had turned to mud and the hired guide had quietly vanished.</p></div>
     {{ ds("A recap's scroll", ".scroll", "A session's recap: the same parchment between two faint rods, a first letter and a fleuron where it ends.") }}
     <div class="scroll"><div class="story"><p>The party left Waterdeep at dawn, the dragon's map rolled tight in a waxed case. By dusk the road had turned to mud and the hired guide had quietly vanished.</p></div></div>
   </section>
   <section class="section" id="manage">
-    <h2>Backstage pages</h2>
-    <p class="hint">Every Backstage page is built from these and nothing else: a test fails on a Backstage page with its own inline spacing (tests/test_design_system.py).</p>
+    <h2 class="plabel">Backstage pages</h2>
+    <p class="note">Every Backstage page is built from these and nothing else: a test fails on a Backstage page with its own inline spacing (tests/test_design_system.py).</p>
     {{ ds("Backstage", "Backstage ▾ · .manage-menu.halves · .menu-half · .menu-head.camp | .tool", "One door for everything the table doesn't see while playing (Menu Bar Doors, Nov 20). Its menu has two halves side by side: This campaign (the DM, reviewers, admins), red, and Global, askdnd as a whole (admins only), blue; whoever has one half sees just it. Each half opens with a head saying which, lists what's opened most, the rest on one line, and This campaign lists your other campaigns.") }}
     <div class="ds-row ds-menus">
       <div class="menu manage-menu halves ds-menu"><div class="menu-half"><div class="menu-head camp"><b>This campaign</b><span>The Lost Mine</span></div>
@@ -439,12 +439,16 @@
     <div class="ds-band"><div class="manage-band tool"><span class="sr">Global: askdnd, the same in every campaign</span></div></div>
     {{ ds("Section list", "_manage_head.html · .manage-side · .manage-sec · .manage-jump", "The page's half down the left, in sections, most often opened first (this page has one at 1240px and wider). Narrower, the same list opens from the jump control under the band. The list sits in the page's left padding, so the page keeps its width.") }}
     <div class="ds-narrow"><nav class="manage-jump-list" aria-label="Section list sample"><span class="manage-sec">Every week</span><a href="#manage" class="on">Needs you<span class="mcount">3</span></a><a href="#manage">Inbox<span class="mcount">5</span></a><a href="#manage">Sessions</a><span class="manage-sec">The table</span><a href="#manage">Table</a><a href="#manage">House rules</a></nav></div>
-    {{ ds("Overview card", ".ov-section > .ov-section-h + .ov-cards > a.ov-card[data-tone] · .ov-state.ok | .warn | .bad", "One per page on askdnd's Overview, in the menu's own sections: its name, how it stands (green when fine; amber, the whole card tinted, when it needs a look; red when broken), and what the page is for. The whole card opens the page (Brett's picks OV1 and OV2, Nov 25).") }}
+    {{ ds("Overview card", ".section > h2.plabel + .ov-cards > a.ov-card[data-tone] · .ov-state.ok | .warn | .bad", "One per page on askdnd's Overview, in the menu's own sections: its name, how it stands (green when fine; amber, the whole card tinted, when it needs a look; red when broken), and what the page is for. The whole card opens the page (Brett's picks OV1 and OV2, Nov 25).") }}
     <div class="ov-cards"><a class="ov-card" href="#manage"><b>Usage</b><span class="ov-state ok">$4.10 of $20.00 this month</span><span class="note">Claude spending and balance</span></a><a class="ov-card" href="#manage" data-tone="warn"><b>Usage</b><span class="ov-state warn">No monthly limit set</span><span class="note">Claude spending and balance</span></a><a class="ov-card" href="#manage" data-tone="bad"><b>Backups</b><span class="ov-state bad">No backup for 3 nights</span><span class="note">Nightly backups</span></a></div>
-    {{ ds("Page head", ".title-row h1 · .title-action · .subtitle", "The page's name, one button on the right if the page has a main action, then one or two sentences on what the page is for.") }}
+    {{ ds("Page head", "_admin_bits.html crumbs(trail, here) · .title-row h1 · .title-action · .subtitle", "A sub-page (a plan, a session's review, a snapshot, a Roadmap item) has one breadcrumb line above its title (Brett's pick, Dec 1). Then the page's name, one button on the right if the page has a main action, then one or two sentences on what the page is for. Facts never go in the subtitle: a Facts row under it.") }}
+    {{ crumbs([("Sessions", "#manage")], "Session 12") }}
     <div class="title-row"><h1>Table</h1><button class="btn title-action" type="button">Refresh all</button></div>
     <p class="subtitle">Who plays in The Lost Mine and with which character.</p>
-    {{ ds("Section", ".section > h2 + .hint", "A card with a heading and, when it helps, one hint line. The gaps are fixed, so never add margins.") }}
+    {{ ds("Section", ".section > h2.plabel + p.note · .group-label", "A part of the page (Brett's pick 3A, Dec 1): a heading (15px, semibold, sentence case) and, when it helps, one note line, on the page's background, never a card; a line between two parts so they never run together. A group inside a part, a table's group row and a list's column names are the small group label (13px, semibold, quiet). The gaps are fixed, so never add margins.") }}
+    {{ ds("Facts", "_admin_bits.html facts(rows, layout=\"list\" | \"row\")", "A label beside its value, the one way (Brett's picks on docs/mockups/workshop-design-system/, Dec 1): the label quiet in sentence case, the value plain, a state its pill. List: a label column and a value column, no box of its own, for windows, popovers and a part of a page; Row: the pairs across one line, space between, under a title.") }}
+    {{ facts([("Section", "Next"), ("Size", "L"), ("Stage", state_word("Scope: your OK", "ask")), ("Waiting on you since", "11:56 AM")]) }}
+    {{ facts([("Stage", state_word("Ready", "ready")), ("Lane", "Look"), ("Fixed", "0 of 5"), ("Waits on", "Claude")], "row") }}
     {{ ds("Table", ".dtable · th.dt-w0…dt-w5 · td.dt-title · td.dt-wrap · .dt-wide · .dt-why · tr.dt-group · tr.dt-cut · tr[data-href]", "Backstage mode's list (Nov 20): a header row, one line a row except the title (and a dt-wrap cell of a few words), which wrap; columns sized by their header (dt-w0 a grip or ⋯), the title taking the rest (dt-wide: a table of many columns keeps 880px and scrolls inside its frame); groups as divider rows; a cut line (Development's); a row of one item opens it in the one item window, a row of a group (a plan) goes to its page.") }}
     <div class="table-scroll"><table class="dtable"><thead><tr><th class="num dt-w1">#</th><th>Issue</th><th class="dt-w5">Area</th><th class="dt-w3">State</th></tr></thead><tbody><tr class="dt-group"><td colspan="4">Feedback and Testing · 2</td></tr><tr data-open="sample"><td class="num"><span class="dt-id">45</span></td><td class="dt-title">Check buttons: Passed looks already chosen<span class="dt-why">From your round, 08:53</span></td><td>Feedback and Testing</td><td>{{ state_word("To fix", "quiet") }}</td></tr><tr data-open="sample"><td class="num"><span class="dt-id">46</span></td><td class="dt-title">Round card: a fixed check opens as Failed</td><td>Feedback and Testing</td><td>{{ state_word("To fix", "quiet") }}</td></tr></tbody></table></div>
     {{ ds("Titled table", "_tables.html table_box(key, title, n, what, cols, empty, controls, attrs) · .tbx-stack", "A table with its own head (issue 111, Nov 24): its title and count, one line of what it holds and its buttons, right above its column headings, so they sit by the rows they name. Several on a page stack in .tbx-stack; with no rows it keeps its head and one line. For you's Decide, From the Roadmap and Try.") }}
@@ -491,8 +495,8 @@
   </section>
 
   <section class="section" id="conditions">
-    <h2>Conditions</h2>
-    <p class="hint">On Battle (docs/mockups/conditions-on-battle.html; the badges docs/mockups/temporary-items.html). Each condition has its own color (<code>--cond-*</code>, by its <code>[data-cond]</code> slug) and an icon drawn for askdnd; D&amp;D Beyond's are its own art.</p>
+    <h2 class="plabel">Conditions</h2>
+    <p class="note">On Battle (docs/mockups/conditions-on-battle.html; the badges docs/mockups/temporary-items.html). Each condition has its own color (<code>--cond-*</code>, by its <code>[data-cond]</code> slug) and an icon drawn for askdnd; D&amp;D Beyond's are its own art.</p>
     {{ ds("Condition pill", "details.cond-pill[data-cond] · cond_icon(name)", "The chip under Battle's numbers, in its condition's color with its icon; it opens what the condition does, and End.") }}
     {{ ds("Concentration", ".cond-bar > .conc-pill[data-cond=concentration] + .cond-sep · _conc_pill.html", "First in the Status row, in its own color with the spell, its level and round, +1, the Con save and End; a divider before the conditions. It's on the page's edge always and has a badge by the name, like a condition.") }}
     <div class="cond-bar ds-row"><span class="conc-pill" data-cond="concentration">{{ cond_icon("Concentration") }}<b>Moonbeam</b><span class="conc-k">2nd · round 3/10</span><span class="conc-save">Save +5</span></span><span class="cond-sep" aria-hidden="true"></span><details class="cond-pill" data-cond="prone"><summary>{{ cond_icon("Prone") }}<b>Prone</b></summary></details></div>
@@ -507,8 +511,8 @@
   </section>
 
   <section class="section" id="ddb">
-    <h2>D&amp;D Beyond states</h2>
-    <p class="hint">For anything askdnd changes on D&amp;D Beyond (the bridge; docs/artifacts/ddb-bridge.html). A change shows as made the moment it's made, with a quiet mark until D&amp;D Beyond has it: askdnd is the tool, D&amp;D Beyond the repository.</p>
+    <h2 class="plabel">D&amp;D Beyond states</h2>
+    <p class="note">For anything askdnd changes on D&amp;D Beyond (the bridge; docs/artifacts/ddb-bridge.html). A change shows as made the moment it's made, with a quiet mark until D&amp;D Beyond has it: askdnd is the tool, D&amp;D Beyond the repository.</p>
     {{ ds("On its way", "[data-sync=on | ending | failed] · sync(s, kind), sync_attrs(st) · ddb_bridge.as_shown", "One mark everywhere (the UI pass, 2026-11-02): a grey ↻ right after the value, in the flow so it never covers anything (a tile's sits in its label row), and only once the change has waited 2 seconds, since most arrive sooner; the hover title says it. Ending: the condition faded until it's gone. Failed (given up, to make by hand): ! in amber at once. When D&D Beyond has it, the mark just goes.") }}
     <div class="strip compact ds-row">{{ ntile(none, 'data-sync="on" title="On its way to D&amp;D Beyond"' | safe, "Hit points", '<b>32</b><span class="note"> / 51</span>' | safe) }}{{ ntile(none, 'data-sync="failed" title="D&amp;D Beyond didn&#39;t take this: make it there"' | safe, "Hit points", '<b>37</b><span class="note"> / 51</span>' | safe) }}</div>
     <div class="res-row ds-row"><span class="res" data-sync="on" title="On its way to D&amp;D Beyond">Channel Divinity {{ pips({"max": 2, "left": 1}) }}</span></div>

@@ -8,6 +8,23 @@
 <span class="state-word sw-{{ tone }}"{{ attrs | safe }}>{{ word }}</span>
 {%- endmacro %}
 
+{# Facts, a label beside its value (Workshop's design system, Brett's picks on docs/mockups/workshop-design-system/, Dec 1;
+   docs/plans/2026-12-01-workshop-design-system.md): the one way on Backstage. `rows` are (label, value) pairs, or (label,
+   value, attrs) with markers for the pair; a value may be markup (a state's pill, a link), and a pair whose value is empty
+   is left out; a pair with no label shows its value alone (a state). layout "list": a label column and a value column, no
+   box of its own (windows, popovers, a part of a page); "row": the pairs across one line, space between (under a title). #}
+{% macro facts(rows, layout="list", attrs="") -%}
+<dl class="facts" data-layout="{{ layout }}"{{ attrs | safe }}>
+{%- for r in rows if r[1] is not none and r[1] is not false and r[1] | string | trim != "" %}<div{{ (r[2] if r | length > 2 else "") | safe }}>{% if r[0] %}<dt>{{ r[0] }}</dt>{% endif %}<dd>{{ r[1] }}</dd></div>{% endfor -%}
+</dl>
+{%- endmacro %}
+
+{# A sub-page's breadcrumb, one line above its title (Brett's pick on docs/mockups/workshop-inventory/, Dec 1: the menu at
+   the left may not always be in view): `trail` its parents as (label, href), `here` the page itself. #}
+{% macro crumbs(trail, here) -%}
+<div class="crumbs" data-crumbs>{% for label, href in trail %}<a href="{{ href }}">{{ label }}</a> › {% endfor %}{{ here }}</div>
+{%- endmacro %}
+
 {# A plan's lane (Ship, Look, Careful; Brett's picks Nov 19), the same tag on Development, the Board and the design page:
    `key` the lane ("" or "none" for no lane yet), `said` its word (issue 149: it was built by hand in four places) #}
 {% macro lane_tag(key, said) -%}
@@ -23,7 +40,7 @@
    together"): a small label with its count, then what's in it. `tone`: a state's tone (state_word's) for the part that
    says where something stands: its left edge in that colour. #}
 {% macro rd_section(label, count=0, tone="", attrs="") -%}
-<section class="rd-sec"{% if tone %} data-tone="{{ tone }}"{% endif %}{{ attrs | safe }}><header class="rd-sec-h"><h3 class="rd-sec-label">{{ label }}</h3>{{ count_pill(count) }}</header>
+<section class="rd-sec"{% if tone %} data-tone="{{ tone }}"{% endif %}{{ attrs | safe }}><header class="rd-sec-h"><h3 class="group-label">{{ label }}</h3>{{ count_pill(count) }}</header>
 <div class="rd-sec-in">{{ caller() }}</div></section>
 {%- endmacro %}
 

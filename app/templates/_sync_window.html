@@ -2,6 +2,7 @@
    why it was asked, each try with its exact error, and Retry or Cancel in the window's foot, kept with who pressed it.
    On the one window (_window.html). #}
 {% from "_window.html" import window %}
+{% from "_admin_bits.html" import facts %}
 {% set TL = {"going": "ready", "working": "ready", "done": "passed", "broken": "failed", "you": "again", "quiet": ""} %}
 {% set foot %}
   {% if s.retry %}<form method="post" action="/manage/sync/{{ s.key }}/retry" class="inline"><button class="btn primary" type="submit" data-do="sync-retry">Retry</button></form>{% endif %}
@@ -11,7 +12,8 @@
 {% endset %}
 {% call window("Sync · " ~ {"read": "A read from D&D Beyond", "change": "A change sent to D&D Beyond", "draft": "Claude's recap draft"}[s.kind], s.title, foot=foot, attrs=' data-sync-story="' ~ s.key ~ '"') %}
   <p>{{ state_tag(s.state) }}</p>
-  <dl class="mech">{% for k, v in s.facts if v %}<dt>{{ k }}</dt><dd>{% if v is string %}{{ v }}{% else %}{{ v | clock(True) }}{% endif %}</dd>{% endfor %}</dl>
+  {% set rows = [] %}{% for k, v in s.facts if v %}{% set _ = rows.append((k, v if v is string else v | clock(True))) %}{% endfor %}
+  {{ facts(rows) }}
   <ol class="tl sync-steps">
     {% for st in s.steps %}<li class="tl-{{ TL[st.tone] }}"><span>{{ st.words }}{% if st.error %}<span class="sync-error">{{ st.error }}</span>{% endif %}</span><span class="note tl-when">{{ st.at | clock }}</span></li>{% endfor %}
   </ol>

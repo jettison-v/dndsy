@@ -12,7 +12,7 @@
       {% for key, said in (("passed", "Passed"), ("cant", "Can't try (later)"), ("untried", "To try (back to your list)")) if key != t.result %}<label class="fft-opt" data-result="{{ key }}"><input type="radio" name="result" value="{{ key }}" required><span><b>{{ said }}</b></span></label>{% endfor %}
     </div>
     {% call field("Why", help="For the history.") %}<input type="text" name="why" maxlength="300" required placeholder="Pressed the wrong one" autocomplete="off">{% endcall %}
-    {% if effects %}<div class="panel fft-what"><span class="plabel">What happens to its issues</span>{% for e in effects %}<p class="note">{{ e }}</p>{% endfor %}</div>{% endif %}
+    {% if effects %}<div class="panel fft-what"><span class="group-label">What happens to its issues</span>{% for e in effects %}<p class="note">{{ e }}</p>{% endfor %}</div>{% endif %}
     <p class="note">Nothing is deleted: the history keeps this try, struck through, with what replaced it and your why.</p>
   
 {% endcall %}

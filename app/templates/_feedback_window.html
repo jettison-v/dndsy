@@ -2,6 +2,7 @@
    send one (feedback_send). app.js "send a note" opens it with \ (or the account menu, More, pressing and holding the
    logo), takes the page's picture (with your character's notes covered in the copy others see), and sends what's
    filled in here with where, when and how the page was. What it is is picked each time, never for you. #}
+{% from "_admin_bits.html" import facts %}
 <dialog class="fb-win" id="fb-win" aria-labelledby="fb-title">
   <form method="dialog" class="fb-form">
     <div class="row"><h2 id="fb-title" data-fb-title>Send a note</h2><button type="button" class="btn link peek-close" data-fb-cancel aria-label="Close">✕</button></div>
@@ -36,7 +37,7 @@
         <button type="button" class="chip" role="radio" aria-checked="false" data-fb-block="yes">It stops it</button><button type="button" class="chip" role="radio" aria-checked="false" data-fb-block="no">It doesn't (send it on its own)</button></div>
       <label class="check"><input type="checkbox" data-fb-stops> It stops my round: Claude may fix it now</label>
     </div>
-    <details class="fold"><summary class="note">Sent with it, so Claude can see what you saw</summary><dl class="fb-ctx" data-fb-ctx></dl></details>
+    <details class="fold"><summary class="note">Sent with it, so Claude can see what you saw</summary>{{ facts([], attrs=" data-fb-ctx") }}</details>
     <p class="use-said" role="alert" hidden data-fb-said></p>
     <div class="fb-sendline">
       <button type="submit" class="btn primary" data-fb-send>Send</button>

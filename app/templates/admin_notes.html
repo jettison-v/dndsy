@@ -15,7 +15,7 @@
   <div class="flash warn">Import the campaign first: <a href="/manage/backups">Backups and imports</a>.</div>
   {% else %}
   <section class="section">
-    <div class="section-head"><h2>Synced doc</h2>
+    <div class="section-head"><h2 class="plabel">Synced doc</h2>
       {% if sources %}<form method="post" action="{{ cbase }}/manage/sessions/doc/sync"><button type="submit" class="btn primary" data-busy="Opening Google…">Sync now</button></form>{% endif %}</div>
     {% if sources %}
     <div class="table-scroll"><table class="list">
@@ -29,10 +29,10 @@
       </tr>
       {% endfor %}
     </table></div>
-    {% else %}<p class="muted">No docs yet. Add one below.</p>{% endif %}
+    {% else %}<p class="note">No docs yet. Add one below.</p>{% endif %}
   </section>
   <section class="section">
-    <h2>Add a doc</h2>
+    <h2 class="plabel">Add a doc</h2>
     <form method="post" action="{{ cbase }}/manage/sessions/doc/sources" class="form-row">
       <input type="url" name="url" placeholder="Paste a Google Docs link" aria-label="Google Docs link" required>
       <button type="submit" class="btn">Add</button>
@@ -40,8 +40,8 @@
   </section>
   {% if retired %}
   <section class="section">
-    <h2>Old character docs</h2>
-    <p class="hint">These no longer sync: player notes on each Character page replace them. Their last copy is kept until you remove it. Hidden from the DM.</p>
+    <h2 class="plabel">Old character docs</h2>
+    <p class="note">These no longer sync: player notes on each Character page replace them. Their last copy is kept until you remove it. Hidden from the DM.</p>
     <div class="table-scroll"><table class="list">
       {% for s in retired %}{% set st = stats[s.id] %}
       <tr><td><b>{{ s.title or s.google_doc_id }}</b><div class="note">{{ s.character.name if s.character else "A character" }}'s notes</div></td>

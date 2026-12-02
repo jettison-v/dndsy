@@ -30,7 +30,7 @@
 
   {% if topups %}
   <section class="section">
-    <h2>Credit top-ups{{ count_pill(topups | length) }}</h2>
+    <h2 class="plabel">Credit top-ups{{ count_pill(topups | length) }}</h2>
     <ul class="records">{% for t in topups %}
       <li class="record"><span class="record-main"><b>${{ "%.2f" | format(t.amount_usd) }}</b><span class="note">{{ t.added_on.strftime("%b %-d, %Y") }}{% if t.note %} · {{ t.note }}{% endif %}</span></span>
         <form class="record-actions" method="post" action="/manage/usage/topups/{{ t.id }}/delete" data-confirm="Remove this top-up?"><button type="submit" class="btn link danger small">Remove</button></form></li>

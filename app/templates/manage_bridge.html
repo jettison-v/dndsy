@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}D&amp;D Beyond bridge · Backstage · askdnd{% endblock %}
 {% block content %}
-{% from "_admin_bits.html" import needs_line %}
+{% from "_admin_bits.html" import needs_line, facts %}
 {% from "_form_bits.html" import field %}
 {# Backstage › Global › D&D Beyond bridge (app/ddb_bridge.py): whether it's awake and why, and its timers. #}
 <main class="page manage-page">
@@ -9,18 +9,16 @@
   <div class="title-row"><h1>D&amp;D Beyond bridge</h1></div>{# (its health is Right now's first row, with what to do: Brett's pick BR1, Nov 25; the red badge that disagreed with it is gone) #}
   <p class="subtitle">It's awake whenever someone is using askdnd or a D&amp;D Beyond sheet, and asleep otherwise. Asleep, it only stops checking D&amp;D Beyond in the background: anything a person does still goes through. Only admins can see this page.</p>
 
-  <section class="section">
-    <h2>Right now</h2>
+  <section class="section" data-bridge-now>
+    <h2 class="plabel">Right now</h2>
     {# Its health, once, as the needs-you line with what to do (Brett's picks BR1 and AU3, Nov 25); app.js keeps it current #}
     {% set tone = {'live': 'done', 'wait': 'you', 'off': 'broken', 'asleep': 'done'}[health.state] %}
     {% set says %}<span data-bridge-health>{{ health.said }}{% if health.checked_at %} (checked {{ health.checked_at | clock }}){% endif %}</span> <span class="note" data-bridge-todo>{{ health.todo }}</span>{% endset %}
     {% call needs_line({'live': 'Working', 'wait': 'Waiting', 'off': 'Problem', 'asleep': 'Asleep'}[health.state], tone, says, "bridge") %}<button type="button" class="btn small" data-br-check data-confirm="Run the check? It changes the test character's sheet on D&amp;D Beyond and puts it back.">Run the check…</button>{% endcall %}
-    <dl class="br-now">
-      <dt>Awake</dt><dd>{% if a.awake %}Yes, until {{ a.until | clock }}{% else %}No. {{ a.why }}{% endif %}</dd>
-      <dt>Last used</dt><dd>{{ last | clock if last else "Not yet" }}</dd>
-      <dt>Extension</dt><dd>{% if health.extension %}Connected{% if health.sheets %} · sheets open: {{ health.sheets | length }}{% endif %}{% else %}Not connected{% endif %}</dd>
-      <dt>Last check</dt><dd>{% if health.round_trip and health.round_trip.done_at %}{{ health.round_trip.state | capitalize }}{{ " (everything)" if health.round_trip.full }}, {{ health.round_trip.done_at | clock }}{% if health.round_trip.error %}. {{ health.round_trip.error }}{% endif %}{% else %}None yet: Run the check above{% endif %}</dd>
-    </dl>
+    {% set awake %}{% if a.awake %}Yes, until {{ a.until | clock }}{% else %}No. {{ a.why }}{% endif %}{% endset %}
+    {% set ext %}{% if health.extension %}Connected{% if health.sheets %} · sheets open: {{ health.sheets | length }}{% endif %}{% else %}Not connected{% endif %}{% endset %}
+    {% set rt = health.round_trip %}{% set check %}{% if rt and rt.done_at %}{{ rt.state | capitalize }}{{ " (everything)" if rt.full }}, {{ rt.done_at | clock }}{% if rt.error %}. {{ rt.error }}{% endif %}{% else %}None yet: Run the check above{% endif %}{% endset %}
+    {{ facts([("Awake", awake), ("Last used", last | clock if last else "Not yet"), ("Extension", ext), ("Last check", check)]) }}
   </section>
 
   {# What each way of reaching a sheet can change (Brett, 2026-11-04; ddb_bridge.CONNECTIONS, each tried both ways every
@@ -32,7 +30,7 @@
   {%- if cap %}<small>{{ cap }}</small>{% endif %}
   {%- endmacro %}
   <section class="section" id="connections">
-    <h2>What each connection can change</h2>
+    <h2 class="plabel">What each connection can change</h2>
     <div class="br-states">
       <div class="br-state br-state-own"><h3><span class="br-dot br-dot-own" aria-hidden="true"></span>Own sheet <span class="note">green</span></h3>
         <p>The player's sheet is open in their Chrome with the bridge (a background tab counts). It always goes first.</p>
@@ -58,13 +56,13 @@
   </section>
 
   <section class="section">
-    <h2>Check everything</h2>
-    <p class="hint">After D&amp;D Beyond changes its sheet: one of each change the bridge makes (hit points, Death Saving Throws, Heroic Inspiration, a condition, Exhaustion, a Short Rest's Hit Die, a spell slot, a limited use, equipped, attuned, an item's count, charges and container, gold) on the test character, each confirmed, then all put back. Open the test character's D&amp;D Beyond sheet first; the menu bar shows how it went.</p>
+    <h2 class="plabel">Check everything</h2>
+    <p class="note">After D&amp;D Beyond changes its sheet: one of each change the bridge makes (hit points, Death Saving Throws, Heroic Inspiration, a condition, Exhaustion, a Short Rest's Hit Die, a spell slot, a limited use, equipped, attuned, an item's count, charges and container, gold) on the test character, each confirmed, then all put back. Open the test character's D&amp;D Beyond sheet first; the menu bar shows how it went.</p>
     <button class="btn" type="button" data-br-check-all data-confirm="Check everything? It makes one of each change on the test character's sheet on D&amp;D Beyond, then puts each back.">Check everything…</button>
   </section>
 
   <section class="section">
-    <h2>Timers</h2>
+    <h2 class="plabel">Timers</h2>
     {# (the one field each, help under its box, and both actions in one row: Roadmap item 47, issue 126) #}
     <form method="post" action="/manage/bridge" class="stack" data-reload>
       {% for key, label, about, _, unit, default, lo, hi in timers %}

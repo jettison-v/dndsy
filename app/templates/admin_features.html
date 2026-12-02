@@ -24,8 +24,8 @@
   </div>
 
   <section class="section">
-    <h2>Every use, by day</h2>
-    <p class="hint">{% if chart.releases %}Dashed lines: a deploy reached askdnd.ai. {% endif %}Point at a day for its count.</p>{# (the legend says only what's drawn: FE1, Nov 25) #}
+    <h2 class="plabel">Every use, by day</h2>
+    <p class="note">{% if chart.releases %}Dashed lines: a deploy reached askdnd.ai. {% endif %}Point at a day for its count.</p>{# (the legend says only what's drawn: FE1, Nov 25) #}
     <div class="ft-chart">
       <div class="ft-plot">
         <svg viewBox="0 0 {{ chart.w }} {{ chart.h }}" role="img" aria-label="Uses per day for the last {{ days }} days, {{ s.total }} in all">
@@ -57,16 +57,16 @@
       {% endfor %}
     {% endcall %}
     <section class="section">
-      <h2>Never touched in these {{ days }} days</h2>
-      <p class="hint">Built and on, and no one at the table used it.</p>
+      <h2 class="plabel">Never touched in these {{ days }} days</h2>
+      <p class="note">Built and on, and no one at the table used it.</p>
       <div class="chips">{% for f in s.never %}<span class="chip">{{ f }}</span>{% else %}<span class="note">Everything was used.</span>{% endfor %}</div>
     </section>
   </div>
 
   {% if s.people and s.grid_features %}
   <section class="section">
-    <h2>Who uses what</h2>
-    <p class="hint">The most used features, by character (the DM as the DM). A number in each square, so it reads without the colour.</p>
+    <h2 class="plabel">Who uses what</h2>
+    <p class="note">The most used features, by character (the DM as the DM). A number in each square, so it reads without the colour.</p>
     <div class="table-scroll"><div class="ft-grid-wrap" style="--cols: {{ s.people | length }}">
       <span></span>{% for p in s.people %}<span class="ft-col note">{{ p.name }}</span>{% endfor %}
       {% for f in s.grid_features %}<span class="ft-name">{{ f }}</span>{% for p in s.people %}{% set n = s.grid.get((f, p.id), 0) %}<span class="ft-cell ft-s{{ step(n) }}" title="{{ p.name }}, {{ f }}: {{ n }}">{{ n or "" }}</span>{% endfor %}{% endfor %}

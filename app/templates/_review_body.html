@@ -18,8 +18,8 @@
   {% set last = s.messages[-1] if s.messages else none %}
   <{{ "details" if latest else "section" }} class="section conversation" {% if latest %}id="conversation"{% endif %}>
     {% if latest %}<summary><b>Conversation with Claude</b> <span class="note">({{ s.messages | length }} messages; used for the draft)</span></summary>
-    {% else %}<div class="section-head"><h2>Tell Claude what happened</h2></div>
-    <p class="hint">Claude checks your account against the sessions before and after, then asks about gaps. Answer, add details or change your mind; later messages win.</p>{% endif %}
+    {% else %}<div class="section-head"><h2 class="plabel">Tell Claude what happened</h2></div>
+    <p class="note">Claude checks your account against the sessions before and after, then asks about gaps. Answer, add details or change your mind; later messages win.</p>{% endif %}
     <div class="messages">
       {% for m in s.messages %}
       <div class="msg {{ m.role }}"><div class="msg-who">{{ "Claude" if m.role == "claude" else (m.author or "You") }}</div>
@@ -45,8 +45,8 @@
   {% if not latest and not (s.source == "transcript" and last_done) %}
   {% if s.source != "account" %}
   <section class="section">
-    <h2>{{ "Reading…" if drafting else "No draft yet" }}</h2>
-    <p class="hint mt-2">{% if drafting %}Claude's questions and suggested updates appear here; then you draft the recap.{% elif s.source == "transcript" %}Send this session's transcript from the askdnd Processor on your Mac. Claude reads it and asks its questions first; you draft the recap once they're settled.{% else %}Go back to <a href="{{ cbase }}/manage/sessions">Sessions</a> and choose <i>Draft from notes</i>.{% endif %}</p>
+    <h2 class="plabel">{{ "Reading…" if drafting else "No draft yet" }}</h2>
+    <p class="note mt-2">{% if drafting %}Claude's questions and suggested updates appear here; then you draft the recap.{% elif s.source == "transcript" %}Send this session's transcript from the askdnd Processor on your Mac. Claude reads it and asks its questions first; you draft the recap once they're settled.{% else %}Go back to <a href="{{ cbase }}/manage/sessions">Sessions</a> and choose <i>Draft from notes</i>.{% endif %}</p>
   </section>
   {% endif %}
   {% else %}
@@ -58,8 +58,8 @@
       {# 1. Questions #}
       <div id="t-questions" role="tabpanel"{% if tab != "questions" %} hidden{% endif %}>
       <section class="section" id="questions">
-        <div class="section-head"><h2><span class="num">1</span>Claude's questions</h2>{{ count_pill(open_questions | length, "to answer") }}</div>
-        <p class="hint">Answer what you know and skip the rest. {% if s.source == "transcript" %}Once the last one is settled, your answers go into the suggestions by themselves, and into the recap when you draft it.{% else %}Answers make the next draft more accurate.{% endif %}</p>
+        <div class="section-head"><h2 class="plabel"><span class="num">1</span>Claude's questions</h2>{{ count_pill(open_questions | length, "to answer") }}</div>
+        <p class="note">Answer what you know and skip the rest. {% if s.source == "transcript" %}Once the last one is settled, your answers go into the suggestions by themselves, and into the recap when you draft it.{% else %}Answers make the next draft more accurate.{% endif %}</p>
         {% for q in open_questions %}{% set qid = "q" ~ loop.index %}
         <div class="item">
           <p class="item-title">{{ q }}</p>
@@ -145,8 +145,8 @@
       {# 2. Suggested updates #}
       <div id="t-suggestions" role="tabpanel"{% if tab != "suggestions" %} hidden{% endif %}>
       <section class="section" id="suggestions">
-        <div class="section-head"><h2><span class="num">2</span>Suggested updates</h2>{{ count_pill(open_proposals | length, "to review") }}</div>
-        <p class="hint">Changes to what askdnd knows about people, places, relationships and spellings.{% if s.source == "transcript" %} Settle these before drafting the recap, so it uses the right names and links to the entries you accept.{% endif %}</p>
+        <div class="section-head"><h2 class="plabel"><span class="num">2</span>Suggested updates</h2>{{ count_pill(open_proposals | length, "to review") }}</div>
+        <p class="note">Changes to what askdnd knows about people, places, relationships and spellings.{% if s.source == "transcript" %} Settle these before drafting the recap, so it uses the right names and links to the entries you accept.{% endif %}</p>
         {% if answers_for_suggestions and not drafting %}
         <div class="callout" id="suggestions-update"><div class="row">
           <span class="grow"><b>{{ answers_for_suggestions }} answer{{ "s" if answers_for_suggestions != 1 }} since these were written.</b> Claude puts {{ "them" if answers_for_suggestions != 1 else "it" }} in by itself once the last question is settled: names, spellings, who someone is. Or now:</span>
@@ -243,8 +243,8 @@
       {# 3. Recap: drafted once the questions and suggestions are settled (a transcript's), else with them #}
       <div id="t-recap" role="tabpanel"{% if tab != "recap" %} hidden{% endif %}>
       <section class="section" id="recap">
-        <div class="section-head"><h2><span class="num">3</span>Recap</h2>{% if latest %}<button type="button" class="btn link" id="recap-edit" data-show="recap-form" data-hide="recap-view recap-edit">Edit</button>{% endif %}</div>
-        <p class="hint">This is what the table reads on Previously on…{% if chapters %} <b>The full tale</b> sits beside Listen.{% endif %}</p>
+        <div class="section-head"><h2 class="plabel"><span class="num">3</span>Recap</h2>{% if latest %}<button type="button" class="btn link" id="recap-edit" data-show="recap-form" data-hide="recap-view recap-edit">Edit</button>{% endif %}</div>
+        <p class="note">This is what the table reads on Previously on…{% if chapters %} <b>The full tale</b> sits beside Listen.{% endif %}</p>
         {% if not latest %}
         <div class="callout ready" id="draft-recap"><div class="row">
           {% set answered = done_questions | selectattr("kind", "equalto", "answer") | list | length %}<span class="grow"><b>Draft the recap.</b> Claude reads the session again with {% if answered %}your {{ answered }} answer{{ "s" if answered != 1 }} and {% endif %}the World as it is now{% if accepted_count %} ({{ accepted_count }} suggestion{{ "s" if accepted_count != 1 }} accepted){% endif %}, then writes the recap, the full tale, key moments and awards.
@@ -295,8 +295,8 @@
       {# 4. The full tale (Session Story, Brett Nov 7): the session's own page (from Campaign › Sessions), a chapter per scene #}
       <div id="t-tale" role="tabpanel"{% if tab != "tale" %} hidden{% endif %}>
       <section class="section" id="tale">
-        <div class="section-head"><h2><span class="num">4</span>The full tale</h2>{{ count_pill(chapters | length, "chapters") }}{% if listen_full and vtt_on("recap_listen") %}<span class="note">Listen: {{ "about " ~ listen_full.says[2:] if listen_full.estimate else listen_full.says }}</span>{% endif %}</div>
-        <p class="hint">The long telling, on the session's own page, from <b>The full tale</b>. Each chapter is a scene; its kind and time make <i>Fights and story</i>.</p>
+        <div class="section-head"><h2 class="plabel"><span class="num">4</span>The full tale</h2>{{ count_pill(chapters | length, "chapters") }}{% if listen_full and vtt_on("recap_listen") %}<span class="note">Listen: {{ "about " ~ listen_full.says[2:] if listen_full.estimate else listen_full.says }}</span>{% endif %}</div>
+        <p class="note">The long telling, on the session's own page, from <b>The full tale</b>. Each chapter is a scene; its kind and time make <i>Fights and story</i>.</p>
         {% for c in chapters %}{% set cid = "ch" ~ loop.index0 %}
         <div class="item tale-chapter">
           <div id="{{ cid }}-view">
@@ -320,8 +320,8 @@
       {# 5. Key moments #}
       <div id="t-moments" role="tabpanel"{% if tab != "moments" %} hidden{% endif %}>
       <section class="section" id="events">
-        <div class="section-head"><h2><span class="num">5</span>Key moments</h2><button type="button" class="btn link" data-show="ev-new" data-hide="">+ Add</button></div>
-        <p class="hint">Shown under the recap. Theories appear as open threads, never as facts. ★ marks the major ones, which Story shows first (a draft marks up to 8); the rest are behind <b>Show the other</b>.</p>
+        <div class="section-head"><h2 class="plabel"><span class="num">5</span>Key moments</h2><button type="button" class="btn link" data-show="ev-new" data-hide="">+ Add</button></div>
+        <p class="note">Shown under the recap. Theories appear as open threads, never as facts. ★ marks the major ones, which Story shows first (a draft marks up to 8); the rest are behind <b>Show the other</b>.</p>
         <ul class="events">
           {% for ev in events %}
           <li class="ev {{ 'theory' if ev.kind.value == 'theory' }}" id="ev{{ ev.id }}-view">
@@ -348,7 +348,7 @@
             </form>
           </li>
         </ul>
-        {% if not events %}<p class="muted">No key moments yet.</p>{% endif %}
+        {% if not events %}<p class="note">No key moments yet.</p>{% endif %}
       </section>
       {{ step_foot(step["moments"]) }}
       </div>
@@ -358,8 +358,8 @@
       {# 6. Awards: Claude's from the session, the dice's from Table rolls on the night #}
       <div id="t-awards" role="tabpanel"{% if tab != "awards" %} hidden{% endif %}>
       <section class="section" id="awards">
-        <div class="section-head"><h2><span class="num">6</span>Awards</h2>{{ count_pill(awards | length) }}</div>
-        <p class="hint">On the session's page after the full tale. Claude gives them only where the session earned one, with a few nominees each: pick who it goes to (Claude's first choice until you do). Hardest Luck and Damage King come from the rolls everyone saw that night.</p>
+        <div class="section-head"><h2 class="plabel"><span class="num">6</span>Awards</h2>{{ count_pill(awards | length) }}</div>
+        <p class="note">On the session's page after the full tale. Claude gives them only where the session earned one, with a few nominees each: pick who it goes to (Claude's first choice until you do). Hardest Luck and Damage King come from the rolls everyone saw that night.</p>
         {% for a in awards %}{% set aid = "aw" ~ loop.index0 %}
         <div class="item">
           <div id="{{ aid }}-view">
@@ -386,7 +386,7 @@
           {% endif %}
         </div>
         {% else %}
-        <p class="muted">No awards this time.</p>
+        <p class="note">No awards this time.</p>
         {% endfor %}
       </section>
       {{ step_foot(step["awards"]) }}
@@ -395,7 +395,7 @@
       {# 7. The session in numbers #}
       <div id="t-numbers" role="tabpanel"{% if tab != "numbers" %} hidden{% endif %}>
       <section class="section" id="numbers">
-        <div class="section-head"><h2><span class="num">7</span>The session in numbers</h2></div>
+        <div class="section-head"><h2 class="plabel"><span class="num">7</span>The session in numbers</h2></div>
         {% include "_session_numbers.html" %}
         {# When the recording began (Brett, Nov 10): the numbers count only the session's own rolls; the Processor sends it #}
         <form class="row rec-start" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/start" {{ hx | safe }}>

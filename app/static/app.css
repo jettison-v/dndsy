@@ -1028,7 +1028,7 @@ a.ent:hover { text-decoration-color: var(--red); color: var(--text-strong); }
 .peek-head h2 { font-size: var(--fs-lg); margin: 2px 0; }
 .peek-body { --pb-top: 8px; padding: var(--pb-top) 22px 16px; overflow-y: auto; flex: 1; --ls-head-top: calc(-1 * var(--pb-top)); }  /* (a list's column headings stay at the window's top edge, over its padding: feedback 73) */
 .peek-body .story { padding: 14px 18px; }
-.peek-body h3 { font-size: var(--fs-md); margin: 18px 0 6px; }
+.peek-body h3:not(.group-label) { font-size: var(--fs-md); margin: 18px 0 6px; }
 .peek-foot { padding: 14px 22px; border-top: 1px solid var(--line); }
 /* Form windows, round 2 (Roadmap item 47, Brett's picks S1-S4 A, docs/mockups/form-windows/): a light line under every
    window's head, the body 16px under it, and one spacing scale: 12px between fields, 24px and a line before a section. */
@@ -1513,7 +1513,7 @@ h3.divider.big { font-size: var(--fs-sm); color: var(--k, var(--amber)); margin-
 h2.econ-title { color: var(--k); }
 h2.econ-title::before { content: var(--k-glyph); font-size: .9em; margin-right: 8px; }
 /* side panel subheadings (What it does, How it adds up…) in the same quiet caps */
-.peek-body h3:not(.divider), .peek-body.detail h3:not(.divider) { font-size: var(--fs-xs); font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: var(--amber); margin: 20px 0 6px; }
+.peek-body h3:not(.divider, .group-label), .peek-body.detail h3:not(.divider, .group-label) { font-size: var(--fs-xs); font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: var(--amber); margin: 20px 0 6px; }
 /* Sessions: recap on the left, key moments and DM notes on the right (wide screens) */
 .session-body { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 32px; align-items: start; }
 .session-side h3.divider { margin-top: 18px; }
@@ -1671,12 +1671,38 @@ h2.econ-title::before { content: var(--k-glyph); font-size: .9em; margin-right: 
   main.manage-page .panel { padding: var(--sp-4) var(--sp-5); border-radius: var(--r-md); }
   main.manage-page h1 { font-weight: 600; letter-spacing: 0; }
   /* labels plain: no gold, no condensed capitals */
-  main.manage-page :is(.manage-sec, .ls-grouphead, .fft-group-name, h3.divider, .access-group th, .menu-group, .rd-sec-label, .tn-group h3, .scene-sect h3),
-  body:has(main.manage-page) :is(.peek-body h3:not(.divider), .ep h3:not(.divider), .rd-sec-label) { font-family: var(--sans); text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--muted); }
+  main.manage-page :is(.manage-sec, .ls-grouphead, h3.divider, .access-group th, .menu-group, .tn-group h3, .scene-sect h3),
+  body:has(main.manage-page) :is(.peek-body h3:not(.divider, .group-label), .ep h3:not(.divider)) { font-family: var(--sans); text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--muted); }
 }
 @media (min-width: 1240px) {
   .page.manage-page { max-width: 2200px; }  /* the whole window (Backstage mode): lists and tables use the width; centred past 2200px */
 }
+/* ===== Workshop's design system (docs/plans/2026-12-01-workshop-design-system.md; Brett's picks, Dec 1, on
+   docs/mockups/workshop-design-system/ and docs/mockups/workshop-inventory/): the pieces Backstage is built from, one way
+   each. Text roles: page title (h1), section heading (.plabel), small group label (.group-label), a fact's label and value
+   (Facts), body, note (.note). Sizes come from the mode's tokens (15 · 13 · 13 and 14 · 14 · 13 in Backstage mode). */
+/* Facts (_admin_bits.html `facts`): a label beside its value. List: a label column and a value column, no box of its
+   own; Row: the pairs across one line, space between and no marks. A label quiet in sentence case, a value plain, a
+   state its pill. */
+dl.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-2) var(--sp-5); align-items: baseline; margin: 0; }
+dl.facts > div { display: contents; }
+dl.facts dt { color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
+dl.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--text); font-size: var(--fs-md); font-weight: 400; }  /* (plain even inside a title: the Details popover) */
+dl.facts[data-layout="row"] { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-5); }
+dl.facts[data-layout="row"] > div { display: inline-flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+/* The section heading (a part of a page or a table's title) and the small group label (a group inside a part, a table's
+   group row, a list's column names): sentence case, never gold capitals */
+.plabel { margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: 1.3; color: var(--text-strong); }
+:is(.plabel, .group-label) .note { font-weight: 400; }  /* (its count, "· 3": quiet beside it) */
+.group-label { margin: 0; font-family: var(--sans); font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); }
+main.manage-page .dtable :is(tr.dt-group, tr.ls-grouphead) td { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0; text-transform: none; }
+main.manage-page .records > .records-head { color: var(--muted); font: 600 var(--fs-sm) var(--sans); letter-spacing: 0; text-transform: none; }
+/* Page parts (pick 3A): on a Backstage page each part is a headed group on the page's background, a card only for
+   something you open (a window, a popover, a board card); a line between two parts so they never run together, and the
+   same gaps everywhere (Brett: "headings need to be clear and the spacing consistent"). A part inside a part (the Design
+   system page's samples) keeps its own look. */
+main.manage-page .section:not(.section .section) { background: none; border-radius: 0; padding: 0; margin: 0 0 var(--sp-6); }
+main.manage-page .section:not(.section .section, .section-pair > *, .rm-two > *) + .section { border-top: 1px solid var(--line-soft); padding-top: var(--sp-5); }
 /* The item window (app/fft/item_page.py, _fft_item.html; Nov 20): the side panel, wider for an item's whole reader */
 .peek:has(> :is([data-item-panel], [data-job-panel], [data-review-panel])) { width: min(640px, 100%); }
 .fft-item-body .reader-article { display: grid; gap: var(--sp-3); }
@@ -1749,7 +1775,6 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
    the title, one quiet line of facts, Needs you first, then the tabs */
 .rm-sub { margin: 0 0 var(--sp-5); max-width: 110ch; color: var(--muted); }  /* (the header set apart from what follows: Brett, Dec 1) */
 .rm-needs { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--amber); border-radius: var(--r-md); background: var(--amber-soft); }
-.rm-needs-h { margin: 0; font-size: var(--fs-md); color: var(--amber); }
 .rm-dec { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
 .rm-dec-q { margin: 0; font-weight: 400; color: var(--text-strong); overflow-wrap: anywhere; }  /* (bold only for short labels: Brett, Dec 1) */
 .rm-opt b { font-weight: 400; }
@@ -1787,7 +1812,7 @@ label.rm-opt { position: relative; }
 /* The Build tab: one column, steps by whose, then the plans (Brett's pick 1A on round 3) */
 .rm-build { display: grid; gap: var(--sp-5); max-width: 900px; }
 .rm-sect { display: grid; gap: var(--sp-2); align-content: start; }
-.rm-sect > .plabel { margin: var(--sp-2) 0 0; }
+.rm-sect > .group-label { margin: var(--sp-2) 0 0; }
 .rm-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .rm-progress progress { width: 180px; height: 6px; appearance: none; border: 0; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
 .rm-progress progress::-webkit-progress-bar { background: var(--surface-3); }
@@ -1805,7 +1830,7 @@ label.rm-opt { position: relative; }
   .rm-hrow { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 .rm-why { margin: 0 0 var(--sp-4); max-width: 72ch; display: grid; gap: var(--sp-1); }
-.rm-why .plabel, .rm-why p, .rm-why ul { margin: 0; }
+.rm-why p, .rm-why ul { margin: 0; }
 .rm-why ul { padding-left: 1.2em; display: grid; gap: 2px; }
 .rm-why .rm-why-from { margin-top: var(--sp-1); }
 .rm-item .rm-adds { gap: var(--sp-3); }
@@ -1813,7 +1838,7 @@ label.rm-opt { position: relative; }
 .rm-none p { max-width: 60ch; color: var(--muted); }
 .rm-none .rm-none-head { font-size: var(--fs-lg); font-weight: 600; color: var(--text-strong); }
 .rm-result { margin: 0 0 var(--sp-3); max-width: 80ch; display: grid; gap: var(--sp-2); }
-.rm-result .plabel, .rm-result-head, .rm-result ul { margin: 0; }
+.rm-result-head, .rm-result ul { margin: 0; }
 .rm-result-head { font-weight: 600; }
 .rm-scope { display: grid; gap: var(--sp-4); max-width: 900px; }  /* (reading width; with a comment open, its margin beside the lines: Dec 1) */
 .rm-scope.with-margin { max-width: 1280px; }
@@ -1840,9 +1865,6 @@ label.rm-opt { position: relative; }
 .rm-info > summary { list-style: none; cursor: pointer; width: 22px; height: 22px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); font: 500 var(--fs-xs)/1 var(--sans); }
 .rm-info > summary::-webkit-details-marker { display: none; }
 .rm-info-pop { position: absolute; left: 0; top: calc(100% + 6px); z-index: 6; width: min(340px, calc(100vw - 2 * var(--sp-4))); display: grid; gap: var(--sp-1); padding: var(--sp-3); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--lift); font: 400 var(--fs-sm)/1.45 var(--sans); color: var(--muted); }
-.rm-info-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-2) var(--sp-4); align-items: baseline; margin: 0; }  /* (Details: a label and its value a row, no dividers: Brett, Dec 1) */
-.rm-info-list dt { color: var(--muted); font-size: var(--fs-sm); }
-.rm-info-list dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .rm-decided-a { color: var(--text); }
 .rm-act-top { margin-bottom: var(--sp-4); }
 .rm-newtag { margin-left: var(--sp-1); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
@@ -1871,7 +1893,7 @@ label.rm-opt { position: relative; }
 .rm-doc { display: grid; gap: var(--sp-3); }
 .rm-doc ul { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; }
 .rm-doc p { margin: 0; }
-.rm-doc .plabel { margin: 0 0 var(--sp-1); }
+.rm-doc .group-label { margin: 0 0 var(--sp-1); }
 .rm-doc-bar { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: baseline; }
 .rm-vers { display: flex; gap: var(--sp-1); flex-wrap: wrap; }
 .rm-vers a { padding: 1px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); text-decoration: none; font-size: var(--fs-xs); }
@@ -1912,7 +1934,7 @@ label.rm-opt { position: relative; }
 @media (max-width: 640px) { .rm-review-panel { position: fixed; top: calc(var(--stick-top, 62px) + var(--sp-2)); left: max(var(--sp-4), env(safe-area-inset-left, 0px)); right: max(var(--sp-4), env(safe-area-inset-right, 0px)); width: auto; } }  /* (a phone: the window's width, whichever side the button wrapped to) */
 .rm-on { color: var(--muted); font-size: var(--fs-sm); border-left: 2px solid var(--amber); padding-left: var(--sp-2); }
 .rm-discuss { display: grid; gap: var(--sp-3); }
-.rm-discuss p, .rm-discuss .plabel { margin: 0; }
+.rm-discuss p { margin: 0; }
 .rm-msg { white-space: pre-wrap; margin: 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); font: var(--fs-sm)/1.5 var(--sans); }
 .rm-steps { list-style: none; margin: 0; padding: 0; display: grid; max-width: 900px; border-top: 1px solid var(--line-soft); }
 .rm-step { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; padding: var(--sp-2); border-bottom: 1px solid var(--line-soft); }  /* (plain rows, not boxes: round 3) */
@@ -1925,9 +1947,6 @@ button.rm-box { cursor: pointer; }
 .rm-quick { margin: 0; padding-left: 1.2em; display: grid; gap: var(--sp-1); }
 .rm-quick form.inline { display: inline; margin: 0; }
 
-.wk-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); }
-.crumb { color: var(--muted); text-decoration: none; font-weight: 600; }
-.crumb:hover { color: var(--text); }
 /* Your answers behind a Roadmap item (_fft_bits.html page_answers; Nov 24): each page's picks, in its window and on its page */
 .fft-page-answer { display: grid; gap: var(--sp-1); }
 .fft-page-answer + .fft-page-answer { border-top: 1px solid var(--line); padding-top: var(--sp-2); }
@@ -1942,7 +1961,7 @@ button.rm-box { cursor: pointer; }
    its buttons, right above its column headings; with no rows, the head and one line. Several stack with the page's gap. */
 .tbx { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
 .tbx-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
-.tbx-name { flex: none; margin: 0; display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); font-weight: 700; color: var(--text-strong); }
+.tbx-name { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); }  /* (its words a section heading: .plabel) */
 .tbx-what { flex: 1 1 12em; min-width: 0; color: var(--muted); font-size: var(--fs-xs); }
 .tbx-ctl { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .tbx .dtable { border: 0; border-radius: 0; }
@@ -2068,8 +2087,6 @@ button.rm-box { cursor: pointer; }
    place, under the mockup's own picture: issue 116, Nov 25) */
 @media (max-width: 900px) { .doc-with-comments { grid-template-columns: minmax(0, 1fr); } .doc-with-comments > [data-comments-slot] { grid-column: 1; grid-row: 2; } }
 .doc-comments { display: grid; gap: var(--sp-2); align-content: start; }
-.doc-comments-h { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--text-strong); }
-.doc-comments-h .note { font-weight: 400; }
 .doc-composer { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--amber); border-radius: var(--r-md); background: var(--surface); }
 .doc-composer > p { margin: 0; }
 .doc-composer [data-comment-where] { display: flex; gap: var(--sp-2); align-items: baseline; min-width: 0; }
@@ -2085,8 +2102,6 @@ button.rm-box { cursor: pointer; }
 .ov-state.ok { color: var(--green); } .ov-state.warn { color: var(--amber); } .ov-state.bad { color: var(--link); }
 /* Overview in the menu's sections (Brett's pick OV1 C, Nov 25): a quiet heading per section; a card that needs you
    amber, one that's broken red, where it sits (the page and the menu one map) */
-.ov-section { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-4); }
-.ov-section-h { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
 /* Manage lists and grids: Needs you, Table, Accounts, Campaigns, Sessions (Manage layout, 2026-10-23) */
 /* (.sub-tabs went: one tab bar, its links as its buttons, issue 144) */
 
@@ -2628,7 +2643,7 @@ body:has(.peek.open:not(.modal) .peek-foot) .cards { bottom: calc(14px + env(saf
 .dtr-total.nat20 { color: var(--green); } .dtr-total.nat1 { color: var(--red); }
 /* Backstage › Dice tuning (manage_dice.html; docs/mockups/dice-tuning.html): sliders on the left, a preview that throws on the right */
 .tn-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: var(--sp-5); align-items: start; margin-bottom: var(--sp-5); }
-.section.tn-controls { padding: var(--sp-4) var(--sp-5) 0; margin: 0; container: tuner / inline-size; }
+.tn-grid > .panel.tn-controls { padding: var(--sp-4) var(--sp-5) 0; margin: 0; container: tuner / inline-size; }  /* (a tool you work in: a card, its Save bar at its foot) */
 .tn-controls .tabbar { margin-bottom: var(--sp-2); }
 .tn-why { font-size: var(--fs-sm); color: var(--muted); margin: 0 0 var(--sp-2); }
 .tn-group h3 { margin: var(--sp-4) 0 0; font-size: var(--fs-xs); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--amber); }
@@ -3290,6 +3305,7 @@ button.head-add { background: none; border: 0; padding: 0; font-family: inherit;
 .ds-row + .ds-row { margin-top: var(--sp-3); }
 .ds-badge-host { position: relative; display: inline-grid; place-items: center; height: 36px; padding: 0 28px 0 10px; border-radius: var(--r-md); background: var(--chrome); color: var(--text); }  /* (a menu-bar button, to show its badge on) */
 .ds-sample { margin: 0; }
+.ds-page #story > :is(.story, .scroll) { margin-inline: var(--sp-6); }  /* (story text as it sits in a page: the recap's rods reach past its words) */
 .ds-edge { position: relative; height: 96px; max-width: 520px; border-radius: var(--r-lg); background: var(--bg); overflow: hidden; }
 .ds-edge .cond-halo { position: absolute; z-index: auto; }  /* (on the page it's fixed to the window) */
 .ds-sample .title-row h1 { margin: 0; }
@@ -3657,13 +3673,14 @@ table.list td.end, table.list th.end { text-align: right; white-space: nowrap; }
 .manage-page details.section[open] > :not(summary) { margin-top: var(--sp-3); }
 /* Narrow form: stacked fields at a readable width */
 .form-narrow { display: grid; gap: var(--sp-3); max-width: 520px; }
-/* Sections on Manage pages (main.manage-page): a heading, its hint, then content, always the same gaps */
+/* Inside a part of a Backstage page (main.manage-page): its heading, the note saying what it's for, then what's in it,
+   always the same gaps */
 .manage-page .section > h2 { margin: 0; }
-.manage-page .section > h2 + .hint, .manage-page .section > .section-head + .hint { margin: var(--sp-1) 0 var(--sp-4); }
-.manage-page .section > h2 + :not(.hint) { margin-top: var(--sp-4); }
+.manage-page .section > :is(h2, .section-head) + p.note { margin: var(--sp-1) 0 var(--sp-4); }
+.manage-page .section > h2 + :not(p.note) { margin-top: var(--sp-4); }
 .manage-page .section > h3 { margin: var(--sp-5) 0 var(--sp-1); }
 .manage-page .section > h3:first-child { margin-top: 0; }
-.manage-page .section > h3 + .hint { margin: 0 0 var(--sp-3); }
+.manage-page .section > h3 + p.note { margin: 0 0 var(--sp-3); }
 .form-row + .note, .form-narrow + .note { margin-top: var(--sp-2); }
 .section-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); align-items: stretch; margin-bottom: var(--sp-5); }
 .section-pair > .section { margin: 0; }
@@ -3818,9 +3835,6 @@ button.br-st { border: 0; font-family: inherit; cursor: pointer; }  /* the bridg
 .sync-dir { color: var(--faint); }
 .sync-error { display: block; margin-top: var(--sp-1); font-size: var(--fs-xs); line-height: 1.4; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .sync-open { margin-left: auto; font-size: var(--fs-sm); }
-.br-now { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 18px; margin: 0; }
-.br-now dt { color: var(--muted); }
-.br-now dd { margin: 0; }
 /* What each connection can change (Backstage › Global › D&D Beyond bridge; Brett, 2026-11-04): how each state comes about,
    in the Live pill's colours, then a matrix of marks (a tick, a clock for partly, a dash for no) */
 .br-states { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); }
@@ -4323,9 +4337,6 @@ kbd { display: inline-block; border: 1px solid var(--line-strong); border-bottom
 .chip-pair > .chip-name { padding: 0 var(--sp-2) 0 var(--sp-3); }
 .chip-pair > .chip-x { padding: 0 var(--sp-2); border-left: 1px solid var(--line); color: var(--muted); }
 .chip-pair > .chip-x:hover { color: var(--text); background: var(--surface-3); }
-.fb-ctx { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0 0; font-size: var(--fs-xs); }
-.fb-ctx dt { color: var(--faint); }
-.fb-ctx dd { margin: 0; overflow-wrap: anywhere; }
 body[data-feedback] .brand { -webkit-touch-callout: none; user-select: none; }  /* (pressing and holding it opens the window on a phone) */
 .fb-msg { border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); background: var(--surface-3); white-space: pre-wrap; }
 .fb-msg.you { background: var(--red-soft); }
@@ -4798,9 +4809,6 @@ body:has(.dice-throw.on) .roll-win:not(:hover) { opacity: .45; }
 .cc-exp b { display: block; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .1em; margin-bottom: 2px; }
 /* A check's goal (Clearer checks, Roadmap item 6): Before and Now, two short lines; on the card a tap away */
 .cc-goal { display: grid; gap: var(--sp-1); }
-.cc-goal-lines { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--sp-3); margin: 0; }
-.cc-goal-lines dt { color: var(--muted); font-size: var(--fs-sm); }
-.cc-goal-lines dd { margin: 0; }
 details.cc-goal > summary { cursor: pointer; color: var(--blue); font-size: var(--fs-sm); width: fit-content; }
 details.cc-goal[open] > summary { margin-bottom: var(--sp-1); }
 .cc-acts { flex-wrap: wrap; gap: var(--sp-2); }
@@ -4896,7 +4904,6 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
    a small label and its count over what's in it; where it stands has its edge in its state's colour; History folds */
 .rd-sec { display: grid; background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: var(--r-lg); min-width: 0; }
 .rd-sec-h { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line-soft); }
-.rd-sec-h > h3.rd-sec-label { margin: 0; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text); }  /* (as specific as a side panel's own h3 rule and after it, so a section there keeps its label: issue 68) */
 .rd-sec-in { display: grid; gap: var(--sp-3); padding: var(--sp-3); min-width: 0; }
 .rd-sec-in > :is(p, ul, ol, dl) { margin: 0; }  /* (its gap spaces what's in it: a paragraph's own margins doubled it, issue 68) */
 .rd-sec[data-tone] { border-left: 3px solid var(--line-strong); }
@@ -4940,7 +4947,6 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
 .fft-group { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-1); padding: 0 var(--sp-2); }
 .fft-group:first-child { margin-top: 0; }
 .fft-need-name { font-weight: 600; color: var(--text-strong); }  /* (Try, a group per need: Clearer checks) */
-.fft-group-name { font-size: var(--fs-xs); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .fft-group form { display: contents; }
 .fft-devices { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-sm); color: var(--muted); }
 .fft-devices b { color: var(--text); }
@@ -5009,7 +5015,6 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
 .fft-status[data-mode="frozen"] { border-color: var(--amber); background: var(--amber-soft); }
 .fft-status ~ :is(.reader, .empty-state, .tabbar, .fft-missed, .fft-foryou-sum) { margin-top: var(--sp-4); }  /* (room between the bar and what follows it: For you's list, Development's tabs; issue 48) */
 @media (max-width: 640px) { .fft-status-top { flex-wrap: wrap; row-gap: var(--sp-2); } .fft-status-pills { margin-left: 0; max-width: 100%; flex-wrap: wrap; row-gap: var(--sp-2); } .fft-deploys { margin-left: 0; max-width: 100%; } .fft-deploys-pill { white-space: normal; } }  /* (a phone: listening on its line, Deploys whole under it, never over it; its words may wrap, never cut) */
-.fft-local-kick { color: var(--green); }
 .fft-local-list { margin: 0 0 var(--sp-2); padding-left: 1.2em; display: grid; gap: var(--sp-1); }
 /* Backstage › Global › Product areas: a card per Product Area, its Features under it (docs/mockups/product-taxonomy/, 1) */
 /* Packed cards (docs/DESIGN.md › Packed cards): columns of cards, each its own height, none split; a long one never
@@ -5048,7 +5053,6 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
 .fft-filter-menu .ls-chip { text-decoration: none; color: var(--text); }
 .fft-filter-feats { display: grid; gap: 6px; margin-top: var(--sp-1); padding-left: var(--sp-3); border-left: 2px solid var(--blue); }
 .fft-filter-row > .ls-pill { text-decoration: none; }
-.fft-path { color: var(--text); font-weight: 600; }
 /* Sessions' not-drafted-yet row (Brett's pick SS1, Nov 25): one row, opened to see each */
 details.backlog > summary { cursor: pointer; }
 details.backlog[open] > ul { margin: var(--sp-2) 0; }
