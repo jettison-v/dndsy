@@ -91,7 +91,7 @@ form.decide .saved.ok { color: var(--green); }
     <p class="note">Your reference: heavy letters shaded with pencil hatching, construction lines running through and past them. Taken as an influence, drawn fresh: Workshop stays typed and steady, and Vibes is the drawing still in progress.</p>
     <div class="fonts" id="sketched"></div>
     <h2 id="h-serious" style="margin-top:14px">02 Vibes, lettered after the sketch (serious)</h2>
-    <p class="note">Your reference as a strong influence, held serious: wide geometric capitals drawn to a grid, shaded with a dense pencil crosshatch, the construction lines left running past every edge, and a clean slice cut through, as in the drawing. No tilt and no play: exact, like a title on a set of plans.</p>
+    <p class="note">Your reference as a strong influence, held serious: wide geometric capitals shaded with pencil, parts of the S cut away as in the drawing, and the section mark itself sketched (the circle gone over twice, the line run past it, pencil marks where they cross). No guidelines on the letters, no tilt, no play.</p>
     <div class="fonts" id="serious"></div>
     <p class="note" style="margin-top:6px">Inside the circle:</p>
     <div class="inners" id="inners"></div>
@@ -275,7 +275,7 @@ form.decide .saved.ok { color: var(--green); }
     S: [16, x => `M${x + 15.6} ${TP + 5.2}a7.9 6.4 0 0 0 -7.9 -3.5a7.4 5.8 0 0 0 -.5 11.6l1.4 .1a7.3 6.2 0 0 1 -.6 12.4a8.4 6.2 0 0 1 -8 -3.9`],
   };
   const XHATCH = (id, dense = 1.7, w = .8) => `<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="${dense}" height="${dense}" patternTransform="rotate(32)"><line x1="0" y1="0" x2="0" y2="${dense}" stroke="currentColor" stroke-width="${w}"/></pattern><pattern id="${id}b" patternUnits="userSpaceOnUse" width="${dense * 1.6}" height="${dense * 1.6}" patternTransform="rotate(-24)"><line x1="0" y1="0" x2="0" y2="${dense * 1.6}" stroke="currentColor" stroke-width="${w * .7}"/></pattern></defs>`;
-  const serious = (x0, id, { fill = "hatch", edge = 0, slice = true, guides = .5 } = {}) => {
+  const serious = (x0, id, { fill = "hatch", edge = 0, slice = false, guides = 0, sCuts = true } = {}) => {
     let x = x0, shapes = "", lines = "";
     const gapL = 7.5;
     [..."VIBES"].forEach(ch => {
@@ -292,15 +292,18 @@ form.decide .saved.ok { color: var(--green); }
     lines += `<path d="M${x0 - 16} ${TP}H${end + 13}M${x0 - 11} ${BL}H${end + 18}M${x0 - 6} ${TP + CH / 2}H${end + 9}M${x0 - 9} ${TP + ST}H${end + 6}M${x0 - 4} ${BL - ST}H${end + 11}"/>`;
     const cut = slice ? `<path d="M${x0 + 11} ${BL + 3}L${x0 + 27} ${TP - 3}M${end - 20} ${BL + 3}L${end - 6} ${TP - 3}" stroke="var(--bg)" stroke-width="1.7"/>` : "";
     const ticks = `<g stroke="currentColor" stroke-width=".6">${[x0 - ST / 2, end].map(v => `<path d="M${v - 2.5} ${TP}h5M${v} ${TP - 2.5}v5M${v - 2.5} ${BL}h5M${v} ${BL - 2.5}v5"/>`).join("")}</g>`;
-    return `<g stroke="currentColor" stroke-width=".45" opacity="${guides}" fill="none">${lines}</g>${shapes}${cut}${ticks}`;
+    const sx = end - 16 - ST / 2;  // (the S: parts of it cut away, as in the drawing)
+    const sCut = sCuts ? `<g stroke="var(--bg)" stroke-linecap="butt"><path d="M${sx + 2} ${TP + 9}L${sx + 9} ${TP - 3}" stroke-width="1.4"/><path d="M${sx + 9} ${BL + 3}L${sx + 15} ${BL - 9}" stroke-width="1.2"/></g>` : "";
+    return (guides ? `<g stroke="currentColor" stroke-width=".45" opacity="${guides}" fill="none">${lines}</g>` : "") + shapes + cut + sCut + (guides ? ticks : "");
   };
+  // The section mark, sketched: the circle drawn twice by hand, the line run past it, small pencil marks where they cross
+  const SEC_SKETCH = `<g stroke="currentColor" fill="none" stroke-linecap="round"><circle cx="38" cy="45" r="22" stroke-width="2"/><path d="M17.6 38.5A22.4 22.4 0 0 1 52 27.6" stroke-width=".8" opacity=".7" transform="translate(-.9 -.6)"/><path d="M58.8 52A22.3 22.3 0 0 1 24 62.4" stroke-width=".7" opacity=".6" transform="translate(.8 .7)"/><path d="M11 45h52" stroke-width="2"/><path d="M8 45.6h6M62 44.4h4" stroke-width=".7" opacity=".7"/><path d="M16 41v8M60 41v8M38 20v-4M38 70v4" stroke-width=".6" opacity=".55"/><path d="M33 23.5l10 -3M30 67l9 2.6" stroke-width=".6" opacity=".45"/></g><path d="M60 45l10-6v12z" fill="currentColor"/>`;
   const SERIOUS = [
-    ["xhatch", "Crosshatched, guides through", "Closest to the drawing: dense pencil crosshatch inside wide capitals, every construction line run past, two clean slices", id => XHATCH(id) + serious(VX + 2, id)],
-    ["xhatch-noslice", "Crosshatched, no slices", "The same letters whole: quieter, and every letter reads at a glance", id => XHATCH(id) + serious(VX + 2, id, { slice: false })],
-    ["ink", "Solid ink on the grid", "The most serious: solid letters, only the construction lines and corner marks show it was drawn", id => serious(VX + 2, id, { fill: "solid", guides: .55 })],
-    ["fine", "Fine hatch, single direction", "A lighter pencil, one direction only: drawn with care rather than shaded hard", id => HATCH(id, 1.6, .7, 32) + serious(VX + 2, id, { fill: "single" })],
+    ["xhatch", "Crosshatched, the S cut", "Dense pencil crosshatch, no guidelines, parts of the S cut away as in the drawing", id => XHATCH(id) + serious(VX + 2, id)],
+    ["ink", "Solid ink, the S cut", "Solid capitals with the same cuts in the S: the most serious, the clearest at small sizes", id => serious(VX + 2, id, { fill: "solid" })],
+    ["fine", "Fine hatch, the S cut", "One direction of finer hatching: lighter on the page, still exact", id => HATCH(id, 1.6, .7, 32) + serious(VX + 2, id, { fill: "single" })],
   ];
-  document.getElementById("serious").innerHTML = SERIOUS.map(([k, n, w, draw]) => `<label class="font"><svg viewBox="0 0 340 90" role="img" aria-label="Workshop typed and Vibes lettered after the sketch: ${n}">${SEC}${WORK}${draw("ser-" + k)}</svg><span class="cap"><input type="radio" name="vibes" value="serious-${k}"><b>${n}</b><span>${w}</span></span></label>`).join("");
+  document.getElementById("serious").innerHTML = SERIOUS.map(([k, n, w, draw]) => `<label class="font"><svg viewBox="0 0 340 90" role="img" aria-label="Workshop typed and Vibes lettered after the sketch: ${n}">${SEC_SKETCH}${WORK}${draw("ser-" + k)}</svg><span class="cap"><input type="radio" name="vibes" value="serious-${k}"><b>${n}</b><span>${w}</span></span></label>`).join("");
 
   // Picks: saved in askdnd when opened there (its Documents), else in this page's claude.ai store.
   const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
