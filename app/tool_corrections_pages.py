@@ -14,6 +14,7 @@ from app import characters as chars
 from app import rules_terms as terms
 from app.admin import _guard
 from app.db import get_db
+from app.fft import host as fft_host
 from app.fft import rules as fft
 from app.fft import views as fft_views
 from app.fft.models import FftIssue, FftNote
@@ -186,6 +187,11 @@ def _where(pairs: list[tuple[int, dict]], ref: str) -> tuple[int | None, dict | 
 def _sent(db: Session, waiting: list[ToolCorrection]) -> dict | None:
     """The last time they were sent to Claude, while its issue is open and nothing has changed since: the page says so
     in place of the button (TC2)."""
+    if fft_host.moved():  # (in Workshop Vibes: sent as a note, which an admin files there; step 7)
+        note = db.scalars(select(FftNote).where(FftNote.url == SENT_FROM, FftNote.context.has_key("wv_outbox")).order_by(FftNote.id.desc()).limit(1)).first()
+        if note is None or not waiting or any(o.updated_at > note.created_at for o in waiting):
+            return None
+        return {"at": note.created_at, "issue": None}
     note = db.scalars(select(FftNote).where(FftNote.url == SENT_FROM, FftNote.issue_id.is_not(None)).order_by(FftNote.id.desc()).limit(1)).first()
     if note is None or not waiting:
         return None
@@ -227,7 +233,7 @@ def send_to_claude(request: Request, db: Session = Depends(get_db)):
         fft.set_feature(db, f"user:{me['id']}", issue, "corrections")
     note.seen = note.told = fft_views.marker(db, note, me["id"])
     db.commit()
-    request.session["toast"] = "Sent to Claude, in Feedback"
+    request.session["toast"] = "Sent to Workshop Vibes, where an admin files it" if fft_host.moved() else "Sent to Claude, in Feedback"
     return RedirectResponse(SENT_FROM, status_code=303)
 
 

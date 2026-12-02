@@ -37,7 +37,9 @@ WORDS = {"check": ("a check to try", "checks to try"), "local": ("a local try", 
 
 
 def enabled() -> bool:
-    return bool(config.VAPID_PUBLIC_KEY and config.VAPID_PRIVATE_KEY) and not config.STAGING
+    from app.fft import host
+
+    return bool(config.VAPID_PUBLIC_KEY and config.VAPID_PRIVATE_KEY) and not config.STAGING and not host.moved()  # (quiet once moved: step 7)
 
 
 def subscribe(db: Session, user_id: int, sub: dict, device: str = DEVICE) -> FftPushSub:

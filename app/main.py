@@ -133,6 +133,9 @@ async def lifespan(app: FastAPI):
     from app import speed  # each page's time, saved; the weekly look at the slowest (app/speed.py)
 
     timing_saved = asyncio.create_task(speed.loop()) if listener is not None else None
+    from app.fft import wv  # notes held for Workshop Vibes, swept every 5 minutes while the Workshop is there (step 7)
+
+    forwarding = asyncio.create_task(wv.loop()) if wv.enabled() and listener is not None else None
     releasing = asyncio.create_task(release_when_live()) if config.running_version() and listener is not None else None
     # Background jobs (app/jobs.py, Roadmap item 43): run here on threads unless the separate worker runs them
     from app import jobs, worker
@@ -150,7 +153,7 @@ async def lifespan(app: FastAPI):
     yield
     jobs_stop.set()
     await reparsing
-    for task in (listener, reading, mailing, nudging, pushing, filing, timing_saved, releasing):
+    for task in (listener, reading, mailing, nudging, pushing, filing, timing_saved, releasing, forwarding):
         if task:
             task.cancel()
 
@@ -167,8 +170,11 @@ async def release_when_live() -> None:
 
 
 def release_now() -> dict:
+    from app.fft import host as fft_host
     from app.fft import rules as fft_rules
 
+    if fft_host.moved():  # (the Workshop is in Workshop Vibes: the running commit goes there, which releases what it carries; step 7)
+        return release_to_wv() if fft_host.home() == "wv" else {}
     try:
         with SessionLocal() as db:
             got = fft_rules.release_live(db, "askdnd", config.running_version())
@@ -180,6 +186,20 @@ def release_now() -> dict:
             import sentry_sdk
 
             sentry_sdk.capture_exception()
+        return {}
+
+
+def release_to_wv() -> dict:
+    """The running commit, posted to Workshop Vibes (app/fft/wv.py `deploy_live`): its answer, or {} when it can't be
+    reached (its GitHub App's next report releases against the commit it already knows)."""
+    from app.fft import wv
+
+    try:
+        return wv.deploy_live(config.running_version())
+    except (wv.Unreachable, wv.Refused) as e:
+        import logging
+
+        logging.getLogger(__name__).warning("Workshop Vibes didn't take the deploy: %s", e)
         return {}
 
 

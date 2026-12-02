@@ -66,7 +66,7 @@ def register(kind: Kind) -> Kind:
     return kind
 
 
-KIND_MODULES = ("app.sheet_reads", "app.drafts")  # (each registers its kinds when imported: the web app and the worker load the same)
+KIND_MODULES = ("app.sheet_reads", "app.drafts", "app.fft.wv")  # (each registers its kinds when imported: the web app and the worker load the same; app.fft.wv: notes to Workshop Vibes, step 7)
 
 
 def load_kinds() -> None:
