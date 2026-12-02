@@ -58,6 +58,9 @@ NOTES = f"/v1/products/{host.WV_PRODUCT}/notes"
 DEPLOY = f"/v1/products/{host.WV_PRODUCT}/deploy"  # (a product key's `deploy` scope: the commit only)
 DEPLOYS = f"/v1/products/{host.WV_PRODUCT}/deploys"
 KEYS = {"product": "WV_PRODUCT_KEY", "github": "WV_GITHUB_KEY", "runner": "WV_RUNNER_KEY"}
+PATH = re.compile(rf"/v1/products/{host.WV_PRODUCT}/(?:notes(?:/\d+/lines)?|deploys?|jobs/[a-z][a-z0-9_]{{0,39}})(?:\?[A-Za-z0-9_.%+=:-]*)?")
+MERGED = re.compile(r"\d{1,12}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})")  # (when main's commit reached main)
+JOB = re.compile(r"[a-z][a-z0-9_]{0,39}")
 RETRYABLE = frozenset({401, 403, 408, 409, 425, 429})  # (a key not set up yet, busy, too soon: tried again, as no answer)
 MAX_HTML = 500_000  # (Workshop Vibes keeps the page as drawn up to this; a longer one goes without it)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -100,7 +103,9 @@ def request(method: str, path: str, body: dict | None = None, *, key: str = "pro
     raw = os.getenv(KEYS[key], "").strip()
     if not raw:
         raise Unreachable(f"{KEYS[key]} isn't set")
-    url = _base() + path
+    if not PATH.fullmatch(path):  # (only askdnd's own addresses there, built from fixed words and numbers)
+        raise ValueError(f"not a Workshop Vibes address askdnd asks: {path[:80]!r}")
+    url = _base() + path  # (WV_URL's host is the only one ever asked)
     if SEND is not None:
         status, got = SEND(method, url, body, raw)
     else:
@@ -557,7 +562,8 @@ def _replies_run(db: Session, job: dict) -> dict:
     if host.home() != "wv":
         return {"skipped": True}
     row = db.get(ToolSetting, SINCE)
-    since = row.value if row is not None else ""
+    since = row.value.strip() if row is not None and row.value else ""
+    since = since if MERGED.fullmatch(since) else ""  # (an event's number or a time, as Workshop Vibes gives it)
     try:
         answer = call("GET", NOTES + (f"?{urllib.parse.urlencode({'since': since})}" if since else ""))  # (none yet: from the start,
         # written back the same way, so what's already here is left as it is)
@@ -657,7 +663,8 @@ def freeze(db: Session, merged: str = "") -> dict:
     answer is kept and stands in while Workshop Vibes can't be reached; an expired or invalid one is none, and with
     none, not paused (Brett's pick). A refusal is an answer: reported, and nothing held. Signed answers not set up there
     yet (503 not_set_up) read as paused, as its spec says. `from`: wv, kept, none, refused or not_set_up."""
-    merged = merged[:40]
+    merged = merged.strip()[:40]
+    merged = merged if MERGED.fullmatch(merged) else ""  # (epoch seconds or a time with its offset, as the freeze job sends; else none)
     with _freeze_lock:
         hit = _freeze_cache.get(merged)
         if hit and time.monotonic() - hit[0] < FREEZE_SECONDS:
@@ -721,7 +728,9 @@ JOB_KEYS = {"mini": "runner", "github": "github"}  # (whose key forwards whose j
 
 def job(actor: str, key: str, body: dict) -> dict:
     """A scheduled job's run, reported by the Mac Mini or GitHub, forwarded with their own key in Workshop Vibes."""
-    return call("POST", f"/v1/products/{host.WV_PRODUCT}/jobs/{urllib.parse.quote(key[:40], safe='')}",
+    if not JOB.fullmatch(key or ""):
+        raise Refused(422, "not a job's key")
+    return call("POST", f"/v1/products/{host.WV_PRODUCT}/jobs/{key}",
                 {"result": str(body.get("result") or "")[:10], "words": str(body.get("words") or "")[:200]}, key=JOB_KEYS[actor])
 
 
