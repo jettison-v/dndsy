@@ -200,7 +200,7 @@ def send(request: Request, body=web.JsonBody, db: Session = Depends(get_db)):
     db.commit()
     waits = note.state == "waiting"
     return JSONResponse({"ok": True, "id": note.id, "waits": waits,
-                         "said": views.send_line(db, not waits, sent=True)})
+                         "said": views.send_line(db, not waits, sent=True, owner=host.is_owner(user.get("email")))})
 
 
 SEND = None  # tests replace it: (url, payload, key) -> dict
@@ -233,7 +233,8 @@ def line(request: Request, db: Session = Depends(get_db)):
     if not user or not host.sends_feedback(user.get("email")):
         raise HTTPException(404)
     admin = host.level(user.get("email")) == host.ADMIN
-    return JSONResponse({"line": views.send_line(db, admin), "listening": admin and views.listening(db)}, headers={"Cache-Control": "no-store"})
+    return JSONResponse({"line": views.send_line(db, admin, owner=host.is_owner(user.get("email"))), "listening": admin and views.listening(db)},
+                        headers={"Cache-Control": "no-store"})
 
 
 def shows_menu(request: Request) -> bool:

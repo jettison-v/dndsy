@@ -35,6 +35,9 @@ NO_STORE = {"Cache-Control": "no-store"}
 # (asked of Workshop Vibes), the job reports (forwarded), GitHub's report (dropped: Workshop Vibes' GitHub App reports
 # there) and staging's relay (a note: saved here and forwarded)
 STILL_OPEN = {("GET", "/api/fft/home"), ("GET", "/api/fft/freeze"), ("POST", "/api/fft/github/pulls"), ("POST", "/api/fft/relay")}
+# While it's moving, Brett's words in chat are still saved here (the chat hook): copied with the backup, or sent on by
+# feedback.py once home is wv (scripts/feedback_wv.py `replay_chats`)
+MOVING_OPEN = ("/api/fft/chat",)
 MOVED = "moved: askdnd's Workshop is in Workshop Vibes now (feedback.py uses its wv tool once home says so)."
 
 
@@ -48,7 +51,7 @@ def still_here(request: Request, x_fft_key: str | None = Header(default=None), d
         return
     if keys.actor_for(db, x_fft_key) is None:
         raise HTTPException(404)
-    if home == "moving" and method in ("GET", "HEAD"):
+    if home == "moving" and (method in ("GET", "HEAD") or path in MOVING_OPEN):
         return
     raise HTTPException(409, MOVED)
 

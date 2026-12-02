@@ -144,6 +144,11 @@ def level(email: str | None):
     return _access.level(email)
 
 
+def is_owner(email: str | None) -> bool:
+    """askdnd's owner (ADMIN_EMAILS, set on Railway): in Workshop Vibes, their own notes go straight in (trusted)."""
+    return _access.is_owner(email)
+
+
 def role(email: str | None) -> str | None:
     """Their role at the table (dm, player, reviewer), if any."""
     return _access.role(email)

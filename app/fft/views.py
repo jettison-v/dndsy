@@ -294,11 +294,13 @@ def listening(db: Session) -> bool:
     return bool(last and rules.now() - last < LISTENING)
 
 
-def send_line(db: Session, admin: bool, sent: bool = False) -> str:
+def send_line(db: Session, admin: bool, sent: bool = False, owner: bool = False) -> str:
     """The truthful line beside Send (screen 9), or once it's sent (`sent`): the same truth, said as done."""
     from app.fft import host
 
-    if host.moved():  # (every note waits for an admin in Workshop Vibes now, theirs too: step 7, Brett's decision 6)
+    if host.moved():  # (in Workshop Vibes the owner's own notes go straight in, everyone else's wait for an admin: step 7)
+        if owner:
+            return "Sent: it goes straight to Claude." if sent else "It goes straight to Claude."
         return "Sent: an admin reads it first, then Claude." if sent else "An admin reads it first, then Claude."
     if not admin:
         return "Sent: an admin reads it first, then Claude." if sent else "An admin reads it first, then Claude."
