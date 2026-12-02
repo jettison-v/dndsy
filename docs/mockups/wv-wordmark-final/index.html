@@ -74,7 +74,7 @@ form.decide .saved.ok { color: var(--green); }
 
   <section aria-labelledby="h-icons" style="display:grid;gap:8px">
     <h2 id="h-icons" style="margin:0;font-size:17px;font-weight:600">The icon, with a trace of the sketch</h2>
-    <p class="note">Round two, more aggressive (your note: the hatch read as a fish, and so does the arrow): five real drawing conventions, each with a little pencil, beside today's for comparison. Each at app-icon, menu-bar and tab size (the tab without its W). Pick one: it shows in the mark above and the sizes below too.</p>
+    <p class="note">Round two, more aggressive (your note: the hatch read as a fish, and so does the arrow). First your idea, the arrow inside the circle pointing up from the centre of the line, in three versions; then five other drawing conventions, each with a little pencil; today's for comparison. Each at app-icon, menu-bar and tab size (the tab without its W). Pick one: it shows in the mark above and the sizes below too.</p>
     <div class="icons" id="icons"></div>
   </section>
 
@@ -127,6 +127,9 @@ form.decide .saved.ok { color: var(--green); }
   // The icon, with a trace of the sketch (Brett, Dec 2: "draw all 4"): plain, section hatch, construction lines, a hand-drawn circle, a pencil arrow
   const ICONS = [  // (Brett, Dec 2: the arrow made it read as a fish; iterate harder; every concept is a real drawing convention)
     ["plain", "Today's (reads as a fish)"],
+    ["up-below", "Arrow inside, pointing up from the line; the W below"],
+    ["up-above", "Arrow inside, pointing up from the line; the W above it"],
+    ["up-only", "Arrow inside, pointing up; no W"],
     ["bubble", "Grid bubble: a W at the end of its grid line (small, it reads as a pin)"],
     ["marker", "True section marker: the arrow points down, the way you look"],
     ["callout", "Detail callout with a leader line (small, it reads as a magnifier)"],
@@ -158,6 +161,10 @@ form.decide .saved.ok { color: var(--green); }
         + pencil(`M2 ${22 + +j(.5)}H98M2 ${78 + +j(.5)}H98`);
     } else if (style === "titleblock") {  // a title block: the W in a ruled square, its corners marked past the frame
       body = solid(`<rect x="16" y="16" width="68" height="68"/>`) + pencil(`M4 16H12M16 4V12M88 16H96M84 4V12M4 84H12M16 88V96M88 84H96M84 88V96`) + Wtxt(64, o.wsize * 1.35);
+    } else if (style.startsWith("up-")) {  // Brett's idea (Dec 2): the arrow inside, at the line's centre, pointing up
+      const tri = style === "up-above" ? `<path d="M46 50l-9 0l9 -13l9 13z" fill="currentColor"/>` : `<path d="M46 50l-11 0l11 -17l11 17z" fill="currentColor"/>`;
+      const w = style === "up-below" ? Wtxt(76, o.wsize * .85) : style === "up-above" ? Wtxt(33, o.wsize * .7) : "";
+      body = solid(`<circle cx="46" cy="50" r="36"/><path d="M10 50H82"/>`) + tri + w + pencil(`M2 ${50 + +j(.5)}H10M82 ${50 + +j(.5)}H92M46 ${6 + +j()}V14M46 86V${94 + +j()}`);
     } else {  // today's
       body = solid(`<circle cx="46" cy="50" r="36"/><path d="M10 50H82"/>`) + `<path d="M80 50l16 -10v20z" fill="currentColor"/>` + Wtxt();
     }
@@ -199,7 +206,7 @@ form.decide .saved.ok { color: var(--green); }
     document.getElementById("bar").innerHTML = mark("pn-bar", v);
     document.getElementById("tab").innerHTML = icon(v, false, v.icon, "tab") + "For you";  // (Brett: the W is lost at tab size)
     document.getElementById("app").innerHTML = icon(v, true, v.icon, "app");
-    document.getElementById("icons").innerHTML = ICONS.map(([k, n]) => `<label class="ic"><span class="row">${icon(v, true, k, k + "a")}${icon(v, true, k, k + "b")}${icon(v, false, k, k + "c")}</span><input type="radio" name="icon" value="${k}"${(v.icon || "plain") === k ? " checked" : ""}><span>${n}${k === "constructed" ? " · my pick" : ""}</span></label>`).join("");
+    document.getElementById("icons").innerHTML = ICONS.map(([k, n]) => `<label class="ic"><span class="row">${icon(v, true, k, k + "a")}${icon(v, true, k, k + "b")}${icon(v, false, k, k + "c")}</span><input type="radio" name="icon" value="${k}"${(v.icon || "plain") === k ? " checked" : ""}><span>${n}${k === "up-below" ? " · my pick" : ""}</span></label>`).join("");
     lay();
   };
   document.getElementById("dials").innerHTML = DIALS.map(([k, l, min, max, step, start, unit]) =>
