@@ -1201,6 +1201,8 @@ def main() -> None:
         a.next = a.step if a.next == "next" else None
     if a.cmd != "features":  # (the repo's own list, wherever the Workshop lives)
         where = _home(a.base)
+        if where.get("home") == "wv":  # (confirmed with askdnd before each command: a switch back since the kept answer
+            where = _home(a.base, fresh=True)  # would otherwise send writes to Workshop Vibes, where they're lost)
         if where.get("home") == "wv":  # (askdnd's Workshop is in Workshop Vibes: its wv tool does each command; step 7)
             from scripts import feedback_wv
 
