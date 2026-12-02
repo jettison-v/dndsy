@@ -1,5 +1,16 @@
 [
  {
+  "title": "Workshop Vibes Architecture",
+  "kind": "plan",
+  "status": "For your read before the OK",
+  "state": "waiting",
+  "date": "Dec 2",
+  "what": "Roadmap item 14: how Workshop Vibes is built (a diagram of what talks to what), how companies are kept apart, where Claude runs and who pays, moving askdnd in, the build order in nine slices, and the six setup steps that need Brett.",
+  "line": "How Workshop Vibes is built, and what needs you",
+  "source": "docs/mockups/wv-architecture/index.html",
+  "link": "https://claude.ai/artifact/4FYYLh5TTEUReKmqnTcGAL"
+ },
+ {
   "title": "Workshop Vibes Holes",
   "kind": "design",
   "status": "Folded into scope v8",
