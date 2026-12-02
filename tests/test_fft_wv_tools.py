@@ -167,7 +167,7 @@ def test_feedback_py_unchanged_while_home_is_askdnd(monkeypatch):
     """With WORKSHOP unset askdnd answers askdnd, and feedback.py runs its own command, never the tool."""
     from scripts import feedback as fb
 
-    monkeypatch.setattr(fb, "_home", lambda base: {"home": "askdnd"})
+    monkeypatch.setattr(fb, "_home", lambda base, fresh=False: {"home": "askdnd"})
     monkeypatch.setattr(shim, "run", lambda *a: pytest.fail("the shim ran"))
     called = []
     monkeypatch.setattr(fb, "features", lambda a: called.append("features"))
@@ -180,7 +180,7 @@ def test_feedback_py_unchanged_while_home_is_askdnd(monkeypatch):
 def test_feedback_py_hands_over_once_home_is_workshop_vibes(monkeypatch):
     from scripts import feedback as fb
 
-    monkeypatch.setattr(fb, "_home", lambda base: {"home": "wv", "wv_url": "https://wv.test"})
+    monkeypatch.setattr(fb, "_home", lambda base, fresh=False: {"home": "wv", "wv_url": "https://wv.test"})
     monkeypatch.setattr(shim, "run", lambda a, where, root, b, p: 7 if a.cmd == "next" else 0)
     monkeypatch.setattr(sys, "argv", ["feedback.py", "next"])
     with pytest.raises(SystemExit) as e:
@@ -479,3 +479,44 @@ def test_moved_refreshes_where_it_lives_and_runs_it_there_once(monkeypatch):
     with pytest.raises(SystemExit) as e:
         fb.main()
     assert e.value.code == 0 and ran == [("inbox", "wv")] and asked == [False, True]
+
+
+
+def test_a_command_is_never_sent_to_workshop_vibes_after_a_switch_back(monkeypatch):
+    """The kept answer says wv, but askdnd has been switched back: askdnd is asked again before each command, and the
+    command runs in askdnd, so no write is lost in Workshop Vibes."""
+    from scripts import feedback as fb
+
+    asked = []
+    monkeypatch.setattr(fb, "_home", lambda base, fresh=False: asked.append(fresh) or ({"home": "askdnd"} if fresh else {"home": "wv"}))
+    monkeypatch.setattr(shim, "run", lambda *a: pytest.fail("ran in Workshop Vibes after the switch back"))
+    called = []
+    monkeypatch.setattr(fb, "issue", lambda a: called.append(a.id))
+    monkeypatch.setattr(sys, "argv", ["feedback.py", "issue", "7", "tell", "Fixed"])
+    fb.main()
+    assert called == ["7"] and asked == [False, True]
+
+
+def test_a_returning_picture_is_found_by_its_bytes_wherever_askdnd_keeps_it(db, tmp_path):
+    """askdnd keeps a picture under its campaign's folder; one coming back from Workshop Vibes is the same picture by
+    its bytes (its key's hash), never a second copy. A setting as it already is says nothing."""
+    import base64
+    import hashlib
+
+    from app.fft.models import FftPicture
+    from app.models import StoredFile, ToolSetting
+
+    note = rules.send_note(db, user_id=None, first_name="Cole", role="player", kind="problem", text="Mine", url="/", page="")
+    note.context = {"wv_outbox": True, "wv_number": 123}
+    keys = [f"9/{hashlib.sha256(b).hexdigest()}.png" for b in (PNG + b"full", PNG + b"safe")]
+    db.add_all([StoredFile(key=k, content_type="image/png", size=1) for k in keys])
+    db.flush()
+    db.add(FftPicture(note_id=note.id, kind="page", key=keys[0], safe_key=keys[1]))
+    db.add(ToolSetting(key="fft_available", value=json.dumps({"on": False})))
+    db.flush()
+    pic = {"note_id": 123, "line_id": None, "kind": "page", "askdnd_id": None, "match": {"note_id": 123, "n": 1},
+           "wv": {"content_type": "image/png", "body": {"$b64": base64.b64encode(PNG + b"safe").decode()}}}
+    report = workshop_back.apply(db, workshop_back.read_export(_export(tmp_path, {"fft_pictures": [pic, pic]},
+                                                                       settings={"fft_available": json.dumps({"on": False})})))
+    assert db.query(FftPicture).filter_by(note_id=note.id).count() == 1 and report.counts["fft_pictures"] == {"already there": 2}
+    assert "tool_settings" not in report.counts
