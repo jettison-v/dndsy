@@ -15,7 +15,16 @@ def _at_table(url, cole):
     return n
 
 
+def _back_at_table(url, cole):
+    """Puts the character back at the table, so each test starts from the same seat whatever ran before it."""
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE campaign_characters SET left_on = NULL WHERE character_id = :c"), {"c": cole})
+    engine.dispose()
+
+
 def test_remove_asks_in_the_confirm_window_first(people, server, browser_db):
+    _back_at_table(browser_db[0], server["cole"])
     dm = people("dm")
     page = dm.open("/c/main/manage/table")
     seat = page.locator("details.seat").filter(has=page.locator(f'form[action$="/characters/{server["cole"]}/remove"]'))
@@ -43,6 +52,7 @@ def test_remove_asks_in_the_confirm_window_first(people, server, browser_db):
 def test_with_no_confirm_window_nothing_is_sent_and_a_corner_card_says_so(people, server, browser_db):
     """The review of #613: a page without the confirm window sent nothing and said nothing; now a corner card says it
     couldn't ask first, and still nothing is sent."""
+    _back_at_table(browser_db[0], server["cole"])  # (the test before may have removed the seat)
     dm = people("dm")
     page = dm.open("/c/main/manage/table")
     page.evaluate("document.getElementById('confirm-win').remove()")
