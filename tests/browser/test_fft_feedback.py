@@ -285,17 +285,17 @@ def test_comments_pinned_to_a_mockup_go_with_the_picks(people, server, browser_d
         assert frame.locator(".askdnd-pin.draft").get_attribute("data-draft") == str(n)
         composer.locator("textarea").fill(words)
         composer.locator("button[type=submit]").click()
-        page.wait_for_function(f"document.querySelectorAll('[data-doc-comments] .doc-comment').length === {n}")
+        page.wait_for_function(f"document.querySelectorAll('[data-doc-comments] [data-comment]').length === {n}")
         frame.locator(".askdnd-pin.draft").wait_for(state="detached")
     frame.locator(".askdnd-pin").nth(1).wait_for()  # (both pins drawn on the mockup)
-    page.locator("[data-doc-comments] .doc-comment").nth(1).locator("[data-comment-drop]").click()
-    page.wait_for_function("document.querySelectorAll('[data-doc-comments] .doc-comment').length === 1")
+    page.locator("[data-doc-comments] [data-comment]").nth(1).locator("[data-comment-drop]").click()
+    page.wait_for_function("document.querySelectorAll('[data-doc-comments] [data-comment]').length === 1")
     frame.locator("input[name=queue][value=quiet]").check()
     frame.locator("form.decide button[type=submit]").click()
     frame.locator('form.decide .saved[data-state="saved"]').wait_for()
     words = _one(browser_db[0], "SELECT answer_text FROM fft_questions WHERE id = :i", i=qid)[0]
     assert "Comments on the mockup:" in words and "Shorter title here." in words and "Not this one." not in words
-    page.wait_for_function("!document.querySelector('[data-doc-comments] .doc-comment.held')")  # (sent: no longer held)
+    page.wait_for_function("!document.querySelector('[data-doc-comments] [data-comment]:not([data-sent])')")  # (sent: no longer held)
 
 
 def test_send_now_shows_while_comments_wait_and_the_column_keeps_its_place(people, server, browser_db):
@@ -326,7 +326,7 @@ def test_send_now_shows_while_comments_wait_and_the_column_keeps_its_place(peopl
     send_now.wait_for(state="visible")
     send_now.click()
     send_now.wait_for(state="hidden")
-    page.wait_for_function("!document.querySelector('[data-doc-comments] .doc-comment.held')")
+    page.wait_for_function("!document.querySelector('[data-doc-comments] [data-comment]:not([data-sent])')")
     assert _one(browser_db[0], "SELECT answered_at FROM fft_questions WHERE id = :i", i=qid)[0] is None  # (still open for his picks)
     page.evaluate("document.querySelector('.doc-with-comments iframe.doc-frame').remove()")  # (as the picture's copy has it)
     box, col = (page.locator(".doc-with-comments").bounding_box(), page.locator("[data-comments-slot]").bounding_box())

@@ -180,23 +180,22 @@ def story(db: Session, key: str) -> dict | None:
             return None
         read = r.kind == sheet_reads.KIND
         why = _why(read, r.priority, r.requested_by)
-        steps = [{"at": r.created_at, "tone": "ready", "words": "Asked" + (f": {why}" if why else "")}]
+        steps = [_step(r.created_at, "Asked" + (f": {why}" if why else ""))]
         for s in r.story or []:
             if s.get("did"):
-                steps.append({"at": s.get("at"), "tone": "ask", "words": f"{'Retried' if s['did'] == 'retry' else 'Cancelled'} by {s.get('by') or 'someone'}"})
+                steps.append(_step(s.get("at") or r.created_at, f"{'Retried' if s['did'] == 'retry' else 'Cancelled'} by {s.get('by') or 'someone'}", by=s.get("by")))
             else:
                 ended = s.get("ended", "")
-                steps.append({"at": s.get("at"), "tone": "passed" if ended == "done" else "failed" if ended in ("again", "failed") else "quiet",
-                              "words": f"Try {s.get('n')}: {TRIED.get(ended, ended)}" + (f" after {s.get('took')} s" if s.get("took") else ""),
-                              "error": s.get("error") or ""})
+                steps.append(_step(s.get("at") or r.created_at, f"Try {s.get('n')}: {TRIED.get(ended, ended)}" + (f" after {s.get('took')} s" if s.get("took") else ""),
+                                   state="done" if ended == "done" else "failed" if ended in ("again", "failed") else None, error=s.get("error") or ""))
         if r.state == "running":
-            steps.append({"at": r.started_at, "tone": "working", "words": f"Try {r.attempts}: running now"})
+            steps.append(_step(r.started_at or r.created_at, f"Try {r.attempts}: under way", state="running"))
         elif r.state == "queued" and r.error:
-            steps.append({"at": r.run_at, "tone": "ask", "words": "Next try at this time"})
+            steps.append(_step(r.run_at or r.created_at, "Next try at this time", state="queued"))
         return {"key": key, "title": f"{r.character or 'A character'} · Read the sheet" if read else f"{_session(r.session)} · {drafts_step(r.kind)}",
                 "kind": "read" if read else "draft", "state": JOB_STATE.get(r.state, r.state), "error": r.error,
                 "facts": [("Asked", r.created_at), ("Tries", f"{r.attempts} of {r.max_attempts}"), ("Took", _took(r.started_at, r.finished_at))],
-                "steps": steps, "retry": r.state in ("failed", "cancelled") or (r.state == "queued" and bool(r.error)),
+                "steps": steps[::-1], "retry": r.state in ("failed", "cancelled") or (r.state == "queued" and bool(r.error)),
                 "cancel": r.state == "queued",
                 "link": f"/characters/{r.payload.get('character_id')}" if read and r.payload.get("character_id") else ""}
     if kind == "c":
@@ -204,26 +203,31 @@ def story(db: Session, key: str) -> dict | None:
         if it is None:
             return None
         ch = db.get(Character, it.character_id)
-        steps = [{"at": it.created_at, "tone": "ready", "words": "Asked" + (", made through the DM" if (it.data or {}).get("by") == "dm" else "")}]
+        steps = [_step(it.created_at, "Asked" + (", made through the DM" if (it.data or {}).get("by") == "dm" else ""))]
         for b in db.scalars(select(BridgeBatch).where(BridgeBatch.character_id == it.character_id, BridgeBatch.created_at >= it.created_at - timedelta(seconds=5))
                             .order_by(BridgeBatch.id)):
             if it.id not in (b.intents or []):
                 continue
-            steps.append({"at": b.created_at, "tone": "passed" if b.state == "done" else "failed" if b.state == "stopped" else "ready",
-                          "words": f"Sent to D&D Beyond{f', {b.attempts} tries' if (b.attempts or 1) > 1 else ''}: "
-                                   + {"done": "made, and read back as asked", "stopped": "stopped", "replanned": "D&D Beyond changed meanwhile: worked out again",
-                                      "sending": "on its way", "ready": "waiting to go again"}.get(b.state, b.state),
-                          "error": b.error or ""})
+            steps.append(_step(b.created_at, f"Sent to D&D Beyond{f', {b.attempts} tries' if (b.attempts or 1) > 1 else ''}: "
+                               + {"done": "made, and read back as asked", "stopped": "stopped", "replanned": "D&D Beyond changed meanwhile: worked out again",
+                                  "sending": "on its way", "ready": "waiting to go again"}.get(b.state, b.state),
+                               state="done" if b.state == "done" else "failed" if b.state == "stopped" else None, error=b.error or ""))
         for s in (it.data or {}).get("sync") or []:
-            steps.append({"at": s.get("at"), "tone": "ask", "words": f"{'Retried' if s.get('did') == 'retry' else 'Cancelled'} by {s.get('by') or 'someone'}"})
+            steps.append(_step(s.get("at") or it.created_at, f"{'Retried' if s.get('did') == 'retry' else 'Cancelled'} by {s.get('by') or 'someone'}", by=s.get("by")))
         if it.state == "not_yet":
-            steps.append({"at": it.updated_at, "tone": "ask", "words": "Not made yet: the sheet shows Not yet, and the player decides on D&D Beyond", "error": it.error})
+            steps.append(_step(it.updated_at, "Not made yet: the sheet shows Not yet, and the player decides on D&D Beyond", state="not yet", error=it.error))
         return {"key": key, "title": f"{ch.name if ch else 'A character'} · {it.label}", "kind": "change",
                 "state": CHANGE_STATE.get(it.state, it.state), "error": it.error,
                 "facts": [("Asked", it.created_at), ("Last change", it.updated_at)],
-                "steps": steps, "retry": it.state == "not_yet", "cancel": it.state in ("waiting", "not_yet"),
+                "steps": steps[::-1], "retry": it.state == "not_yet", "cancel": it.state in ("waiting", "not_yet"),
                 "link": f"/characters/{it.character_id}"}
     return None
+
+
+def _step(at, words: str, state: str | None = None, by: str | None = None, error: str = "") -> dict:
+    """A step of a piece's story as a line of the one timeline (Brett's pick 14A, Dec 1), newest first: askdnd's own, or
+    who pressed Retry or Cancel; its state a pill from the state table; its exact error opened from the line."""
+    return web.timeline_row(at, words, who=by or "askdnd", mine=bool(by), state=state, event="sync-step", said=error or "", error=error or "")
 
 
 def _mark(it: BridgeIntent, did: str, by: str) -> None:

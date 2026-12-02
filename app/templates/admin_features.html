@@ -16,7 +16,7 @@
     {% if campaigns | length > 1 %}<div class="seg" role="group" aria-label="Campaign">{% for c in campaigns %}<a href="?days={{ days }}&campaign={{ c.id }}&sort={{ sort }}" aria-current="{{ 'true' if here and c.id == here.id else 'false' }}">{{ c.name }}</a>{% endfor %}</div>{% endif %}
   </div>
 
-  <div class="stats ft-stats">
+  <div class="stats">
     <div class="stat"><span>At the table</span><b>{{ s.active }} of {{ s.table }}</b><small>did something in {{ days }} days</small></div>
     <div class="stat"><span>Game nights</span><b>{{ s.nights }}</b><small>days with 20 or more uses</small></div>
     <div class="stat"><span>Uses</span><b>{{ s.total }}</b><small>{% if s.change is none %}nothing to compare with yet{% elif s.change >= 0 %}▲ {{ s.change }}% on the {{ days }} days before{% else %}▼ {{ -s.change }}% on the {{ days }} days before{% endif %}</small></div>

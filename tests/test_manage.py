@@ -282,7 +282,7 @@ def test_round_four_pages_dm_guide_accounts_and_product_areas(monkeypatch, db):
     assert 'data-modal-url="/manage/accounts/rename?email=seat%40example.com"' in row and "Change name" not in page
     assert 'name="name" value="ΩSeat one"' in admin.get("/manage/accounts/rename?email=seat@example.com").text
     cards = admin.get("/manage/product-areas").text
-    assert 'class="panel pa-card"' in cards
+    assert 'data-pa="' in cards
 
 
 def test_usage_keeps_the_newest_calls_of_each_kind(monkeypatch, db):

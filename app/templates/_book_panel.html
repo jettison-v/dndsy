@@ -11,9 +11,8 @@
 {% call window("Rule book · " ~ b.short, b.title, foot=w_foot, pic=w_pic, sub=about, attrs=' data-book-panel="' ~ b.key ~ '"') %}
 <article class="reader-article fb-read">
   {% call rd_section("What askdnd takes from it", attrs=' data-book-takes') %}
-    {% if kinds %}{% for k, n, names, takes in kinds %}
-    <p class="book-big"><b>{{ "{:,}".format(n) }}</b><span>{{ names[0] if n == 1 else names[1] }}</span></p>
-    {% if takes %}<p class="note">{{ takes }}</p>{% endif %}{% endfor %}
+    {% if kinds %}<div class="stats">{% for k, n, names, takes in kinds %}{# (stat tiles, the one way: Workshop's design system, Dec 1) #}
+    <div class="stat" data-book-kind="{{ k }}"><span>{{ (names[0] if n == 1 else names[1]) | capitalize }}</span><b>{{ "{:,}".format(n) }}</b>{% if takes %}<small>{{ takes }}</small>{% endif %}</div>{% endfor %}</div>
     {% else %}<p>{{ state_word("no books") }}</p><p class="note">Upload… adds what askdnd reads from it; until then askdnd uses the free rules (the SRD).</p>{% endif %}
   {% endcall %}
   {% if where %}{% call rd_section("Where you meet it", attrs=' data-book-where') %}

@@ -29,8 +29,8 @@
   {% if tiles or coming %}
   <section class="section" data-workbench="make">
     <h2 class="plabel">The next game · what you make</h2>
-    <div class="ws-tiles">
-      {% for t in tiles %}<div class="ws-tile" data-tile="{{ t.key }}">
+    <div class="tiles">
+      {% for t in tiles %}<div class="tile" data-tile="{{ t.key }}">
         <b>{{ t.name }}{{ count_pill(t.count) }}</b>
         <span class="note">{{ t.says }}</span>
         <span class="row">{% if t.new %}<a class="btn small" href="{{ t.new }}">+ New</a>{% endif %}<a class="btn small" href="{{ t.open }}">Open</a></span>

@@ -199,3 +199,32 @@ def sealed(fields: dict, salt: str, sig: str) -> bool:
     import hmac
 
     return bool(sig) and hmac.compare_digest(seal(fields, salt), sig)
+
+
+def timeline_day(at) -> str:
+    """The table's day something happened on, as the one timeline groups its lines (`_fft_bits.html` `timeline`): Today,
+    Yesterday, then Nov 30 (with its year once it isn't this year's)."""
+    from datetime import timedelta
+
+    from app import config
+
+    today = config.table_today()
+    d = at.astimezone(config.TABLE_TIME).date()
+    if d == today:
+        return "Today"
+    if d == today - timedelta(days=1):
+        return "Yesterday"
+    return f"{d:%b} {d.day}" + (f", {d.year}" if d.year != today.year else "")
+
+
+def timeline_row(at, words: str, who: str = "askdnd", mine: bool = False, **more) -> dict:
+    """One line of the one timeline from anything that keeps its own history (a job's runs, a sync piece's steps,
+    askdnd's History): when, who did it (a person's mark amber, askdnd's and Claude's violet), its words, and more of what
+    the line may carry (`state`, a key of app/states.py drawn as its pill; `sub`; `later`; `opens`; `attrs`). `at` may
+    be an ISO string, as a stored story keeps it."""
+    from datetime import datetime
+
+    if isinstance(at, str):
+        at = datetime.fromisoformat(at)
+    return {"at": at, "words": words, "who": who, "mine": mine, "kind": more.pop("kind", ""), "event": more.pop("event", ""),
+            "day": timeline_day(at), **more}

@@ -231,7 +231,7 @@ def test_backstage_confirms_in_the_confirm_window():
     templates use no hx-confirm, and app.js calls no confirm() (askdnd's own pages keep theirs until phase 6)."""
     root = Path(__file__).parent.parent / "app"
     backstage = [p for p in (root / "templates").rglob("*.html") if p.name.startswith(("fft_", "_fft_", "manage_", "admin_", "dm_", "_dm_"))
-                 or p.name in ("_review_body.html", "_history_window.html", "_sync_window.html", "house_rules.html", "tool_corrections.html")]
+                 or p.name in ("_review_body.html", "_sync_window.html", "house_rules.html", "tool_corrections.html")]
     assert backstage and not [p.name for p in backstage if "hx-confirm" in p.read_text()]
     assert not re.search(r"(?<![\w.])confirm\(", (root / "static" / "app.js").read_text().replace("window.confirm", "confirm"))
     assert 'id="confirm-win"' in (root / "templates" / "_confirm_window.html").read_text()

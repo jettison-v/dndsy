@@ -144,21 +144,20 @@ def history_page(request: Request, show: str = "", table: str = "", row: int | N
     people = {u.id: (u.name if u.name and u.name != u.email else u.email, u.email) for u in db.scalars(select(User))}
     known = history.targets(db, revs)
     named = moments(db, revs, known)
-    items = [_item(db, user, r, people, known, named) for r in revs]
+    items = [_item(db, user, r, people, known, named, whole=True) for r in revs]  # (a line opens to its whole words: issue 177)
     entries = group_changes(items)
     days: dict[str, list] = defaultdict(list)
     for e in entries:
-        days[e["at"].astimezone(config.TABLE_TIME).strftime("%b %-d, %Y")].append(e)  # (dates one way, "Nov 5, 2026": the UI review; the table's day, never UTC's: the end-of-day review)
-    every = list(days.items())
-    for i, (_, entries) in enumerate(every):  # (the newest week shows; older days wait behind the list's fold, in place: AU5)
+        days[e["at"].astimezone(config.TABLE_TIME).date()].append(e)  # (the table's day, never UTC's: the end-of-day review)
+    for i, (_, entries) in enumerate(days.items()):  # (the newest week shows; older days wait behind the list's fold, in place: AU5)
         for e in entries:
             e["later"] = i >= DAYS_SHOWN
-    shown = every
+    rows = [timeline_row(e) for e in entries_of(days)]
     keys = ([k for k, v in FILTERS.items() if k and set(v[1]) & set(allowed)] if in_campaign else ["people", "characters"])
     toggled = lambda k: ",".join(x for x in keys if (x in picked) != (x == k))  # (this chip's press: the set with it turned over)
     shown_filters = [{"key": k, "label": FILTERS[k][0], "on": k in picked, "show": toggled(k)} for k in keys]  # (no Everything chip: none on is everything)
     return templates.TemplateResponse(request, "admin_history.html", {
-        "days": shown, "show": show, "filters": shown_filters, "in_campaign": in_campaign, "campaign": campaign,
+        "rows": rows, "show": show, "filters": shown_filters, "in_campaign": in_campaign, "campaign": campaign,
         "page_url": f"{web.base()}/manage/history" if in_campaign else "/manage/history",  # not "here": every page already has that (the campaign)
         "focus": revs[0].label if (table and row is not None and revs) else "", "batch": batch,
         "toast": request.session.pop("toast", None)})
@@ -263,26 +262,37 @@ def group_changes(items: list[dict]) -> list[dict]:
     return out
 
 
-@router.get("/window")
-def history_window(request: Request, ids: str = "", db: Session = Depends(get_db)):
-    """A History row's window (Brett's pick HI2, Nov 25): each of its changes, before and after, with its Restore. Only
-    changes this person may see, and only in the campaign of the address (or none, on askdnd's)."""
-    in_campaign = access.path_slug.get() is not None
-    user, denied = _guard(request, allow=is_reviewer if in_campaign else is_admin)
-    if denied:
-        return denied
-    campaign = web.campaign(db) if in_campaign else None
-    want = [int(i) for i in ids.split(",") if i.strip().isdigit()][:PAGE]
-    revs = list(db.scalars(select(Revision).where(Revision.id.in_(want or [0]), Revision.table.in_(visible_tables(user))).order_by(Revision.id.desc())))
-    where = history.campaigns_of(db, revs)
-    revs = [r for r in revs if (where[r.id] == campaign.id if campaign is not None else (not in_campaign and (where[r.id] is None or r.batch)))]
-    people = {u.id: (u.name if u.name and u.name != u.email else u.email, u.email) for u in db.scalars(select(User))}
-    known = history.targets(db, revs)
-    named = moments(db, revs, known)
-    items = [_item(db, user, r, people, known, named, whole=True) for r in revs]
-    entry = (group_changes(items) or [{"title": "Nothing to show", "items": [], "kind": "one", "who": ""}])[0]
-    return templates.TemplateResponse(request, "_history_window.html", {
-        "e": entry, "all": items, "page_url": f"{web.base()}/manage/history" if in_campaign else "/manage/history"})
+def entries_of(days: dict) -> list[dict]:
+    return [e for entries in days.values() for e in entries]
+
+
+def timeline_row(e: dict) -> dict:
+    """A History row as a line of the one timeline (Brett's pick 14A, Dec 1): what changed, and how, on the line; who,
+    by their mark; it opens to its before and after with Restore (admin_history.html `change`)."""
+    x = e["items"][0]
+    r = x["r"]
+    if e.get("run"):
+        sub = f"changed {e['run']['n']} times since {e['run']['since'].astimezone(config.TABLE_TIME):%-I:%M %p} · now {e['run']['now']}"
+    elif e["kind"] != "one":
+        sub = ""
+    elif r.field == "deleted":
+        sub = "deleted: " + _cut(x.get("old"))
+    elif x.get("change"):
+        sub = x["change"]
+    elif x["long"]:
+        sub = f"{x['field'].lower()} changed"
+    else:
+        sub = f"{x['field'].lower()}: {x.get('old')} → {x.get('new')}"
+    if r.source in ("import", "undo-import") and e["kind"] == "one":
+        sub = f"{sub} · {x['source']}" if sub else x["source"]
+    person = "@" in (r.actor or "")
+    return web.timeline_row(e["at"], e["title"], who=e["who"] or "askdnd", mine=person, event=f"history-{e['kind']}", sub=sub,
+                            later=e["later"], opens=True, e=e, attrs=f' data-kind="{e["kind"]}" data-revs="{",".join(str(i) for i in e["ids"])}"')
+
+
+def _cut(words, n: int = 140) -> str:
+    words = str(words or "")
+    return words[:n] + ("…" if len(words) > n else "")
 
 
 @router.post("/{rev_id:int}/restore")

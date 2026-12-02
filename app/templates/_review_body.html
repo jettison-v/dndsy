@@ -22,12 +22,12 @@
     {% if latest %}<summary><b>Conversation with Claude</b> <span class="note">({{ s.messages | length }} messages; used for the draft)</span></summary>
     {% else %}<div class="section-head"><h2 class="plabel">Tell Claude what happened</h2></div>
     <p class="note">Claude checks your account against the sessions before and after, then asks about gaps. Answer, add details or change your mind; later messages win.</p>{% endif %}
-    <div class="messages">
+    <div class="convo">{# (a conversation: the one bubbles, Brett's pick 15A, Dec 1) #}
       {% for m in s.messages %}
-      <div class="msg {{ m.role }}"><div class="msg-who">{{ "Claude" if m.role == "claude" else (m.author or "You") }}</div>
-        <div class="msg-body">{{ m.body | md | safe }}</div></div>
+      <div class="bub {{ 'claude' if m.role == 'claude' else 'you' }}" data-message-role="{{ m.role }}"><small>{{ "Claude" if m.role == "claude" else (m.author or "You") }}</small>
+        <div class="bub-md">{{ m.body | md | safe }}</div></div>
       {% endfor %}
-      <div class="msg claude thinking htmx-indicator" id="thinking"><div class="msg-who">Claude</div><div class="msg-body">Reading the sessions before and after…</div></div>
+      <div class="bub claude thinking htmx-indicator" id="thinking"><small>Claude</small><p>Reading the sessions before and after…</p></div>
     </div>
     {% if auto_check and last and last.role == "reviewer" %}<div hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/check" hx-trigger="load" {{ hx | safe }} hx-indicator="#thinking"></div>{% endif %}
     <form class="stack" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/messages" {{ hx | safe }} hx-indicator="#thinking" hx-disabled-elt="find button">
@@ -419,9 +419,9 @@
     <aside class="aside">
       <div class="panel">
         <h3>Review</h3>
-        <ul class="checklist">
-          {% for x in steps %}<li><span class="tick {{ 'on' if not x.left }}">{{ '✓' if not x.left }}</span><a href="?tab={{ x.key }}" data-goto-tab="t-{{ x.key }}">{{ x.label }}</a><small>{% if x.left and x.key != "recap" %}{{ x.left }} left{% elif x.key == "recap" %}{{ ('v' ~ latest.version) if latest else 'to draft' }}{% elif x.count is defined %}{{ x.count }}{% else %}done{% endif %}{% if x.key == "questions" and waiting_count %} · {{ waiting_count }} waiting{% endif %}</small></li>{% endfor %}
-        </ul>
+        <ol class="step-list" data-review-steps>{# (the one step row and its tick: Workshop's design system, Dec 1; each a way to its tab, so a done one stays in sight) #}
+          {% for x in steps %}<li class="step-row" data-step="{{ x.key }}"{% if not x.left %} data-done{% endif %}><span class="step-tick{{ ' on' if not x.left }}" aria-hidden="true">{{ '✓' if not x.left }}</span><a class="step-text" href="?tab={{ x.key }}" data-goto-tab="t-{{ x.key }}">{{ x.label }}</a><small class="note">{% if x.left and x.key != "recap" %}{{ x.left }} left{% elif x.key == "recap" %}{{ ('v' ~ latest.version) if latest else 'to draft' }}{% elif x.count is defined %}{{ x.count }}{% else %}done{% endif %}{% if x.key == "questions" and waiting_count %} · {{ waiting_count }} waiting{% endif %}</small></li>{% endfor %}
+        </ol>
         {% if latest %}<div class="publish-block">{% include "_publish_button.html" %}
           <p class="note">Shows on Previously on… You can edit and publish again any time.</p></div>
         {% else %}<p class="note">Publish once the recap is drafted.</p>{% endif %}

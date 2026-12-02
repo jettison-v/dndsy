@@ -31,14 +31,14 @@
   {%- endmacro %}
   <section class="section" id="connections">
     <h2 class="plabel">The three connections</h2>
-    <div class="br-states">
-      <div class="br-state br-state-own"><h3><span class="br-dot br-dot-own" aria-hidden="true"></span>Own sheet <span class="note">green</span></h3>
+    <div class="tiles">
+      <div class="tile" data-connection="own"><b><span class="br-dot br-dot-own" aria-hidden="true"></span>Own sheet <span class="note">green</span></b>
         <p>The player's sheet is open in their Chrome with the bridge (a background tab counts). It always goes first.</p>
         <p class="note">For example: a laptop with the sheet in one tab and askdnd in another.</p></div>
-      <div class="br-state br-state-dm"><h3><span class="br-dot br-dot-dm" aria-hidden="true"></span>Through the DM <span class="note">yellow</span></h3>
+      <div class="tile" data-connection="dm"><b><span class="br-dot br-dot-dm" aria-hidden="true"></span>Through the DM <span class="note">yellow</span></b>
         <p>The player's sheet isn't open, and the DM has any D&amp;D Beyond page open in Chrome with the bridge. Only for characters in the campaign's D&amp;D Beyond game.</p>
         <p class="note">For example: the player is on an iPhone or forgot their sheet, and the DM has the VTT open. The DM's copy of the player's sheet works the same; the changes show there as they land.</p></div>
-      <div class="br-state br-state-none"><h3><span class="br-dot br-dot-none" aria-hidden="true"></span>Neither <span class="note">red, or grey</span></h3>
+      <div class="tile" data-connection="none"><b><span class="br-dot br-dot-none" aria-hidden="true"></span>Neither <span class="note">red, or grey</span></b>
         <p>Neither is open: askdnd refuses a change and says how to reach the sheet. One already on its way waits (the wait timer below), then is listed to make by hand.</p>
         <p class="note">For example: the player's sheet is closed and the DM is on an iPad; or a test copy.</p></div>
     </div>

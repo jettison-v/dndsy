@@ -605,8 +605,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (!list) return;
     const ticks = [...list.querySelectorAll('[data-tick]')], at = stepOn(ticks);
     ticks.forEach((t, i) => t.closest('li').classList.toggle('at', i === at));
-    const n = cc.querySelector('[data-cc-at]');
+    const n = cc.querySelector('[data-cc-at]'), bar = cc.querySelector('[data-cc-bar]');
     if (n) n.textContent = String(at + 1);
+    if (bar) bar.value = at + 1;  // (the one progress line's bar: Workshop's design system, Dec 1)
     cc.dataset.step = String(at + 1);  // (the step it's on, as a marker: tests read it, never its words)
     const next = cc.querySelector('[data-cc-next]'), back = cc.querySelector('[data-cc-back]');
     if (next) next.disabled = at >= ticks.length - 1;

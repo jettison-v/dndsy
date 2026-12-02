@@ -8,7 +8,7 @@ from markupsafe import Markup
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import config, states
+from app import config, states, web
 from app.fft import host, rules, taxonomy
 from app.fft.models import (
     FftArea,
@@ -685,10 +685,8 @@ def who_of(db: Session, actor: str, said: dict | None = None) -> str:
 
 
 def timeline_day(at: datetime) -> str:
-    """The table's day an event happened on, as the timeline groups them: Today, Yesterday, then Nov 30."""
-    today = config.table_today()
-    d = at.astimezone(config.TABLE_TIME).date()
-    return "Today" if d == today else "Yesterday" if d == today - timedelta(days=1) else f"{d:%b} {d.day}"
+    """The table's day an event happened on, as the timeline groups them (the one helper, app/web.py)."""
+    return web.timeline_day(at)
 
 
 def fold_timeline(rows: list[dict]) -> list[dict]:

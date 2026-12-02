@@ -513,6 +513,8 @@ body[data-backstage] :is(.rd-sec-h, .group-label, tr.dt-group > td, .ls-grouphea
 .push { margin-left: auto !important; }  /* a button at the far end of its row */
 .grow { flex: 1; min-width: 0; }  /* the part of a row that takes the room left */
 .row.tight { gap: 6px; }  /* small controls that belong together (Keep it / Forget, uses and pips) */
+:where(body[data-backstage]) .row { gap: var(--sp-2); }  /* (Backstage's gaps on the 4px scale: Workshop's design system, Dec 1; askdnd's own pages keep theirs) */
+:where(body[data-backstage]) .row.tight { gap: var(--sp-1); }
 summary { cursor: pointer; }
 form.inline { display: inline; }
 form.inline.row { display: inline-flex; flex-wrap: nowrap; }
@@ -589,15 +591,6 @@ details.done[open] > summary::before { transform: rotate(90deg); }
 .waiting h3 { margin: 0 0 2px; color: var(--amber); }
 
 /* Add Session conversation */
-.messages { display: grid; gap: 12px; margin: 8px 0 16px; }
-.msg { border-radius: var(--r-md); padding: 12px 16px; max-width: 92%; }
-.msg.reviewer { background: var(--surface-2); justify-self: end; }
-.msg.claude { background: var(--story-bg); border: 1px solid var(--story-line); }
-.msg-who { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); margin-bottom: 4px; }
-.msg-body p { margin: 0 0 .6em; } .msg-body > :last-child { margin-bottom: 0; }
-.msg-body ul, .msg-body ol { margin: .2em 0 .6em; padding-left: 1.3em; }
-.msg.thinking { display: none; color: var(--muted); font-style: italic; }
-.msg.thinking.htmx-request { display: block; }
 details.conversation > summary { list-style: none; }
 details.conversation[open] > summary { margin-bottom: 12px; }
 
@@ -736,7 +729,6 @@ body.tale-playing { overflow: hidden; }
 .review-steps .step-done { color: var(--green); }
 .wizard-foot { display: flex; justify-content: flex-end; margin: var(--sp-3) 0 var(--sp-5); }
 .wizard-foot:empty { display: none; }
-.checklist a { color: inherit; text-decoration: none; } .checklist a:hover { text-decoration: underline; }
 .tag.staging-tag { background: var(--amber-soft); color: var(--amber); }  /* a feedback note sent from staging (one queue, Nov 7) */
 .new-entries { margin-top: var(--sp-5); }  /* the review's New in the World: a picture for each, from here */
 .new-entries h3 { margin-top: 0; }
@@ -834,14 +826,9 @@ details.tale-roll .session-body { display: flex; flex-direction: column; gap: va
 .aside { position: sticky; top: 84px; }
 .panel { background: var(--surface); border-radius: var(--r-lg); padding: 22px; }
 .panel h3 { font-size: var(--fs-md); margin: 0 0 12px; }
-.checklist { list-style: none; padding: 0; margin: 0 0 20px; }
-.checklist li { display: flex; gap: 12px; align-items: center; padding: 7px 0; }
-.tick { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-strong); flex: none; display: grid; place-items: center; font-size: var(--fs-xs); color: var(--chrome); font-weight: 700; }
-.tick.on { background: var(--green); border-color: var(--green); }
-.checklist small { color: var(--muted); margin-left: auto; font-size: var(--fs-sm); }
 .panel .btn.primary { width: 100%; min-height: 48px; font-size: var(--fs-md); }
 /* (alone in a panel it spans it; beside other buttons in a row it's their size: issue 57, a Roadmap scope's two answers) */
-.panel .row .btn.primary, .panel .act-bar .btn.primary { width: auto; min-height: var(--control-h); font-size: inherit; }
+.panel .row .btn.primary { width: auto; min-height: var(--control-h); font-size: inherit; }
 .btn.primary.is-done, .btn.primary.is-done:hover { background: var(--green-soft); border-color: transparent; color: var(--green); cursor: default; }
 .panel .note { margin: 12px 0 0; }
 .next { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
@@ -850,16 +837,14 @@ details.tale-roll .session-body { display: flex; flex-direction: column; gap: va
 .mobile-bar { display: none; }
 
 /* Stat tiles */
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
-.stat { background: var(--surface); border-radius: var(--r-lg); padding: 18px 20px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-5); }  /* (one grid rule: as many side by side as fit, four on a laptop; Workshop's design system, Dec 1) */
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-4); min-width: 0; }  /* (the tile's surface and edge, so it shows in a window too) */
 .stat span { display: block; color: var(--muted); font-size: var(--fs-sm); }
 .stat b { display: block; font-size: var(--fs-2xl); font-weight: 700; margin: 2px 0; }
 .stat small { color: var(--muted); }
-.stats.stats-fit { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-2); }  /* (as many as there are, side by side: a plan's Overview on Work) */
 .stat.attention { box-shadow: inset 3px 0 0 var(--red); }
 .stat.needs { box-shadow: inset 3px 0 0 var(--amber); }  /* (needs you: Usage's limit while none is set, Brett's pick US1, Nov 25) */
 .stat.needs b, .stat.needs small { color: var(--amber); }
-.stats.usage-tiles { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--sp-3); }  /* (four in one row on a laptop: US2) */
 .stat > .btn.link { margin-top: var(--sp-1); padding: 0; }
 /* A help tip (_form_bits.html help_tip; issue 4, Nov 25): a small ? beside an ambiguous choice, its words on hover or focus */
 /* The one popover (_admin_bits.html popover(); Workshop's design system, Dec 1): opened beside what it's about, words or a
@@ -880,11 +865,10 @@ details.tale-roll .session-body { display: flex; flex-direction: column; gap: va
    review, Nov 25: it was styled four times in two colours) */
 :is(.records > .record, .dtable tbody tr)[data-modal-url] { cursor: pointer; }
 :is(.records > .record, .dtable tbody tr)[data-modal-url]:is(:hover, :focus-visible) { background: var(--row-hover); }
-/* History (Brett's picks HI1–HI3, Nov 25): rows that open their window; the switch and search on one row */
-.ls-toolbar > .filters { margin: 0; }
-.ls-toolbar a.chip { text-decoration: none; }
-.hist-window { display: grid; gap: var(--sp-4); }
-.hist-change { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--line-soft); }  /* (what to know before switching a feature on, beside its switch: SE2, Nov 25) */
+/* History (Brett's picks HI1–HI3, Nov 25; 14A, Dec 1): the one timeline, a line opening to its before and after with Restore; the chips and search in its tools row */
+:is(.ls-toolbar, .otl-tools) > .filters { margin: 0; }
+:is(.ls-toolbar, .otl-tools) a.chip { text-decoration: none; }
+.hist-change, .otl-detail > .hist-lines { display: grid; gap: var(--sp-2); justify-self: stretch; max-width: 900px; }
 .seat-row > .tag { grid-column: 4; }  /* (the role in its own column, with or without a Sheet ↗ before it: TA1) */
 .seat-sheet { grid-column: 3; font-size: var(--fs-sm); color: var(--muted); text-decoration: none; white-space: nowrap; }
 .seat-sheet:hover { color: var(--text); text-decoration: underline; }
@@ -1758,7 +1742,6 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .bd-title { font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
 .bd-sub, .bd-why { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
 .bd-why { color: var(--text); }
-.bd-foot { display: flex; gap: var(--sp-1); align-items: center; flex-wrap: wrap; }
 .bd-stuck-sum { color: var(--amber); font-weight: 600; }
 @container (max-width: 860px) { .bd-board { grid-template-columns: minmax(0, 1fr); } }  /* (by the Board's own width: Table rolls open beside it on a laptop, a tablet, a phone) */
 .tbx[data-table="queue"] .grip { cursor: grab; color: var(--faint); vertical-align: -2px; }
@@ -1801,12 +1784,25 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .rm-build { display: grid; gap: var(--sp-5); max-width: 900px; }
 .rm-sect { display: grid; gap: var(--sp-2); align-content: start; }
 .rm-sect > .group-label { margin: var(--sp-2) 0 0; }
-.rm-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0; color: var(--muted); font-size: var(--fs-sm); }
-.rm-progress progress { width: 180px; height: 6px; appearance: none; border: 0; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
-.rm-progress progress::-webkit-progress-bar { background: var(--surface-3); }
-.rm-progress progress::-webkit-progress-value { background: var(--green); }
-.rm-progress progress::-moz-progress-bar { background: var(--green); }
-.rm-dot { width: 8px; height: 8px; margin-left: 5px; border-radius: 50%; background: var(--violet); }
+/* Steps (Workshop's design system, Dec 1): one step row with one tick for any list of steps (a Roadmap item's, a session
+   review's), the next one marked amber at its left, done ones quiet behind Show finished; one progress line. A check's
+   walkthrough (.walk) and wizard steps on a tab bar are their own pieces. */
+.progress-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.progress-line progress { width: 180px; max-width: 40%; height: 6px; appearance: none; border: 0; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
+.progress-line progress::-webkit-progress-bar { background: var(--surface-3); }
+.progress-line progress::-webkit-progress-value { background: var(--green); }
+.progress-line progress::-moz-progress-bar { background: var(--green); }
+.step-list { list-style: none; margin: 0; padding: 0; display: grid; max-width: 900px; border-top: 1px solid var(--line-soft); }
+.step-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; padding: var(--sp-2); border-bottom: 1px solid var(--line-soft); }  /* (plain rows, not boxes: round 3) */
+.step-row.next { box-shadow: inset 3px 0 0 var(--amber); background: color-mix(in srgb, var(--amber) 6%, transparent); }
+.step-row.done .step-text { color: var(--faint); }
+.step-row form.inline { display: inline; margin: 0; }
+a.step-text { color: inherit; text-decoration: none; } a.step-text:hover { text-decoration: underline; }
+.step-tick { width: 16px; height: 16px; display: inline-grid; place-items: center; justify-self: center; border: 1.5px solid var(--line-strong); border-radius: var(--r-xs); color: var(--green); font-size: var(--fs-xs); font-weight: 700; }
+.step-tick.on { border-color: var(--green); }
+.step-tick.yours { border-style: dashed; }  /* (yours to do: you mark it done in For you) */
+.step-tick.claude { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--violet); }  /* (Claude's: a dot, nothing to tick) */
+.step-sub { display: block; color: var(--muted); font-size: var(--fs-sm); }
 .rm-plans { display: grid; gap: var(--sp-1); margin: 0 0 var(--sp-3); }
 .rm-stat { display: grid; gap: 2px; padding: var(--sp-2) 0; }
 .rm-stat b { font-size: var(--fs-lg); color: var(--text-strong); }
@@ -1838,13 +1834,11 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .rm-line-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--sp-2); align-items: start; }
 .rm-line-main .rm-cform { grid-column: 1 / -1; }
 .rm-line-side { display: grid; gap: var(--sp-2); min-width: 0; }
-.rm-line-side .rm-thread { margin: 0; }
 .rm-details > summary { cursor: pointer; width: fit-content; }
 .rm-details[open] > summary { margin-bottom: var(--sp-1); }
 .rm-ev { display: grid; border-top: 1px solid var(--line-soft); max-width: 900px; }
 .rm-ev-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3); align-items: baseline; padding: var(--sp-2) var(--sp-1); border-bottom: 1px solid var(--line-soft); }
-.rm-step-sub { display: block; color: var(--muted); font-size: var(--fs-sm); }
-.rm-box.yours { border-style: dashed; }
+.rm-ev-sub { display: block; color: var(--muted); font-size: var(--fs-sm); }
 /* An ID (r55, i12, check 76), one look in a title and in a table (Workshop's design system, Dec 1): small, muted, its digits even */
 .dt-id { font-size: var(--fs-sm); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted); }
 h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  /* (set apart from the title: Brett, Dec 1) */
@@ -1852,25 +1846,30 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
 .rm-act-top { margin-bottom: var(--sp-4); }
 .rm-newtag { margin-left: var(--sp-1); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
 @media (max-width: 900px) { .rm-scope.with-margin .rm-line { grid-template-columns: minmax(0, 1fr); } .rm-line-side { margin-left: var(--sp-3); } }
-.rm-thread { position: relative; grid-column: 1 / -1; display: grid; gap: var(--sp-1); margin: 2px 0 var(--sp-1) var(--sp-3); padding: 0 5em 0 var(--sp-3); border-left: 1px solid var(--line); }
-.rm-thread .rm-draft { margin: 0; }
-.rm-said { display: grid; gap: 2px; font-size: var(--fs-sm); line-height: 1.45; }  /* (a comment as one compact row: Dec 1) */
-.rm-by { color: var(--faint); font-size: var(--fs-xs); }
-.rm-said p { margin: 0; }
-.rm-said-words { color: var(--text-strong); white-space: pre-wrap; margin: 0; }
-.rm-said-ans { color: var(--muted); font-size: var(--fs-sm); }
-.rm-rows { display: grid; }
-.rm-rows > .rm-thread { margin: 0; padding: var(--sp-2) var(--sp-1); border-left: 0; border-bottom: 1px solid var(--line-soft); }
-.rm-thread[data-ls-finished] { opacity: .75; }  /* (open threads by default; Show resolved shows the rest: piece 3, on the one Show finished) */
+/* Comments on a line (Workshop's design system, Brett's pick 15A, Dec 1: compact rows for comments pinned to a line, bubbles
+   for a conversation): a thread is the comment that began it and its replies, each a row with a rule at its left, its words,
+   who and when quieter under them, Claude's answer folded to two lines, Reply on hover; a draft or one held for your picks
+   amber. The Roadmap scope's lines and a mockup's pins (.doc-comments) draw it. */
+.thread { position: relative; grid-column: 1 / -1; display: grid; gap: var(--sp-1); padding-right: 5em; min-width: 0; }
+.threads { display: grid; gap: var(--sp-3); }
+.thread[data-ls-finished] { opacity: .75; }  /* (open threads by default; Show resolved shows the rest: piece 3, on the one Show finished) */
+.comment { display: grid; gap: 2px; padding: 2px 0 2px var(--sp-3); border-left: 2px solid var(--line-strong); font-size: var(--fs-sm); line-height: 1.45; min-width: 0; }
+.comment > p { margin: 0; }
+.comment + .comment { margin-left: var(--sp-3); }  /* (a reply under the comment that began it) */
+.comment.draft, .comment.held { border-left-color: var(--amber); }
+.comment.lit { background: var(--row-hover); }
+.comment-words { color: var(--text-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
+.comment-by { color: var(--faint); font-size: var(--fs-xs); }
+.comment-on { color: var(--muted); }
+.comment-ans { color: var(--muted); }
+.comment-ans b { color: var(--text); font-weight: 600; }
+.comment-ans[data-clamp] { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }  /* (Claude's answer folded to two lines; a press opens it) */
+.comment-ans[data-clamp][aria-expanded="true"] { display: block; }
+.thread-reply { position: absolute; top: 0; right: 0; padding: 0; opacity: 0; }  /* (Reply on hover at the row's right, taking no line of its own: Dec 1) */
+.thread:hover .thread-reply, .thread:focus-within .thread-reply, .thread-reply:focus-visible { opacity: 1; }  /* (shown on hover, and to the keyboard: hidden by opacity, so Tab still reaches it; Workshop's design system, phase 4) */
+@media (hover: none) { .thread-reply { opacity: 1; } }
 .rm-doc-bar > [data-show-finished] { margin-left: auto; }
-.rm-thread .rm-said + .rm-said { padding-left: var(--sp-3); }  /* (a reply under the comment that began it) */
-.rm-reply { position: absolute; top: 0; right: 0; padding: 0; opacity: 0; }  /* (Reply on hover at the row's right, taking no line of its own: Dec 1) */
 .rm-unanswered { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--violet); vertical-align: 1px; }
-.rm-said-ans b { color: var(--text); font-weight: 600; }
-.rm-thread:hover .rm-reply, .rm-thread:focus-within .rm-reply, .rm-reply:focus-visible { opacity: 1; }  /* (shown on hover, and to the keyboard: hidden by opacity, so Tab still reaches it; Workshop's design system, phase 4) */
-@media (hover: none) { .rm-reply { opacity: 1; } }
-.rm-said-ans[data-clamp] { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }  /* (Claude's answer folded to two lines; a press opens it) */
-.rm-said-ans[data-clamp][aria-expanded="true"] { display: block; }
 .rm-qline { border-top: 1px solid var(--line); padding-top: var(--sp-3); }
 .rm-doc { display: grid; gap: var(--sp-3); }
 .rm-doc ul { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; }
@@ -1903,23 +1902,10 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
 .rm-turn > span:last-child { flex: 1; min-width: 0; }
 .rm-general { display: grid; gap: var(--sp-1); }
 /* His review of a Roadmap item (piece 2): drafts on their lines, and the review's bar kept in view at the bottom */
-.rm-draft { display: grid; gap: var(--sp-1); margin: var(--sp-1) 0 0 var(--sp-3); padding: var(--sp-1) 0 var(--sp-1) var(--sp-3); border-left: 2px solid var(--amber); }
-.rm-draft > p { margin: 0; }
-.rm-draft-words { white-space: pre-wrap; }
 .rm-review-btn { border-color: var(--amber); }  /* (his review: a button at the top with its popover, his pick B on Q67) */
 .rm-review-what { margin: 0; display: grid; gap: 2px; }
-.rm-on { color: var(--muted); font-size: var(--fs-sm); border-left: 2px solid var(--amber); padding-left: var(--sp-2); }
 .rm-discuss { display: grid; gap: var(--sp-3); }
 .rm-discuss p { margin: 0; }
-.rm-msg { white-space: pre-wrap; margin: 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); font: var(--fs-sm)/1.5 var(--sans); }
-.rm-steps { list-style: none; margin: 0; padding: 0; display: grid; max-width: 900px; border-top: 1px solid var(--line-soft); }
-.rm-step { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; padding: var(--sp-2); border-bottom: 1px solid var(--line-soft); }  /* (plain rows, not boxes: round 3) */
-.rm-step.done .rm-step-text { color: var(--muted); text-decoration: line-through; }
-.rm-step.next { box-shadow: inset 3px 0 0 var(--amber); background: color-mix(in srgb, var(--amber) 6%, transparent); }
-.rm-step form.inline { display: inline; margin: 0; }
-.rm-box { width: 18px; height: 18px; display: inline-grid; place-items: center; border: 1px solid var(--line-strong); border-radius: var(--r-xs); background: none; color: var(--green); font-size: var(--fs-xs); padding: 0; cursor: default; }
-button.rm-box { cursor: pointer; }
-.rm-step.done .rm-box { border-color: var(--green); }
 .rm-quick { margin: 0; padding-left: 1.2em; display: grid; gap: var(--sp-1); }
 .rm-quick form.inline { display: inline; margin: 0; }
 
@@ -2032,13 +2018,20 @@ button.rm-box { cursor: pointer; }
   body:has(main.manage-page) .dtable .dt-w5 { width: 250px; }
   body:has(main.manage-page) :is(.table-scroll > .dtable.dt-wide, .tbx:is([data-table="queue"], [data-table="checks"], [data-table="roadmap"]) .table-scroll > .dtable) { min-width: 1000px; }
   body:has(main.manage-page) .ls-search.small { width: 16rem; }
-  body:has(main.manage-page) .ls-toolbar > .ls-search { flex-basis: 19rem; }
+  body:has(main.manage-page) :is(.ls-toolbar, .otl-tools) > .ls-search:not(.small) { flex-basis: 19rem; }
 }
 /* Backstage › Global › Overview: a card per admin page */
-.ov-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--sp-3); }
-.ov-card { display: grid; gap: var(--sp-1); align-content: start; padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); color: var(--text); text-decoration: none; }
-.ov-card:hover { border-color: var(--line-strong); background: var(--row-hover); }
-.ov-card b { color: var(--text-strong); }
+/* A tile (Workshop's design system, Dec 1: one card for Overview, the DM's workspace, the bridge's three connections and
+   the Product areas; the Board's card and the round's card are their own pieces): its name, a line or two, maybe its
+   buttons; a link tile opens its page. In .tiles, as many side by side as fit; in .packed, of different heights. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--sp-3); }
+.tile { display: grid; gap: var(--sp-1); align-content: start; padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); color: var(--text); min-width: 0; }
+.tile > p { margin: 0; }
+.tile > b { color: var(--text-strong); }
+.tile > b .note { font-weight: 400; margin-left: var(--sp-1); }
+.tile > .row { margin-top: var(--sp-2); }
+a.tile { text-decoration: none; }
+a.tile:hover { border-color: var(--line-strong); background: var(--row-hover); }
 /* Backstage › Global › Documents (app/documents.py): the library's rows, and one document in its sealed frame */
 /* Documents: one list, its rows lined up as columns under their headings (Title, State, Date, What it is: Brett's pick
    D3, Nov 24), on the list's grid; a row is one line: its state a short word that never wraps (S6), what it is one line,
@@ -2063,14 +2056,8 @@ button.rm-box { cursor: pointer; }
 .doc-comments { display: grid; gap: var(--sp-2); align-content: start; }
 [data-comment-composer] [data-comment-where] { display: flex; gap: var(--sp-2); align-items: baseline; min-width: 0; margin: 0; }
 .doc-pin-n.draft { background: var(--surface); color: var(--text-strong); outline: 2px dashed var(--amber); outline-offset: 1px; }
-.doc-comment { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); cursor: pointer; }
-.doc-comment > p { margin: 0; }
-.doc-comment.held { box-shadow: inset 2px 0 0 var(--amber); }
-.doc-comment.lit { border-color: var(--amber); }
-.doc-comment-where { display: flex; gap: var(--sp-2); align-items: baseline; min-width: 0; }
 .doc-pin-n { flex: none; min-width: 20px; height: 20px; border-radius: var(--r-pin); background: var(--amber); color: var(--bg); font-size: var(--fs-xs); font-weight: 700; line-height: 20px; text-align: center; }
 .doc-comment-bar { margin: 0 0 var(--sp-2); }
-.ov-says { font-size: var(--fs-sm); }  /* (its state's pill, when it needs you or something's wrong, then its words) */
 /* Overview in the menu's sections (Brett's pick OV1 C, Nov 25): a quiet heading per section; a card that needs you
    amber, one that's broken red, where it sits (the page and the menu one map) */
 /* Manage lists and grids: Needs you, Table, Accounts, Campaigns, Sessions (Manage layout, 2026-10-23) */
@@ -2134,7 +2121,6 @@ a.sheet-ref { text-decoration-style: dotted; }
 @media (max-width: 640px) { .import-diff { grid-template-columns: 1fr; } }
 
 /* Backstage › History */
-.hist-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .import-diff.one { grid-template-columns: 1fr; }
 .keep-box { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 4px; }
 .keep-opt { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--line); }
@@ -2882,7 +2868,7 @@ body:has(.peek.open:not(.modal) .peek-foot) .cards { bottom: calc(14px + env(saf
 .ls-above-body .ls-chip, .ls-above-one .ls-chip { font-size: var(--fs-xs); padding: 0 10px; }
 .ls-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .ls-toolbar > .note:first-child { margin-right: auto; }
-.ls-toolbar > .ls-search { flex: 1 1 16rem; max-width: 400px; }  /* (the views or filters, then the search: History, Documents; the end-of-day review) */
+.ls-toolbar > .ls-search, .otl-tools > .ls-search:not(.small) { flex: 1 1 16rem; max-width: 400px; }  /* (the views or filters, then the search: History, Documents; the end-of-day review) */
 .ls-toolbar:has(> .ls-search) { margin: 0 0 var(--sp-3); }
 .ls-select { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
 .ls-select select { background: var(--surface-2); }
@@ -3804,16 +3790,9 @@ button.br-st { border: 0; font-family: inherit; cursor: pointer; }  /* the bridg
 /* The Sync page (app/sync_page.py; Roadmap item 44): a row's direction mark, a try's exact error, the character link at
    the window's far end */
 .sync-dir { color: var(--faint); }
-.sync-error { display: block; margin-top: var(--sp-1); font-size: var(--fs-xs); line-height: 1.4; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .sync-open { margin-left: auto; font-size: var(--fs-sm); }
 /* What each connection can change (Backstage › Global › D&D Beyond bridge; Brett, 2026-11-04): how each state comes about,
    in the Live pill's colours, then a matrix of marks (a tick, a clock for partly, a dash for no) */
-.br-states { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); }
-.br-state { border: 1px solid var(--line); border-top-width: 3px; border-radius: var(--r-md); padding: var(--sp-3); display: grid; gap: var(--sp-2); align-content: start; }
-.br-state p { margin: 0; }
-.br-state h3 { margin: 0; font-size: var(--fs-md); color: var(--text-strong); }
-.br-state h3 .note { font-weight: 400; font-size: var(--fs-xs); margin-left: 4px; }
-.br-state-own { border-top-color: var(--green); } .br-state-dm { border-top-color: var(--amber); } .br-state-none { border-top-color: var(--red); }
 .br-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .br-dot-own { background: var(--green); } .br-dot-dm { background: var(--amber); } .br-dot-none { background: var(--red); }
 .tbx[data-table="connections"] :is(th, td):not(:first-child) { text-align: center; }  /* (the bridge's matrix: a mark under each connection) */
@@ -4519,7 +4498,6 @@ dialog.pic-big img { display: block; max-width: 94vw; max-height: 90vh; width: a
 
 /* Backstage › Features (app/usage.py): which features get used. One series per chart, in the admin blue */
 .ft-filters { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-bottom: var(--sp-4); }
-.ft-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ft-chart svg { width: 100%; height: auto; display: block; }
 .ft-plot { position: relative; }
 .ft-axis { display: flex; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-1); color: var(--muted); font-size: var(--fs-xs); }
@@ -4548,9 +4526,6 @@ dialog.pic-big img { display: block; max-width: 94vw; max-height: 90vh; width: a
 .ft-s1 { background: color-mix(in srgb, var(--blue) 30%, var(--surface-2)); }
 .ft-s2 { background: color-mix(in srgb, var(--blue) 60%, var(--surface-2)); }
 .ft-s3 { background: var(--blue); color: var(--bg); }
-@media (max-width: 900px) {
-  .ft-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 
 /* Full Tale & Stats beside ▶ Listen at a recap's top (feedback 55, 56: the awards and numbers were hidden at its end) */
 .tale-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-2); }
@@ -4671,9 +4646,6 @@ body:has(.dice-throw.on) .roll-win:not(:hover) { opacity: .45; }
 .ws-who small { color: var(--muted); font-size: var(--fs-xs); }
 .ws-who [data-tone="step"] small { color: var(--green); }
 .ws-who [data-tone="via"] small { color: var(--amber); }
-.ws-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3); }
-.ws-tile { display: grid; gap: var(--sp-1); align-content: start; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
-.ws-tile .row { margin-top: var(--sp-2); }
 
 /* A spell's Material component (app/components.py; Brett chose A and B, Nov 13): lacking (amber), unsure (muted), used
    up when cast (green); in a spell's row and said in the Cast window */
@@ -4703,8 +4675,6 @@ body:has(.dice-throw.on) .roll-win:not(:hover) { opacity: .45; }
 .sw-working::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 40%; background: var(--blue); border-radius: var(--r-pill); animation: working-sweep 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .sw-working::after { animation: none; width: 100%; opacity: .5; } }
 .state-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0; color: var(--text); }
-.act-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-.act-bar form { display: contents; }
 .act-more { position: relative; }
 .act-more > summary { list-style: none; cursor: pointer; display: inline-grid; place-items: center; min-width: var(--control-h-sm); min-height: var(--control-h-sm); border: 1px solid var(--line); border-radius: var(--r-md); color: var(--muted); }
 .act-more > summary::-webkit-details-marker { display: none; }
@@ -4717,25 +4687,12 @@ body:has(.dice-throw.on) .roll-win:not(:hover) { opacity: .45; }
 .act-menu button, .act-menu > a { font: inherit; font-size: var(--fs-sm); text-align: left; background: none; border: 0; color: var(--text); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); cursor: pointer; text-decoration: none; }
 .act-menu button:hover, .act-menu > a:hover { background: var(--surface-2); }
 .act-menu button.danger { color: var(--link); }  /* (Remove in a ⋯ is quiet red, as everywhere: the end-of-day review) */  /* (an item that goes somewhere is a link, looking the same: + Add session, SS1) */
-.tl li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: var(--sp-2); align-items: start; padding-bottom: var(--sp-2); position: relative; }
-.tl li::before { content: ""; width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--line-strong); }
-.tl li:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 17px; bottom: 0; width: 2px; background: var(--line-soft); }
-.tl li:is([data-tone="ready"], [data-tone="working"])::before { background: var(--blue); } .tl li[data-tone="ask"]::before { background: var(--amber); }
-.tl li[data-tone="failed"]::before { background: var(--red); } .tl li[data-tone="passed"]::before { background: var(--green); } .tl li[data-tone="claude"]::before { background: var(--violet); }
-.tl-when { white-space: nowrap; }
-/* Testing's check (Readers, Rebuilt): the card's walkthrough as it'll show, why in words, then the history badge */
 /* Feedback's Reader (Readers, Rebuilt, Board 3): what they saw first (the picture large, the page's facts beside it),
    the conversation as messages, one box to write to Claude or to them */
 .fb-read { display: grid; gap: var(--sp-3); align-content: start; }  /* (its lines from the top, never spread down a tall reading pane: issue 26) */
 .fb-reader .fb-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--sp-2); align-items: start; }
 .fb-reader .fb-row .nt-sum { grid-column: 1 / -1; }
 .fb-fold { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); }
-.fb-evidence { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
-.fb-shots-big { display: grid; gap: var(--sp-2); min-width: 0; }
-.fb-shots-big .fb-pic { width: 100%; height: auto; max-height: 340px; object-fit: contain; object-position: left top; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--bg); }
-.fb-facts { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); }
-.fb-facts dt { color: var(--faint); }
-.fb-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .convo { display: grid; gap: var(--sp-2); }
 .bub { max-width: 88%; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-lg); display: grid; gap: 2px; font-size: var(--fs-sm); min-width: 0; overflow-wrap: anywhere; }
 .bub p { margin: 0; white-space: pre-wrap; }
@@ -4750,12 +4707,17 @@ body:has(.dice-throw.on) .roll-win:not(:hover) { opacity: .45; }
 .bub.askdnd { justify-self: center; background: transparent; border: 1px dashed var(--line); color: var(--muted); }  /* what askdnd itself recorded */
 .bub.askdnd > small { color: var(--faint); }
 .convo-aside { margin: 0; text-align: center; }
+body[data-backstage] .bub > small { font-weight: 600; letter-spacing: 0; text-transform: none; }  /* (who said it in sentence case, never gold capitals, on Backstage: Brett's pick 15A, Dec 1) */
+.bub-md p { white-space: normal; margin: 0 0 .6em; } .bub-md > :last-child { margin-bottom: 0; }  /* (a bubble's words written in markdown: the session review's conversation) */
+.bub-md ul, .bub-md ol { margin: .2em 0 .6em; padding-left: 1.3em; }
+.bub.thinking { display: none; color: var(--muted); font-style: italic; }
+.bub.thinking.htmx-request { display: grid; }
 .composer { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-2) var(--sp-3); display: grid; gap: var(--sp-2); }
 .composer-to { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); align-items: center; min-width: 0; }
 .composer-to legend { float: left; margin-right: var(--sp-2); }
 .composer-to .chip input { margin: 0 4px 0 0; accent-color: var(--blue); }
 .composer-to .chip:has(input:checked) { border-color: var(--blue); background: var(--blue-soft); }
-@media (max-width: 900px) { .fb-evidence { grid-template-columns: minmax(0, 1fr); } .bub { max-width: 100%; } }
+@media (max-width: 900px) { .bub { max-width: 100%; } }
 .ts-do { margin: 0; padding-left: 1.2em; display: grid; gap: var(--sp-1); }
 .ts-read p { margin: 0; }  /* (the article's grid spaces its parts, as Notes you sent's: no paragraph's own margin on top) */
 .cc-acts form { display: contents; }
@@ -4989,11 +4951,10 @@ details.rd-sec.fold[open] > .rd-sec-h { border-bottom: 1px solid var(--line-soft
    leaves a gap beside short ones (Brett's round, Nov 18, issue 26: rows as tall as their longest card left ragged gaps) */
 .packed { columns: 280px; column-gap: var(--sp-3); }
 .packed > * { break-inside: avoid; margin: 0 0 var(--sp-3); }
-.pa-card { padding: 0; display: grid; }
-.pa-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); }
+.pa-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--line); }
 .pa-head h2 { margin: 0; font-size: var(--fs-md); flex: 1; }
 .pa-head .note { flex-basis: 100%; }
-.pa-feats { list-style: none; margin: 0; padding: var(--sp-2); display: grid; gap: 1px; }
+.pa-feats { list-style: none; margin: 0; padding: var(--sp-1) 0 0; display: grid; gap: 1px; }
 .pa-feats li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); font-size: var(--fs-sm); }
 .pa-feats li a { color: var(--text); }
 /* A question Claude asked, in an issue's conversation (app/templates/_fft_bits.html `asked_bub`) */
@@ -5066,8 +5027,6 @@ main.dm-guide [role=tabpanel] > .section { max-width: calc(75ch + 2 * var(--sp-5
 .book-title { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .book-hero { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--sp-4); align-items: end; }
 .book-hero h2 { margin: 0; }
-.book-big { display: flex; align-items: baseline; gap: var(--sp-2); }
-.book-big b { font-size: var(--fs-2xl); line-height: 1; }
 .book-uses { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .book-uses li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: var(--sp-2); }
 .book-uses li::before { content: "◆"; color: var(--blue); font-size: var(--fs-xs); line-height: 1.7; }

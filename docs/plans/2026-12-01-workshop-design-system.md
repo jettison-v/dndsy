@@ -89,3 +89,8 @@ reviews, his local try.
 - Step 2 (the module rebuild): Needs you holds its decisions without boxing each question (phase 4 left a box per
   question inside the Needs box, with boxed rows inside that: three deep); version 3 of docs/mockups/roadmap-module/ is
   the target.
+- Phase 5 left for step 2 (the module rebuild): the Roadmap scope's answer foot (`.rm-foot`, a part's foot with a rule
+  above, the mockup's `.foot`) and `.rm-act-top` (a margin under Why and Decided, not an action row) go with the rebuild,
+  which redraws both. Left for Brett: the session review's read/edit blocks stay the one in-place editor for drafted text,
+  an exception to "a reply in place, everything else in the window" (8A). Left for phase 6: `.rm-unanswered` (a comment
+  waiting on Claude) and the step row's Claude dot are the same violet dot drawn twice.

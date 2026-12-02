@@ -1,4 +1,4 @@
-{% from "_form_bits.html" import field, pick_chips, opt_row %}
+{% from "_form_bits.html" import field, pick_chips %}
 {% from "_window.html" import window_tpl %}
 {# One item, read and acted on (Brett, Nov 20, issue 44 and The Work Pages: one window for any single item, from any
    page): a check, a question or decision, a change to try on your Mac, a note, an issue, an idea or a Roadmap step.
@@ -7,7 +7,7 @@
 {% from "_admin_bits.html" import state_line, more_menu, rd_section, kind_tag, facts %}
 {% from "_lists.html" import empty_state, count_pill %}
 {% from "_check_steps.html" import walkthrough, goal %}
-{% from "_fft_bits.html" import report, convo_line, history, asked_bub, its_checks, page_answers, plan_facts, timeline with context %}
+{% from "_fft_bits.html" import report, convo_line, history, asked_bub, its_checks, page_answers, plan_facts, timeline, decision_form with context %}
 {% if picked.kind == "check" %}{% set c = picked.c %}{% set v = picked.v %}
 {# ---- a check (screens 1, 4, 7) #}
 <article class="reader-article fb-read" data-fft-check="{{ c.id }}" data-state="{{ picked.state.state }}">
@@ -18,14 +18,14 @@
   {{ goal(v) }}
   <div class="fft-devices" data-devices>{% if c.people %}<span data-need="people"><b>Needs more than one person</b></span>{% endif %}{% for d, s in picked.devices.items() %}<span data-device="{{ d }}"><b>{{ device_label.get(d, d) }}</b> · {{ check_words.get(s, s) }}</span>{% endfor %}</div>
   {% if picked.turn == "yours" %}
-  <div class="act-bar" data-check-acts>
+  <div class="row" data-check-acts>
     <form method="post" action="/manage/testing/checks/{{ c.id }}/go" data-reload>{# (it takes you to the check's page: a full load) #}<button class="btn primary small" type="submit" data-do="try-it">▶ Try it</button></form>
     {% if picked.here %}<form method="post" action="/manage/testing/checks/{{ c.id }}/try"><input type="hidden" name="result" value="passed"><input type="hidden" name="seen" value="{{ picked.devices.get(device, '') }}"><button class="btn small" type="submit" data-do="passed">✓ Passed</button></form>
     <button class="btn small" type="button" data-fb-open data-fb-check="{{ c.id }}" data-fb-check-title="{{ c.title }}" data-do="wrong">✗ Something's wrong…</button>{% endif %}
     <button class="btn link small" type="button" data-modal-url="/manage/testing/checks/{{ c.id }}/cant" data-do="cant">Can't try…</button>
   </div>
   {% elif picked.last_failed %}
-  <div class="act-bar"><button class="btn small" type="button" data-modal-url="/manage/testing/tries/{{ picked.last_failed.id }}/change" data-do="change">Change result…</button></div>
+  <div class="row"><button class="btn small" type="button" data-modal-url="/manage/testing/tries/{{ picked.last_failed.id }}/change" data-do="change">Change result…</button></div>
   {% endif %}
   {% set cx = picked.context %}{# (what it's for, each a way back to the work: issue 262; below the buttons, so ▶ Try it stays in view) #}
   {% call rd_section("Context", attrs=' data-check-context') %}
@@ -53,14 +53,9 @@
   {% set asked %}<time datetime="{{ q.created_at.isoformat() }}" data-clock="date">{{ q.created_at | ago }}</time>{% endset %}
   {{ facts([("Kind", "Decision" if q.about == "document" else "Question"), ("About", about), ("Asked", asked)], "row") }}
   {% if q.text.strip() != qt %}<div class="bub claude"><small>Claude asks</small><p>{{ q.text }}</p></div>{% endif %}
-  {% if picked.doc %}<div class="act-bar fft-doc" data-doc><a class="btn primary small" href="{{ picked.doc.href }}" data-modal-url="{{ picked.doc.href }}?part=1" data-modal-size="full" data-open-doc>Open mockup</a>{% if picked.doc.link %}<a class="btn link small" href="{{ picked.doc.link }}" target="_blank" rel="noopener">On claude.ai ↗</a>{% endif %}<span class="note" data-picks-answer>{% if q.choices %}Look at “{{ picked.doc.title }}” first, then answer here.{% else %}Your picks on it are your answer: pick, then Save my picks, here or on claude.ai. Nothing to type.{% endif %}</span></div>{% endif %}
-  <form method="post" action="/manage/testing/questions/{{ q.id }}" class="composer" data-answer>
-    {% if q.choices %}<div class="fft-options" role="radiogroup" aria-label="Answers">{% for ch in q.choices %}
-      {% set mine = "Claude suggests" if q.mine == loop.index0 else "" %}{{ opt_row("choice", loop.index0, ch.label, ch.detail, mine, ' data-choice="' ~ loop.index0 ~ '"' ~ (' data-mine' if mine else '')) }}{% endfor %}</div>{% endif %}
-    {% set fld_name %}{{ "Or in your words" if q.choices else "Only if you'd rather answer in words" if picked.doc else "Your answer" }}{% endset %}{% call field(fld_name) %}<textarea name="text" rows="2" maxlength="4000"></textarea>{% endcall %}
-    <div class="row tight"><button class="btn primary small" type="submit" data-do="answer">Send answer</button></div>
-  </form>
-  <p class="note">Nothing is picked for you. Your answer names this question, so a newer one can't take it.</p>
+  {% if picked.doc %}<div class="row fft-doc" data-doc><a class="btn primary small" href="{{ picked.doc.href }}" data-modal-url="{{ picked.doc.href }}?part=1" data-modal-size="full" data-open-doc>Open mockup</a>{% if picked.doc.link %}<a class="btn link small" href="{{ picked.doc.link }}" target="_blank" rel="noopener">On claude.ai ↗</a>{% endif %}<span class="note" data-picks-answer>{% if q.choices %}Look at “{{ picked.doc.title }}” first, then answer here.{% else %}Your picks on it are your answer: pick, then Save my picks, here or on claude.ai. Nothing to type.{% endif %}</span></div>{% endif %}
+  {{ decision_form(q, "", attrs=" data-answer") }}{# (answering Claude, the one way: Brett's pick 16A, Dec 1) #}
+  <p class="note">Nothing is picked for you: a choice sends it. Your answer names this question, so a newer one can't take it.</p>
 </article>
 
 {% elif picked.kind == "local" %}{% set lt = picked.lt %}
@@ -72,7 +67,7 @@
   {{ facts([("", state_word("mac ready")), ("Since", ready), ("Plan", picked.area.title if picked.area else none), ("Pull request", pr)], "row") }}
   {% call rd_section("What changed", attrs=' data-local-changed') %}<ul class="fft-local-list">{% for c in lt.changed %}<li>{{ c }}</li>{% endfor %}</ul>
     {% if lt.look_at %}<p><b>Look at</b> · {{ lt.look_at }}</p>{% endif %}{% endcall %}
-  <div class="act-bar" data-local-acts>
+  <div class="row" data-local-acts>
     <a class="btn primary small" href="{{ picked.open }}" target="_blank" rel="noopener" data-do="open-local">Open on your Mac ↗</a>
     <form method="post" action="/manage/for-you/local/{{ lt.id }}"><input type="hidden" name="answer" value="good"><button class="btn small" type="submit" data-do="local-good">Looks good</button></form>
     <button class="btn small" type="button" data-modal-url="#w-fft-local-off-{{ lt.id }}" data-do="local-off">Something's off…</button>
@@ -91,7 +86,7 @@
   <p class="note">Claude sees none of it until you approve it.</p>
   {% call rd_section("Approve it as", tone="ask", attrs=' data-sec="stands"') %}
   <div class="fft-approve" data-approve>
-    <div class="act-bar">
+    <div class="row">
       {% set fix_first = n.kind != "idea" %}{# (Nov 20: a change to a Product Area is a fix or an improvement; the one its sender called it first) #}
       {% for k, label in (("fix", "A fix"), ("improvement", "An improvement")) if (k == "fix") == fix_first %}<form method="post" action="/manage/feedback/notes/{{ n.id }}?tab=approve"><input type="hidden" name="do" value="{{ k }}"><input type="hidden" name="seen" value="{{ v.seen }}"><button class="btn primary small" type="submit" data-do="{{ k }}">{{ label }}</button></form>{% endfor %}
       {% for k, label in (("fix", "A fix"), ("improvement", "An improvement")) if (k == "fix") != fix_first %}<form method="post" action="/manage/feedback/notes/{{ n.id }}?tab=approve"><input type="hidden" name="do" value="{{ k }}"><input type="hidden" name="seen" value="{{ v.seen }}"><button class="btn small" type="submit" data-do="{{ k }}">{{ label }}</button></form>{% endfor %}
@@ -151,7 +146,7 @@
   {{ state_line(v.pill[1], v.sentence, v.pill[0]) }}
   {{ its_checks(v.checks) }}
   {% if i.state == "closed" and i.close_words %}<p class="note" data-closed-words>What its senders read: “{{ i.close_words }}”</p>{% endif %}
-  <div class="act-bar" data-issue-acts>
+  <div class="row" data-issue-acts>
     {% if i.state == "merge_ok" %}<form method="post" action="/manage/feedback/issues/{{ i.id }}?tab={{ tab }}"><input type="hidden" name="do" value="ok_merge"><button class="btn primary small" type="submit" data-do="ok_merge">OK to merge</button></form>{% endif %}
     {% if i.state == "closed" %}
     <form method="post" action="/manage/feedback/issues/{{ i.id }}?tab={{ tab }}"><input type="hidden" name="do" value="reopen"><button class="btn small" type="submit" data-do="reopen">Reopen</button></form>
@@ -199,7 +194,7 @@
   {{ facts([("Kind", "Idea"), ("From", (picked.notes | length) ~ " note" ~ ("s" if picked.notes | length != 1 else ""))], "row") }}
   {% call rd_section("Where it stands", tone=state_tone(picked.state), attrs=' data-sec="stands"') %}
   {{ state_line(picked.state, picked.says) }}
-  <div class="act-bar">{% for to, label in (("roadmap", "On the Roadmap"), ("shipped", "Built"), ("new", "Back to new")) if to != d.state %}
+  <div class="row">{% for to, label in (("roadmap", "On the Roadmap"), ("shipped", "Built"), ("new", "Back to new")) if to != d.state %}
     <form method="post" action="/manage/feedback/ideas/{{ d.id }}"><input type="hidden" name="do" value="{{ to }}"><button class="btn small{{ ' primary' if loop.first }}" type="submit" data-do="{{ to }}">{{ label }}</button></form>{% endfor %}
     <button class="btn link small" type="button" data-modal-url="#w-fft-idea-no-{{ d.id }}" data-do="decline">Decline with why…</button></div>
   {% set w_form %}method="post" action="/manage/feedback/ideas/{{ d.id }}" id="fft-idea-no-{{ d.id }}"{% endset %}
@@ -228,7 +223,7 @@
   {% if picked.events %}{% call rd_section("Lately", attrs=' data-sec="plan-lately"') %}
     <ul class="fft-plan-lately">{% for e, words, who in picked.events %}<li><time datetime="{{ e.at.isoformat() }}" data-clock="ago">{{ e.at | ago }}</time> · {{ who }} · {{ words }}</li>{% endfor %}</ul>
   {% endcall %}{% endif %}
-  {% if not a.archived %}<div class="act-bar"><button class="btn small" type="button" data-modal-url="/manage/work/{{ a.id }}/discuss" data-do="discuss">Discuss with Claude ↗</button></div>{% endif %}
+  {% if not a.archived %}<div class="row"><button class="btn small" type="button" data-modal-url="/manage/work/{{ a.id }}/discuss" data-do="discuss">Discuss with Claude ↗</button></div>{% endif %}
 </article>
 
 {% elif picked.kind == "roadmap" %}{% set it = picked.it %}{% set sc = picked.scope %}
@@ -248,7 +243,7 @@
   {% call rd_section("Scope version " ~ sc.version ~ " waits for your OK", tone="ask", attrs=' data-sec="scope"') %}
   {% if sc.changed %}<p class="note">What changed: {{ sc.changed }}</p>{% endif %}
   <p>{{ sc.what }}</p><ul class="rm-quick">{% for x in sc.inside %}<li>{{ x }}</li>{% endfor %}</ul>
-  <div class="act-bar"><form method="post" action="/manage/roadmap/{{ it.id }}"><input type="hidden" name="do" value="agree"><input type="hidden" name="seen" value="{{ sc.version }}"><button class="btn primary small" type="submit" data-do="agree">Scope looks right</button></form>
+  <div class="row"><form method="post" action="/manage/roadmap/{{ it.id }}"><input type="hidden" name="do" value="agree"><input type="hidden" name="seen" value="{{ sc.version }}"><button class="btn primary small" type="submit" data-do="agree">Scope looks right</button></form>
     <a class="btn small" href="/manage/roadmap/{{ it.id }}" data-no-peek>Read it whole: comment, or ask for changes</a></div>
   {% endcall %}
   {% elif picked.mine %}

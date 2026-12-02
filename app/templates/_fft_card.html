@@ -4,7 +4,7 @@
    device: testing_page.card_prefs). The walkthrough, what you should see, ✓ Passed, ✗ Something's wrong…, Can't try…
    (keys P, F, C), Skip for now (S: it moves to the round's end, issue 171), End round. After a fail: what was sent, ✗ Another…, Change result…, Next check →. Never in a note's
    picture. `sample`: drawn on the Design system page, with no address to open. #}
-{% from "_lists.html" import grip %}
+{% from "_lists.html" import grip, progress_line %}
 {% from "_check_steps.html" import walkthrough, goal %}
 <aside class="check-card fft-card{{ ' folded' if folded }}{{ ' fft-card-failed' if failed }}"{% if not sample %} data-check-card="{{ c.id }}" data-fft-card{% endif %} data-corner="{{ corner }}" data-fb-skip aria-label="Testing: {{ c.title }}">
   <div class="cc-top"{% if not sample %} data-cc-drag{% endif %}{% if folded %} hidden{% endif %}><span class="cc-label">{{ grip() }}Check {{ n }} of {{ of }}{% if area %} · {{ area.title }}{% endif %} · {{ device_name.get(device, device) }}</span>
@@ -20,7 +20,7 @@
     {{ walkthrough({"id": c.id, "steps": steps}) }}
     {# On a phone, one step at a time (Roadmap item 49, Brett's pick on docs/mockups/workshop-phone/): the step you're on
        is the first not ticked; Next step ticks it, Back takes the last tick off, and See the page folds the card. #}
-    {% if steps | length > 1 %}<div class="cc-stepper" data-cc-stepper><span class="note">Step <b data-cc-at>1</b> of {{ steps | length }}</span>
+    {% if steps | length > 1 %}<div class="cc-stepper" data-cc-stepper>{% call progress_line(1, steps | length, bar_attrs=" data-cc-bar") %}Step <b data-cc-at>1</b> of {{ steps | length }}{% endcall %}
       <span class="row tight"><button type="button" class="btn small" data-cc-back>Back</button><button type="button" class="btn small primary" data-cc-next>Next step</button></span></div>{% endif %}
     {% if v and v.expect %}<div class="cc-exp"><b>You should see</b>{{ v.expect }}</div>{% endif %}
     {% if not sample %}<button type="button" class="btn small cc-see" data-cc-fold>See the page</button>{% endif %}

@@ -1,48 +1,47 @@
 {% extends "base.html" %}
-{% from "_lists.html" import search_box, count_pill, empty_state, show_more, no_match %}
-{% from "_tables.html" import table_box %}
+{% from "_lists.html" import search_box %}
+{% from "_fft_bits.html" import timeline with context %}
 {% block title %}{{ "History" if in_campaign else "askdnd history" }} · Backstage · askdnd{% endblock %}
 {% block content %}
 {# Backstage › History, the campaign's and askdnd's (app/history_pages.py). Brett's picks on docs/mockups/backstage-round-3/
-   (Nov 25): each row names what it's about, and the same change again and again, or to many things together, or one
-   import, is one row with its count (HI1, AH1); a row opens its window, before and after with Restore (HI2); a search
-   and the newest week, then Show older (HI3); people by name. #}
+   (Nov 25): each line names what it's about, and the same change again and again, or to many things together, or one
+   import, is one line with its count (HI1, AH1); a search and the newest week, then Show older (HI3); people by name.
+   Since Workshop's design system (Brett's pick 14A, Dec 1) it is the one timeline: a line opens (▸) to its before and
+   after with Restore, where its window used to (HI2). #}
 <main class="page manage-page">
   {% include "_manage_head.html" %}
   <div class="title-row"><h1>{{ "History" if in_campaign else "askdnd history" }}</h1></div>
-  {% if in_campaign %}<p class="subtitle">Every change in {{ campaign.name if campaign else "this campaign" }}: entries, the glossary, sessions, house rules, its characters, roles and players' notes. What it was, what it became, who and how. <b>Restore</b> puts the earlier version back (and that's recorded too).</p>
+  {% if in_campaign %}<p class="subtitle">Every change in {{ campaign.name if campaign else "this campaign" }}: entries, the glossary, sessions, house rules, its characters, roles and players' notes. What it was, what it became, who and how. Open a line for its before and after; <b>Restore</b> puts the earlier version back (and that's recorded too).</p>
   {% else %}<p class="subtitle">Changes that belong to askdnd as a whole rather than one campaign: accounts, and characters that are in no campaign. Each campaign's own changes are on its History. Only admins can see this page.</p>{% endif %}
   {# (which history is showing is a filter, said on its line, not a notice: Workshop's design system, phase 4) #}
   {% if focus %}<p class="note" data-focus>Showing the history of <b>{{ focus }}</b> · <a href="{{ page_url }}">Show everything</a></p>{% endif %}
   {% if batch %}<p class="note" data-focus>Showing one import · <a href="{{ page_url }}">Show everything</a></p>{% endif %}
-  <div class="hist-list" data-list="history" data-default-sort="default" data-ls-group-count>
-    <div class="ls-toolbar">
-      <div class="filters" role="group" aria-label="Show">{% for f in filters %}<a class="chip{{ ' on' if f.on }}" href="{{ page_url }}{{ '?show=' ~ f.show if f.show }}" aria-pressed="{{ 'true' if f.on else 'false' }}" data-filter="{{ f.key }}">{{ f.label }}</a>{% endfor %}</div>{# (chips that turn on and off, several at once, none on for everything: Brett's pick AU4) #}
-      {{ search_box("Search what changed or who") }}
-    </div>
-    {# The one table (Brett's pick AU1, Nov 25): a row a change (or a run or a batch of them), its day a heading row #}
-    {% set count_all = days | map(attribute=1) | map("length") | sum %}
-    {% if days %}{% call table_box("history", "Changes", count_all, cols=[("What changed", ""), ("When, and who", "dt-w5")], body_attrs=" data-ls-rows", search=false) %}
-    {% set n = namespace(i=0) %}
-    {% for day, entries in days %}{% for e in entries %}{% set n.i = n.i + 1 %}{% set x = e["items"][0] %}{% set r = x.r %}
-      <tr class="hist-row" data-ls-row{% if e.later %} data-ls-later{% endif %} data-group-label="{{ day }}" data-sort-default="{{ n.i }}" data-name="{{ (e.title ~ ' ' ~ (e.who or '') ~ ' ' ~ x.field) | lower }}"
-           data-modal-url="{{ page_url }}/window?ids={{ e.ids | join(',') }}" data-modal-size="large" tabindex="0" data-kind="{{ e.kind }}">
-        <td class="dt-title"><b>{{ e.title }}</b>{% if e["items"] | length > 1 %}{{ count_pill(e["items"] | length) }}{% endif %}
-          {% if e.kind == "one" %}<span class="tag">{{ x.field }}</span>{% endif %}
-          {% if r.source in ("import", "undo-import") %}<span class="tag draft">{{ x.source }}</span>{% endif %}
-          <span class="dt-why">{% if e.run %}Changed {{ e.run.n }} times since {{ e.run.since | clock }} · now {{ e.run.now }}
-          {%- elif e.kind != "one" %}Open it to see each.
-          {%- elif r.field == "deleted" %}Deleted: {{ (x.old or "")[:140] }}{{ "…" if (x.old or "") | length > 140 }}
-          {%- elif x.change %}{{ x.change }}
-          {%- elif x.long %}Changed. Open it to see before and after.
-          {%- else %}{{ x.old }} → <b>{{ x.new }}</b>{% endif %}</span></td>
-        <td class="note">{{ r.created_at | clock }}{% if e.who %} · <span title="{{ r.actor }}">{{ e.who }}</span>{% endif %}</td>
-      </tr>
-    {% endfor %}{% endfor %}
-    {% endcall %}{% endif %}
-    {{ no_match() }}
-    {% if not days %}{{ empty_state(("No changes recorded yet." if in_campaign or batch else "No askdnd-wide changes recorded yet.") ~ " History began on 19 October 2026; changes made before that weren't recorded.") }}{% endif %}
-    {{ show_more("Show older days", "Fold older days") }}
-  </div>
+  {% macro restore_form(x) -%}
+  <form method="post" action="{{ page_url }}/{{ x.r.id }}/restore" class="inline" data-confirm="{{ 'Bring this back?' if x.r.field == 'deleted' else 'Put back ' ~ (x.old | string)[:60] ~ '?' }}">
+    <button type="submit" class="btn small" data-do="history-restore">{{ "Bring it back" if x.r.field == "deleted" else "Restore the before" }}</button></form>
+  {%- endmacro %}
+  {% set tools %}<div class="filters" role="group" aria-label="Show">{% for f in filters %}<a class="chip{{ ' on' if f.on }}" href="{{ page_url }}{{ '?show=' ~ f.show if f.show }}" aria-pressed="{{ 'true' if f.on else 'false' }}" data-filter="{{ f.key }}">{{ f.label }}</a>{% endfor %}</div>{# (chips that turn on and off, several at once, none on for everything: Brett's pick AU4) #}
+    {{ search_box("Search what changed or who") }}{% endset %}
+  {% set empty = ("No changes recorded yet." if in_campaign or batch else "No askdnd-wide changes recorded yet.") ~ " History began on 19 October 2026; changes made before that weren't recorded." %}
+  {% call(r) timeline(rows, kinds=(), key="history", tools=tools, search=False, later=("Show older days", "Fold older days"), empty=empty, attrs=" data-ls-group-count data-history-list") %}{% set e = r.e %}
+    {% if e["items"] | length == 1 %}{% set x = e["items"][0] %}{% set rv = x.r %}
+    <section class="hist-change" data-rev="{{ rv.id }}">
+      {% if rv.field == "deleted" %}<div class="import-diff one"><div><small>What was deleted</small><p>{{ x.old }}</p></div></div>
+      {% elif x.change %}<p>{{ x.change }}</p>
+      {% else %}<div class="import-diff"><div><small>Before</small><p>{{ x.old }}</p></div><div><small>After</small><p>{{ x.new }}</p></div></div>{% endif %}
+      <p class="note">{{ x.subject }} · {{ x.field }}{% if x.who %} · <span title="{{ rv.actor }}">{{ x.who }}</span>{% endif %}{% if rv.source in ("import", "undo-import") %} · {{ x.source }}{% endif %}</p>
+      {% if x.restorable %}<div class="row tight">{{ restore_form(x) }}</div>{% endif %}
+    </section>
+    {% else %}
+    <ul class="records hist-lines">
+      {% for x in e["items"] %}{% set rv = x.r %}
+      <li class="record" data-rev="{{ rv.id }}"><span class="record-main"><b>{{ x.subject }}</b>
+          <span class="note">{{ "Deleted" if rv.field == "deleted" else x.change or x.field }} · {{ rv.created_at | clock(date=True) }}{% if x.who %} · {{ x.who }}{% endif %}</span>
+          {% if rv.field != "deleted" and not x.change %}<details class="fold"><summary class="note">Before and after</summary><div class="import-diff"><div><small>Before</small><p>{{ x.old }}</p></div><div><small>After</small><p>{{ x.new }}</p></div></div></details>{% endif %}</span>
+        {% if x.restorable %}<span class="record-actions">{{ restore_form(x) }}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  {% endcall %}
 </main>
 {% endblock %}

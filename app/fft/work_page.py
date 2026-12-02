@@ -655,7 +655,9 @@ def job_panel(request: Request, key: str, db: Session = Depends(get_db)):
     j = next((x for x in jobs(db) if x["key"] == key), None)
     if j is None:
         return HTMLResponse("There's no such job.", status_code=404)
-    return templates.TemplateResponse(request, "_fft_job.html", {"j": j, "runs": job_runs(db, j)})
+    runs = [web.timeline_row(r["at"], r["words"] or ("Nothing to report" if r["result"] == "ok" else "No reason given"), who=j.get("where") or "askdnd",
+                             state="ok" if r["result"] == "ok" else "failed", event="job-run") for r in job_runs(db, j) if r["at"]]  # (the one timeline, each run's state its pill: 14A, Dec 1)
+    return templates.TemplateResponse(request, "_fft_job.html", {"j": j, "runs": runs})
 
 
 def _above(db: Session) -> list[int]:

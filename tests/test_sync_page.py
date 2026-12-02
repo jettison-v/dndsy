@@ -64,16 +64,17 @@ def test_a_reads_story_has_each_try_and_retry_says_who(admin, db, cole):
         db.execute(text("UPDATE jobs SET run_at = now() WHERE id = :id"), {"id": job_id})
     db.commit()
     s = sync_page.story(db, f"j{job_id}")
-    words = [st["words"] for st in s["steps"]]
-    assert words[0] == "Asked: nobody had it open" and s["state"] == "failed" and s["retry"] and not s["cancel"]
-    assert [st["error"] for st in s["steps"][1:]] == ["D&D Beyond answered 503", "503 again", "503 a third time"]
+    words = [st["words"] for st in s["steps"]]  # (newest first: the one timeline, Brett's pick 14A, Dec 1)
+    assert words[-1] == "Asked: nobody had it open" and s["state"] == "failed" and s["retry"] and not s["cancel"]
+    assert [st["error"] for st in s["steps"][:-1]] == ["503 a third time", "503 again", "D&D Beyond answered 503"]
+    assert [st["state"] for st in s["steps"][:-1]] == ["failed"] * 3
     page = admin.get(f"/manage/sync/j{job_id}")
     assert page.status_code == 200 and 'data-do="sync-retry"' in page.text and "503 a third time" in page.text
     r = admin.post(f"/manage/sync/j{job_id}/retry", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/manage/sync"
     db.expire_all()
     s = sync_page.story(db, f"j{job_id}")
-    assert s["state"] == "queued" and s["steps"][-1]["words"].startswith("Retried by")
+    assert s["state"] == "queued" and s["steps"][0]["words"].startswith("Retried by") and s["steps"][0]["mine"]
 
 
 def test_a_waiting_change_can_be_cancelled_and_a_stopped_one_retried(admin, db, cole):

@@ -412,14 +412,26 @@ def design_page(request: Request):
                                        "notes": {"spell:Shield": "Save it for the big hit"}}}
     return templates.TemplateResponse(request, "design.html", {"colors": COLOR_TOKENS, "sizes": TEXT_SIZES, "space": SPACE,
                                                                "corners": CORNERS, "sample_moments": sample_moments(),
-                                                               "plain": Linker(None, {}), "timeline_sample": timeline_sample(), **demo, **board_sample()})
+                                                               "plain": Linker(None, {}), "timeline_sample": timeline_sample(), "report_sample": report_sample(),
+                                                               **demo, **board_sample()})
+
+
+def report_sample() -> dict:
+    """Evidence's sample on the design system page (Workshop's design system, Dec 1): a made-up note as `report()` draws
+    it, its safe copy said, two pictures (askdnd's own icons, so the sample asks nothing of Feedback)."""
+    from types import SimpleNamespace
+
+    n = SimpleNamespace(id=0, first_name="Cole", created_at=datetime.now(UTC) - timedelta(hours=3), page="Cole · Battle", url="", html=False,
+                        context={}, text="After a Short Rest my 2nd-level slots were full again.")
+    pics = [{"id": 0, "kind": "page", "src": "/static/icons/android-chrome-192x192.png"}, {"id": 1, "kind": "added", "src": "/static/icons/apple-touch-icon.png"}]
+    return {"n": n, "mine": False, "covered": True, "pics": pics}
 
 
 def timeline_sample() -> list[dict]:
     """The one timeline's sample on the design system page (Brett's pick B, Dec 1): made-up events, two days, one fold."""
     from datetime import timedelta
 
-    from app.fft import rules, views
+    from app.fft import rules
 
     now = rules.now()
     ev = lambda mins, mine, who, kind, words, more=0: {"at": now - timedelta(minutes=mins), "mine": mine, "who": who, "kind": kind,
@@ -431,7 +443,7 @@ def timeline_sample() -> list[dict]:
             ev(60 * 29, False, "Claude", "build", "Pull request 11 merged")]  # (more than 8: its search shows)
     rows[3]["folded"] = ["Issue 311: To fix → Fixing", "Claimed: Accounts"]
     for r in rows:
-        r["day"] = views.timeline_day(r["at"])
+        r["day"] = web.timeline_day(r["at"])
     return rows
 
 

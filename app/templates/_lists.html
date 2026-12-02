@@ -132,6 +132,13 @@
 <label class="check tbx-fin" data-show-finished><input type="checkbox" data-ls-finished-toggle> {{ words }}{{ count_pill(n) }}</label>
 {%- endmacro %}
 
+{# The one progress line (Workshop's design system, Dec 1): how far along, in words, with a thin bar beside them (a Roadmap
+   item's "4 of 9 steps done", the round's card's "Step 4 of 9" on a phone). The words from a call block when they hold a
+   part that changes (`{% call progress_line(1, 9) %}Step <b data-cc-at>1</b> of 9{% endcall %}`). #}
+{% macro progress_line(done, total, words="", attrs="", bar_attrs="") -%}
+<p class="progress-line"{{ attrs | safe }}><span>{{ caller() if caller else words }}</span><progress max="{{ total }}" value="{{ done }}" aria-hidden="true"{{ bar_attrs | safe }}></progress></p>
+{%- endmacro %}
+
 {% macro count_pill(n, words="") -%}
 {% if n %} <span class="count" data-count="{{ n }}">{{ n }}{{ " " ~ words if words }}</span>{% endif %}
 {%- endmacro %}

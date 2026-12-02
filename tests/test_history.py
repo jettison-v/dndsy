@@ -82,10 +82,9 @@ def test_history_filters_and_restore_point_at_history(db, cole, admin):
         page = admin.get(url, follow_redirects=True).text
         hrefs = re.findall(r'<a [^>]*href="([^"]+)"[^>]*data-filter=', page)  # (each filter by its marker, whatever its look)
         assert hrefs and all(h.startswith(("/manage/history", "/c/main/manage/history")) for h in hrefs), hrefs
-    page = admin.get("/c/main/manage/history").text  # (Restore is in a row's window now: HI2)
-    for ids in re.findall(r'data-modal-url="/c/main/manage/history/window\?ids=([0-9,]+)"', page)[:3]:
-        window = admin.get(f"/c/main/manage/history/window?ids={ids}").text
-        assert 'action="/c/main/manage/history/' in window or "Restore" not in window
+    page = admin.get("/c/main/manage/history").text  # (Restore is in a line's details: Brett's pick 14A, Dec 1)
+    forms = re.findall(r'<form method="post" action="([^"]+)"[^>]*data-confirm', page)
+    assert all(re.fullmatch(r"/c/main/manage/history/\d+/restore", f) for f in forms), forms
 
 
 def test_import_page_lists_imports_with_undo(db, admin):
@@ -134,10 +133,10 @@ def test_key_moments_names_and_relationships_are_kept_when_deleted(db):
     assert db.scalar(select(EntityAlias)).alias == "Mina" and db.scalar(select(EntityRelation)) is not None
 
 
-def test_history_groups_runs_and_batches_and_opens_each_in_its_window(db, admin, player):
+def test_history_groups_runs_and_batches_and_opens_each_line(db, admin, player):
     """Brett's picks HI1, HI2 and AH1 on docs/mockups/backstage-round-3/ (Nov 25): the same field of one thing changed
     again and again is one row (changed N times, now …); the same change to many things together is one row with its
-    count; a row opens its window, before and after, with Restore; a player never opens it."""
+    count; a line opens (14A, Dec 1: the one timeline) to its before and after, with Restore; a player never sees it."""
     from datetime import UTC, datetime, timedelta
 
     from app.history_pages import group_changes
@@ -165,11 +164,10 @@ def test_history_groups_runs_and_batches_and_opens_each_in_its_window(db, admin,
     db.flush()
     rev = db.scalar(select(Revision).where(Revision.table == "entities").order_by(Revision.id.desc()))
     page = admin.get("/c/main/manage/history").text
-    assert f"/c/main/manage/history/window?ids={rev.id}" in page
-    window = admin.get(f"/c/main/manage/history/window?ids={rev.id}").text
-    assert "Before" in window and "After" in window and "Changed once." in window
-    assert player.get(f"/c/main/manage/history/window?ids={rev.id}", follow_redirects=False).status_code in (303, 403)
-    assert "Changed once." not in admin.get(f"/manage/history/window?ids={rev.id}").text  # (askdnd's window: no campaign's changes)
+    line = page.split(f'data-rev="{rev.id}"', 1)[1].split("</section>", 1)[0]
+    assert "Before" in line and "After" in line and "Changed once." in line and f'action="/c/main/manage/history/{rev.id}/restore"' in line
+    assert player.get("/c/main/manage/history", follow_redirects=False).status_code in (303, 403)
+    assert "Changed once." not in admin.get("/manage/history").text  # (askdnd's History: no campaign's changes)
 
 
 def test_an_evening_change_is_under_the_tables_day(db, cole, admin):
@@ -182,8 +180,11 @@ def test_an_evening_change_is_under_the_tables_day(db, cole, admin):
     db.add(Revision(table="characters", row_id=cole.id, label=cole.name, field="name", old="A", new="B", actor="",
                     created_at=datetime(2026, 3, 11, 3, 30, tzinfo=UTC)))  # (Mar 10, 7:30 pm at the table)
     db.commit()
+    from app import web
+
     page = admin.get("/c/main/manage/history?older=1").text  # (a day long past: today's own changes never share it, Nov 25)
-    assert 'data-group-label="Mar 10, 2026"' in page and 'data-group-label="Mar 11, 2026"' not in page
+    day = lambda d: web.timeline_day(datetime(2026, 3, d, 18, tzinfo=UTC))  # (the timeline's day words: Mar 10, with its year once it's past)
+    assert f'data-group-label="{day(10)}"' in page and f'data-group-label="{day(11)}"' not in page
 
 
 def test_history_chips_turn_on_and_off_several_at_once(db, cole, admin):
@@ -198,9 +199,10 @@ def test_history_chips_turn_on_and_off_several_at_once(db, cole, admin):
     assert 'href="/c/main/manage/history?show=sessions" aria-pressed="true" data-filter="entries"' in page, chips
 
 
-def test_a_key_moments_window_shows_its_whole_words_and_its_row_keeps_them_short(db, admin):
+def test_a_key_moments_line_opens_to_its_whole_words_and_keeps_them_short(db, admin):
     """Issue 177 (Brett, Nov 27, check 110: "I cannot see the full text so it is difficult to make a decision"): what
-    you'd restore has to be read whole in its window; History's list keeps a moment's words short."""
+    you'd restore has to be read whole where it opens (a line's details since 14A, Dec 1); History's line keeps a
+    moment's words short."""
     from app.models import EventKind, GameSession, Status, StoryEvent
 
     import_bundle(db, {"campaign": {"slug": "main", "name": "Main"}, "sessions": [{"number": 12, "title": "Bells"}]})
@@ -214,6 +216,8 @@ def test_a_key_moments_window_shows_its_whole_words_and_its_row_keeps_them_short
     rev = db.scalar(select(Revision).where(Revision.table == "story_events", Revision.field == "status"))
     db.commit()
     page = admin.get("/c/main/manage/history").text
-    assert long[:40] in page and long not in page  # (the row: short)
-    window = admin.get(f"/c/main/manage/history/window?ids={rev.id}").text
-    assert long in window and "Session 12" in window  # (the window: whole)
+    line = page.split(f'data-revs="{rev.id}"', 1)[1]
+    summary, opened = line.split("</summary>", 1)
+    assert long[:40] in summary and long not in summary  # (the line: short)
+    opened = opened.split("</section>", 1)[0]
+    assert long in opened and "Session 12" in opened  # (opened: whole)

@@ -16,9 +16,9 @@
   {% for name, cards in sections %}
   <section class="section" aria-labelledby="ov-{{ loop.index }}">
     <h2 class="plabel" id="ov-{{ loop.index }}" data-ov-head>{{ name }}</h2>
-    <div class="ov-cards">
+    <div class="tiles">
       {% for c in cards %}
-      <a class="ov-card" href="{{ c.href }}" data-card="{{ c.key }}"{% if c.state[1] %} data-state="{{ c.state[1] }}"{% endif %}><b>{{ c.label }}</b>{% if c.state[0] %}<span class="ov-says" data-ov-says>{% if c.state[1] %}{{ state_word(c.state[1]) }} {% endif %}{{ c.state[0] }}</span>{% endif %}<span class="note">{{ c.about }}</span></a>
+      <a class="tile" href="{{ c.href }}" data-card="{{ c.key }}"{% if c.state[1] %} data-state="{{ c.state[1] }}"{% endif %}><b>{{ c.label }}</b>{% if c.state[0] %}<span data-ov-says>{% if c.state[1] %}{{ state_word(c.state[1]) }} {% endif %}{{ c.state[0] }}</span>{% endif %}<span class="note">{{ c.about }}</span></a>
       {% endfor %}
     </div>
   </section>

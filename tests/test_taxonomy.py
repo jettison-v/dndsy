@@ -188,7 +188,7 @@ def test_product_areas_page_and_where_it_stands_show_the_list(db, admin):
     rules.new_issue(db, "claude", "Loose")
     db.flush()
     page = admin.get("/manage/product-areas").text
-    assert page.count('class="panel pa-card"') == len(taxonomy.areas()) and "data-loose" in page
+    assert page.count('data-pa="') == len(taxonomy.areas()) and "data-loose" in page
     assert 'href="/manage/feedback?tab=open&amp;pa=battle&amp;feature=hp"' in page
     work = admin.get("/manage/work?tab=queue").text  # (each plan says its open issues' Features)
     assert "Hit points" in work and 'data-stage="' in work

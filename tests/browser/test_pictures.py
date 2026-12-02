@@ -25,7 +25,7 @@ SERVER_ENV = {"DDB_BRIDGE": "1"}  # (as askdnd.ai runs: the bridge's parts of ea
 OUT = Path(os.environ.get("VISUAL_OUT", "private/visual/out"))
 WIDTHS = {"laptop": 1280, "phone": 375}  # (designed for a laptop first; a phone must hold together too)
 # Whatever differs between two runs by itself: times and "ago", the live pill, Table rolls' newest moments
-MASK = "time, .live-ago, .sb-time, .cond-time, .readied-when, .rider-when, .hist-head .note, [data-at], [data-clock]"  # (Table rolls' list itself is compared)
+MASK = "time, .live-ago, .sb-time, .cond-time, .readied-when, .rider-when, [data-at], [data-clock]"  # (Table rolls' list itself is compared)
 # (a mask hides the words but keeps their width, which moves with the time: each gets the same words first)
 SAME = f"document.querySelectorAll('{MASK}').forEach(e => {{ e.textContent = '00:00'; }})"
 STILL = "*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }"
@@ -65,6 +65,7 @@ def test_pictures_of_every_main_page(people, server, browser_db, who, monkeypatc
         email_window(people("dm"))  # (as the DM: their own row, their campaign's switch)
         lane_windows(person, browser_db)
         workshop_forms(person, browser_db)
+        workshop_threads(person, browser_db, server)
 
 
 def band(person, server, browser_db):
@@ -289,4 +290,47 @@ def workshop_forms(person, browser_db):
             conn.execute(text("DELETE FROM fft_events WHERE (thing = 'item' AND thing_id = :i) OR (thing = 'question' AND thing_id = ANY(:q))"), {"i": item, "q": qs})
             conn.execute(text("DELETE FROM fft_questions WHERE item_id = :i"), {"i": item})
             conn.execute(text("DELETE FROM fft_items WHERE id = :i"), {"i": item})  # (its scopes and additions go with it)
+        engine.dispose()
+
+
+def workshop_threads(person, browser_db, server):
+    """Workshop's design system, phase 5 (Brett's picks, Dec 1): askdnd's History as the one timeline with a line open to
+    its before and after and Restore (14A), and For you's question answered with decision_form (16A), on a laptop its
+    window and on a phone its row: states only a change, a press or a question shows. Both go after."""
+    from app.fft import rules
+
+    page = person.page
+    engine = create_engine(browser_db[0])
+    with engine.begin() as conn:
+        who = conn.execute(text("SELECT id FROM users ORDER BY id LIMIT 1")).scalar()  # (an account: askdnd's own History, no campaign's)
+        rev = conn.execute(text("INSERT INTO revisions (\"table\", row_id, label, field, old, new, actor, source) VALUES "
+                                "('users', :u, 'An account', 'name', CAST('\"Sam\"' AS jsonb), CAST('\"Sam the DM\"' AS jsonb), 'admin@example.com', 'edit') RETURNING id"),
+                           {"u": who}).scalar()
+    with Session(engine) as db:
+        asked = "Which lane for the menus?"
+        q = rules.ask(db, "claude", about="area", about_id=None, text=asked,
+                      choices=[{"label": "Look", "detail": "Merges when green; you try the batch after."},
+                               {"label": "Careful", "detail": "Waits for your try on your Mac."}], mine=0)
+        qid = q.id
+        db.commit()
+    try:
+        for width_name, width in WIDTHS.items():
+            page.set_viewport_size({"width": width, "height": 800})
+            answer = page.goto(server["base"] + "/manage/history")
+            if page.locator(f'[data-revs="{rev}"]').count():  # (the base side drew a table: its rows open a window)
+                page.locator(f'[data-revs="{rev}"] summary').first.click()
+                page.locator(f'[data-rev="{rev}"]').wait_for()
+                _shot(page, "admin", "askdnd-history-a-line-open", width_name)
+            assert answer is not None and answer.ok
+            if width == WIDTHS["laptop"]:  # (a laptop answers in its window, a phone in its row)
+                person.open(f"/manage/for-you?open=q{qid}")
+                page.locator(f'#peek [data-item-panel="q{qid}"]').wait_for()
+            else:
+                person.open("/manage/for-you")
+            _shot(page, "admin", "for-you-a-question", width_name)
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM revisions WHERE id = :r"), {"r": rev})
+            conn.execute(text("DELETE FROM fft_events WHERE thing = 'question' AND thing_id = :q"), {"q": qid})
+            conn.execute(text("DELETE FROM fft_questions WHERE id = :q"), {"q": qid})
         engine.dispose()

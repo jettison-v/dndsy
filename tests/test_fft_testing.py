@@ -705,7 +705,7 @@ def test_send_now_sends_your_comments_before_your_picks(admin, db):
     rail = admin.post("/manage/testing/comments", json=pin).text
     assert 'data-held="1"' in rail
     rail = admin.post("/manage/testing/comments/send", json={"doc": doc}).text
-    assert 'data-held="0"' in rail and "Sent to Claude" in rail
+    assert 'data-held="0"' in rail and "data-sent" in rail
     c = db.scalar(select(FftDocComment))
     db.refresh(c)
     db.refresh(q)

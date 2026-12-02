@@ -1,8 +1,9 @@
 {# One row of the Sync page, in the window over the list (app/sync_page.py `story`; Roadmap item 44): what it is, when and
-   why it was asked, each try with its exact error, and Retry or Cancel in the window's foot, kept with who pressed it.
+   why it was asked, each try with its exact error (the one timeline, newest first), and Retry or Cancel in the window's foot, kept with who pressed it.
    On the one window (_window.html). #}
 {% from "_window.html" import window %}
 {% from "_admin_bits.html" import facts %}
+{% from "_fft_bits.html" import timeline with context %}
 {% set foot %}
   {% if s.retry %}<form method="post" action="/manage/sync/{{ s.key }}/retry" class="inline"><button class="btn primary" type="submit" data-do="sync-retry">Retry</button></form>{% endif %}
   {% if s.cancel %}<form method="post" action="/manage/sync/{{ s.key }}/cancel" class="inline"><button class="btn" type="submit" data-do="sync-cancel" data-confirm="Cancel it? askdnd won't {{ 'send this change' if s.kind == 'change' else 'run it' }}.">Cancel it…</button></form>{% endif %}
@@ -13,7 +14,5 @@
   <p>{{ state_word(s.state) }}</p>
   {% set rows = [] %}{% for k, v in s.facts if v %}{% set _ = rows.append((k, v if v is string else v | clock(True))) %}{% endfor %}
   {{ facts(rows) }}
-  <ol class="tl sync-steps">
-    {% for st in s.steps %}<li data-tone="{{ st.tone }}"><span>{{ st.words }}{% if st.error %}<span class="sync-error">{{ st.error }}</span>{% endif %}</span><span class="note tl-when">{{ st.at | clock }}</span></li>{% endfor %}
-  </ol>
+  {{ timeline(s.steps, kinds=(), key="sync-steps-" ~ s.key, search=False, attrs=" data-sync-steps") }}{# (each try a line of the one timeline, its state its pill, its exact error a line that opens: 14A, Dec 1) #}
 {% endcall %}
