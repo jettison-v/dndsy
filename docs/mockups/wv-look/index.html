@@ -1,7 +1,7 @@
 <title>Workshop Vibes Look</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500&family=Instrument+Sans:wght@400;500;600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&family=Mona+Sans:wght@400;500;600;700&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE work: four directions for Workshop Vibes' own look, each drawn on the same real screen
    IDEA a swatch book: every direction is the same For you and Roadmap piece, so only the look differs
@@ -72,14 +72,25 @@ h1 { margin: 0; font-size: 28px; letter-spacing: -.01em; }
 <div class="wrap">
   <header>
     <h1>A look of its own for Workshop Vibes</h1>
-    <p class="lede">Four clean directions, each drawn from a brand that builders already trust, painted onto the same real pieces of Workshop Vibes: the menu bar, the status bar, a For you table and a Roadmap item. Flip each between light and dark. Only Workshop Vibes' own pages take this look; a product's pieces and mockups keep the product's.</p>
+    <p class="lede">Three clean directions, each drawn from a brand known for engineering quality, painted onto the same real pieces of Workshop Vibes: the menu bar, the status bar, a For you table and a Roadmap item. Every direction has both a light and a dark mode; Workshop Vibes follows the computer's setting, with a switch to override it. Only Workshop Vibes' own pages take this look; a product's pieces and mockups keep the product's.</p>
   </header>
 
   <div class="grid" id="dirs"></div>
 
+  <section class="picks" aria-labelledby="h-not">
+    <b id="h-not">Left out on purpose: the look of AI-made apps</b>
+    <p class="note">Your words (Dec 2): avoid common Claude AI colours and design elements, which read as low-quality AI products. So none of these:</p>
+    <ul class="note" style="margin:0;padding-left:18px;display:grid;gap:4px">
+      <li><b>Inter with indigo or violet</b> (the first round's A and C): the default look of apps generated with AI (shadcn and Tailwind's indigo), the strongest "vibe-coded" signal there is.</li>
+      <li><b>Cream or warm paper with clay or terracotta</b> (the first round's D): Claude's own palette, and the look of pages Claude makes by default.</li>
+      <li><b>Purple-to-blue gradients, glowing cards, sparkle icons, big soft shadows</b>: the decoration of AI products. Every direction here is flat, with hairlines and one accent colour.</li>
+      <li><b>Geist</b>: the font most AI app builders default to.</li>
+    </ul>
+  </section>
+
   <section class="picks" aria-labelledby="h-picks">
     <b id="h-picks">Your pick</b>
-    <p class="note">Tell Claude in chat which direction (or a mix, like A's colours with B's font), and whether Workshop Vibes opens in light or dark by default. Nothing here is saved.</p>
+    <p class="note">Tell Claude in chat which direction, or a mix (say which colours and which font). Nothing here is saved.</p>
     <div id="pick-list"></div>
   </section>
 </div>
@@ -87,26 +98,21 @@ h1 { margin: 0; font-size: 28px; letter-spacing: -.01em; }
 <script>
 {
   const DIRS = [
-    { key: "A", name: "Calm indigo", from: "In the spirit of Linear", rec: true,
-      font: "Inter, system-ui, sans-serif", mono: "'Geist Mono', ui-monospace, monospace", fontName: "Inter",
-      why: "Linear is what most builders picture when they think of a tool for issues and roadmaps: quiet greys, one confident indigo, Inter everywhere. It reads as serious software without shouting, and it holds up for hours of daily use. My pick: it fits what Workshop Vibes is, and it stays out of the way of each product's own look.",
-      light: { bg: "#fbfbfc", surface: "#ffffff", ink: "#1b1c1f", muted: "#6b6f76", line: "#e4e5e9", lineSoft: "#eff0f2", accent: "#5e6ad2", accentInk: "#4c55b8", accentSoft: "#5e6ad21f", onAccent: "#ffffff", good: "#2f9e6b", goodSoft: "#2f9e6b1f", warn: "#b7791f", warnSoft: "#f2b33d29" },
-      dark: { bg: "#0f1011", surface: "#17181a", ink: "#f2f2f3", muted: "#8a8f98", line: "#26272b", lineSoft: "#1e1f22", accent: "#6e79d6", accentInk: "#a5acf0", accentSoft: "#6e79d629", onAccent: "#ffffff", good: "#4cb782", goodSoft: "#4cb78226", warn: "#f2b33d", warnSoft: "#f2b33d26" } },
-    { key: "B", name: "Black and white, sharp", from: "In the spirit of Vercel",
-      font: "Geist, system-ui, sans-serif", mono: "'Geist Mono', ui-monospace, monospace", fontName: "Geist",
-      why: "Vercel's look is almost all black and white with crisp hairlines and its own font, Geist, with a single blue for links and focus. The most minimal of the four and the most 'developer'; it can feel cold for people who aren't engineers.",
-      light: { bg: "#ffffff", surface: "#ffffff", ink: "#0a0a0a", muted: "#666666", line: "#eaeaea", lineSoft: "#f2f2f2", accent: "#0a0a0a", accentInk: "#0070f3", accentSoft: "#0070f31a", onAccent: "#ffffff", good: "#0c8a4f", goodSoft: "#0c8a4f1a", warn: "#a35200", warnSoft: "#f5a6231f" },
-      dark: { bg: "#000000", surface: "#0a0a0a", ink: "#ededed", muted: "#a1a1a1", line: "#262626", lineSoft: "#1a1a1a", accent: "#ededed", accentInk: "#52a8ff", accentSoft: "#52a8ff1f", onAccent: "#0a0a0a", good: "#3ecf8e", goodSoft: "#3ecf8e1f", warn: "#f5a623", warnSoft: "#f5a6231f" } },
-    { key: "C", name: "Navy and violet", from: "In the spirit of Stripe",
-      font: "'Instrument Sans', system-ui, sans-serif", mono: "'Geist Mono', ui-monospace, monospace", fontName: "Instrument Sans",
-      why: "Stripe pairs a deep navy ink with a bright violet and cool, airy greys: polished and a little more 'company' than the others, good if Workshop Vibes will be sold to business owners as much as to builders. Instrument Sans is a clean, friendly stand-in for Stripe's own typeface.",
-      light: { bg: "#f6f9fc", surface: "#ffffff", ink: "#0a2540", muted: "#5b6b7f", line: "#e3e8ee", lineSoft: "#edf1f5", accent: "#635bff", accentInk: "#5149e6", accentSoft: "#635bff1f", onAccent: "#ffffff", good: "#1c9a5b", goodSoft: "#1c9a5b1f", warn: "#b45f06", warnSoft: "#ffb02e29" },
-      dark: { bg: "#0a1628", surface: "#0f1f36", ink: "#e9eef5", muted: "#93a3b8", line: "#1f3350", lineSoft: "#172a44", accent: "#7a73ff", accentInk: "#aaa5ff", accentSoft: "#7a73ff2e", onAccent: "#ffffff", good: "#3dd68c", goodSoft: "#3dd68c24", warn: "#ffb02e", warnSoft: "#ffb02e24" } },
-    { key: "D", name: "Warm paper", from: "In the spirit of Notion",
-      font: "Figtree, system-ui, sans-serif", mono: "'Geist Mono', ui-monospace, monospace", fontName: "Figtree",
-      why: "Notion's warm off-white, soft brown-black ink and gentle blue feel like a notebook rather than a control panel: the most welcoming for owners and teams who aren't developers, and the furthest from today's dark Workshop. Figtree is round and very readable.",
-      light: { bg: "#fbfaf8", surface: "#ffffff", ink: "#37352f", muted: "#787774", line: "#e9e8e4", lineSoft: "#f1f0ec", accent: "#2383e2", accentInk: "#1f6fbf", accentSoft: "#2383e21c", onAccent: "#ffffff", good: "#448361", goodSoft: "#4483611f", warn: "#a8642b", warnSoft: "#d9730d1f" },
-      dark: { bg: "#191919", surface: "#202020", ink: "#e6e5e3", muted: "#9b9a97", line: "#2f2f2f", lineSoft: "#262626", accent: "#529cca", accentInk: "#7fb6dc", accentSoft: "#529cca26", onAccent: "#ffffff", good: "#6fb58c", goodSoft: "#6fb58c22", warn: "#d9a066", warnSoft: "#d9a06622" } },
+    { key: "E", name: "Engineered blue", from: "In the spirit of IBM's Carbon", rec: true,
+      font: "'IBM Plex Sans', system-ui, sans-serif", mono: "'IBM Plex Mono', ui-monospace, monospace", fontName: "IBM Plex Sans",
+      why: "IBM's Carbon is the design system of serious enterprise software: true greys, one strong blue, near-square corners, and IBM Plex, a typeface drawn for engineering. Nobody mistakes it for a weekend AI app; it says 'built properly'. It has light and dark built in (its Gray 10 and Gray 100 themes). My pick, because quality and lasting are the whole promise of Workshop Vibes.",
+      light: { bg: "#f4f4f4", surface: "#ffffff", ink: "#161616", muted: "#525252", line: "#e0e0e0", lineSoft: "#ececec", accent: "#0f62fe", accentInk: "#0043ce", accentSoft: "#0f62fe17", onAccent: "#ffffff", good: "#198038", goodSoft: "#24a1481a", warn: "#8e6a00", warnSoft: "#f1c21b33" },
+      dark: { bg: "#161616", surface: "#262626", ink: "#f4f4f4", muted: "#c6c6c6", line: "#393939", lineSoft: "#2e2e2e", accent: "#0f62fe", accentInk: "#78a9ff", accentSoft: "#4589ff2e", onAccent: "#ffffff", good: "#42be65", goodSoft: "#42be6526", warn: "#f1c21b", warnSoft: "#f1c21b26" } },
+    { key: "F", name: "Builder's green", from: "In the spirit of GitHub's Primer",
+      font: "'Mona Sans', system-ui, sans-serif", mono: "ui-monospace, 'SF Mono', Menlo, monospace", fontName: "Mona Sans",
+      why: "GitHub's Primer is where every builder already does careful work: pull requests, reviews, checks. Green for the main action, blue for links, plain greys, and Mona Sans, GitHub's own open typeface. Instantly familiar to engineers and calm for owners; it borrows GitHub's trust, which suits a tool that lives beside GitHub. Risk: it can feel like part of GitHub rather than its own product.",
+      light: { bg: "#f6f8fa", surface: "#ffffff", ink: "#1f2328", muted: "#59636e", line: "#d1d9e0", lineSoft: "#e6ebef", accent: "#1f883d", accentInk: "#0969da", accentSoft: "#0969da14", onAccent: "#ffffff", good: "#1a7f37", goodSoft: "#1a7f371a", warn: "#9a6700", warnSoft: "#d4a72c2e" },
+      dark: { bg: "#0d1117", surface: "#151b23", ink: "#e6edf3", muted: "#9198a1", line: "#3d444d", lineSoft: "#262c36", accent: "#238636", accentInk: "#4493f8", accentSoft: "#4493f826", onAccent: "#ffffff", good: "#3fb950", goodSoft: "#3fb95026", warn: "#d29922", warnSoft: "#d2992226" } },
+    { key: "G", name: "Swiss black and cobalt", from: "In the spirit of Swiss design and Braun",
+      font: "'Schibsted Grotesk', system-ui, sans-serif", mono: "ui-monospace, 'SF Mono', Menlo, monospace", fontName: "Schibsted Grotesk",
+      why: "The look of Swiss posters and Braun products: black and white, hard hairlines, generous space, and a single cobalt close to Klein blue. Schibsted Grotesk is a crisp newspaper grotesque. The most distinctive of the three and the most 'designed'; it asks more care to keep consistent as pages grow.",
+      light: { bg: "#ffffff", surface: "#ffffff", ink: "#111111", muted: "#5c5c5c", line: "#dcdcdc", lineSoft: "#eeeeee", accent: "#1f3fbf", accentInk: "#1f3fbf", accentSoft: "#1f3fbf14", onAccent: "#ffffff", good: "#1e7a46", goodSoft: "#1e7a461a", warn: "#8a5a00", warnSoft: "#e0a1002e" },
+      dark: { bg: "#0b0b0c", surface: "#141416", ink: "#f2f2f2", muted: "#a3a3a3", line: "#2c2c2f", lineSoft: "#1d1d20", accent: "#6f8cff", accentInk: "#9db0ff", accentSoft: "#6f8cff29", onAccent: "#0b0b0c", good: "#4fbf7f", goodSoft: "#4fbf7f24", warn: "#e0a100", warnSoft: "#e0a10024" } },
   ];
   const vars = (d, mode) => { const p = d[mode]; return `--s-bg:${p.bg};--s-surface:${p.surface};--s-ink:${p.ink};--s-muted:${p.muted};--s-line:${p.line};--s-line-soft:${p.lineSoft};--s-accent:${p.accent};--s-accent-ink:${p.accentInk};--s-accent-soft:${p.accentSoft};--s-on-accent:${p.onAccent};--s-good:${p.good};--s-good-soft:${p.goodSoft};--s-warn:${p.warn};--s-warn-soft:${p.warnSoft};--s-font:${d.font};--s-mono:${d.mono}`; };
   const specimen = () => `
