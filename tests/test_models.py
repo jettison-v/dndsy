@@ -189,12 +189,14 @@ with engine.begin() as c:
     c.execute(text("INSERT INTO areas (title, place, fixing) VALUES ('Manage', 1, false)"))
     c.execute(text("INSERT INTO feedback (sender, text, status, kind) VALUES ('Dev (admin)', 'Rest wraps on a phone.', 'new', 'broken')"))
     c.execute(text("INSERT INTO feedback (sender, text, status, kind) VALUES ('Dev (admin)', 'A dice tray.', 'planned', 'idea')"))
+    c.execute(text(\"\"\"INSERT INTO feedback (sender, text, status, kind, thread) VALUES ('Dev (admin)', 'Which tray?', 'question', 'broken',
+                      '[{"who": "claude", "text": "Which one?", "ask": {"choices": [{"label": "A"}]}}]')\"\"\"))  # (a question: a column added later with a Python default broke its carry, the review of #613)
 engine.dispose()
 command.upgrade(cfg, "heads")
 engine = create_engine(os.environ["DATABASE_URL"])
 with engine.connect() as c:
     print("CARRIED", c.execute(text("SELECT count(*) FROM fft_issues")).scalar(), c.execute(text("SELECT count(*) FROM fft_ideas")).scalar(),
-          c.execute(text("SELECT count(*) FROM fft_areas WHERE title = 'Manage'")).scalar())
+          c.execute(text("SELECT count(*) FROM fft_areas WHERE title = 'Manage'")).scalar(), c.execute(text("SELECT count(*) FROM fft_questions")).scalar())
 engine.dispose()
 command.downgrade(cfg, "base")
 """
@@ -215,7 +217,7 @@ def test_open_feedback_on_askdnd_ai_carries_over_through_every_migration(db_engi
     try:
         run = subprocess.run([sys.executable, "-c", CARRY], env=env, capture_output=True, text=True)
         assert run.returncode == 0, run.stderr[-4000:]
-        assert "CARRIED 1 1 1" in run.stdout, run.stdout[-2000:]
+        assert "CARRIED 2 1 1 1" in run.stdout, run.stdout[-2000:]
     finally:
         subprocess.run(["alembic", "downgrade", "base"], env=env, capture_output=True)
         Base.metadata.create_all(db_engine)

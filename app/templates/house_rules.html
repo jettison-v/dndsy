@@ -15,13 +15,13 @@
       {% for x in rules %}{% set r = x.r %}
       <tr data-rule-id="{{ r.id }}"><td class="dt-title"><b>{{ x.name }}</b><span class="dt-why">{{ x.text }}</span></td>
         <td class="dt-wrap note">{% if r.reason %}{{ r.reason }} · {% endif %}{{ r.set_by }}, {{ r.updated_at | ago }}</td>
-        <td class="end"><form method="post" action="{{ cbase }}/manage/house-rules/{{ r.id }}/delete" class="inline" data-confirm="Remove this house rule? History can bring it back."><button class="btn link small danger" type="submit">Remove</button></form></td></tr>
+        <td class="end"><form method="post" action="{{ cbase }}/manage/house-rules/{{ r.id }}/delete" class="inline" data-confirm="Remove this house rule?" data-confirm-words="History can bring it back."><button class="btn link danger small" type="submit">Remove</button></form></td></tr>
       {% endfor %}
   {% endcall %}
 
   {# Spell components, the table's own way (Brett chose D, Nov 13; app/components.py) #}
   <section class="section" data-rules="components">
-    <h2>How askdnd plays spells here</h2>
+    <h2 class="plabel">How askdnd plays spells here</h2>
     <ul class="records">
       {% for key, title, what in [("costly_only", "Components without a cost don't matter", "No pouch or focus needed: only a component with a cost is marked."),
                                   ("use_up", "Use up consumed components", "A spell that consumes its component takes it from the inventory on D&D Beyond as it's cast; Undo puts it back.")] %}

@@ -101,7 +101,7 @@ def test_answer_skip_reopen_and_redraft_prompt(client, db, monkeypatch):
     s = drafted_session(db)
     r = client.post(f"/manage/sessions/{s.id}/questions/answer", data={"q": "Check the imp count.", "answer": "Two imps.", "remember": "1"}, headers=HX)
     assert '"toast": "Answer saved"' in r.headers["HX-Trigger"]
-    assert 'id="review"' in r.text and "1 to answer" in r.text and "Done (1)" in r.text
+    assert 'id="review"' in r.text and "1 to answer" in r.text and f'data-list="review-done-q-{s.id}"' in r.text and r.text.split(f'data-list="review-done-q-{s.id}"', 1)[1].count("data-ls-finished hidden") == 1  # (Done: behind Show finished, Workshop's design system)
     assert "1 new answer" in r.text  # redraft prompt
     r = client.post(f"/manage/sessions/{s.id}/questions/skip", data={"q": "Was the potion identified?"}, headers=HX)
     assert "All questions handled" in r.text and "Skipped" in r.text
@@ -192,7 +192,8 @@ def test_reject_and_undo(client, db):
     drafted_session(db)
     p = proposal(db, "Horn Devil")
     r = client.post(f"/manage/proposals/{p.id}/reject", headers=HX)
-    assert "Rejected" in r.text and "1 rejected" in r.text
+    done = r.text.split('data-list="review-done-p-', 1)[1]  # (Done: behind Show finished, Workshop's design system)
+    assert "Rejected" in done and 'data-show-finished' in done and 'data-count="1"' in done and done.count("data-ls-finished hidden") == 1
     client.post(f"/manage/proposals/{p.id}/undo", headers=HX)
     db.expire_all()
     assert db.get(Proposal, p.id).status == "pending"
@@ -380,7 +381,7 @@ def test_the_red_button_follows_the_state_and_draft_all_says_its_cost(client, db
     db.flush()
     page = client.get("/c/main/manage/sessions").text
     assert 'data-item="draft-next"' in page and 'data-item="review-next"' not in page
-    assert 'data-item="draft-all"' in page and "Draft all 3 now? About $0.39 in all" in page  # (asked first, with its cost)
+    assert 'data-item="draft-all"' in page and 'data-confirm="Draft all 3 now?" data-confirm-words="About $0.39 in all' in page  # (asked first, with its cost)
     assert page.count("data-backlog") == 1 and "3 not drafted yet" in page
     first = db.scalar(select(GameSession).where(GameSession.number == 1))
     run = ExtractionRun(session_id=first.id, source="notes", status="done", cost_usd=0.2)
@@ -391,4 +392,4 @@ def test_the_red_button_follows_the_state_and_draft_all_says_its_cost(client, db
     db.expire_all()
     page = client.get("/c/main/manage/sessions").text
     assert f'href="/c/main/manage/sessions/{first.id}" data-item="review-next"' in page and 'data-item="draft-next"' not in page
-    assert "Draft all 2 now? About $0.40 in all" in page  # (the cost as drafts have cost so far)
+    assert 'data-confirm="Draft all 2 now?" data-confirm-words="About $0.40 in all' in page  # (the cost as drafts have cost so far)

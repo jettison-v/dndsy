@@ -13,9 +13,9 @@
   <p class="subtitle">What askdnd has spent on Claude, from the exact token counts of every call, and on OpenAI (drawn pictures and Listen's voice, at their price). The <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener">Anthropic Console</a> and <a href="{{ u.openai_billing }}" target="_blank" rel="noopener">OpenAI's billing page</a> have the official balances. Only admins can see this page.</p>
 
   {# What needs you, once, on top (Brett's pick AU3, Nov 25) #}
-  {% if u.limit_reached %}{% call needs_line("Reached", "broken", "This month's limit of $" ~ ("%.2f" | format(u.limit)) ~ " is reached: new drafts and pictures wait until the 1st, or until you raise it.", "limit") %}<button class="btn small" type="button" data-modal-url="/manage/usage/limit-window">Raise the limit</button>{% endcall %}
-  {% elif u.limit is none %}{% call needs_line("Needs you", "you", "No monthly limit: askdnd keeps spending with no stop.", "limit") %}<button class="btn small" type="button" data-modal-url="/manage/usage/limit-window">Set a limit</button>{% endcall %}{% endif %}
-  <div class="stats usage-tiles">
+  {% if u.limit_reached %}{% call needs_line("trouble", "This month's limit of $" ~ ("%.2f" | format(u.limit)) ~ " is reached: new drafts and pictures wait until the 1st, or until you raise it.", "limit") %}<button class="btn small" type="button" data-modal-url="/manage/usage/limit-window">Raise the limit</button>{% endcall %}
+  {% elif u.limit is none %}{% call needs_line("needs you", "No monthly limit: askdnd keeps spending with no stop.", "limit") %}<button class="btn small" type="button" data-modal-url="/manage/usage/limit-window">Set a limit</button>{% endcall %}{% endif %}
+  <div class="stats">
     <div class="stat" data-tile="limit"><span>Monthly limit</span>
       <b>{% if u.limit is not none %}${{ "%.2f" | format(u.limit) }}{% else %}None set{% endif %}</b>
       <small>{% if u.limit_reached %}Reached: askdnd stops until the 1st{% elif u.limit is not none %}${{ "%.2f" | format(u.month) }} used · ${{ "%.2f" | format(u.limit_left) }} left{% else %}askdnd keeps spending with no stop{% endif %}</small>
@@ -30,10 +30,10 @@
 
   {% if topups %}
   <section class="section">
-    <h2>Credit top-ups{{ count_pill(topups | length) }}</h2>
+    <h2 class="plabel">Credit top-ups{{ count_pill(topups | length) }}</h2>
     <ul class="records">{% for t in topups %}
       <li class="record"><span class="record-main"><b>${{ "%.2f" | format(t.amount_usd) }}</b><span class="note">{{ t.added_on.strftime("%b %-d, %Y") }}{% if t.note %} · {{ t.note }}{% endif %}</span></span>
-        <form class="record-actions" method="post" action="/manage/usage/topups/{{ t.id }}/delete" data-confirm="Remove this top-up?"><button type="submit" class="btn link danger small">Remove</button></form></li>
+        <form class="record-actions" method="post" action="/manage/usage/topups/{{ t.id }}/delete" data-confirm="Remove this top-up of ${{ '%.2f' | format(t.amount_usd) }}?" data-confirm-words="Claude's balance left is estimated without it."><button type="submit" class="btn link danger small">Remove</button></form></li>
     {% endfor %}</ul>
   </section>
   {% endif %}
@@ -46,7 +46,7 @@
       <tr data-ls-row data-views="{{ 'openai' if r.source in openai else 'claude' }} all" data-sort-default="{{ loop.index }}">
         <td class="note">{{ r.created_at | clock(date=True) }}</td>
         <td>{% if row.href %}<a href="{{ row.href }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}</td>
-        <td class="note dt-wrap">{% set what = {"entity": "A description", "conversation": "Add session's check", "notes": "A draft from notes", "transcript": "A draft from a recording", "account": "A draft from a written account", "picture": "Pictures drawn (OpenAI, estimated)", "narration": "A recap read aloud (OpenAI)"}.get(r.source, r.source.replace("_", " ")) %}{{ what[:1] | upper }}{{ what[1:] }}{% if r.status == "error" %} · {{ state_tag("failed") }}{% elif r.status == "running" %} · {{ state_tag("running") }}{% endif %}</td>
+        <td class="note dt-wrap">{% set what = {"entity": "A description", "conversation": "Add session's check", "notes": "A draft from notes", "transcript": "A draft from a recording", "account": "A draft from a written account", "picture": "Pictures drawn (OpenAI, estimated)", "narration": "A recap read aloud (OpenAI)"}.get(r.source, r.source.replace("_", " ")) %}{{ what[:1] | upper }}{{ what[1:] }}{% if r.status == "error" %} · {{ state_word("failed") }}{% elif r.status == "running" %} · {{ state_word("running") }}{% endif %}</td>
         <td class="note num" data-label="Tokens">{% if r.input_tokens or r.output_tokens %}{{ "{:,}".format(r.input_tokens) }} / {{ "{:,}".format(r.output_tokens) }}{% else %}—{% endif %}</td>
         <td class="num" data-label="Cost">{{ r.cost_usd | money }}</td>
       </tr>

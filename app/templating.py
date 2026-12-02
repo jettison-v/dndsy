@@ -313,9 +313,11 @@ def _static(name: str) -> str:
 
 
 templates.env.globals["static"] = _static
-from app.states import state_tag  # (one colour key for every state: Brett's pick AU2, Nov 25)
+from app import states  # (one table and one pill for every state: Brett's picks AU2, Nov 25, and 13A, Dec 1)
 
-templates.env.globals["state_tag"] = state_tag
+templates.env.globals["state_word"] = states.state_word
+templates.env.globals["state_tone"] = states.tone
+templates.env.globals["state_said"] = states.word
 
 
 _DICE = None

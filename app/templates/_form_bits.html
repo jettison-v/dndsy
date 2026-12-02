@@ -12,6 +12,18 @@
 </div>
 {%- endmacro %}
 
+{# One of a few, each with a line of what it means (Workshop's design system, Brett's pick 7A, Dec 1): a bordered row, its
+   name and its line beneath, a mark at its right (Claude suggests, a state). Short words are pick_chips instead. Inside
+   `.fft-options` (role="radiogroup"). A radio by default; `submit`: the row is the form's button (one press answers, on a
+   phone); `button`: a row that opens something (data-modal-url, data-show) in `attrs`. `attrs`: the row's markers;
+   `input_attrs`: the radio's. #}
+{% macro opt_row(name, value, label, detail="", mark="", attrs="", checked=False, required=False, submit=False, button=False, input_attrs="") -%}
+{% set words %}<span><b>{{ label }}</b>{% if detail %}<small>{{ detail }}</small>{% endif %}</span>{% if mark %}<small class="note" data-mark>{{ mark }}</small>{% endif %}{% endset %}
+{%- if submit %}<button type="submit" class="fft-opt" name="{{ name }}" value="{{ value }}"{{ attrs | safe }}>{{ words }}</button>
+{%- elif button %}<button type="button" class="fft-opt"{{ attrs | safe }}>{{ words }}</button>
+{%- else %}<label class="fft-opt"{{ attrs | safe }}><input type="radio" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}{% if required %} required{% endif %}{{ input_attrs | safe }}>{{ words }}</label>{% endif %}
+{%- endmacro %}
+
 {# `pick_any`: any of a few, as chips (a checkbox each; Run…'s Check it against, With which characters: Roadmap item 46).
    `current`: the values ticked. #}
 {% macro pick_any(name, options, current, label, extra="") -%}

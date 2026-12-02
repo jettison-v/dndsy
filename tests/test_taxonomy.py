@@ -15,6 +15,7 @@ from app.fft import rules, taxonomy, views
 from app.fft.models import FftArea, FftEvent, FftIssue, FftItem, FftTryIssue
 from app.importer import import_bundle
 from app.main import app
+from tests import menu
 from tests.table_setup import BUNDLE
 
 ROOT = taxonomy.FILE.parent.parent.parent
@@ -141,25 +142,26 @@ def test_feedback_groups_issues_by_product_area_and_change_moves_one(db, admin):
     loose = rules.new_issue(db, "claude", "Something new")
     db.flush()
     page = admin.get("/manage/feedback?tab=open").text
-    assert 'data-pa-chips' in page and 'data-pa="battle"' in page and 'data-pa="rolls"' in page and 'data-pa="story"' not in page
+    assert menu.chips(page, "pa") == ["battle", "rolls"]  # (a chip per Product Area with something in it, filtering in place)
     groups = re.findall(r'data-group="([^"]*)"', page)
     assert groups == ["", "battle", "rolls"]  # (no Feature yet first, then the list's order)
-    only = admin.get("/manage/feedback?tab=open&pa=battle").text
-    assert f'data-row="i{hp.id}"' in only and f'data-row="i{dice.id}"' not in only and 'data-feat-tray="battle"' in only
-    assert 'data-feature="hp"' in only and 'data-feature="death"' not in only  # (only Features with something open)
+    only = admin.get("/manage/feedback?tab=open&pa=battle").text  # (a link to one area: the list starts filtered to it)
+    assert menu.forced(only) == {"pa": ["battle"]} and menu.row_filters(only, f"i{hp.id}")["pa"] == "battle" and menu.row_filters(only, f"i{dice.id}")["pa"] == "rolls"
+    assert menu.chips(only, "feature") == ["hp", "dice"] and 'data-ls-under="pa:battle"' in only  # (only Features with something open, each under its area)
     issue = admin.get(f"/manage/item/i{loose.id}").text  # (one issue: the item window)
     assert "No Feature yet" in issue and 'data-feature-pick' in issue and '<optgroup label="Battle">' in issue
     admin.post(f"/manage/feedback/issues/{loose.id}", data={"do": "feature", "feature": "menus"})
     assert loose.feature == "menus" and db.get(FftArea, loose.area_id).key == "around"
     assert admin.post(f"/manage/feedback/issues/{loose.id}", data={"do": "feature", "feature": "nope"}).status_code == 400
     batch = db.get(FftArea, hp.area_id)
-    assert 'data-pa="battle"' in admin.get(f"/manage/feedback?tab=open&area={batch.id}").text  # (Where it stands' Open link)
+    assert menu.forced(admin.get(f"/manage/feedback?tab=open&area={batch.id}").text) == {"pa": ["battle"]}  # (Where it stands' Open link)
 
 
-def test_feedbacks_filters_are_one_row_and_each_one_on_is_a_pill_clear_takes_off(db, admin):
-    """Brett's pick P1 A (docs/mockups/our-work-audit/, Nov 24): Open · Ready to try, Filters ▾ and what's on, one row;
-    each filter that's on is a pill whose × takes it off, a build's own list (Where it stands' link) too, and Clear takes
-    them all off."""
+def test_feedbacks_filters_are_one_row_and_filter_in_place(db, admin):
+    """Brett's pick P1 A (docs/mockups/our-work-audit/, Nov 24): Open · Ready to try, Filters ▾ and what's on, one row; since
+    Workshop's design system (Brett's pick 6A, Dec 1) the filters are the list engine's, in place: the filters and the table
+    are one list, each row carries what it matches, a link's ?chip=, ?pa=, ?feature= starts it filtered (and the address lets
+    them go), and a build's own list (Where it stands' link) stays a scope whose pill is a link back."""
     hp = rules.new_issue(db, "claude", "Temp HP box is cramped", feature="hp")
     it = rules.new_item(db, "claude", "A build", section="now")
     db.flush()
@@ -168,16 +170,17 @@ def test_feedbacks_filters_are_one_row_and_each_one_on_is_a_pill_clear_takes_off
     built = rules.new_issue(db, "claude", "Its button is off", area_id=plan.id)
     db.flush()
     page = admin.get("/manage/feedback?tab=open").text
-    row = page.split("data-filter-row", 1)[1].split("</details>", 1)[0]
-    assert 'data-views' in row and 'data-filter-menu' in row and 'data-chip="fix"' in row and 'data-pa="battle"' in row
-    assert "data-filter-on" not in page and "data-filter-clear" not in page  # (nothing on: no pills, no Clear)
+    row = page.split("data-filter-row", 1)[1].split("data-ls-above-body", 1)[0]
+    assert 'data-views' in row and 'data-ls-above-toggle' in row and 'data-in-place' in row  # (the switch, then Filters ▾)
+    assert 'data-list="feedback-issues" data-ls-table data-ls-from-address="chip pa feature"' in page and "data-ls-force" not in page
+    assert menu.chips(page, "kind") == ["fix", "improvement"] and "battle" in menu.chips(page, "pa")
+    assert menu.row_filters(page, f"i{hp.id}") == {"kind": "fix", "found": ["claude"], "pa": "battle", "feature": "hp"}
     on = admin.get("/manage/feedback?tab=open&chip=fix&pa=battle&feature=hp").text
-    assert re.findall(r'data-filter-on="(\w+)"', on) == ["chip", "pa", "feature"]
-    assert 'href="?tab=open&amp;pa=battle&amp;feature=hp" data-filter-on="chip"' in on
-    assert 'href="?tab=open" data-filter-clear' in on and 'data-tab="ready"' in on and 'href="?tab=ready&amp;chip=fix&amp;pa=battle&amp;feature=hp"' in on
+    assert menu.forced(on) == {"kind": ["fix"], "pa": ["battle"], "feature": ["hp"]}
+    assert 'href="?tab=ready" data-tab="ready"' in on  # (Open · Ready to try keep the filters: one list's, remembered)
     build = admin.get(f"/manage/feedback?tab=open&area={plan.id}").text
-    assert f'data-row="i{built.id}"' in build and f'data-row="i{hp.id}"' not in build
-    assert 'href="?tab=open" data-filter-on="area"' in build and "A build: the build" in build and 'href="?tab=open" data-filter-clear' in build
+    assert f'data-row="i{built.id}"' in build and f'data-row="i{hp.id}"' not in build  # (a build's own: a scope, the server's)
+    assert 'href="?tab=open" data-filter-on="area"' in build and "A build: the build" in build and f'href="?tab=ready&amp;area={plan.id}"' in build
 
 
 def test_product_areas_page_and_where_it_stands_show_the_list(db, admin):
@@ -185,7 +188,7 @@ def test_product_areas_page_and_where_it_stands_show_the_list(db, admin):
     rules.new_issue(db, "claude", "Loose")
     db.flush()
     page = admin.get("/manage/product-areas").text
-    assert page.count('class="panel pa-card"') == len(taxonomy.areas()) and "data-loose" in page
+    assert page.count('data-pa="') == len(taxonomy.areas()) and "data-loose" in page
     assert 'href="/manage/feedback?tab=open&amp;pa=battle&amp;feature=hp"' in page
     work = admin.get("/manage/work?tab=queue").text  # (each plan says its open issues' Features)
     assert "Hit points" in work and 'data-stage="' in work
@@ -195,3 +198,14 @@ def test_product_areas_page_and_where_it_stands_show_the_list(db, admin):
 def test_product_areas_is_for_admins(db, dm, player):
     for who in (dm, player):
         assert "pa-cards" not in who.get("/manage/product-areas").text
+
+
+def test_every_use_name_is_one_feature_use_counts():
+    """A Feature's use names count the table's use on a Roadmap item's Evidence (Roadmap item 55, piece 3): each is a
+    feature as Backstage › Feature use names it, or "page:<name>" for a page, so none silently counts 0 (the review of #613)."""
+    from app import usage
+    from app.fft import taxonomy
+
+    known = {usage._family(name) for _, name in usage.FEATURES} | {f"page:{name}" for _, name in usage.PAGES}
+    unknown = [(f.key, n) for a in taxonomy.areas() for f in a.features for n in f.use if n not in known]
+    assert not unknown

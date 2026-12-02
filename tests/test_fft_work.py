@@ -7,7 +7,7 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app import config
 from app.db import get_db
@@ -126,7 +126,10 @@ def test_a_plans_page_has_its_issues_test_round_and_timeline(db, admin):
     assert work_page.listed_keys(db, f"round:{battle.id}:passed") == [f"c{passed_before.id}"]
     assert work_page.listed_keys(db, f"plan:{battle.id}:closed") == [f"i{old.id}"]
     timeline = admin.get(f"/manage/work/{battle.id}?tab=timeline").text
-    assert "data-timeline" in timeline and f"Issue {old.id}: To fix → Closed" in timeline
+    assert "data-timeline" in timeline and f'data-list="plan-tl-{battle.id}"' in timeline  # (the one timeline: Brett's pick B, Dec 1)
+    assert re.search(r"and \d+ more", timeline)  # (Claude's changes in the same minute fold into one line)
+    rows = views.timeline(db, list(db.scalars(select(FftEvent).where(FftEvent.area_id == battle.id))))
+    assert sum(1 + r.get("more", 0) for r in rows) == db.scalar(select(func.count()).select_from(FftEvent).where(FftEvent.area_id == battle.id))
     assert admin.get("/manage/work/999999").status_code == 404
 
 
@@ -422,3 +425,17 @@ def test_your_order_holds_only_what_is_left_for_claude(db, admin):
     assert "data-his" not in re.search(rf'<tr[^>]*data-area="{party.id}"[^>]*>', page).group(0) and "data-his-line" not in page
     assert page.index(f'data-area="{battle.id}"') < page.index(f'data-area="{party.id}"')  # (in its place)
     assert "data-his" not in re.search(rf'<tr[^>]*data-area="{battle.id}"[^>]*>', page).group(0)
+
+
+def test_plan_n_of_m_counts_the_items_own_plans(db, admin):
+    """The review of #613: a plan's page says Plan N of M beside the item it builds, so it counts that item's plans, not
+    every plan in Development's order."""
+    other = rules.new_item(db, "claude", "Something first", section="now")
+    for t in ("A", "B", "C"):
+        rules.new_area(db, "claude", other, t)
+    item = rules.new_item(db, "claude", "The one it builds", section="now")
+    rules.new_area(db, "claude", item, "Its first")
+    second = rules.new_area(db, "claude", item, "Its second")
+    db.flush()
+    page = admin.get(f"/manage/work/{second.id}").text
+    assert re.search(r'data-fact="plan"><dt>[^<]*</dt><dd>2 of 2</dd>', page)

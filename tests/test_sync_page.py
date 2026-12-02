@@ -47,12 +47,12 @@ def test_reads_and_changes_are_one_list_with_what_needs_someone(db, cole):
     assert not listed[f"j{done}"]["trouble"] and listed[f"j{done}"]["why"] == "asked by Brett" and listed[f"j{done}"]["took"] == "2.0 s"
     assert "trouble" in listed[f"j{failed}"]["views"].split() and "read" in listed[f"j{failed}"]["views"].split()
     n = sync_page.needs(db)
-    assert n["tone"] == "broken" and "1 failed" in n["says"] and "waiting over 10 minutes" in n["says"]
+    assert n["state"] == "trouble" and "1 failed" in n["says"] and "waiting over 10 minutes" in n["says"]
 
 
 def test_nothing_wrong_says_nothing(db, cole):
     _read(db, cole, "done")
-    assert sync_page.needs(db) is None and sync_page.card_state(db)[1] == "ok"
+    assert sync_page.needs(db) is None and sync_page.card_state(db)[1] == ""
 
 
 def test_a_reads_story_has_each_try_and_retry_says_who(admin, db, cole):
@@ -64,16 +64,17 @@ def test_a_reads_story_has_each_try_and_retry_says_who(admin, db, cole):
         db.execute(text("UPDATE jobs SET run_at = now() WHERE id = :id"), {"id": job_id})
     db.commit()
     s = sync_page.story(db, f"j{job_id}")
-    words = [st["words"] for st in s["steps"]]
-    assert words[0] == "Asked: nobody had it open" and s["state"] == "failed" and s["retry"] and not s["cancel"]
-    assert [st["error"] for st in s["steps"][1:]] == ["D&D Beyond answered 503", "503 again", "503 a third time"]
+    words = [st["words"] for st in s["steps"]]  # (newest first: the one timeline, Brett's pick 14A, Dec 1)
+    assert words[-1] == "Asked: nobody had it open" and s["state"] == "failed" and s["retry"] and not s["cancel"]
+    assert [st["error"] for st in s["steps"][:-1]] == ["503 a third time", "503 again", "D&D Beyond answered 503"]
+    assert [st["state"] for st in s["steps"][:-1]] == ["failed"] * 3
     page = admin.get(f"/manage/sync/j{job_id}")
     assert page.status_code == 200 and 'data-do="sync-retry"' in page.text and "503 a third time" in page.text
     r = admin.post(f"/manage/sync/j{job_id}/retry", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/manage/sync"
     db.expire_all()
     s = sync_page.story(db, f"j{job_id}")
-    assert s["state"] == "queued" and s["steps"][-1]["words"].startswith("Retried by")
+    assert s["state"] == "queued" and s["steps"][0]["words"].startswith("Retried by") and s["steps"][0]["mine"]
 
 
 def test_a_waiting_change_can_be_cancelled_and_a_stopped_one_retried(admin, db, cole):
@@ -90,7 +91,7 @@ def test_a_waiting_change_can_be_cancelled_and_a_stopped_one_retried(admin, db, 
     stuck = BridgeIntent(character_id=cole.id, kind="hp", label="Drank a Potion of Healing", state="not_yet", data={}, error="D&D Beyond held 21, not 17")
     db.add(stuck)
     db.commit()
-    assert sync_page.needs(db)["tone"] == "broken"
+    assert sync_page.needs(db)["state"] == "trouble"
     admin.post(f"/manage/sync/c{stuck.id}/retry")
     db.expire_all()
     assert db.get(BridgeIntent, stuck.id).state == "waiting"
@@ -140,7 +141,7 @@ def test_a_failure_since_put_right_needs_no_one_and_test_campaigns_never(db, col
     """The review of #526: a 2 am failure the next read put right kept Overview red all day; a live test's seat too."""
     failed = _read(db, cole, "failed", "503", ago=timedelta(hours=1))
     db.execute(text("UPDATE jobs SET dedup_key = 'ddb:char:y' WHERE id = :id"), {"id": failed})
-    assert sync_page.needs(db)["tone"] == "broken"
+    assert sync_page.needs(db)["state"] == "trouble"
     fixed, _ = jobs.enqueue(db, sheet_reads.KIND, {"character_id": cole.id}, "ddb:char:y")
     db.execute(text("UPDATE jobs SET state = 'done', finished_at = now() WHERE id = :id"), {"id": fixed})
     assert sync_page.needs(db) is None

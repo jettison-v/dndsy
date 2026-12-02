@@ -97,7 +97,7 @@ def test_needs_you_lists_whats_waiting_and_admin_items(monkeypatch, db):
     db.flush()
     src.snapshots.append(NoteSnapshot(content_hash="h2", text="Nothing per session yet."))  # nothing to draft from notes
     db.flush()
-    assert "✓ All caught up" in admin.get("/c/main/manage").text
+    assert "All caught up." in admin.get("/c/main/manage").text
 
 
 def test_old_addresses_are_gone(monkeypatch, db):
@@ -134,12 +134,15 @@ def test_design_system_page_is_for_admins(monkeypatch, db):
     admin = client_for(monkeypatch, db, "brett@example.com")
     page = admin.get("/manage/design").text
     assert ">Design system</a>" in admin.get("/manage/design").text  # in the menu
-    for part in ("--fs-2xl", "Roll chip", "search_box()", 'data-panel-url="/manage/design/panel"'):
+    for part in ("--fs-2xl", "search_box()", 'data-panel-url="/manage/design/panel"', "table_box("):
         assert part in page
+    askdnds = admin.get("/manage/design/askdnd").text  # (askdnd's own pieces on their own page: Workshop's design system, phase 6)
+    assert "Roll chip" in askdnds and "Roll chip" not in page and 'data-ds-mode="table">' in askdnds
+    assert 'data-ds-system="askdnd" aria-current="page"' in askdnds and 'data-ds-system="workshop" aria-current="page"' in page
     assert 'id="peek-title">Fire Bolt' in admin.get("/manage/design/panel").text
     monkeypatch.setattr(config, "REVIEWER_EMAILS", parse_allowlist("dm@example.com"))
     reviewer = client_for(monkeypatch, db, "dm@example.com")
-    assert reviewer.get("/manage/design").status_code == 403 and reviewer.get("/manage/design/panel").status_code == 403
+    assert all(reviewer.get(p).status_code == 403 for p in ("/manage/design", "/manage/design/askdnd", "/manage/design/panel"))
 
 
 def test_dm_guide_shows_the_backlog_to_the_dm_only(monkeypatch, db):
@@ -206,13 +209,13 @@ def test_round_one_overview_backups_usage_and_rule_books(monkeypatch, db):
     db.add(JobRun(name="backup", status="ok", detail="v2/backups/a.json.gz · 4.8 MB · 10,682 rows · 236 files", started_at=now, finished_at=now - timedelta(days=3)))
     db.flush()
     ov = admin.get("/manage/askdnd").text
-    heads = [h.split("</h2>")[0] for h in ov.split('class="ov-section-h"')[1:]]
+    heads = [h.split("</h2>")[0] for h in ov.split('data-ov-head')[1:]]
     assert [h.split(">", 1)[1] for h in heads] == ["Workshop", "General", "People", "Tuning"]
-    assert 'data-card="backups" data-tone="bad"' in ov and "No backup for 3 nights" in ov
-    assert 'data-card="usage" data-tone="warn"' in ov and "No monthly limit set" in ov
+    assert 'data-card="backups" data-state="trouble"' in ov and "No backup for 3 nights" in ov
+    assert 'data-card="usage" data-state="needs you"' in ov and "No monthly limit set" in ov
     for key in ("feedback", "roadmap", "work", "books", "features", "askdnd-history", "dice"):  # (every card a state: OV2 B)
         card = ov.split(f'data-card="{key}"')[1].split("</a>")[0]
-        assert 'class="ov-state' in card, key
+        assert 'data-ov-says' in card, key
     bk = admin.get("/manage/backups").text
     assert 'data-needs="backup-attention"' in bk and "3 nights missed" in bk and "4.8 MB" in bk and "10,682" in bk
     assert "v2/backups/" not in bk and 'id="books"' not in bk and 'action="/manage/backups/import"' not in bk  # (the form opens on demand)
@@ -282,7 +285,7 @@ def test_round_four_pages_dm_guide_accounts_and_product_areas(monkeypatch, db):
     assert 'data-modal-url="/manage/accounts/rename?email=seat%40example.com"' in row and "Change name" not in page
     assert 'name="name" value="ΩSeat one"' in admin.get("/manage/accounts/rename?email=seat@example.com").text
     cards = admin.get("/manage/product-areas").text
-    assert 'class="panel pa-card"' in cards
+    assert 'data-pa="' in cards
 
 
 def test_usage_keeps_the_newest_calls_of_each_kind(monkeypatch, db):

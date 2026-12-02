@@ -653,7 +653,7 @@ def roadmap_item(item_id: int, x_fft_key: str | None = Header(default=None), db:
                     "changes_asked": s.changes_at.isoformat() if s.changes_at else ""} for s in db.scalars(select(FftScope).where(FftScope.item_id == it.id).order_by(FftScope.version))],
         "additions": [{"id": a.id, "where": a.where, "at": a.created_at.isoformat() if a.created_at else "", "words": _quoted(a.words, "Brett"),
                        "answer": a.answer, "answer_words": a.answer_words, "version": a.scope_version,
-                       "on": a.on_line, "line": a.line_text, "on_version": a.on_version}  # (issue 54: a comment on a line; "q:<n>" answers a question)
+                       "on": a.on_line, "line": a.line_text, "on_version": a.on_version, "reply_to": a.reply_to}  # (issue 54: a comment on a line; "q:<n>" answers a question)
                       for a in db.scalars(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.held.is_(False)).order_by(FftAddition.id))],
         "decisions": [{"id": d.id, "text": d.text, "from_scope": d.from_scope, "choices": d.choices, "mine": d.mine, "answer_choice": d.answer_choice,
                        "answer": _quoted(d.answer_text, "Brett") if d.answer_text and not d.answer_text.startswith("Withdrawn:") else None,

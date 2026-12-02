@@ -1,0 +1,375 @@
+<meta charset="utf-8">
+<title>A Simpler Roadmap Module</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* askdnd's mockups: dark, in askdnd's own tokens; laptop first, one column on a phone. Roadmap item 55, version 2:
+   Brett's eight notes (issues 303 to 310) and his ask of Dec 1 to think about it whole ("the questions workflow with
+   mockups, the roadmap and questions sidebar, etc."), with three reviews by people who use tools like this. */
+:root {
+  --bg: #15171a; --surface: #1f2226; --surface-2: #272b30; --surface-3: #30353b; --line: #34383e; --line-soft: #2c3036; --line-strong: #4a4f57;
+  --chrome: #0f1113; --text: #ebe7df; --strong: #ffffff; --muted: #a29d93; --faint: #8f8a81; --link: #f08a8a;
+  --red: #f08a8a; --red-btn: #d64545; --green: #5bbf7f; --green-soft: rgba(91, 191, 127, .15); --amber: #e8b34b; --amber-soft: rgba(232, 179, 75, .15);
+  --blue: #7ea6e0; --blue-soft: rgba(126, 166, 224, .16); --violet: #b9a3e3; --violet-soft: rgba(185, 163, 227, .15);
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cond: "Roboto Condensed", "Arial Narrow", sans-serif;
+  --ctl: 32px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
+.wrap { max-width: 1440px; margin: 0 auto; padding-block: 28px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 22px; }
+h1, h2, h3 { color: var(--strong); margin: 0; text-wrap: balance; }
+h1 { font: 600 2rem/1.15 var(--serif); }
+h2 { font: 600 1.3rem/1.25 var(--serif); }
+p { margin: 0; }
+b { color: var(--strong); font-weight: 600; }
+a { color: var(--link); }
+button { font: inherit; color: inherit; }
+.lbl { font: 700 .74rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--red); }
+.meta { color: var(--muted); font-size: .92rem; max-width: 104ch; }
+.note { color: var(--muted); font-size: .84rem; }
+header.top { display: grid; gap: 12px; }
+.ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+.ideas div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: .86rem; display: grid; gap: 3px; }
+.ideas .n { font: 700 .68rem/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--amber); }
+
+.shots { display: flex; flex-wrap: wrap; gap: 6px; }
+.shot { display: inline-flex; gap: 6px; align-items: center; min-height: 34px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: 600 .84rem/1 var(--sans); cursor: pointer; }
+.shot small { color: var(--faint); font-weight: 700; }
+.shot[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); color: var(--strong); }
+.why-box { display: grid; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+.why-box p { font-size: .92rem; max-width: 110ch; }
+.why-box .tag { font: 700 .7rem/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; color: var(--amber); }
+
+/* askdnd's Backstage */
+.app { border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; background: var(--bg); position: relative; }
+.mbar { display: flex; align-items: center; gap: 14px; background: var(--chrome); border-bottom: 2px solid var(--red-btn); padding: 9px 14px; font-size: .86rem; color: var(--muted); flex-wrap: wrap; }
+.mbar .logo { width: 22px; height: 22px; border-radius: 6px; background: var(--red-btn); }
+.mbar b { color: var(--strong); }
+.mbar .sp { flex: 1; }
+.mbar .av { width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); display: inline-grid; place-items: center; color: var(--strong); font-weight: 700; font-size: .78rem; }
+.shell { display: grid; grid-template-columns: 160px minmax(0, 1fr); min-height: 640px; }
+.side { border-right: 1px solid var(--line-soft); padding: 14px 10px; display: grid; gap: 2px; align-content: start; font-size: .84rem; color: var(--muted); }
+.side span { padding: 5px 9px; border-radius: 7px; display: flex; justify-content: space-between; }
+.side span.on { background: var(--surface-2); color: var(--strong); font-weight: 600; }
+.side .h { font: 700 .66rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); padding: 12px 9px 4px; }
+.side i { font-style: normal; background: var(--red-btn); color: #fff; border-radius: 999px; padding: 0 6px; font-size: .72rem; font-weight: 700; }
+.page { padding: 16px 20px 88px; display: grid; gap: 14px; min-width: 0; align-content: start; }
+.page h3.pt { font: 700 1.45rem/1.2 var(--sans); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--ctl); padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-2); font: 600 .84rem/1 var(--sans); cursor: pointer; white-space: nowrap; }
+.btn.icon { width: var(--ctl); padding: 0; }
+.btn.go { background: var(--red-btn); border-color: var(--red-btn); color: #fff; }
+.btn.blue { background: var(--blue-soft); border-color: var(--blue); color: var(--strong); }
+.btn.small { height: 28px; font-size: .8rem; padding: 0 10px; }
+.btn.link { border: 0; background: none; color: var(--link); padding: 0 4px; }
+.word { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: .78rem; font-weight: 600; white-space: nowrap; }
+.word.ask { background: var(--amber-soft); color: var(--amber); }
+.word.claude { background: var(--violet-soft); color: var(--violet); }
+.word.ok { background: var(--green-soft); color: var(--green); }
+.word.draft { background: var(--blue-soft); color: var(--blue); }
+.word.quiet { background: var(--surface-3); color: var(--muted); }
+.count { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.45em; padding: 0 .45em; border-radius: 999px; background: var(--surface-3); color: var(--text); font: 600 .74rem/1 var(--sans); }
+.count.amber { background: var(--amber-soft); color: var(--amber); }
+.count.red { background: var(--red-btn); color: #fff; }
+.hl { outline: 2px dashed var(--amber); outline-offset: 4px; border-radius: 8px; }
+
+/* tables (the Roadmap, For you) */
+.tbl { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.tbl .bar { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tbl .bar b { font-size: .95rem; }
+.tbl .sp { flex: 1; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: .8rem; }
+.chip.on { background: var(--blue-soft); border-color: var(--blue); color: var(--strong); }
+.trow { display: grid; grid-template-columns: 54px minmax(0, 2.4fr) 130px 60px minmax(0, 1.7fr) 120px; gap: 12px; align-items: center; padding: 9px 14px; border-top: 1px solid var(--line-soft); font-size: .86rem; }
+.trow.head { color: var(--faint); font: 700 .66rem/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; border-top: 0; }
+.trow .t b { display: block; }
+.trow .t span { color: var(--muted); font-size: .8rem; }
+.sec { padding: 8px 14px; font: 700 .7rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--amber); border-top: 1px solid var(--line-soft); }
+.spark { display: flex; align-items: flex-end; gap: 2px; height: 18px; }
+.spark i { display: block; width: 6px; background: var(--blue); border-radius: 2px 2px 0 0; opacity: .85; }
+.frow { display: grid; grid-template-columns: 54px minmax(0, 2.6fr) minmax(0, 2fr) 120px; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line-soft); font-size: .86rem; }
+.frow .owe { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* the item: header, Needs you, tabs */
+.ihead { display: grid; gap: 8px; }
+.ihead .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ihead h3 { font: 700 1.35rem/1.25 var(--sans); flex: 1; min-width: 0; }
+.ihead .crumb { color: var(--muted); font-weight: 600; }
+.ihead .id { font: 600 .8rem/1 var(--sans); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; margin-right: 4px; vertical-align: 3px; }
+.ihead .sub { color: var(--muted); font-size: .9rem; max-width: 110ch; }
+.ihead .facts { display: flex; gap: 14px; flex-wrap: wrap; font-size: .82rem; color: var(--muted); }
+.ihead .facts b { color: var(--text); font-weight: 600; }
+.needs { border: 1px solid var(--amber); background: rgba(232, 179, 75, .06); border-radius: 12px; padding: 12px 16px; display: grid; gap: 10px; }
+.needs .top { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.needs .top b { color: var(--amber); }
+.dec { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; }
+.dec .q { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.dec .q b { font-size: .95rem; }
+.opts { display: flex; gap: 8px; flex-wrap: wrap; }
+.opt { border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 12px; font-size: .86rem; background: var(--bg); cursor: pointer; display: grid; gap: 1px; text-align: left; }
+.opt small { color: var(--muted); font-size: .76rem; }
+.opt.sug { border-color: var(--violet); }
+.opt.sug small { color: var(--violet); }
+.opt.picked { border-color: var(--blue); background: var(--blue-soft); }
+.mock { display: flex; gap: 10px; align-items: center; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 8px; padding: 8px 10px; }
+.mock .thumb { width: 92px; aspect-ratio: 16 / 10; border-radius: 5px; background: linear-gradient(135deg, var(--surface-3), var(--surface-2)); flex: none; max-width: 100%; }
+.mock div { display: grid; gap: 2px; font-size: .84rem; min-width: 0; justify-items: start; }
+.dec .state { font-size: .8rem; color: var(--muted); }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tab { padding: 9px 12px; color: var(--muted); font-weight: 500; font-size: .9rem; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; background: none; border: 0; cursor: pointer; }
+.tab.on { color: var(--strong); box-shadow: inset 0 -2px 0 var(--red-btn); }
+.split { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 12px; min-width: 0; }
+.plabel { font: 700 .7rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--amber); }
+.vers { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.ver { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: .78rem; color: var(--muted); }
+.ver.on { border-color: var(--blue); color: var(--strong); background: var(--blue-soft); }
+.ln { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: baseline; font-size: .9rem; padding: 3px 6px; border-radius: 6px; }
+.ln.new { background: rgba(91, 191, 127, .08); box-shadow: inset 3px 0 0 var(--green); }
+.ln .c { font-size: .78rem; color: var(--link); }
+.ln .c.has { color: var(--blue); }
+.draftbox { border: 1px solid var(--blue); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; background: rgba(126, 166, 224, .05); margin-left: 28px; position: relative; }
+.draftbox::before, [data-first-compose]::before { content: ""; position: absolute; left: -18px; top: -6px; width: 12px; height: 22px; border-left: 2px solid var(--blue); border-bottom: 2px solid var(--blue); border-bottom-left-radius: 8px; }  /* (it belongs to the line above it) */
+[data-first-compose] { margin-left: 28px; position: relative; }
+.draftbox .w { font-size: .88rem; color: var(--strong); }
+.draftbox .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+ul.pts { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .92rem; }
+
+/* conversation: threads */
+.filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.thread { background: var(--bg); border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; font-size: .86rem; }
+.thread .who { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; }
+.thread .who span { color: var(--muted); font-size: .78rem; }
+.thread .w { color: var(--strong); }
+.thread .a { color: var(--muted); border-left: 2px solid var(--violet); padding-left: 8px; }
+.thread.resolved { opacity: .6; }
+.compose { display: grid; gap: 6px; }
+.box { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 0 10px; height: var(--ctl); display: flex; align-items: center; color: var(--faint); font-size: .86rem; cursor: text; }
+.box.open { height: auto; min-height: 84px; align-items: flex-start; padding: 8px 10px; color: var(--text); border-color: var(--blue); }
+.compose .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* the review bar: fixed to the bottom of the page while a review is open */
+.rbar { position: absolute; left: 160px; right: 0; bottom: 0; background: var(--chrome); border-top: 2px solid var(--blue); padding: 10px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; z-index: 2; }
+.rbar .what { display: grid; gap: 1px; flex: 1; min-width: 220px; }
+.rbar .what b { font-size: .92rem; }
+.rbar .what span { font-size: .8rem; color: var(--muted); }
+.rbar .verdicts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* a decision's mockup opened beside it */
+.scrim { position: absolute; inset: 46px 0 0 0; background: rgba(0,0,0,.55); z-index: 3; }
+.mwin { position: absolute; inset: 62px 28px 16px 28px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.55); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; z-index: 4; overflow: hidden; }
+.mwin .mh { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.mwin .mh span { color: var(--muted); font-size: .84rem; }
+.mwin .body { overflow: auto; padding: 18px 22px; background: #121417; display: grid; gap: 14px; align-content: start; }
+.mwin .body h4 { margin: 0; font: 600 1.4rem/1.2 var(--serif); color: var(--strong); }
+.mwin .cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.mwin .opt-card { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 12px; display: grid; gap: 8px; align-content: start; font-size: .84rem; }
+.mwin .diagram { display: grid; gap: 6px; padding: 10px; border-radius: 8px; background: var(--bg); border: 1px dashed var(--line-strong); }
+.mwin .box2 { border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px 8px; font-size: .76rem; text-align: center; background: var(--surface-2); }
+.mwin .box2.hub { border-color: var(--blue); color: var(--blue); }
+.mwin .arrows { text-align: center; color: var(--faint); font-size: .76rem; }
+.mwin ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+.mwin .pro { color: var(--green); }
+.mwin .con { color: var(--red); }
+.mwin .cost { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; font-size: .82rem; }
+.mwin .cost div { border-top: 1px solid var(--line); padding-top: 6px; }
+.mwin .pin { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--red); color: #15171a; font: 700 .7rem/1 var(--sans); margin-right: 6px; }
+.mwin .foot { border-top: 1px solid var(--line); padding: 10px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--chrome); }
+.mwin .foot b { margin-right: 6px; }
+
+/* the picks */
+form.decide-form { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 14px; max-width: 940px; }
+fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 12px; display: grid; gap: 8px; margin: 0; }
+legend { font-weight: 700; color: var(--strong); padding: 0 6px; }
+label.opt2 { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: start; cursor: pointer; }
+label.opt2 input { margin-top: 5px; }
+label.opt2 small { grid-column: 2; color: var(--muted); font-size: .84rem; }
+.mine { color: var(--amber); font: 700 .66rem/1 var(--cond); letter-spacing: .08em; text-transform: uppercase; margin-left: 6px; }
+textarea { width: 100%; min-height: 70px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; font-size: 16px; }
+.sendline { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.saved { color: var(--muted); font-size: .86rem; }
+.saved.ok { color: var(--green); }
+@media (max-width: 960px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .side { display: none; }
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .trow { grid-template-columns: 44px minmax(0, 1fr) 110px; }
+  .trow > :nth-child(n+4) { display: none; }
+  .frow { grid-template-columns: 44px minmax(0, 1fr); }
+  .frow > :nth-child(n+3) { grid-column: 2; }
+  .rbar { left: 0; }
+  .mwin { inset: 52px 6px 6px 6px; }
+  .mwin .cols3, .mwin .cost { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+<style>
+/* the tabs: Why, Build, Evidence, History (round 2) */
+.twocol { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.src { display: flex; gap: 6px; flex-wrap: wrap; }
+.src a, .src span.pill { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: .8rem; text-decoration: none; color: var(--text); }
+.decided { display: grid; gap: 8px; }
+.decided div { border-left: 3px solid var(--green); padding: 4px 10px; font-size: .88rem; display: grid; gap: 2px; }
+.decided span { color: var(--muted); font-size: .78rem; }
+.nextup { border: 1px solid var(--amber); background: rgba(232,179,75,.06); border-radius: 10px; padding: 10px 14px; display: grid; gap: 4px; }
+.steps { display: grid; gap: 4px; }
+.step { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; font-size: .88rem; padding: 5px 6px; border-radius: 6px; }
+.step .tick { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--line-strong); display: inline-block; transform: translateY(2px); }
+.step.done { color: var(--faint); }
+.step.done .tick { background: var(--green); border-color: var(--green); }
+.plan { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; background: var(--bg); }
+.plan .top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.prog { height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+.prog i { display: block; height: 100%; background: var(--green); }
+.prs { display: grid; gap: 4px; font-size: .84rem; }
+.prs div { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; }
+.ev { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.stat { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; background: var(--bg); }
+.stat .big { font: 700 1.6rem/1.1 var(--sans); color: var(--strong); }
+.bars { display: grid; gap: 6px; }
+.barrow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 44px; gap: 10px; align-items: center; font-size: .84rem; }
+.barrow i { display: block; height: 10px; border-radius: 4px; background: var(--blue); }
+.barrow span:last-child { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.day { font: 700 .7rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); padding-top: 8px; }
+.ev-row { display: grid; grid-template-columns: 56px 110px minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: .86rem; padding: 4px 0; border-bottom: 1px solid var(--line-soft); }
+.ev-row .when { color: var(--faint); font-size: .78rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 960px) { .twocol, .ev { grid-template-columns: minmax(0, 1fr); } .barrow { grid-template-columns: 100px minmax(0, 1fr) 36px; } .ev-row { grid-template-columns: 48px minmax(0, 1fr); } .ev-row > :nth-child(2) { display: none; } }
+</style>
+<style>
+/* The review bar (Roadmap item 55, piece 2; Brett's Q67, Dec 1: "Mock this up"). Each option drawn on the same item,
+   a short tab and the end of a long one, in a window 600px tall so the window's foot shows. */
+.app.win { height: 600px; }
+.app.win .shell { min-height: 0; height: calc(100% - 46px); }
+.app.win .page { padding-bottom: 20px; overflow: hidden; align-content: start; }
+.foot-links { text-align: center; font-size: .84rem; color: var(--muted); padding: 6px 0; }
+.foot-links a { color: var(--muted); }
+.opt-shot { display: grid; gap: 8px; }
+.opt-shot h2 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.opt-shot h2 small { font: 500 .9rem/1.3 var(--sans); color: var(--muted); }
+/* A: a strip flush with the window's foot */
+.strip { position: absolute; left: 160px; right: 0; bottom: 0; background: var(--chrome); border-top: 2px solid var(--amber); padding: 9px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; z-index: 2; }
+.strip .what { flex: 1; min-width: 220px; font-size: .88rem; }
+.strip .what span { color: var(--muted); }
+.strip .row, .card .row, .popover .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pad-for-strip { padding-bottom: 54px !important; }
+/* C: today's floating card, the footer hidden */
+.card { position: absolute; left: 180px; right: 20px; bottom: 12px; background: var(--chrome); border: 1px solid var(--line-strong); border-top: 2px solid var(--amber); border-radius: 10px 10px 0 0; padding: 9px 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; z-index: 2; box-shadow: 0 -8px 24px rgba(0,0,0,.4); }
+.card .what { flex: 1; min-width: 220px; font-size: .88rem; }
+.card .what span { color: var(--muted); }
+/* B: a button at the top, its panel open */
+.rv-btn { display: inline-flex; align-items: center; gap: 6px; height: var(--ctl); padding: 0 12px; border: 1px solid var(--amber); border-radius: 8px; background: var(--amber-soft); color: var(--strong); font: 600 .84rem/1 var(--sans); white-space: nowrap; }
+.popover { position: absolute; right: 70px; top: 104px; width: 380px; max-width: calc(100% - 24px); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 18px 44px rgba(0,0,0,.55); padding: 14px; display: grid; gap: 10px; z-index: 3; }
+.popover .box { height: 64px; align-items: flex-start; padding-top: 8px; }
+.shotsrow { display: flex; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 960px) { .strip { left: 0; } .card { left: 8px; right: 8px; } .popover { right: 8px; left: 8px; width: auto; } }
+</style>
+<style>
+/* round 3: Build and Scope (Brett, Dec 1: "The Build layout is strange and confusing. The scope layout still has too
+   many items/sections in a single container.") */
+.app.tall { height: auto; }
+.app.tall .shell { min-height: 0; }
+.app.tall .page { padding-bottom: 24px; }
+.col { max-width: 880px; display: grid; gap: 18px; }
+.sect { display: grid; gap: 6px; }
+.sect > h4 { margin: 0; display: flex; gap: 8px; align-items: baseline; font: 700 .74rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--amber); }
+.sect > h4 span { color: var(--faint); letter-spacing: .06em; }
+.rows { display: grid; border-top: 1px solid var(--line-soft); }
+.rowi { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 8px 4px; border-bottom: 1px solid var(--line-soft); font-size: .92rem; }
+.rowi .tick { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--line-strong); display: inline-block; transform: translateY(3px); }
+.rowi .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--violet); display: inline-block; margin-left: 4px; transform: translateY(-1px); }
+.rowi.next { background: rgba(232,179,75,.06); box-shadow: inset 3px 0 0 var(--amber); }
+.rowi a { color: var(--link); }
+.fold { color: var(--muted); font-size: .86rem; padding: 6px 4px; }
+.progress { display: flex; gap: 10px; align-items: center; font-size: .86rem; color: var(--muted); }
+.progress .prog { width: 180px; }
+.planrow { display: grid; grid-template-columns: minmax(0, 1.6fr) 90px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 9px 4px; border-bottom: 1px solid var(--line-soft); font-size: .88rem; }
+.planrow.head { color: var(--faint); font: 700 .64rem/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; padding-top: 0; }
+.quiet { color: var(--muted); font-size: .88rem; padding: 6px 4px; }
+.two-b { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.docbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: .86rem; color: var(--muted); }
+.changed { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: .88rem; }
+.doc { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; display: grid; gap: 20px; }
+.lnx { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: baseline; font-size: .95rem; padding: 2px 0; }
+.lnx .c { font-size: .8rem; color: var(--link); white-space: nowrap; }
+.lnx .c.has { color: var(--blue); }
+.thr { margin: 2px 0 6px 18px; border-left: 2px solid var(--line-strong); padding-left: 12px; display: grid; gap: 8px; }
+.cm { display: grid; gap: 2px; font-size: .86rem; }
+.cm .by { color: var(--faint); font-size: .76rem; }
+.cm .w { color: var(--strong); }
+.cm .ans { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; color: var(--muted); font-size: .82rem; }
+.reply { color: var(--link); font-size: .8rem; }
+.qline { font-size: .88rem; color: var(--muted); }
+.side-c { display: grid; gap: 6px; }
+.crow { display: grid; gap: 2px; padding: 8px 2px; border-bottom: 1px solid var(--line-soft); font-size: .86rem; }
+.crow .by { color: var(--faint); font-size: .76rem; }
+@media (max-width: 960px) { .two-b, .planrow { grid-template-columns: minmax(0, 1fr); } .planrow.head { display: none; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <span class="lbl">Roadmap item 55 · the fresh-eyes pass</span>
+    <h1>A simpler Roadmap module</h1>
+    <p class="meta">Pieces 1 to 3 are built and on your local copy. You said it got more complicated, not less, so two fresh reviewers (one who lives in Linear and GitHub, one engineering lead) looked at screenshots of every page and listed what to take away. Most of what they found is the same thing said several times. The cuts that only remove repetition are done already: Claude's to answer on every comment became one small dot, Reply shows on hover, the version and what changed are one line, empty Plans and empty filters are hidden, and the scope has no boxes inside boxes. The six below reverse picks you made or touch every Backstage page, so they're yours. My pick is marked on each: both reviewers proposed 1 to 4 and 6, and one proposed 5A (the other didn't speak to text sizes).</p>
+  </header>
+  <form class="decide-form" aria-label="Your picks">
+    <h2>Your picks</h2>
+    <fieldset><legend>1 · Six tabs become three</legend><p class="note">Why repeats the subtitle under the title word for word; Evidence is mostly empty; Mockups are linked from the steps. Both reviewers' first cut.</p><label class="opt2"><input type="radio" name="tabs" value="three"><span>A · Scope, Build, Activity <span class="mine">my pick</span></span><small>The Why's headline stays under the title; Decided and History become Activity; Mockups list under Build; Evidence is one line in the facts, only when it has a number. The page opens on Scope.</small></label><label class="opt2"><input type="radio" name="tabs" value="six"><span>B · Keep the six tabs</span><small>As you picked in round 2.</small></label></fieldset><fieldset><legend>2 · Whose turn, said once</legend><p class="note">Today an item says whose turn four ways: the pill at the top, Stage in the facts, Needs you, and a closing line under the scope.</p><label class="opt2"><input type="radio" name="turn" value="one"><span>A · One pill at the top, worded with what's next <span class="mine">my pick</span></span><small>"Yours · OK scope v2", "Claude's · writing v3", "Building". Stage leaves the facts; the line under the scope goes; Needs you stays as the place to act.</small></label><label class="opt2"><input type="radio" name="turn" value="keep"><span>B · Keep them all</span><small>Nothing removed.</small></label></fieldset><fieldset><legend>3 · The Roadmap list's columns</legend><p class="note">A row says "Scope: your OK" · "Yours · 1 since…" · "OK its scope (version 1)": the same thing three times. Section repeats the group headings; Size and Use are mostly dashes today.</p><label class="opt2"><input type="radio" name="list" value="four"><span>A · No., Item, Next (whose badge, how many, since), Use <span class="mine">my pick</span></span><small>Next carries whose turn and since when; Use shows only once any row has a number; Stage, Waits on, Section and Size go (Size moves into the item's facts).</small></label><label class="opt2"><input type="radio" name="list" value="keep"><span>B · Keep today's columns</span><small>Nine columns.</small></label></fieldset><fieldset><legend>4 · For you</legend><p class="note">Decide and From the Roadmap are two lists; a mockup's question sits apart from its item; each small table has its own search; the summary line repeats the counts.</p><label class="opt2"><input type="radio" name="foryou" value="one"><span>A · One list grouped by item, no search under 10 rows, no summary line <span class="mine">my pick</span></span><small>Questions on an item join its row; Try stays as it is.</small></label><label class="opt2"><input type="radio" name="foryou" value="keep"><span>B · Keep today's three tables</span><small>Decide, From the Roadmap, Try.</small></label></fieldset><fieldset><legend>5 · Text sizes and spacing across Backstage</legend><p class="note">Today five sizes on one page (22, 15, 13.5, 12.5, 11.5) and panels inside panels. Linear, GitHub and Jira keep one body size, one meta size and a 4px grid.</p><label class="opt2"><input type="radio" name="type" value="14"><span>A · 14px body, 13px meta, 12px pills, 20px titles; spacing 4 · 8 · 12 · 24; one card, never nested <span class="mine">my pick</span></span><small>Like GitHub and Jira: every list, scope and comment at one size; hierarchy by weight and two greys.</small></label><label class="opt2"><input type="radio" name="type" value="135"><span>B · 13.5px body, 12px meta, 16px headings, 22px titles</span><small>Closer to today's lists, a little denser, like Linear.</small></label><label class="opt2"><input type="radio" name="type" value="keep"><span>C · Keep today's sizes</span><small></small></label></fieldset><fieldset><legend>6 · The status bar and page intros</legend><p class="note">Claude listening, Usage, Deploys and "things in Claude's hands" sit at the top of every Workshop page, under a paragraph of intro.</p><label class="opt2"><input type="radio" name="bar" value="quiet"><span>A · One quiet line, and one-sentence intros <span class="mine">my pick</span></span><small>The same facts, in muted words on one line; the full bar stays on Development.</small></label><label class="opt2"><input type="radio" name="bar" value="keep"><span>B · Keep them as they are</span><small></small></label></fieldset>
+    <label><b>Anything else</b> <span class="note">(optional)</span><textarea name="notes" placeholder="Optional"></textarea></label>
+    <div class="sendline"><button class="btn go" type="submit">Save my picks</button><span class="saved" aria-live="polite"></span></div>
+  </form>
+</div>
+<style>form.decide-form fieldset .note { margin: 0 0 4px; }</style>
+<script>(() => {
+  // Your picks save where you are: inside askdnd (Documents, or Open mockup in For you), askdnd keeps them as your answer
+  // to this mockup's question; on claude.ai, in the page's own store. Either way they're shown when you come back.
+  const form = document.querySelector("form.decide-form");
+  const said = form.querySelector(".saved"), btn = form.querySelector("button[type=submit]");
+  const NAMES = ["tabs", "turn", "list", "foryou", "type", "bar"];
+  let db = null, inAskdnd = false;
+  const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  const show = (text, ok, state) => { said.textContent = text; said.classList.toggle("ok", !!ok); said.dataset.state = state || ""; };  // (state: what a test reads, never the words)
+  const picks = () => NAMES.map(n => { const v = form.querySelector(`input[name=${n}]:checked`); const lab = v && v.closest("label").querySelector("span");
+    return { name: n, value: v ? v.value : "", label: lab ? (form.querySelector(`input[name=${n}]`).closest("fieldset").querySelector("legend").textContent.split("·")[0].trim() + " " + lab.firstChild.textContent.trim()) : "" }; });
+  const fill = (list, notes) => { (list || []).forEach(p => form.querySelectorAll(`input[name=${p.name}]`).forEach(i => { i.checked = i.value === p.value; })); form.querySelector("textarea").value = notes || ""; };
+  form.addEventListener("input", () => show("Not saved yet"));
+  addEventListener("message", e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.askdnd !== "picks") return;
+    inAskdnd = true;
+    if (d.loaded) {
+      if (d.picks && d.picks.length) { fill(d.picks, d.notes); show("Saved in askdnd " + when(d.at) + " · these are your picks", true, "loaded"); }
+      else show(d.open ? "Nothing saved yet: Save my picks answers its question in askdnd" : "Nothing saved yet", false, "none");
+    } else if (d.saved) { show("Saved in askdnd " + when(d.at) + (d.draft ? " · in your review: it goes when you send it" : " · Claude reads it now"), true, "saved"); btn.disabled = false; }
+    else { show(d.said || "Couldn't save it. Try again."); btn.disabled = false; }
+  });
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const list = picks(), notes = form.querySelector("textarea").value.trim();
+    if (!list.some(p => p.value)) { show("Pick something first."); return; }
+    if (inAskdnd) { btn.disabled = true; show("Saving…"); parent.postMessage({ askdnd: "picks-save", picks: list, notes }, "*"); return; }
+    if (!db) { show("Open this page in askdnd (For you, or Manage › Documents) or on claude.ai, signed in, to save."); return; }
+    btn.disabled = true;
+    const at = new Date().toISOString(), doc = { notes, at };
+    list.forEach(p => { doc[p.name] = p.value; });
+    try { await db.collection("answers").doc("verdict").set(doc); show("Saved on claude.ai " + when(at) + " · it reaches askdnd at Claude's next check-in, within about 10 minutes", true); }
+    catch (err) { show("Couldn't save it. Try again."); }
+    btn.disabled = false;
+  });
+  if (parent !== window) parent.postMessage({ askdnd: "picks-load" }, "*");
+  (async () => {
+    try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
+    if (!db) { if (!inAskdnd && parent === window) show("Open this page in askdnd or on claude.ai, signed in, to save."); return; }
+    try {
+      const d = await db.collection("answers").doc("verdict").get();
+      if (!d.exists) { show("Nothing saved yet"); return; }
+      const a = d.data();
+      fill(NAMES.map(n => ({ name: n, value: a[n] })), a.notes);
+      show("Saved " + when(a.at) + " · change anything and Save again", true);
+    } catch (err) { show("Nothing saved yet"); }
+  })();
+})();
+</script>

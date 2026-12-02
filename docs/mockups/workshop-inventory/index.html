@@ -1,0 +1,280 @@
+<title>Workshop Design System Inventory</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Workshop's design system, everything in it (Roadmap item 14, Brett Dec 1: "inventory first"): every piece Backstage pages
+   use, how many ways each is drawn today, and the choices that settle them. Built from an audit of every Backstage template
+   and app.css; drawn in Workshop's own text roles (docs/mockups/workshop-design-system/, Brett's picks 1A-4A). */
+:root {
+  --bg: #15171a; --surface: #1f2226; --surface-2: #272b30; --surface-3: #30353b; --line: #34383e; --line-soft: #2a2e34; --line-strong: #4a4f57;
+  --text: #ebe7df; --strong: #ffffff; --muted: #a29d93; --faint: #8a857c; --link: #f08a8a; --red-btn: #d64545;
+  --green: #5bbf7f; --green-soft: rgba(91,191,127,.14); --amber: #e8b34b; --amber-soft: rgba(232,179,75,.14);
+  --violet: #b9a3e3; --violet-soft: rgba(185,163,227,.14); --blue: #7ea6e0; --blue-soft: rgba(126,166,224,.15);
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 24px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 32px; }
+.wrap > * { min-width: 0; }
+h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--strong); }
+h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--strong); }
+.say { margin: 0 0 12px; color: var(--muted); font-size: 13px; max-width: 80ch; }
+.lede { margin: 6px 0 0; color: var(--muted); max-width: 78ch; }
+.nums { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 14px; }
+.nums div { display: grid; } .nums b { font-size: 20px; color: var(--strong); font-weight: 600; } .nums span { color: var(--muted); font-size: 13px; }
+
+/* the pieces */
+.tw { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table.pcs { width: 100%; border-collapse: collapse; min-width: 720px; font-size: 14px; }
+.pcs th { text-align: left; font-size: 13px; font-weight: 400; color: var(--muted); padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.pcs td { padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+.pcs tr.grp td { padding: 14px 14px 6px; font-size: 13px; font-weight: 600; color: var(--strong); border-bottom: 0; }
+.pcs .pc { width: 26%; color: var(--text); }
+.pcs .vn { width: 70px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pcs .vd { color: var(--muted); font-size: 13px; }
+.pcs .wh { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; }
+.st { display: inline-flex; height: 22px; align-items: center; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.st.ok { background: var(--green-soft); color: var(--green); } .st.fold { background: var(--violet-soft); color: var(--violet); }
+.st.pick { background: var(--amber-soft); color: var(--amber); } .st.tidy { background: var(--surface-3); color: var(--muted); }
+.filt { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+.filt button { border: 1px solid var(--line); background: none; border-radius: 999px; padding: 3px 11px; color: var(--muted); cursor: pointer; font-size: 13px; }
+.filt button[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-soft); color: var(--strong); }
+
+/* findings */
+.find { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.find li { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+.find b { color: var(--strong); font-weight: 600; } .find p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+
+/* picks */
+form.decide { display: grid; gap: 22px; }
+fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 16px 0 0; display: grid; gap: 8px; }
+legend { font-size: 15px; font-weight: 600; color: var(--strong); padding: 0; float: left; width: 100%; margin-bottom: 8px; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; clear: both; }
+label.opt { display: grid; gap: 10px; align-content: start; padding: 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; background: var(--surface); }
+label.opt:has(input:checked) { border-color: var(--blue); background: var(--blue-soft); }
+label.opt input { position: absolute; opacity: 0; pointer-events: none; }
+.ol { font-size: 14px; } .mine { font-style: normal; font-size: 12px; color: var(--blue); margin-left: 6px; }
+.dr { display: grid; gap: 6px; padding: 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line-soft); font-size: 13px; min-height: 58px; align-content: center; }
+.why { margin: 0; color: var(--muted); font-size: 13px; }
+.mywhy { display: grid; gap: 4px; max-width: 760px; } .mywhy span { color: var(--muted); font-size: 13px; }
+.mywhy textarea, .notes textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.mywhy textarea { min-height: 44px; }
+.notes textarea { width: 100%; min-height: 64px; background: var(--bg); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; font: inherit; margin-top: 6px; }
+.sendline { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--red-btn); background: var(--red-btn); color: #fff; cursor: pointer; font: 600 13px var(--sans); }
+.saved { font-size: 13px; color: var(--muted); } .saved.ok { color: var(--green); }
+
+/* the small drawings */
+.m-head { display: grid; gap: 2px; } .m-t { color: var(--strong); font-weight: 600; font-size: 15px; } .m-t.s { font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+.m-crumb { color: var(--muted); font-size: 12px; } .m-n { color: var(--muted); font-size: 12px; }
+.m-head:has(.m-i) { display: flex; gap: 6px; align-items: center; } .m-i { width: 18px; height: 18px; border: 1px solid var(--line-strong); border-radius: 50%; display: grid; place-items: center; font-size: 11px; color: var(--muted); }
+.m-tabs { display: flex; gap: 14px; border-bottom: 1px solid var(--line); } .m-tabs > * { padding-bottom: 4px; font-size: 13px; color: var(--muted); font-weight: 400; } .m-tabs b { color: var(--strong); box-shadow: inset 0 -2px 0 var(--red-btn); }
+.m-plain, .m-card { display: grid; gap: 6px; } .m-card { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
+.m-h { font-weight: 600; color: var(--strong); } .m-line { height: 6px; border-radius: 3px; background: var(--surface-3); } .m-line.s { width: 60%; }
+.m-fold { color: var(--text); } .m-fold.sp { display: flex; justify-content: space-between; } .m-fold span { color: var(--muted); }
+.m-rec { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; } .m-rec span { color: var(--muted); font-size: 12px; grid-column: 1; } .m-rec i { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-style: normal; border: 1px solid var(--line-strong); border-radius: 6px; padding: 1px 8px; font-size: 12px; }
+.m-tbl { display: grid; grid-template-columns: 1.2fr .6fr 1fr; gap: 8px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px 0; }
+.m-chips { display: flex; gap: 6px; } .m-chips > * { border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 400; color: var(--muted); } .m-chips b { border-color: var(--blue); background: var(--blue-soft); color: var(--strong); }
+.m-opt { display: grid; border: 1px solid var(--line-strong); border-radius: 7px; padding: 4px 9px; } .m-opt span { color: var(--muted); font-size: 12px; } .m-opt b { font-weight: 400; } .m-opt.on { border-color: var(--blue); background: var(--blue-soft); }
+.m-pill { display: inline-flex; gap: 6px; align-items: baseline; border: 1px solid var(--line-strong); border-radius: 999px; padding: 2px 10px; width: fit-content; } .m-pill small { color: var(--muted); } .m-pill.on { border-color: var(--blue); background: var(--blue-soft); }
+.m-thread { display: grid; gap: 6px; } .m-box { border: 1px solid var(--line-strong); border-radius: 6px; padding: 4px 8px; color: var(--faint); background: var(--surface); }
+.m-win { display: grid; gap: 6px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; background: var(--surface); } .m-win i, .m-n i, .m-needs i, .m-sys i { font-style: normal; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; width: fit-content; font-size: 12px; }
+i.dg { border-color: var(--red-btn); color: var(--link); }
+.m-sys { display: flex; gap: 10px; align-items: center; background: #e8e8e8; color: #222; border-radius: 6px; padding: 6px 10px; font-family: system-ui; font-size: 12px; } .m-sys i { border-color: #999; }
+.m-needs { display: grid; gap: 6px; border: 1px solid var(--amber); background: var(--amber-soft); border-radius: 8px; padding: 6px 10px; } .m-needs b { color: var(--amber); font-weight: 600; } .m-needs.l { display: flex; justify-content: space-between; align-items: center; }
+.m-cp { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--surface-3); font-size: 11px; color: var(--muted); font-weight: 600; }
+.m-sw { display: inline-flex; width: fit-content; height: 22px; align-items: center; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; margin-right: 4px; }
+.m-sw.y { background: var(--amber-soft); color: var(--amber); } .m-sw.c { background: var(--violet-soft); color: var(--violet); } .m-sw.q { background: var(--surface-3); color: var(--muted); }
+.m-st { display: inline-flex; width: fit-content; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 12px; color: var(--muted); margin-right: 4px; }
+.m-tl { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; } .m-tl i { width: 18px; height: 18px; border-radius: 50%; background: var(--amber-soft); color: var(--amber); display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 600; } .m-tl span { color: var(--faint); font-size: 12px; }
+.m-bub { background: var(--surface-2); border-radius: 10px 10px 10px 3px; padding: 6px 10px; width: fit-content; max-width: 100%; }
+.m-row { color: var(--text); border-left: 2px solid var(--line-strong); padding-left: 8px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Workshop's design system: everything in it</h1>
+    <p class="lede">Every piece Backstage's pages use, and how many ways each is drawn today, from an audit of every Backstage template and askdnd's styles. Workshop takes these with it unchanged (only its colours will change), so each piece is settled to one way before it goes. The choices below need you; the rest I fold without asking.</p>
+    <div class="nums">
+      <div><b>42</b><span>pieces</span></div>
+      <div><b>10</b><span>one way already</span></div>
+      <div><b>15</b><span>to fold into one way</span></div>
+      <div><b>16</b><span>your picks</span></div>
+      <div><b>176</b><span>variants found</span></div>
+    </div>
+  </header>
+
+  <section aria-labelledby="h-find">
+    <h2 id="h-find">What the audit found</h2>
+    <p class="say">The things worth knowing before the picks; each is fixed in the folding, with no choice needed.</p>
+    <ul class="find">
+      <li><b>Two state systems run side by side.</b><p>Most pages draw a state with one pill, the Global pages with another: different weight and padding, "Quiet" filled in one and outlined in the other, "Failed" in two different reds. A few pages pick a state's colour by hand. (Pick 13 settles which survives.)</p></li>
+      <li><b>Section headings come in about twelve looks.</b><p>One of them has no style of its own, so its size depends on what it's nested in; table group rows still show gold capitals that Backstage meant to drop. Your Text and Facts picks already settle these: semibold, as written.</p></li>
+      <li><b>Answering Claude has two forms and two wordings.</b><p>"Claude's pick" in For you's question rows, "Claude suggests" in a Roadmap decision. (Pick 16.)</p></li>
+      <li><b>Thirteen forms open in place, though the design system says every form opens in a window.</b><p>Rename and Merge from a ⋯ menu among them; the documented in-place editor isn't used anywhere in Backstage. (Pick 8.)</p></li>
+      <li><b>Some documented pieces aren't what's built.</b><p>Evidence, the bridge's status badge and one action bar exist only on the Design system page; the real ones differ. The page will show what's built.</p></li>
+      <li><b>Dead code.</b><p>28 styles nothing uses, 17 used only on the Design system page, three classes with no style, and eight shared pieces Backstage never calls: removed in the tidy-up.</p></li>
+      <li><b>Send a note builds its own window,</b><p>instead of the one window everything else uses; players use it too, so it's fixed on both sides.</p></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="h-pcs">
+    <h2 id="h-pcs">Every piece</h2>
+    <p class="say">Grouped as a page is built. "Variants" counts the other ways the same job is drawn today.</p>
+    <div class="filt" role="group" aria-label="Show only"><button type="button" data-f="" aria-pressed="true">All</button><button type="button" data-f="pick" aria-pressed="false">Your pick</button><button type="button" data-f="fold" aria-pressed="false">Fold</button><button type="button" data-f="ok" aria-pressed="false">One way</button></div>
+    <div class="tw"><table class="pcs"><thead><tr><th>Piece</th><th>Status</th><th>Variants</th><th>What happens</th></tr></thead><tbody>
+<tr class="grp"><td colspan="4">Page head</td></tr>
+<tr><td class="pc">Title row (page name, its one action, what the page is for)</td><td><span class="st pick">Your pick</span></td><td class="vn">6</td><td class="vd">Fold 2 breadcrumb styles into one (or none); settle where an item page&#x27;s ID, state and details go<span class="wh">Backstage and the table</span></td></tr>
+<tr class="grp"><td colspan="4">Navigation</td></tr>
+<tr><td class="pc">Side menu (Global nav / section list)</td><td><span class="st ok">One way</span></td><td class="vn">—</td><td class="vd">One way already<span class="wh">Backstage only</span></td></tr>
+<tr><td class="pc">Tabs / tab bar</td><td><span class="st pick">Your pick</span></td><td class="vn">5</td><td class="vd">One look already; fold the two mechanics into one (and decide whether a second level of tabs is a tab bar or a switch)<span class="wh">Backstage and the table</span></td></tr>
+<tr class="grp"><td colspan="4">Status bar</td></tr>
+<tr><td class="pc">Status bar (Claude listening, Usage pill, Deploys pill, round, Claude&#x27;s hands)</td><td><span class="st ok">One way</span></td><td class="vn">2</td><td class="vd">One way already (a single include); its pills are a deliberate size up, document them as the status pill<span class="wh">Backstage only</span></td></tr>
+<tr class="grp"><td colspan="4">Sections</td></tr>
+<tr><td class="pc">Section box (a part of a page or window)</td><td><span class="st pick">Your pick</span></td><td class="vn">6</td><td class="vd">Fold into two: one page section and one window section (rd_section); drop .panel as a section and the Roadmap item&#x27;s own groups<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">Section heading and small group label</td><td><span class="st fold">Fold</span></td><td class="vn">13</td><td class="vd">Fold ~12 looks into 3: page section heading, window/table title, small group label<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">Fold (something opened now and then)</td><td><span class="st pick">Your pick</span></td><td class="vn">7</td><td class="vd">Fold 5 markers into one fold piece (one marker, one gap); keep show_more as its list-specific form<span class="wh">Backstage and the table</span></td></tr>
+<tr class="grp"><td colspan="4">Tables</td></tr>
+<tr><td class="pc">Table</td><td><span class="st pick">Your pick</span></td><td class="vn">6</td><td class="vd">Fold table.list and bare .dtable into table_box; the design system documents four table pieces (Table, Titled table, Records, Record table)<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">Table groups and Show finished</td><td><span class="st fold">Fold</span></td><td class="vn">6</td><td class="vd">Fold the finished/resolved/done toggles into one (Show finished)<span class="wh">Backstage only</span></td></tr>
+<tr><td class="pc">Drag handle</td><td><span class="st ok">One way</span></td><td class="vn">—</td><td class="vd">One way already<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">Row ⋯ menu and dropdown menus</td><td><span class="st fold">Fold</span></td><td class="vn">4</td><td class="vd">Menu: one look already (shared .act-menu); fold the two hand-made popovers into one popover piece<span class="wh">Backstage only</span></td></tr>
+<tr class="grp"><td colspan="4">Lists and filters</td></tr>
+<tr><td class="pc">Filters, chips, view switch</td><td><span class="st pick">Your pick</span></td><td class="vn">4</td><td class="vd">Fold Feedback&#x27;s hand-built row into filters_above (it copies its look with links)<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">Two-way switch</td><td><span class="st ok">One way</span></td><td class="vn">3</td><td class="vd">One way already (one look, three markups)<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">In-page search box</td><td><span class="st fold">Fold</span></td><td class="vn">3</td><td class="vd">Fold 4 into one search box (one icon size)<span class="wh">Backstage and the table</span></td></tr>
+<tr class="grp"><td colspan="4">Buttons and links</td></tr>
+<tr><td class="pc">Buttons</td><td><span class="st fold">Fold</span></td><td class="vn">6</td><td class="vd">Fold .btn.small.danger into .link.danger; drop no-CSS classes and act-set<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">Links</td><td><span class="st ok">One way</span></td><td class="vn">3</td><td class="vd">One way already (three documented kinds)<span class="wh">Backstage and the table</span></td></tr>
+<tr class="grp"><td colspan="4">Forms</td></tr>
+<tr><td class="pc">Field (a name and its box)</td><td><span class="st fold">Fold</span></td><td class="vn">3</td><td class="vd">Fold label.field (25, in _review_body, admin_session_new, manage_settings, manage_table, _doc_comments, _feedback_window) into field()<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">One of a few (choice controls)</td><td><span class="st pick">Your pick</span></td><td class="vn">7</td><td class="vd">Fold 7 into two: chips for short words, one row list for choices with a line of meaning<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">Switches and save-as-you-go settings</td><td><span class="st ok">One way</span></td><td class="vn">3</td><td class="vd">One way already<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">Inline edit / a form revealed in place</td><td><span class="st pick">Your pick</span></td><td class="vn">4</td><td class="vd">inline_edit is unused here; the real pattern is the revealed composer. Settle one rule<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">Composer (writing to someone)</td><td><span class="st fold">Fold</span></td><td class="vn">4</td><td class="vd">Fold 4 into .composer<span class="wh">Backstage only</span></td></tr>
+<tr class="grp"><td colspan="4">Windows</td></tr>
+<tr><td class="pc">Window (modal and side panel)</td><td><span class="st ok">One way</span></td><td class="vn">2</td><td class="vd">One way already; fold Send a note into window()<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">Popovers and help tips</td><td><span class="st pick">Your pick</span></td><td class="vn">3</td><td class="vd">Fold &#x27;i&#x27; and &#x27;?&#x27; into one help mark; one popover piece<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">Confirming something destructive</td><td><span class="st pick">Your pick</span></td><td class="vn">3</td><td class="vd">Fold 3 into one<span class="wh">Backstage and the table</span></td></tr>
+<tr class="grp"><td colspan="4">Messages</td></tr>
+<tr><td class="pc">Corner card</td><td><span class="st ok">One way</span></td><td class="vn">—</td><td class="vd">One way already<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">Page notice and &#x27;needs you&#x27;</td><td><span class="st pick">Your pick</span></td><td class="vn">7</td><td class="vd">Fold rm-needs, fft-missed and callout into needs_line / .flash; one amber-words class; one red<span class="wh">Backstage only</span></td></tr>
+<tr><td class="pc">Empty state</td><td><span class="st fold">Fold</span></td><td class="vn">4</td><td class="vd">Fold ~25 hand-written empties into empty_state()<span class="wh">Backstage and the table</span></td></tr>
+<tr class="grp"><td colspan="4">Counts and states</td></tr>
+<tr><td class="pc">Count</td><td><span class="st pick">Your pick</span></td><td class="vn">6</td><td class="vd">Fold &#x27;· N&#x27; and &#x27;(N)&#x27; into count_pill (keep .mcount and chip counts as documented)<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">State (a word in its colour)</td><td><span class="st pick">Your pick</span></td><td class="vn">7</td><td class="vd">Fold the two state systems into one (one macro, one key-to-tone table, one pill)<span class="wh">Backstage and the table</span></td></tr>
+<tr><td class="pc">Kind, lane and ID labels</td><td><span class="st fold">Fold</span></td><td class="vn">3</td><td class="vd">Two kinds of &#x27;kind&#x27; (an issue&#x27;s Fix/Improvement and a card&#x27;s Feedback/Roadmap/Upkeep) in two looks: settle one look for a kind<span class="wh">Backstage only</span></td></tr>
+<tr><td class="pc">Whose turn</td><td><span class="st ok">One way</span></td><td class="vn">—</td><td class="vd">One way already (folds with State)<span class="wh">Backstage only</span></td></tr>
+<tr class="grp"><td colspan="4">Facts</td></tr>
+<tr><td class="pc">Facts (label beside value)</td><td><span class="st fold">Fold</span></td><td class="vn">7</td><td class="vd">Already known: fold ~15 into one<span class="wh">Backstage and the table</span></td></tr>
+<tr class="grp"><td colspan="4">History</td></tr>
+<tr><td class="pc">Timeline</td><td><span class="st pick">Your pick</span></td><td class="vn">3</td><td class="vd">Fold the 2 .tl lists into timeline()<span class="wh">Backstage only</span></td></tr>
+<tr><td class="pc">Conversation, threads and comments</td><td><span class="st pick">Your pick</span></td><td class="vn">5</td><td class="vd">Fold 5 looks into 2 at most (a conversation and a comment on a line)<span class="wh">Backstage only</span></td></tr>
+<tr class="grp"><td colspan="4">Decisions</td></tr>
+<tr><td class="pc">Decision form and the review bar</td><td><span class="st pick">Your pick</span></td><td class="vn">4</td><td class="vd">Answering Claude is drawn 2 ways with 2 wordings (&#x27;Claude&#x27;s pick&#x27; vs &#x27;Claude suggests&#x27;); fold into decision_form<span class="wh">Backstage only</span></td></tr>
+<tr class="grp"><td colspan="4">Evidence</td></tr>
+<tr><td class="pc">Evidence (what someone saw)</td><td><span class="st fold">Fold</span></td><td class="vn">2</td><td class="vd">The documented piece isn&#x27;t the built one: fold to one and update the design system<span class="wh">Backstage only</span></td></tr>
+<tr class="grp"><td colspan="4">Cards</td></tr>
+<tr><td class="pc">Board card and other cards</td><td><span class="st fold">Fold</span></td><td class="vn">5</td><td class="vd">Board card one way; fold .ov-card/.ws-tile into one card<span class="wh">Backstage only</span></td></tr>
+<tr><td class="pc">Stat tiles</td><td><span class="st ok">One way</span></td><td class="vn">3</td><td class="vd">One way already; one grid rule<span class="wh">Backstage only</span></td></tr>
+<tr class="grp"><td colspan="4">Steps</td></tr>
+<tr><td class="pc">Step lists, ticks and progress</td><td><span class="st fold">Fold</span></td><td class="vn">6</td><td class="vd">Ticks drawn 3 ways (checkbox, square, checklist tick): fold into one step row<span class="wh">Backstage only</span></td></tr>
+<tr class="grp"><td colspan="4">Layout</td></tr>
+<tr><td class="pc">Action rows and window feet</td><td><span class="st fold">Fold</span></td><td class="vn">4</td><td class="vd">Fold into row + window foot; put the gaps on the scale<span class="wh">Backstage and the table</span></td></tr>
+<tr class="grp"><td colspan="4">Text</td></tr>
+<tr><td class="pc">Secondary text</td><td><span class="st fold">Fold</span></td><td class="vn">3</td><td class="vd">Being settled by the Text decision<span class="wh">Backstage and the table</span></td></tr>
+<tr class="grp"><td colspan="4">Dead</td></tr>
+<tr><td class="pc">Dead CSS (rules no template, app.js or Python uses)</td><td><span class="st tidy">Tidy up</span></td><td class="vn">4</td><td class="vd">Delete the dead rules; either build or remove the design-only pieces<span class="wh">Backstage only</span></td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section aria-labelledby="h-picks">
+    <h2 id="h-picks">Your picks</h2>
+    <p class="say">Each drawn small, with my pick marked and why beneath it. "Fine, go with your picks" works here too.</p>
+    <form class="decide" aria-label="Your picks">
+<fieldset><legend>1 · Sub-pages (a plan, a review, a snapshot): a breadcrumb?</legend><div class="opts"><label class="opt"><input type="radio" name="crumb" value="none" checked><span class="ol">No breadcrumb: the side menu says where you are <em class=mine>my pick</em></span><span class="dr"><div class="m-head"><span class="m-t">Feedback and Testing</span></div></span></label><label class="opt"><input type="radio" name="crumb" value="above"><span class="ol">One line above the title</span><span class="dr"><div class="m-head"><span class="m-crumb">Development ›</span><span class="m-t">Feedback and Testing</span></div></span></label></div><p class="why">The Roadmap item lost its crumb on Dec 1 for the same reason; one rule for every sub-page.</p><label class="mywhy"><span>Your why</span><textarea name="why_crumb" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>2 · Tabs: reload the page, or switch in place?</legend><div class="opts"><label class="opt"><input type="radio" name="tabs" value="place" checked><span class="ol">Switch in place, the address still says the tab <em class=mine>my pick</em></span><span class="dr"><div class="m-tabs"><b>Overview</b><span>Issues</span><span>Timeline</span></div><span class="m-n">instant, no flash; a link still opens the tab</span></span></label><label class="opt"><input type="radio" name="tabs" value="reload"><span class="ol">Each tab reloads the page</span><span class="dr"><div class="m-tabs"><b>Overview</b><span>Issues</span><span>Timeline</span></div><span class="m-n">a short reload on each press</span></span></label></div><p class="why">Quicker, and askdnd already swaps page parts in place everywhere else.</p><label class="mywhy"><span>Your why</span><textarea name="why_tabs" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>3 · A page&#x27;s parts: cards, or headed groups on the page?</legend><div class="opts"><label class="opt"><input type="radio" name="parts" value="plain" checked><span class="ol">Headed groups; a card only for something you open <em class=mine>my pick</em></span><span class="dr"><div class="m-plain"><span class="m-h">Decided</span><span class="m-line"></span><span class="m-line s"></span></div></span></label><label class="opt"><input type="radio" name="parts" value="cards"><span class="ol">Every part a card</span><span class="dr"><div class="m-card"><span class="m-h">Decided</span><span class="m-line"></span><span class="m-line s"></span></div></span></label><label class="opt"><input type="radio" name="parts" value="mixed"><span class="ol">Cards on Global pages, groups on an item&#x27;s page</span><span class="dr"><div class="m-card"><span class="m-h">Settings</span><span class="m-line s"></span></div></span></label></div><p class="why">Fewer boxes and no box inside a box, as your Facts pick 4 said.</p><label class="mywhy"><span>Your why</span><textarea name="why_parts" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>4 · Something opened now and then (a fold): its marker</legend><div class="opts"><label class="opt"><input type="radio" name="fold" value="before" checked><span class="ol">▸ before the words, ▾ once open <em class=mine>my pick</em></span><span class="dr"><div class="m-fold">▸ History · 12</div></span></label><label class="opt"><input type="radio" name="fold" value="right"><span class="ol">Show ▾ at the right</span><span class="dr"><div class="m-fold sp">History · 12<span>Show ▾</span></div></span></label><label class="opt"><input type="radio" name="fold" value="browser"><span class="ol">The browser&#x27;s own triangle</span><span class="dr"><div class="m-fold">► History · 12</div></span></label></div><p class="why">The timeline&#x27;s lines already open this way; one marker everywhere.</p><label class="mywhy"><span>Your why</span><textarea name="why_fold" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>5 · Records (a name, its notes, its buttons): their own piece, or table rows?</legend><div class="opts"><label class="opt"><input type="radio" name="records" value="keep" checked><span class="ol">Keep Records for short lists with buttons; tables for columns <em class=mine>my pick</em></span><span class="dr"><div class="m-rec"><b>VTT test</b><span>4 players · DM Jettison</span><i>Open</i></div></span></label><label class="opt"><input type="radio" name="records" value="fold"><span class="ol">Everything is a table</span><span class="dr"><div class="m-tbl"><span>VTT test</span><span>4</span><span>Jettison</span></div></span></label></div><p class="why">Different jobs: a record is a thing with actions, a table compares columns. Two pieces, each documented.</p><label class="mywhy"><span>Your why</span><textarea name="why_records" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>6 · Filters: in place, or reload the page?</legend><div class="opts"><label class="opt"><input type="radio" name="filter" value="place" checked><span class="ol">Filter in place, as Development and the Roadmap do <em class=mine>my pick</em></span><span class="dr"><div class="m-chips"><b>Open</b><span>Waiting on me</span><span>Fixed</span></div><span class="m-n">the list narrows as you press</span></span></label><label class="opt"><input type="radio" name="filter" value="reload"><span class="ol">Each filter reloads the page, as Feedback does</span><span class="dr"><div class="m-chips"><b>Open</b><span>Waiting on me</span><span>Fixed</span></div><span class="m-n">a reload on each press</span></span></label></div><p class="why">One list engine already does this; Feedback is the one page that copies its look with links.</p><label class="mywhy"><span>Your why</span><textarea name="why_filter" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>7 · A choice with a line of what it means: rows or pills?</legend><div class="opts"><label class="opt"><input type="radio" name="choice" value="rows" checked><span class="ol">Bordered rows, the meaning beneath <em class=mine>my pick</em></span><span class="dr"><div class="m-opt"><b>Later</b><span>Not now; it comes back to For you</span></div><div class="m-opt on"><b>Blocked</b><span>Something stops it; say what</span></div></span></label><label class="opt"><input type="radio" name="choice" value="pills"><span class="ol">Pills, the meaning beside</span><span class="dr"><div class="m-pill">Later <small>Not now</small></div><div class="m-pill on">Blocked <small>Something stops it</small></div></span></label></div><p class="why">Rows hold a sentence of meaning without crowding; the Roadmap&#x27;s decision pills become rows too.</p><label class="mywhy"><span>Your why</span><textarea name="why_choice" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>8 · A short form (Rename, Reply, Decline with a reason): where it opens</legend><div class="opts"><label class="opt"><input type="radio" name="form" value="mixed" checked><span class="ol">A reply opens in place in its thread; everything else in a window <em class=mine>my pick</em></span><span class="dr"><div class="m-thread"><span>Can it be one list?</span><div class="m-box">Your reply…</div></div></span></label><label class="opt"><input type="radio" name="form" value="window"><span class="ol">Always a window</span><span class="dr"><div class="m-win"><b>Rename</b><div class="m-box">Accounts</div></div></span></label><label class="opt"><input type="radio" name="form" value="place"><span class="ol">Always in place, under what it changes</span><span class="dr"><div class="m-box">Accounts</div></span></label></div><p class="why">A reply belongs in its thread; anything that changes a thing gets the one window, as the design system says.</p><label class="mywhy"><span>Your why</span><textarea name="why_form" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>9 · An item&#x27;s extra details: where</legend><div class="opts"><label class="opt"><input type="radio" name="details" value="pop" checked><span class="ol">An i beside the title opens them <em class=mine>my pick</em></span><span class="dr"><div class="m-head"><span class="m-t">The kit</span><span class="m-i">i</span></div></span></label><label class="opt"><input type="radio" name="details" value="fold"><span class="ol">A fold on the page</span><span class="dr"><div class="m-fold">▸ Details</div></span></label></div><p class="why">You reviewed it this afternoon; it keeps the page to what the task needs.</p><label class="mywhy"><span>Your why</span><textarea name="why_details" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>10 · Confirming something you can&#x27;t undo</legend><div class="opts"><label class="opt"><input type="radio" name="confirm" value="window" checked><span class="ol">A small window saying exactly what happens <em class=mine>my pick</em></span><span class="dr"><div class="m-win"><b>Remove VTT test?</b><span class="m-n">Its 3 sessions stay in Backups.</span><i class="dg">Remove</i></div></span></label><label class="opt"><input type="radio" name="confirm" value="browser"><span class="ol">The browser&#x27;s confirm box</span><span class="dr"><div class="m-sys">localhost says: Remove?<i>OK</i></div></span></label><label class="opt"><input type="radio" name="confirm" value="place"><span class="ol">In place, beside the button</span><span class="dr"><div class="m-n">Remove VTT test? <i class="dg">Remove</i> Cancel</div></span></label></div><p class="why">The browser&#x27;s box can&#x27;t say what will happen and looks like a different app.</p><label class="mywhy"><span>Your why</span><textarea name="why_confirm" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>11 · &#x27;Needs you&#x27; on an item&#x27;s page</legend><div class="opts"><label class="opt"><input type="radio" name="needs" value="box" checked><span class="ol">A box holding the decisions, answered there <em class=mine>my pick</em></span><span class="dr"><div class="m-needs"><b>Needs you · 2</b><span class="m-line"></span></div></span></label><label class="opt"><input type="radio" name="needs" value="line"><span class="ol">One line with one button to them</span><span class="dr"><div class="m-needs l"><b>2 decisions wait on you</b><i>Decide</i></div></span></label></div><p class="why">You decide where you read; the one-line form stays for pages with a single action.</p><label class="mywhy"><span>Your why</span><textarea name="why_needs" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>12 · A count beside a heading</legend><div class="opts"><label class="opt"><input type="radio" name="count" value="mixed" checked><span class="ol">A pill on titles and tabs, &#x27;· N&#x27; on small labels <em class=mine>my pick</em></span><span class="dr"><span class="m-t s">Timeline <span class="m-cp">170</span></span><span class="m-n">Yours · 2</span></span></label><label class="opt"><input type="radio" name="count" value="pill"><span class="ol">Always the pill</span><span class="dr"><span class="m-t s">Timeline <span class="m-cp">170</span></span><span class="m-n">Yours <span class="m-cp">2</span></span></span></label></div><p class="why">A pill on every small label makes rows busy.</p><label class="mywhy"><span>Your why</span><textarea name="why_count" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>13 · One state pill: which</legend><div class="opts"><label class="opt"><input type="radio" name="state" value="key" checked><span class="ol">One table of states, drawn in today&#x27;s bolder pill <em class=mine>my pick</em></span><span class="dr"><span class="m-sw y">Scope: your OK</span><span class="m-sw c">With Claude</span><span class="m-sw q">Closed</span></span></label><label class="opt"><input type="radio" name="state" value="word"><span class="ol">state_word as it is (each page picks its tone)</span><span class="dr"><span class="m-sw y">Scope: your OK</span><span class="m-sw c">With Claude</span></span></label><label class="opt"><input type="radio" name="state" value="tag"><span class="ol">state_tag&#x27;s lighter pill</span><span class="dr"><span class="m-st">Scope: your OK</span><span class="m-st">Closed</span></span></label></div><p class="why">One list says each state&#x27;s colour, so a state never looks different on two pages.</p><label class="mywhy"><span>Your why</span><textarea name="why_state" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>14 · askdnd history (every change, with Restore): timeline or table</legend><div class="opts"><label class="opt"><input type="radio" name="history" value="timeline" checked><span class="ol">The one timeline; a line opens to Restore <em class=mine>my pick</em></span><span class="dr"><div class="m-tl"><i>B</i>Renamed the campaign<span>9:47</span></div></span></label><label class="opt"><input type="radio" name="history" value="table"><span class="ol">A table you search</span><span class="dr"><div class="m-tbl"><span>9:47</span><span>Campaign</span><span>Restore</span></div></span></label></div><p class="why">Every other history is the timeline now; this is the last one.</p><label class="mywhy"><span>Your why</span><textarea name="why_history" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>15 · A thread: bubbles or compact rows</legend><div class="opts"><label class="opt"><input type="radio" name="threads" value="mixed" checked><span class="ol">Bubbles for a conversation, rows for comments on a line <em class=mine>my pick</em></span><span class="dr"><div class="m-bub">I had to refresh for the name to change.</div><div class="m-row">B · Group them by section</div></span></label><label class="opt"><input type="radio" name="threads" value="bubbles"><span class="ol">Bubbles everywhere</span><span class="dr"><div class="m-bub">Group them by section</div></span></label><label class="opt"><input type="radio" name="threads" value="rows"><span class="ol">Rows everywhere</span><span class="dr"><div class="m-row">B · I had to refresh…</div></span></label></div><p class="why">A conversation reads as talk; a comment pinned to a line has to stay small beside the scope.</p><label class="mywhy"><span>Your why</span><textarea name="why_threads" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+<fieldset><legend>16 · Every answer to Claude: one form</legend><div class="opts"><label class="opt"><input type="radio" name="answer" value="decision" checked><span class="ol">The Roadmap&#x27;s decision form, its choices as rows (pick 7), &#x27;Claude suggests&#x27; <em class=mine>my pick</em></span><span class="dr"><div class="m-opt"><b>Yes: one Workshop</b><span>Claude suggests</span></div><div class="m-opt"><b>Something else…</b><span>In your words</span></div></span></label><label class="opt"><input type="radio" name="answer" value="foryou"><span class="ol">For you&#x27;s question rows, &#x27;Claude&#x27;s pick&#x27;</span><span class="dr"><div class="m-row">Yes: one Workshop · Claude's pick</div></span></label></div><p class="why">The decision form already does drafts, reviews and words; one wording for Claude&#x27;s suggestion.</p><label class="mywhy"><span>Your why</span><textarea name="why_answer" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label></fieldset>
+      <label class="notes"><b>Anything else</b> <span class="say">(a piece I missed, a pick you'd change)</span><textarea name="notes" placeholder="Optional"></textarea></label>
+      <div class="sendline"><button class="btn" type="submit">Save my picks</button><span class="saved" aria-live="polite"></span></div>
+    </form>
+  </section>
+</div>
+
+<script>
+(() => {
+  const bar = document.querySelector(".filt"), rows = [...document.querySelectorAll(".pcs tbody tr")];
+  bar.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    bar.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    const f = b.dataset.f;
+    rows.forEach(r => { if (r.classList.contains("grp")) return; r.hidden = !!f && !r.querySelector(".st." + f); });
+    rows.filter(r => r.classList.contains("grp")).forEach(g => { let n = g.nextElementSibling, any = false; while (n && !n.classList.contains("grp")) { if (!n.hidden) any = true; n = n.nextElementSibling; } g.hidden = !any; });
+  });
+})();
+(() => {
+  // Your picks save where you are: inside askdnd, as your answer to this mockup's question; on claude.ai, in the page's own store.
+  const form = document.querySelector("form.decide");
+  const said = form.querySelector(".saved"), btn = form.querySelector("button[type=submit]");
+  const NAMES = ["crumb", "tabs", "parts", "fold", "records", "filter", "choice", "form", "details", "confirm", "needs", "count", "state", "history", "threads", "answer"];
+  let db = null, inAskdnd = false;
+  const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  const show = (text, ok, state) => { said.textContent = text; said.classList.toggle("ok", !!ok); said.dataset.state = state || ""; };
+  const picks = () => NAMES.map((n, i) => { const v = form.querySelector(`input[name=${n}]:checked`); const lab = v && v.closest("label").querySelector(".ol");
+    const why = (form.querySelector(`textarea[name=why_${n}]`) || {}).value || "";
+    return { name: n, value: v ? v.value : "", label: lab ? `${i + 1} ${lab.firstChild.textContent.trim()}` : "", why: why.trim() }; });
+  const whys = list => list.filter(p => p.why).map(p => `${p.label || p.name}: ${p.why}`).join("\n");  // (your reasons, with the picks they're for)
+  const fill = (list, notes) => { (list || []).forEach(p => { form.querySelectorAll(`input[name=${p.name}]`).forEach(i => { if (p.value) i.checked = i.value === p.value; });
+    const w = form.querySelector(`textarea[name=why_${p.name}]`); if (w && p.why != null) w.value = p.why; }); form.querySelector("textarea[name=notes]").value = notes || ""; };
+  form.addEventListener("input", () => show("Not saved yet"));
+  addEventListener("message", e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.askdnd !== "picks") return;
+    inAskdnd = true;
+    if (d.loaded) {
+      if (d.picks && d.picks.length) { fill(d.picks, d.notes); show("Saved in askdnd " + when(d.at) + " · these are your picks", true, "loaded"); }
+      else show(d.open ? "Nothing saved yet: Save my picks answers its question in askdnd" : "Nothing saved yet", false, "none");
+    } else if (d.saved) { show("Saved in askdnd " + when(d.at) + " · Claude reads it now", true, "saved"); btn.disabled = false; }
+    else { show(d.said || "Couldn't save it. Try again."); btn.disabled = false; }
+  });
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const list = picks(), notes = form.querySelector("textarea[name=notes]").value.trim();
+    if (inAskdnd) { btn.disabled = true; show("Saving…"); parent.postMessage({ askdnd: "picks-save", picks: list, notes: [whys(list), notes].filter(Boolean).join("\n\n") }, "*"); return; }
+    if (!db) { show("Open this page in askdnd or on claude.ai, signed in, to save."); return; }
+    btn.disabled = true;
+    const at = new Date().toISOString(), doc = { notes, at };
+    list.forEach(p => { doc[p.name] = p.value; doc["why_" + p.name] = p.why; });
+    try { await db.collection("answers").doc("verdict").set(doc); show("Saved on claude.ai " + when(at) + " · it reaches askdnd at Claude's next check-in", true); }
+    catch (err) { show("Couldn't save it. Try again."); }
+    btn.disabled = false;
+  });
+  if (parent !== window) parent.postMessage({ askdnd: "picks-load" }, "*");
+  (async () => {
+    try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
+    if (!db) { if (!inAskdnd && parent === window) show("Open this page in askdnd or on claude.ai, signed in, to save."); return; }
+    try {
+      const d = await db.collection("answers").doc("verdict").get();
+      if (!d.exists) { show("Nothing saved yet"); return; }
+      const a = d.data();
+      fill(NAMES.map(n => ({ name: n, value: a[n], why: a["why_" + n] || "" })), a.notes);
+      show("Saved " + when(a.at) + " · change anything and Save again", true);
+    } catch (err) { show("Nothing saved yet"); }
+  })();
+})();
+</script>

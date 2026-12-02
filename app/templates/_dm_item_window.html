@@ -4,7 +4,7 @@
 {% from "_window.html" import window %}
 {% set foot %}<button class="btn primary" type="submit">Save</button><button class="btn link peek-close" type="button">Cancel</button>
   {% if key %}<a class="btn link" href="{{ cbase }}/dm/items/{{ key }}" data-no-peek>Open as a page</a>
-  <button class="btn link danger end" type="submit" formaction="{{ cbase }}/dm/items/{{ key }}/retire" formnovalidate data-do="hb-retire"{% if not item.retired %} data-confirm="Retire it? Its rolls and bonuses go out of play; it's kept, with Bring back."{% endif %}>{{ "Bring back" if item.retired else "Retire…" }}</button>{% endif %}{% endset %}
+  <button class="btn link danger end" type="submit" formaction="{{ cbase }}/dm/items/{{ key }}/retire" formnovalidate data-do="hb-retire"{% if not item.retired %} data-confirm-go="Retire" data-confirm="Retire it?" data-confirm-words="Its rolls and bonuses go out of play; it's kept, with Bring back."{% endif %}>{{ "Bring back" if item.retired else "Retire…" }}</button>{% endif %}{% endset %}
 {% call window("Items", item.name or "New item", foot=foot, form='method="post" action="' ~ cbase ~ '/dm/items" data-item-builder', form_class="dm-form", attrs=' data-dm-item') %}
   <input type="hidden" name="part" value="1">{# (refused, the window comes back with its errors in place: app.js) #}
   {% if errors %}<div class="flash bad" role="alert" data-form-errors>{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}{# (the page notice: issue 253) #}

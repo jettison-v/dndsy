@@ -122,7 +122,7 @@ def test_take_a_screenshot_keeps_everything_and_cancel_closes(people, server):
     page.wait_for_function("() => document.querySelectorAll('#fb-win [data-fb-pic]').length === 2 && document.querySelector('#fb-win [data-fb-canvas]').width === 300")
     chips = page.evaluate("() => [...document.querySelector('#fb-win [data-fb-chips]').children].filter(c => !c.hidden).map(c => c.dataset.fbShot !== undefined ? 'shot' : c.classList.contains('fb-add-pic') ? 'add' : 'pic')")
     assert chips == ["pic", "pic", "shot", "add"]  # (the pictures, then Take a screenshot and +)
-    win.locator(".fb-sendline [data-fb-cancel]").click()  # Cancel
+    win.locator("[data-window-foot] [data-fb-cancel]").click()  # Cancel
     win.wait_for(state="hidden")
     page.wait_for_function("() => !document.querySelector('#cards > .card:not(.out) .card-act')")  # (no card left waiting)
     assert not admin.errors, admin.errors

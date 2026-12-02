@@ -1,0 +1,460 @@
+<title>The Roadmap Module</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* The Roadmap module as one working mockup: askdnd's dark Backstage, today's real data, every part of the module,
+   with switches for text size and spacing. Mockup controls sit above the app, set apart by a dashed edge. */
+:root {
+  --bg: #15171a; --surface: #1f2226; --surface-2: #272b30; --surface-3: #30353b; --line: #34383e; --line-soft: #2a2e34; --line-strong: #4a4f57;
+  --chrome: #0f1113; --text: #ebe7df; --strong: #ffffff; --muted: #a29d93; --faint: #8a857c; --link: #f08a8a;
+  --red-btn: #d64545; --green: #5bbf7f; --amber: #e8b34b; --amber-soft: rgba(232,179,75,.14); --violet: #b9a3e3; --violet-soft: rgba(185,163,227,.14);
+  --blue: #7ea6e0; --blue-soft: rgba(126,166,224,.15);
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+.wrap { max-width: 1480px; margin: 0 auto; padding-block: 20px 60px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px; }
+button { font: inherit; color: inherit; }
+a { color: var(--link); }
+
+/* the mockup's own controls */
+.ctl { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; font-size: 13px; color: var(--muted); }
+.ctl h1 { font-size: 15px; margin: 0; color: var(--strong); font-weight: 600; }
+.seg { display: inline-flex; gap: 2px; align-items: center; }
+.seg > span { margin-right: 6px; }
+.seg button { border: 1px solid var(--line); background: none; padding: 3px 9px; border-radius: 6px; cursor: pointer; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); color: var(--strong); }
+.ctl .hint { flex-basis: 100%; font-size: 12.5px; }
+
+/* askdnd, with the text and spacing the switches choose */
+.app { --t-body: 14px; --t-read: 14px; --t-meta: 13px; --t-small: 12px; --t-title: 20px; --t-head: 15px; --g1: 4px; --g2: 8px; --g3: 12px; --g4: 20px;
+  border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; background: var(--bg); font-size: var(--t-body); }
+.app.tb { --t-body: 13.5px; --t-read: 13.5px; --t-meta: 12px; --t-small: 12px; --t-title: 22px; --t-head: 16px; }
+.app.tt { --t-body: 13.5px; --t-read: 15px; --t-meta: 11.5px; --t-small: 12.5px; --t-title: 22px; --t-head: 13.5px; }
+.app.roomy { --g1: 6px; --g2: 10px; --g3: 16px; --g4: 28px; }
+.bar { display: flex; align-items: center; gap: 16px; background: var(--chrome); border-bottom: 2px solid var(--red-btn); padding: 9px 16px; font-size: 13px; color: var(--muted); }
+.bar .logo { width: 22px; height: 22px; border-radius: 6px; background: var(--red-btn); }
+.bar b { color: var(--strong); }
+.bar .sp { flex: 1; }
+.bar .av { width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); display: grid; place-items: center; color: var(--strong); font-weight: 600; font-size: 12px; }
+.shell { display: grid; grid-template-columns: 180px minmax(0, 1fr); min-height: 720px; }
+.side { border-right: 1px solid var(--line-soft); padding: 14px 10px; display: grid; gap: 2px; align-content: start; font-size: 13px; color: var(--muted); }
+.side .h { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding: 12px 9px 4px; }
+.side a { color: inherit; text-decoration: none; padding: 5px 9px; border-radius: 7px; display: flex; justify-content: space-between; cursor: pointer; }
+.side a.on { background: var(--surface-2); color: var(--strong); font-weight: 600; }
+.side i { font-style: normal; background: var(--red-btn); color: #fff; border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 700; }
+.page { padding: var(--g3) 28px 40px; display: grid; gap: var(--g4); align-content: start; min-width: 0; }
+.quiet { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: var(--t-meta); color: var(--faint); }
+.quiet .live { color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.quiet .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.quiet a { color: var(--muted); }
+.title { display: flex; gap: var(--g2); align-items: flex-start; flex-wrap: wrap; }
+.title h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--t-title); line-height: 1.3; font-weight: 600; color: var(--strong); text-wrap: balance; }
+.title h2 .crumb { color: var(--muted); font-weight: 500; }
+.why { color: var(--muted); font-size: var(--t-body); margin: calc(var(--g4) * -0.6) 0 var(--g2); }  /* (room under the header before Needs you: comment 5) */
+.crumbs { font-size: var(--t-meta); color: var(--muted); margin-bottom: calc(var(--g4) * -0.75); } .crumbs a { color: var(--muted); text-decoration: none; }
+.pill { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; font-size: var(--t-small); font-weight: 600; white-space: nowrap; }
+.pill.you { background: var(--amber-soft); color: var(--amber); }
+.pill.cl { background: var(--surface-3); color: var(--muted); }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: var(--t-small); font-weight: 600; cursor: pointer; white-space: nowrap; color: var(--text); }
+.btn.go { background: var(--red-btn); border-color: var(--red-btn); color: #fff; }
+.btn.link { border: 0; background: none; color: var(--link); padding: 0 2px; height: auto; font-weight: 500; }
+.btn.rv { border-color: var(--amber); }
+.btn .n { background: var(--amber); color: #1b1408; border-radius: 999px; padding: 0 6px; font-size: 11px; }
+.needs { border: 1px solid var(--amber); border-radius: 10px; padding: var(--g3) 14px; display: grid; gap: var(--g3); }
+.needs > b { color: var(--amber); font-size: var(--t-head); }
+.dec { display: grid; gap: var(--g2); }
+.dec .q { font-weight: 400; color: var(--strong); }
+.mcard { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); width: fit-content; max-width: 100%; }
+.mcard .thumb { width: 72px; aspect-ratio: 16/10; border-radius: 5px; background: repeating-linear-gradient(135deg, var(--surface-3) 0 6px, var(--surface-2) 6px 12px); flex: none; }
+.mcard div { display: grid; font-size: var(--t-meta); min-width: 0; }
+.mcard b { font-size: var(--t-body); color: var(--strong); }
+.opts { display: grid; gap: var(--g1); max-width: 760px; }  /* (choices as rows, one picked at a time: inventory pick 7, comment 1) */
+.opt { border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 11px; background: var(--bg); cursor: pointer; text-align: left; display: grid; width: 100%; font-weight: 400; }
+.opt[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-soft); }
+.opt b { font-weight: 400; }
+.opt small { color: var(--muted); font-size: var(--t-small); }
+.opt.sug .mine { color: var(--blue); }
+.ok { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.ok b { color: var(--strong); }
+.ok span { color: var(--muted); font-size: var(--t-meta); }
+.tabs { display: flex; gap: var(--g4); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tabs button { background: none; border: 0; padding: var(--g2) 0; color: var(--muted); cursor: pointer; font-size: var(--t-body); }
+.tabs button[aria-selected="true"] { color: var(--strong); box-shadow: inset 0 -2px 0 var(--red-btn); }
+.tabs .c { color: var(--faint); margin-left: 4px; }
+.vbar { display: flex; gap: var(--g3); align-items: baseline; flex-wrap: wrap; font-size: var(--t-meta); color: var(--muted); }
+.vers { display: inline-flex; gap: 4px; }
+.vers button { border: 1px solid var(--line); background: none; border-radius: 6px; padding: 0 7px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.vers button[aria-pressed="true"] { border-color: var(--blue); color: var(--strong); }
+.doc { display: grid; gap: var(--g4); }
+.doc.margin { grid-template-columns: minmax(0, 1fr); }
+.sec { display: grid; gap: var(--g2); }
+.sec h3 { margin: 0; font-size: var(--t-head); font-weight: 600; color: var(--strong); }
+.ln { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--g3) 28px; font-size: var(--t-read); line-height: 1.55; }
+.doc.margin .ln { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+.ln .t { position: relative; padding-left: 16px; }
+.ln .t::before { content: "•"; position: absolute; left: 2px; color: var(--faint); }
+.sec.what .ln .t { padding-left: 0; }
+.sec.what .ln .t::before { content: none; }
+.ln .t .cb { margin-left: 8px; font-size: var(--t-small); color: var(--faint); visibility: hidden; cursor: pointer; }
+.ln:hover .t .cb { visibility: visible; }
+.side-c { display: grid; gap: var(--g2); align-content: start; }
+.cm { border-left: 2px solid var(--line-strong); padding: 2px 0 2px 10px; display: grid; gap: 2px; font-size: var(--t-meta); line-height: 1.45; }
+.cm.draft { border-left-color: var(--amber); }
+.cm .w { color: var(--text); font-size: var(--t-body); }
+.cm .by { color: var(--faint); font-size: var(--t-small); }
+.cm .a { color: var(--muted); }
+.cm .a b { color: var(--text); font-weight: 600; }
+.cm .acts { display: flex; gap: 10px; font-size: var(--t-small); }
+.cm .acts a { color: var(--link); cursor: pointer; }
+.foot { display: flex; gap: var(--g2); align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: var(--g3); }
+.earlier { font-size: var(--t-meta); color: var(--muted); }
+.earlier summary { cursor: pointer; }
+.earlier .cm { margin-top: var(--g2); }
+.rv-wrap { position: relative; }
+.panel { position: absolute; right: 0; top: calc(100% + 6px); width: min(400px, 90vw); z-index: 5; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; padding: 14px; display: grid; gap: 10px; box-shadow: 0 18px 40px rgba(0,0,0,.5); font-size: var(--t-body); }
+.panel .note { color: var(--muted); font-size: var(--t-meta); }
+.box { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-height: 56px; padding: 8px 10px; color: var(--faint); font-size: var(--t-body); }
+.row { display: flex; gap: var(--g2); flex-wrap: wrap; align-items: center; }
+.details { font-size: var(--t-meta); color: var(--muted); }
+.details summary { cursor: pointer; width: fit-content; }
+.details p { margin: 6px 0 0; display: flex; gap: 16px; flex-wrap: wrap; }
+.details b { color: var(--text); font-weight: 500; }
+.list { display: grid; }
+.lrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: var(--g2) 2px; border-bottom: 1px solid var(--line-soft); }
+.lrow .s { color: var(--muted); font-size: var(--t-meta); }
+.steps .lrow { grid-template-columns: 20px minmax(0, 1fr) auto; }
+.tick { width: 15px; height: 15px; border: 1.5px solid var(--line-strong); border-radius: 4px; display: inline-block; transform: translateY(2px); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--violet); display: inline-block; margin-left: 4px; transform: translateY(-1px); }
+.lrow.next { box-shadow: inset 3px 0 0 var(--amber); padding-left: 8px; }
+.lrow.done { color: var(--faint); }
+.grp { font-size: var(--t-small); font-weight: 600; color: var(--faint); padding-top: var(--g3); }
+table.t { width: 100%; border-collapse: collapse; font-size: var(--t-body); }
+table.t th { text-align: left; font-size: var(--t-small); font-weight: 600; color: var(--faint); padding: 0 8px 8px; border-bottom: 1px solid var(--line); }
+table.t td { padding: var(--g2) 8px; border-bottom: 1px solid var(--line-soft); vertical-align: baseline; }
+table.t td.n { color: var(--faint); font-size: var(--t-small); white-space: nowrap; }
+table.t td .s { display: block; color: var(--muted); font-size: var(--t-meta); }
+table.t tr.gr td { font-size: var(--t-small); font-weight: 600; color: var(--faint); padding-top: var(--g3); }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: var(--t-small); background: none; cursor: pointer; color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); color: var(--strong); }
+.card { border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; padding: var(--g3) 0 0; display: grid; gap: var(--g2); }  /* (a page part is a headed group with a divider, not a box: pick 3) */
+.card > .h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.card > .h b { font-size: 15px; font-weight: 600; color: var(--strong); }
+.card > .h span { color: var(--muted); font-size: var(--t-meta); }
+.hday { font-size: var(--t-small); font-weight: 600; color: var(--faint); padding-top: var(--g3); }
+.hrow { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line-soft); font-size: var(--t-meta); }
+.hrow span:first-child { color: var(--faint); font-variant-numeric: tabular-nums; }
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.6); z-index: 8; display: grid; place-items: center; padding: 30px; }
+.mwin { width: min(1100px, 100%); height: min(640px, 100%); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+.mwin .mh { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: var(--t-meta); color: var(--muted); }
+.mwin .mh b { color: var(--strong); font-size: var(--t-body); }
+.mwin .mh .sp { flex: 1; }
+.mwin .mb { display: grid; grid-template-columns: minmax(0, 1fr) 260px; min-height: 0; }
+.mwin .frame { background: repeating-linear-gradient(135deg, #191b1e 0 10px, #1c1f23 10px 20px); display: grid; place-items: center; color: var(--faint); font-size: 13px; text-align: center; padding: 20px; }
+.mwin .rail { border-left: 1px solid var(--line); padding: 12px; display: grid; gap: 10px; align-content: start; overflow: auto; font-size: var(--t-meta); }
+.mwin .mf { border-top: 1px solid var(--line); padding: 10px 14px; display: grid; gap: 8px; background: var(--chrome); }
+.appbox { position: relative; }
+.rid { font: 500 12px/1 var(--sans); color: var(--faint); vertical-align: 0.25em; margin-right: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }  /* (the one ID style) */
+.info { position: relative; display: inline-block; }
+.info > button { border: 1px solid var(--line); background: none; border-radius: 50%; width: 22px; height: 22px; color: var(--muted); cursor: pointer; font-size: 12px; vertical-align: 0.2em; }
+.info .pop { position: absolute; left: 0; top: 28px; z-index: 6; width: 280px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; font-size: var(--t-meta); font-weight: 400; color: var(--muted); box-shadow: 0 14px 30px rgba(0,0,0,.5); }
+.info .pop { width: 340px; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 20px; margin: 0; font-size: var(--t-body); font-weight: 400; }  /* (Facts, List: your picks 1A and 4A) */
+.facts dt { color: var(--muted); font-size: 13px; } .facts dd { margin: 0; color: var(--text); }
+.scopewrap { display: grid; grid-template-columns: minmax(0, 900px) minmax(260px, 1fr); gap: var(--g3) 28px; align-items: start; }  /* (no comment open on a line: the whole-scope conversation beside the scope, comment 2) */
+.scopewrap > div:first-child { display: grid; gap: var(--g4); min-width: 0; }
+.scopewrap > .side { border-left: 1px solid var(--line-soft); padding-left: 20px; display: grid; gap: var(--g2); }
+.scopewrap > .side > b { font-size: 15px; font-weight: 600; color: var(--strong); }
+@media (max-width: 1100px) { .scopewrap { grid-template-columns: minmax(0, 1fr); } .scopewrap > .side { border-left: 0; padding-left: 0; border-top: 1px solid var(--line-soft); padding-top: 12px; } }
+.ev details > summary { list-style: none; cursor: pointer; } .ev details > summary::-webkit-details-marker { display: none; }
+.ev details > summary::before { content: "▸ "; color: var(--faint); } .ev details[open] > summary::before { content: "▾ "; }  /* (the one fold marker: pick 4; a line opens to what it's about, comment 3) */
+.ev .q { color: var(--muted); } .ev details[open] .q { display: none; }
+.ev .more { margin: 6px 0 2px 14px; padding: 6px 10px; border-left: 2px solid var(--line); display: grid; gap: 6px; color: var(--text); white-space: pre-wrap; }
+.ev .more a { color: var(--link); } .ev .more .a { color: var(--muted); }
+.fin { display: inline-flex; gap: 6px; align-items: center; font-size: var(--t-meta); color: var(--muted); }
+.tl { display: grid; }
+.tl.b .ev { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 6px 0; position: relative; font-size: var(--t-meta); }
+.tl.b .ev::before { content: ""; position: absolute; left: 10px; top: 24px; bottom: -6px; width: 1px; background: var(--line); }
+.tl.b .ev:last-child::before { content: none; }
+.tl .ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--surface-3); color: var(--muted); }
+.tl .ic.you { background: var(--amber-soft); color: var(--amber); }
+.tl .ic.cl { background: var(--violet-soft); color: var(--violet); }
+.tl .when { color: var(--faint); font-size: var(--t-small); white-space: nowrap; }
+.tl.c .ev { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 6px 0; font-size: var(--t-meta); }
+.tl.c .say { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface); display: grid; gap: 2px; }
+.stages { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--t-meta); color: var(--muted); }
+.stg { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: var(--t-small); font-weight: 600; white-space: nowrap; background: var(--surface-3); color: var(--muted); }
+.stg.you { background: var(--amber-soft); color: var(--amber); }
+.stg.go { background: var(--blue-soft); color: var(--blue); }
+.stg.done { background: rgba(91,191,127,.14); color: var(--green); }
+.grip { color: var(--faint); cursor: grab; letter-spacing: -2px; }
+.prline { display: block; color: var(--muted); font-size: var(--t-meta); }
+.notes { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 12px 16px; font-size: 13px; color: var(--muted); }
+.notes h2 { margin: 0 0 6px; font-size: 14px; color: var(--strong); font-weight: 600; }
+.notes ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.notes b { color: var(--text); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); } .side { display: none; } .doc.margin .ln { grid-template-columns: minmax(0, 1fr); } .mwin .mb { grid-template-columns: minmax(0, 1fr); } .mwin .rail { display: none; } .page { padding-inline: 16px; } }
+</style>
+
+<div class="wrap">
+  <div class="ctl" role="group" aria-label="Mockup controls">
+    <h1>The Roadmap module · version 3</h1>
+    <span class="seg" data-ctl="view"><span>Page</span><button data-v="item">An item</button><button data-v="roadmap">Roadmap</button><button data-v="foryou">For you</button></span>
+    <span class="seg" data-ctl="item"><span>Item</span><button data-v="r14">R14 · waiting on you</button><button data-v="r19">R19 · being built</button></span>
+    <span class="seg" data-ctl="state"><span>Moment</span><button data-v="today">As it is today</button><button data-v="decision">A decision waits</button><button data-v="review">Your review open</button></span>
+    <p class="hint">Real data from askdnd.ai this afternoon. "A decision waits" and "Your review open" add example content, marked as such, to show those moments on R14. Version 3: drawn only from Workshop's design system (your Text and Facts picks and your 16 inventory picks), with your five comments from the local try folded in; what changed is listed under the page. Comment anywhere on it.</p>
+  </div>
+  <div class="appbox"><div class="app" id="app"></div></div>
+  <section class="notes" id="notes"></section>
+</div>
+
+<script>
+const D = {"r14": {"title": "The kit for your next project: askdnd's admin side, ready to reuse", "why": "Package askdnd's admin side so a new project has it on day one.\nThe pieces: Feedback, For you, checks and rounds, Claude's inbox and listening, questions and picks, View as, the Mac Mini's live runs\nThe Roadmap is one of them: it moved into askdnd on Nov 20\nHow: a mockup first for your picks, then each piece in its own folder and tables behind one small adapter\ndocs/toolkit.md: the steps to bring the kit into a new project", "scopes": [{"v": 1, "what": "Workshop, askdnd's admin side, packaged so your next project has it on day one: Feedback, For you, checks and rounds, the Roadmap, Development, Claude's inbox and listening, questions and picks, reviews, the claude.ai sweep.", "inside": ["A mockup first, for your picks: what a new project gets, how it plugs in, what it names (askdnd's words become each product's own, as the reviews' playbooks already are)", "Each piece in its own folder and tables behind one small adapter (today's app/fft/host.py, the one door to askdnd, grown into the adapter)", "Neutral words everywhere in Workshop, each product filling in its own (issue 263: game night is askdnd's word, not Workshop's)", "docs/toolkit.md: the steps to bring the kit into a new project, tried once on an empty project"], "not_now": ["Moving askdnd off Workshop: askdnd stays its first user and test bed"], "changed": "First scope, written ahead so the build can start on a reset day."}, {"v": 2, "what": "askdnd's whole admin side, Backstage's Global pages and Workshop, packaged so your next project has them on day one, each piece one it can turn on or leave off.", "inside": ["Workshop: Feedback, For you, checks and rounds, the Roadmap, Development, Claude's inbox and listening, questions and picks, reviews, Tidy up, the claude.ai sweep", "The rest of Global: askdnd history (version history), the design system page, backups and the restore drill, product areas and the taxonomy, usage and spending, feature use, documents, accounts and sign-in (who may do what), the scheduled jobs", "A mockup first, for your picks: what a new project gets, which pieces are on by default, how it plugs in, and what it names (each product's own words: issue 263)", "Each piece in its own folder and tables behind one small adapter (today's app/fft/host.py, the one door to askdnd, grown to cover the rest)", "docs/toolkit.md: the steps to bring the kit into a new project, tried once on an empty project"], "not_now": ["Moving askdnd off the kit: askdnd stays its first user and test bed"], "changed": "Broader, as you asked: all of Backstage's Global side (history, design system, backups, product areas, usage, feature use, documents, accounts, jobs), each piece optional."}, {"v": 3, "what": "askdnd's whole admin side, Backstage's Global pages, Workshop and what runs behind them, packaged so your next project has them on day one, each piece one it can turn on or leave off.", "inside": ["Workshop: Feedback, For you, checks and rounds, the Roadmap, Development, Handoffs, Claude's inbox and listening, questions and picks, reviews, Tidy up, the claude.ai sweep, lane rules and the Deploys switch with its game-night freeze", "Global pages: Overview, askdnd history (version history), the design system page, backups and the restore drill, product areas and the taxonomy, usage and spending, feature use, documents, accounts and sign-in (who may do what), the scheduled jobs", "Behind them: error reporting (Sentry, filed as issues), the email digest, push notifications, View as, Search, the tour and Help pages, the GitHub reporter, staging (its refresh and its label)", "The test kit: layout checks at every width, visual compare, the fire drill, mutation testing, refusal and reading checks, the end-of-turn gaps hook", "R52 folded in: the split from askdnd is how the kit is made, with neutral words everywhere, each product naming its own (issue 263)", "A mockup first for your picks (what's on by default, how it plugs in), each piece in its own folder behind one adapter (today's app/fft/host.py grown), and docs/toolkit.md tried once on an empty project"], "not_now": ["askdnd's own pages: Campaigns, Rule books, Tool corrections, Dice tuning, the D&D Beyond bridge, Sync", "Moving askdnd off the kit: askdnd stays its first user and test bed"], "changed": "Scanned for more, as you asked: Overview, error reporting, the email digest, pushes, View as, Search, tour and Help, Handoffs, the GitHub reporter, Deploys and its freeze, lane rules, staging and the test kit added; R52 folded in (your answer)."}, {"v": 4, "what": "askdnd's whole admin side, Backstage's Global pages, Workshop and what runs behind them, made one package your next project installs on day one, each piece one it can turn on or leave off; askdnd installs the same package, so there is one build.", "inside": ["Workshop: Feedback, For you, checks and rounds, the Roadmap, Development, Handoffs, Claude's inbox and listening, questions and picks, reviews, Tidy up, the claude.ai sweep, lane rules and the Deploys switch with its game-night freeze", "Global pages: Overview, askdnd history (version history), the design system page, backups and the restore drill, product areas and the taxonomy, usage and spending, feature use, documents, accounts and sign-in (who may do what), the scheduled jobs", "Behind them: error reporting (Sentry, filed as issues), the email digest, push notifications, View as, Search, the tour and Help pages, the GitHub reporter, staging (its refresh and its label)", "The test kit: layout checks at every width, visual compare, the fire drill, mutation testing, refusal and reading checks, the end-of-turn gaps hook", "One build: the kit is its own versioned package (R52 folded in: the split is how it's made); askdnd installs it as any project would, a fix lands in the kit once, and a check says when askdnd is behind the newest version", "A mockup first for your picks (what's on by default, how it plugs in, each product naming its own words: issue 263), then docs/toolkit.md tried once on an empty project"], "not_now": ["askdnd's own pages: Campaigns, Rule books, Tool corrections, Dice tuning, the D&D Beyond bridge, Sync"], "changed": "Your comment answered: askdnd stays on the kit by installing it as a package, one build kept in sync by construction; a question on where the kit lives."}, {"v": 5, "what": "askdnd's whole admin side made reusable in two parts: Workshop, hosted once at workshop-vibes.com for every project, and the in-app pieces, one package each project installs on day one, each piece one it can turn on or leave off. askdnd uses both exactly as a new project would, so there is one build.", "inside": ["Workshop at workshop-vibes.com (its own GitHub repository, Railway service and database): Feedback, For you, checks and rounds, the Roadmap, Development, Handoffs, Claude's inbox and listening, questions and picks, reviews, Tidy up, the claude.ai sweep, lane rules and the Deploys switch with its game-night freeze; one For you across every project, each project its own space", "The in-app package: Overview, version history, the design system page, backups and the restore drill, product areas and the taxonomy, usage and spending, feature use, documents, accounts and sign-in (who may do what), the scheduled jobs, error reporting (Sentry, filed to Workshop as issues), the email digest, push notifications, View as, Search, the tour and Help pages, the GitHub reporter, stagin", "How they talk: each project sends Workshop its notes, pull requests and deploys with a key of its own (as the extension and Found, Fixed, Tried's key do today); Workshop's address is one setting, so a new name later is a change in one place", "The test kit: layout checks at every width, visual compare, the fire drill, mutation testing, refusal and reading checks, the end-of-turn gaps hook", "One build: the package is versioned, askdnd installs it as any project would, a fix lands once, and a check says when askdnd is behind the newest version; askdnd's Workshop data moves to workshop-vibes.com once, with nothing lost", "Your steps when we get there, with links: buy workshop-vibes.com (Cloudflare), and OK the new Railway service", "A mockup first for your picks (what's on by default, how a project connects, each product naming its own words: issue 263), then docs/toolkit.md tried once on an empty project"], "not_now": ["askdnd's own pages: Campaigns, Rule books, Tool corrections, Dice tuning, the D&D Beyond bridge, Sync"], "changed": "Answered where it lives: Workshop hosted at workshop-vibes.com, the in-app pieces as a package; how projects connect; your setup steps; the cost"}, {"v": 6, "what": "Workshop becomes its own product, designed as if it had always been separate: its own app, repository, database and service at workshop-vibes.com, with askdnd its first project. askdnd keeps only its own pages and the small package of pieces that must live inside each app.", "inside": ["Workshop's own repository, Railway service and database at workshop-vibes.com: Feedback, For you, checks and rounds, the Roadmap (with item 55's design), Development, Handoffs, Claude's inbox and listening, questions and decisions, reviews, Tidy up, the claude.ai sweep, lane rules and Deploys", "Built by project from day one: every record belongs to a project, so a second project is a new entry, never a migration; who may see and change what is set per project and per person", "askdnd is a client only: its notes, pull requests, deploys and checks reach Workshop through Workshop's API with askdnd's own key; askdnd shares no tables or code with it and keeps no copy of Workshop's data", "The in-app package (what must run inside each app: sign-in and who may do what, View as, backups and the restore drill, the design system page, version history, Search, Help and the tour, error reporting, push notifications): one versioned package, askdnd installs it as any project would, with a check that it's on the newest", "The move: askdnd's Workshop history (issues, notes, checks, the Roadmap, decisions, reviews) copied to Workshop once, compared count by count, then removed from askdnd; nothing lost", "An architecture page first, for you to read before building: the two products, what lives where, and how they talk", "Your setup steps when we get there, with links: buy workshop-vibes.com (Cloudflare) and OK the new Railway service and database", "Neutral words in Workshop (issue 263): each project names its own things (askdnd says game night)"], "not_now": ["askdnd's own pages: Campaigns, Rule books, Tool corrections, Dice tuning, the D&D Beyond bridge, Sync", "A second project itself: Workshop is ready for one, but bringing it in is its own item"], "changed": "Your pick: option 2, a hub now, built as if separate from the start (your words, Dec 1): Workshop its own product and database, askdnd only a client through its API, records by project from day one, the move checked count by count, and an architecture page first"}], "adds": [{"words": "I think we need to think a little more broad with the functionality. We need to think of history, design system, backups, product areas, usage, feature use, documents, accounts, etc.\r\n\r\nAnything that would allow workshop to make the next askdnd style project.", "where": "askdnd", "on": "", "line": "", "v": 1, "answer": "in", "answer_words": "Agreed: the kit is all of Backstage's Global side, not only Workshop. v2 adds askdnd history (version history), the design system, backups (and the restore drill), product areas and the taxonomy, usage and spending, feature use, documents, accounts and sign-in (who may do what), and the scheduled jobs; each piece in its own folder behind the one adapter, so a new project turns on the ones it needs.", "at": "2026-11-30"}, {"words": "Yes: one item, one build; the split is how the kit is made, and doing them apart would move every file twice", "where": "askdnd", "on": "q:0", "line": "Fold R52 (separate askdnd from Workshop) into this item, since the split is most of the work?", "v": 2, "answer": "in", "answer_words": "Folded: R52's split is now part of this build (its notes, including issue 263's neutral words, come with it). R52 can go to Not doing as merged here; that move is yours on the Roadmap.", "at": "2026-11-30"}, {"words": "Can you scan for anything else that should be included?", "where": "askdnd", "on": "", "line": "", "v": 2, "answer": "in", "answer_words": "Scanned Backstage's menu and what runs behind it. Added in v3: Overview (where everything stands), error reporting (Sentry, filed as issues each day), the email digest, push notifications, View as, Search, the tour and Help pages, Handoffs, the GitHub reporter and the Deploys switch with its game-night freeze, lane rules, staging (its refresh and label), and the test kit (layout and visual compare, the fire drill, mutation testing, refusals and reading checks). Left out as askdnd's own: Campaigns, Rule books, Tool corrections, Dice tuning, the D&D Beyond bridge and Sync.", "at": "2026-11-30"}, {"words": "I believe we should consider moving it off the kit unless we can keep the two builds in sync", "where": "askdnd", "on": "not:1", "line": "Moving askdnd off the kit: askdnd stays its first user and test bed", "v": 3, "answer": "in", "answer_words": "Go differently: keep askdnd on the kit, but make the kit its own package that askdnd installs exactly as a new project would. Then there is one build, never two to keep in sync: a fix goes into the kit, and askdnd (and every later project) takes it by updating the kit's version, with a check that askdnd runs the newest. Moving askdnd off would leave two copies drifting apart.", "at": "2026-11-30"}, {"words": "See my comments", "where": "askdnd", "on": "", "line": "", "v": 3, "answer": "in", "answer_words": "Answered on your comment: v4 makes the kit its own package askdnd installs, so the two builds can't drift.", "at": "2026-11-30"}, {"words": "Lets talk about R14 here:\n\n<pasted_content id=\"617a\">\nWhere should the kit live: its own GitHub repository, or a folder in askdnd's repository published as a package?\nYour answer\nI was planning on a new domain workshop-vibes.com which will likely change in the future. I am not sure what the additional cost of that will be\n<\/pasted_content id=\"617a\">", "where": "chat", "on": "", "line": "", "v": null, "answer": "in", "answer_words": "Go differently: both, split by what each piece is. Workshop (Feedback, For you, the Roadmap, Development, checks, Claude's inbox, reviews) runs once at workshop-vibes.com and serves every project, so you have one For you across all of them. The pieces that must sit inside each app (View as, accounts and sign-in, backups, Search, the design system, version history, Help and the tour, error reporting) are a package each project installs. Cost: the domain is about $10-15 a year (Cloudflare sells at cost); Workshop's Railway service and its own database about $5-15 a month on your plan. Changing the name later is cheap: the address is one setting, and the old one can redirect.", "at": "2026-11-30"}, {"words": "If we do option #1, could we later build a central hub for all places which is it installed?", "where": "chat", "on": "", "line": "", "v": null, "answer": "in", "answer_words": "Yes. With the package built so each install has a project name and a key from day one, a hub later (Workshop hosted at workshop-vibes.com) only turns on the reporting and moves each project's Feedback, Roadmap and checks into it once. The in-app pieces stay in the package either way. So the package now and a hub later reaches v5 in two steps, with no hosting or domain cost until you have more than one project to see together. Answer v5's question with 'Package now, hub later' and I'll write the scope that way.", "at": "2026-11-30"}, {"words": "Let's draw an artifact for the 3 options: initial install, hub, and install now, with the option for hub later. We should list the pros and cons of the approach.", "where": "chat", "on": "", "line": "", "v": null, "answer": "in", "answer_words": "Drawn: Kit or Hub (docs/mockups/kit-hub/), the three options with pros, cons and cost, my pick 3 (install now, hub later); its question is in For you.", "at": "2026-11-30"}, {"words": "Can the pushing of the updated package be managed from a central place? Where would I be further developing workshop?", "where": "chat", "on": "", "line": "", "v": null, "answer": "in", "answer_words": "Yes: the kit's own GitHub repository is the central place in every option. A release there opens an 'update the kit' pull request in every app that uses it (the list of apps kept in the kit repo); each merges by its own tests and rules (Paused holds it), and each app reports its kit version so one list shows who's behind. With a hub the same release also deploys the hub. Workshop is developed in the kit repo, with its own tests and a sample app; a change is tried in askdnd locally by pointing it at the unreleased kit, then released. Its planning stays in Workshop as a project beside askdnd. Goes into the next scope version.", "at": "2026-11-30"}, {"words": "withdraw Q57 so only Q66 is left", "where": "chat", "on": "", "line": "", "v": null, "answer": "in", "answer_words": "Done: Q57 withdrawn; Q66 under R14's Needs you is the one decision on where the kit's Workshop lives.", "at": "2026-12-01"}, {"words": "Regarding R14, let's continue to discuss it. I am still struggling with the decision. I am leaning toward option 2 since I think the next project will be soon. I want the break to be clean, the architecture and data storage to be scalable. This feels like a large change, and splits are messy. I don't want either end product (workshop or askdnd) to be messy. I do not want to take any shortcuts because we are splitting. I would like the output to be the same as if we designed it from the ground up to be separate.", "where": "chat", "on": "", "line": "", "v": null, "answer": "question", "answer_words": "Go with option 2 (hub now), built as if separate from the start: Workshop its own app, repository, database and Railway service, with no shared tables or imports; askdnd and each later project reach it only through its API with a key of their own; askdnd's Workshop data moved over once and checked; askdnd left with only its own pages and the small in-app package. If you agree, I'll write scope v6 that way, with a short architecture page for you to read first.", "at": "2026-12-01"}, {"words": "Yes, write v6. I have answered Q66. Are you still waiting on starting piece 2? We should fully finish roadmap before starting on something else.", "where": "chat", "on": "", "line": "", "v": null, "answer": "in", "answer_words": "Scope v6 written: a hub now, built as if separate from the start. Your answer to Q66 didn't reach askdnd (it still showed open, with no error); v6 settles that question, so it's closed. The architecture page comes once item 55 is finished, before you OK v6.", "at": "2026-12-01"}], "decisions": [{"text": "Split it this way: Workshop hosted at workshop-vibes.com for every project, and the in-app pieces as a package each project installs?", "choices": [{"label": "Yes: one Workshop means one For you across every project, and the in-app pieces can't run anywhere but inside each app. About $10-15 a year for the domain and $5-15 a month for Workshop's service and database.", "detail": ""}], "mine": 0, "answered": true, "answer": "Yes: one Workshop means one For you across every project, and the in-app pieces can't run anywhere but inside each app. About $10-15 a year for the domain and $5-15 a month for Workshop's service and database."}], "history": [{"at": "Nov 30 12:50 PM", "words": "Roadmap item 14: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 30 12:50 PM", "words": "Roadmap item 14: Brett added to it (said in chat)", "kind": "item_addition"}, {"at": "Nov 30 12:17 PM", "words": "Roadmap item 14: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 30 12:16 PM", "words": "Roadmap item 14: Brett added to it (said in chat)", "kind": "item_addition"}, {"at": "Nov 30 12:10 PM", "words": "Roadmap item 14: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 30 12:10 PM", "words": "Roadmap item 14: Brett added to it (said in chat)", "kind": "item_addition"}, {"at": "Nov 30 11:56 AM", "words": "Roadmap item 14: Claude wrote scope version 5", "kind": "item_scope"}, {"at": "Nov 30 11:56 AM", "words": "Roadmap item 14: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 30 11:21 AM", "words": "Roadmap item 14: Brett added to it (said in chat)", "kind": "item_addition"}, {"at": "Nov 30 11:20 AM", "words": "Roadmap item 14: Claude wrote scope version 4", "kind": "item_scope"}, {"at": "Nov 30 11:20 AM", "words": "Roadmap item 14: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 30 11:20 AM", "words": "Roadmap item 14: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 30 11:19 AM", "words": "Roadmap item 14: Brett asked for changes to scope version 3", "kind": "item_changes"}, {"at": "Nov 30 11:19 AM", "words": "Roadmap item 14: Brett's 1 comment on its scope", "kind": "item_comments"}, {"at": "Nov 30 11:19 AM", "words": "Roadmap item 14: Brett added to it", "kind": "item_addition"}, {"at": "Nov 30 11:17 AM", "words": "Roadmap item 14: Claude wrote scope version 3", "kind": "item_scope"}, {"at": "Nov 30 11:17 AM", "words": "Roadmap item 14: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 30 11:17 AM", "words": "Roadmap item 14: Brett asked for changes to scope version 2", "kind": "item_changes"}, {"at": "Nov 30 11:17 AM", "words": "Roadmap item 14: Brett's 1 comment on its scope", "kind": "item_comments"}, {"at": "Nov 30 11:17 AM", "words": "Roadmap item 14: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 30 11:17 AM", "words": "Roadmap item 14: Brett added to it", "kind": "item_addition"}, {"at": "Nov 30 11:14 AM", "words": "Roadmap item 14: Claude wrote scope version 2", "kind": "item_scope"}, {"at": "Nov 30 11:14 AM", "words": "Roadmap item 14: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 30 11:14 AM", "words": "Roadmap item 14: Brett asked for changes to scope version 1", "kind": "item_changes"}, {"at": "Nov 30 11:14 AM", "words": "Roadmap item 14: Brett's 1 comment on its scope", "kind": "item_comments"}, {"at": "Nov 30 11:00 AM", "words": "Roadmap item 14: Claude wrote scope version 1", "kind": "item_scope"}, {"at": "Nov 21 8:35 AM", "words": "Roadmap item 14: Its why changed", "kind": "item_set"}, {"at": "Nov 20 2:21 PM", "words": "Roadmap item 14: Its why, size, status changed", "kind": "item_set"}, {"at": "Nov 20 2:21 PM", "words": "Roadmap item 14: Added to the Roadmap", "kind": "item_new"}]}, "r19": {"title": "The next bridge update: choices made on D&D Beyond, Aid, giving an item, and fights in order", "why": "One update of the askdnd bridge for everything that needs it, so the Chrome Web Store reviews it once and the table installs it once.\nBuilt: Wild Shape forms, cantrips, learned spells and a Wizard's spellbook, as Change spells and Change forms (Nov 16)\nIn it: weapon masteries after a Long Rest, Aid's maximum hit points (was item 23), giving a homebrew item to a character (from item 16), fight reports in order (issue 75), and the faster bridge (was item 30)\nFirst, on a test seat: record what D&D Beyond's sheet sends for each, as for preparing spells", "steps": [{"id": 100, "whose": "claude", "text": "Record on a test seat what D&D Beyond's sheet sends: a weapon mastery change, maximum hit points, an item given to a character", "done": true}, {"id": 101, "whose": "claude", "text": "Weapon masteries changed after a Long Rest (Big C's Paladin, Trah's Fighter)", "done": true}, {"id": 102, "whose": "claude", "text": "Aid: raise maximum hit points from askdnd (was item 23); a wizard copying a found spell is the same kind of work", "done": false}, {"id": 103, "whose": "claude", "text": "Give a homebrew item to a character (item 16's last step)", "done": false}, {"id": 104, "whose": "claude", "text": "Fight reports in order: a number on each report from the extension (issue 75)", "done": true}, {"id": 105, "whose": "claude", "text": "A faster bridge: clear the ↻ mark on D&D Beyond's own answer (was item 30); its cost, a mark that can come back as ! a few seconds later, is yours to decide", "done": false}, {"id": 106, "whose": "brett", "text": "Your OK on the new extension, then one Chrome Web Store update", "done": false}, {"id": 149, "whose": "claude", "text": "Once the Web Store has 0.13.0: take off the bridge-version gate on Change a mastery (data-needs-bridge, app.css), so phones reaching the sheet through the DM see it too", "done": true}, {"id": 150, "whose": "claude", "text": "Once Google approves 0.14.0: check the table's bridges updated, try Change a mastery on a seat, take off its gate", "done": false}], "scopes": [{"v": 1, "what": "One update of the askdnd bridge with everything waiting on it, so the Chrome Web Store reviews it once and the table installs it once. First I record on a test seat what D&D Beyond's sheet sends for each change, then build each piece, then you try the new extension and send it to the store.", "inside": ["Weapon masteries: changing a weapon mastery after a Long Rest, from askdnd (Big C's Paladin, Trah's Fighter)", "Aid: raising maximum hit points from askdnd (was item 23); a wizard copying a found spell into the spellbook is the same kind of change and comes with it", "Giving a homebrew item to a character from DM Tools (item 16's last step)", "Fight reports in order: each report from the extension carries a number, so two sent together (a quick double Next turn, End Combat right behind a turn) can't land out of order (issue 75)", "A faster bridge: the ↻ mark on a change clears as soon as D&D Beyond's own answer says it's saved, instead of after askdnd's next read (was item 30)", "Each piece tried on the real D&D Beyond with the test seats on the Mac Mini, and a run of the live test before it goes to you"], "not_now": ["Anything that needs D&D Beyond's VTT beyond its fight reports", "New Wild Shape or spell changes: built Nov 16"], "changed": "First scope, from the item's In it list and its steps"}], "history": [{"at": "Nov 30 2:55 PM", "words": "Roadmap item 19: A step done", "kind": "item_step_done"}, {"at": "Nov 30 2:55 PM", "words": "Roadmap item 19: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 30 2:53 PM", "words": "Roadmap item 19: Brett added to it (said in chat)", "kind": "item_addition"}, {"at": "Nov 30 2:24 PM", "words": "Roadmap item 19: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 30 2:24 PM", "words": "Roadmap item 19: Brett added to it (said in chat)", "kind": "item_addition"}, {"at": "Nov 30 2:20 PM", "words": "Roadmap item 19: A step added", "kind": "item_step"}, {"at": "Nov 30 2:20 PM", "words": "Roadmap item 19: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 30 2:20 PM", "words": "Roadmap item 19: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 30 2:20 PM", "words": "Roadmap item 19: Brett added to it (said in chat)", "kind": "item_addition"}, {"at": "Nov 30 2:17 PM", "words": "Roadmap item 19: Brett added to it (said in chat)", "kind": "item_addition"}, {"at": "Nov 30 12:33 PM", "words": "Roadmap item 19: A step added", "kind": "item_step"}, {"at": "Nov 30 12:30 PM", "words": "Roadmap item 19: A step done", "kind": "item_step_done"}, {"at": "Nov 30 12:09 PM", "words": "Roadmap item 19: A step done", "kind": "item_step_done"}, {"at": "Nov 30 12:01 PM", "words": "Roadmap item 19: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 29 7:12 PM", "words": "Roadmap item 19: A step done", "kind": "item_step_done"}, {"at": "Nov 29 7:09 PM", "words": "Roadmap item 19: Brett added to it (said in chat)", "kind": "item_addition"}, {"at": "Nov 29 3:36 PM", "words": "Roadmap item 19: Claude answered an addition: in scope", "kind": "item_answered"}, {"at": "Nov 29 3:36 PM", "words": "Roadmap item 19: Moved to Now", "kind": "item_moved"}, {"at": "Nov 29 3:35 PM", "words": "Roadmap item 19: Brett: scope version 1 looks right", "kind": "item_agreed"}, {"at": "Nov 29 3:35 PM", "words": "Roadmap item 19: Brett's 1 comment on its scope (answers to 1 question)", "kind": "item_comments"}, {"at": "Nov 27 1:58 PM", "words": "Roadmap item 19: Claude wrote scope version 1", "kind": "item_scope"}, {"at": "Nov 25 10:18 PM", "words": "Roadmap item 19: A step added for Brett", "kind": "item_step"}, {"at": "Nov 25 10:18 PM", "words": "Roadmap item 19: A step added", "kind": "item_step"}, {"at": "Nov 25 10:18 PM", "words": "Roadmap item 19: A step added", "kind": "item_step"}, {"at": "Nov 25 10:18 PM", "words": "Roadmap item 19: A step added", "kind": "item_step"}, {"at": "Nov 25 10:18 PM", "words": "Roadmap item 19: A step added", "kind": "item_step"}, {"at": "Nov 25 10:18 PM", "words": "Roadmap item 19: A step added", "kind": "item_step"}, {"at": "Nov 25 10:18 PM", "words": "Roadmap item 19: A step added", "kind": "item_step"}, {"at": "Nov 25 10:18 PM", "words": "Roadmap item 19: Its title, why, size changed", "kind": "item_set"}, {"at": "Nov 21 8:35 AM", "words": "Roadmap item 19: Its why changed", "kind": "item_set"}, {"at": "Nov 20 2:21 PM", "words": "Roadmap item 19: Its why, size, status changed", "kind": "item_set"}, {"at": "Nov 20 2:21 PM", "words": "Roadmap item 19: Added to the Roadmap", "kind": "item_new"}]}, "roadmap": [{"id": 50, "title": "Comments from claude.ai reach askdnd without fail", "section": "now", "stage": "agreed", "next": {"whose": "", "step": ""}, "unanswered": 4}, {"id": 10, "title": "The new flow: building it in slices", "section": "now", "stage": "agreed", "next": {"whose": "brett", "step": "Slice 6: staging rounds for Careful changes. To be discussed with you before it's scoped or built"}, "unanswered": 0}, {"id": 19, "title": "The next bridge update: choices made on D&D Beyond, Aid, giving an item, and fights in order", "section": "now", "stage": "building", "next": {"whose": "claude", "step": "Aid: raise maximum hit points from askdnd (was item 23); a wizard copying a found spell is the same kind of work"}, "unanswered": 0}, {"id": 55, "title": "A Roadmap item's page: clearer layout, comments you can send or hold", "section": "now", "stage": "building", "next": {"whose": "claude", "step": "Piece 2: the review: Send now or Start a review, drafts, the review bar"}, "unanswered": 5}, {"id": 3, "title": "String Audit: less help text, shorter words, one way to hide what isn't needed", "section": "next", "stage": "idea", "next": {"whose": "claude", "step": "Scope it"}, "unanswered": 0}, {"id": 16, "title": "Homebrew items: an easier builder, then the other kinds", "section": "next", "stage": "idea", "next": {"whose": "claude", "step": "Scope it"}, "unanswered": 0}, {"id": 14, "title": "The kit for your next project: askdnd's admin side, ready to reuse", "section": "next", "stage": "scoping", "next": {"whose": "brett", "step": "OK its scope (version 6)"}, "unanswered": 0}, {"id": 15, "title": "The roll card: what's left", "section": "next", "stage": "idea", "next": {"whose": "claude", "step": "Scope it"}, "unanswered": 0}, {"id": 18, "title": "Action windows: the Use window drawn from data", "section": "next", "stage": "agreed", "next": {"whose": "claude", "step": "A plan per feature from data, and a coverage check like the rolls' over every class and subclass"}, "unanswered": 0}, {"id": 20, "title": "Review two-class characters, end to end", "section": "next", "stage": "idea", "next": {"whose": "claude", "step": "Scope it"}, "unanswered": 0}, {"id": 22, "title": "The outside review's other findings", "section": "next", "stage": "idea", "next": {"whose": "claude", "step": "Scope it"}, "unanswered": 0}, {"id": 24, "title": "Prepare for your turn: what the table says", "section": "next", "stage": "idea", "next": {"whose": "claude", "step": "Scope it"}, "unanswered": 0}, {"id": 48, "title": "askdnd's table: what's left", "section": "next", "stage": "idea", "next": {"whose": "claude", "step": "Scope it"}, "unanswered": 0}, {"id": 54, "title": "Retire beta.askdnd.ai: everything on askdnd.ai", "section": "next", "stage": "agreed", "next": {"whose": "claude", "step": "The Mac Mini's live test, iPhone check and after-deploy check point at askdnd.ai, copied to the Mini, Part 1 run there"}, "unanswered": 7}, {"id": 21, "title": "Compare, as on a retail site", "section": "later", "stage": "idea", "next": {"whose": "claude", "step": "Scope it"}, "unanswered": 0}, {"id": 33, "title": "Retire Railway's old \"dev\" environment", "section": "later", "stage": "idea", "next": {"whose": "claude", "step": "Scope it"}, "unanswered": 0}, {"id": 52, "title": "Separate askdnd from Workshop", "section": "later", "stage": "idea", "next": {"whose": "claude", "step": "Scope it"}, "unanswered": 0}, {"id": 56, "title": "A review session for feedback: collect notes as you go, send them together", "section": "later", "stage": "idea", "next": {"whose": "claude", "step": "Scope it"}, "unanswered": 1}], "foryou": [{"title": "Decide", "rows": [{"key": "q57", "title": "Roadmap item 14: where the kit's Workshop lives.", "kind": "decision", "sub": "A decision: look, then one verdict"}]}, {"title": "From the Roadmap", "rows": [{"key": "r10", "title": "The new flow: building it in slices", "kind": "roadmap", "sub": "Slice 6: staging rounds for Careful changes. To be discussed with you before it's scoped or built"}, {"key": "r19", "title": "The next bridge update: choices made on D&D Beyond, Aid, giving an item, and fights in order", "kind": "roadmap", "sub": "Aid: raise maximum hit points from askdnd (was item 23); a wizard copying a found spell is the same kind of work"}, {"key": "r14", "title": "The kit for your next project: askdnd's admin side, ready to reuse", "kind": "scope", "sub": "1 decision · OK scope v5"}, {"key": "r15", "title": "The roll card: what's left", "kind": "roadmap", "sub": "Audit the roll card"}, {"key": "r48", "title": "askdnd's table: what's left", "kind": "roadmap", "sub": "Your second look at the table on askdnd.ai (was item 17): add a place and its map (Map ▾), Place the party, then try the ruler, Terrain ▾, Fog ▾ and the keys (? lists them)"}]}, {"title": "Getting around", "rows": [{"key": "c186", "title": "Your picture's menu shows the name Accounts gives you", "kind": "check", "sub": "Now: It shows your name as askdnd has it, the same as Accounts"}]}, {"title": "Campaign and story", "rows": [{"key": "c128", "title": "Drafting a session still starts after game night", "kind": "check", "sub": "Now: It takes only the sessions of the campaign you're in, so drafting your own works as before"}]}]};
+const st = { pick: null, fin: false, tl: "b", info: false, view: "item", item: "r14", state: "today", text: "a", space: "c", tab: "scope", ver: null, panel: false, modal: null, resolved: false, waiting: false, hist: "" };
+try { Object.assign(st, JSON.parse(localStorage.getItem("rm-mock") || "{}"), { panel: false, modal: null }); } catch (e) {}
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const cut = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s\S*$/, "") + "…" : s; };
+const quiet = `<div class="quiet"><span class="live"><i></i>Claude is listening</span><span>Deploys: when tests pass</span><span>Usage: fine</span><a href="#">5 in Claude's hands</a></div>`;
+const side = on => `<nav class="side" aria-label="Backstage"><span class="h">Workshop</span><a class="${on === "foryou" ? "on" : ""}" data-go="foryou">For you <i>5</i></a><a>Feedback</a><a class="${on === "roadmap" || on === "item" ? "on" : ""}" data-go="roadmap">Roadmap</a><a>Development</a><span class="h">General</span><a>Overview</a><a>Documents</a><a>Usage</a><a>Feature use</a></nav>`;
+const MOCKS = [
+  { id: "kit", title: "The Kit and the Hub", v: 2, picks: "Your pick: the hub, built as if separate", comments: 4, q: true },
+  { id: "phone", title: "Workshop on a Phone", v: 1, picks: "Your picks saved Nov 27", comments: 2 },
+  { id: "name", title: "Naming the tool behind Our Work", v: 1, picks: "Picked: Workshop", comments: 0 },
+];
+
+function itemPage() {
+  const it = st.item === "r14" ? D.r14 : D.r19, r14 = st.item === "r14";
+  const scopes = it.scopes, latest = scopes[scopes.length - 1], shownV = st.ver && scopes.some(s => s.v === st.ver) ? st.ver : latest.v;
+  const shown = scopes.find(s => s.v === shownV), isLatest = shownV === latest.v;
+  const waits = r14, review = r14 && st.state === "review", decision = r14 && st.state === "decision";
+  const tabs = [["scope", "Scope"], ["mockups", "Mockups", r14 ? 3 : 0], ["evidence", "Evidence"], ["build", "Build", r14 ? 0 : it.steps.filter(s => !s.done).length], ["activity", "Activity", it.history.length]];
+  if (!tabs.some(t => t[0] === st.tab)) st.tab = "scope";
+  const pill = r14 ? `<span class="pill you">Yours · OK scope v${latest.v}</span>` : `<span class="pill cl">Claude's · building</span>`;
+  const drafts = review ? 3 : 0;
+  let h = quiet;
+  h += `<div class="crumbs"><a href="#" data-go="roadmap">Roadmap</a> ›</div>`;  // (a breadcrumb above the title on sub-pages: your inventory pick 1)
+  h += `<div class="title"><h2><span class="rid">R${r14 ? 14 : 19}</span>${esc(it.title)} <span class="info"><button data-act="info" aria-label="Details">i</button>${st.info ? `<span class="pop"><dl class="facts"><dt>Section</dt><dd>${r14 ? "Next" : "Now"}</dd><dt>Size</dt><dd>L</dd><dt>Stage</dt><dd><span class="pill ${r14 ? "you" : "cl"}">${r14 ? "Scope: your OK" : "Building"}</span></dd><dt>${r14 ? "Waiting on you since" : "Started"}</dt><dd>${r14 ? "Dec 1, 2:12 PM" : "Nov 28"}</dd><dt>Came from</dt><dd>${r14 ? "Your note in chat, Nov 30" : "The bridge's open issues"}</dd></dl></span>` : ""}</span></h2>${pill}
+    ${review ? `<span class="rv-wrap"><button class="btn rv" data-act="panel">Your review <span class="n">${drafts}</span></button>${st.panel ? reviewPanel(latest) : ""}</span>` : ""}
+    <button class="btn">New chat about R${r14 ? 14 : 19} ↗</button><button class="btn" aria-label="More">⋯</button></div>`;
+  h += `<p class="why">${esc(cut((it.why || "").split("\n")[0], 160))}</p>`;
+  if (waits) {
+    h += `<section class="needs" aria-label="Needs you"><b>Needs you</b>`;
+    if (decision) h += decisionBlock(true);
+    h += `<div class="ok"><b>OK scope version ${latest.v}</b><span>${review ? "Looks right or Needs changes, under Your review" : "read it below, then Scope looks right or Needs changes at its end"}</span></div></section>`;
+  }
+  h += `<div class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${st.tab === k}" data-tab="${k}">${l}${n ? `<span class="c">${n}</span>` : ""}</button>`).join("")}</div>`;
+  if (st.tab === "scope") h += scopeTab(it, shown, isLatest, scopes, review, r14);
+  if (st.tab === "mockups") h += r14 ? `<div class="list">${MOCKS.map(m => `<div class="lrow"><span><a href="#" data-modal="${m.id}"><b>${esc(m.title)}</b></a> <span class="s">· version ${m.v}${m.comments ? ` · ${m.comments} comment${m.comments > 1 ? "s" : ""}` : ""}</span><br><span class="s">${esc(m.picks)}</span></span><button class="btn" data-modal="${m.id}">Open</button></div>`).join("")}</div>`
+    : `<p class="s" style="color:var(--muted)">No mockups for it.</p>`;
+  if (st.tab === "evidence") h += r14 ? `<div class="card"><div class="h"><b>The case for building it</b><span>to decide whether, and when</span></div><div class="list">
+      <div class="lrow"><span>Asked for by<br><span class="s">your notes in chat, Nov 30 and Dec 1</span></span><b>2 notes</b></div>
+      <div class="lrow"><span>Open issues it would settle<br><span class="s">Workshop's words in askdnd (issue 263)</span></span><b>1</b></div>
+      <div class="lrow"><span>How much the table uses what it touches<br><span class="s">Backstage is admins only: no table use</span></span><b>—</b></div>
+      <div class="lrow"><span>Likely Claude's time<br><span class="s">from 4 shipped items of size L</span></span><b>about 6% of a week</b></div></div></div>`
+    : `<div class="card"><div class="h"><b>While it's built</b><span>after launch: how it performs</span></div><div class="list">
+      <div class="lrow"><span>Claude's time so far</span><b>about 3% of a week</b></div>
+      <div class="lrow"><span>Bugs and feedback on what it touches<br><span class="s">open issues and notes from the table on the bridge</span></span><b>2 open · 5 notes</b></div>
+      <div class="lrow"><span>The table's use, 4 weeks<br><span class="s">Sheets from D&amp;D Beyond, Rolls into the Game Log</span></span><b>—</b></div></div></div>`;
+  if (st.tab === "build") h += buildTab(it, r14);
+  if (st.tab === "activity") h += activityTab(it, r14);
+  return h;
+}
+
+function decisionBlock(inNeeds) {
+  const d = D.r14.decisions[0] || { text: "Where does the kit's Workshop live?", choices: [{ label: "Its own product at workshop-vibes.com" }], mine: 0 };
+  return `<div class="dec"><span class="q">${esc(d.text)} <span style="font-weight:400;color:var(--faint);font-size:var(--t-small)">· example: how a decision with its mockup waits</span></span>
+    <div class="mcard"><span class="thumb"></span><div><b>The Kit and the Hub</b><span>version 2 · 4 comments</span></div><button class="btn" data-modal="kit">Open mockup</button></div>
+    <div class="opts" role="radiogroup">${(d.choices || []).map((c, i) => `<button class="opt" role="radio" data-pick="${i}" aria-pressed="${st.pick === i}"><b>${esc(cut(c.label, 140))}</b>${d.mine === i ? `<small class="mine">Claude suggests</small>` : ""}</button>`).join("")}<button class="opt" role="radio" data-pick="else" aria-pressed="${st.pick === "else"}"><b>Something else…</b><small>In your words</small></button></div>
+    ${st.pick === "else" ? `<div class="box" style="max-width:760px">Your answer, in your words</div>` : ""}
+    ${st.pick != null ? `<div class="row"><button class="btn go">${st.state === "review" ? "Add to review" : "Start a review"}</button><button class="btn">Send now</button><button class="btn link" data-pick-clear>Cancel</button></div>` : ""}</div>`;
+}
+
+function reviewPanel(latest) {
+  return `<div class="panel" role="dialog" aria-label="Your review"><b>Your review of R14</b><span class="note">3 drafts: 2 comments and 1 answer · only you see them until you send</span>
+    <div class="box">A comment on the whole scope (optional)</div>
+    <div class="row"><button class="btn go">Looks right, with my comments</button><button class="btn">Needs changes</button><button class="btn">Send 3</button></div>
+    <button class="btn link" style="justify-self:start">Discard</button></div>`;
+}
+
+function scopeTab(it, shown, isLatest, scopes, review, r14) {
+  const earlier = r14 ? D.r14.adds.filter(a => a.where === "askdnd" && a.v && a.v < shown.v) : [];
+  const margin = review;
+  const DRAFTS = { "in:1": [{ w: "Does a project ever move to another workspace, or is that never?", draft: true }],
+                   "in:5": [{ w: "Read the architecture page with me before any of this starts.", draft: true },
+                            { w: "Will the move keep every issue's history?", by: "you, 2:40 PM", a: "<b>In scope:</b> the move copies issues, notes, checks and decisions whole, then compares counts before anything is removed." }] };
+  let h = `<div class="vbar"><span class="vers">${scopes.map(s => `<button data-ver="${s.v}" aria-pressed="${s.v === shown.v}">v${s.v}</button>`).join("")}</span>
+    ${isLatest ? (shown.changed ? `<span>What changed in v${shown.v}: ${esc(cut(shown.changed, 220))}</span>` : "") : `<span>An earlier version: comments go on v${scopes[scopes.length - 1].v}</span>`}</div>`;
+  const lines = [["what", "What it is", [shown.what]], ["in", "In scope", shown.inside || []], ["not", "Not now", shown.not_now || []]];
+  h += `<div class="doc${margin ? " margin" : ""}">`;
+  for (const [k, label, xs] of lines) {
+    if (!xs.length) continue;
+    h += `<section class="sec ${k === "what" ? "what" : ""}"><h3>${label}</h3>`;
+    xs.forEach((x, i) => {
+      const key = k === "what" ? "what" : `${k}:${i}`, cms = margin && isLatest ? (DRAFTS[key] || []) : [];
+      h += `<div class="ln"><span class="t">${esc(x)}${isLatest && r14 ? `<span class="cb">Comment</span>` : ""}</span>${margin ? `<div class="side-c">${cms.map(c => c.draft
+        ? `<div class="cm draft"><span class="by">Draft · only you see it · example</span><span class="w">${esc(c.w)}</span><span class="acts"><a>Edit</a><a>Delete</a></span></div>`
+        : `<div class="cm"><span class="w">“${esc(c.w)}”</span><span class="by">${esc(c.by)} · example</span><span class="a">${c.a}</span><span class="acts"><a>Reply</a></span></div>`).join("")}</div>` : ""}</div>`;
+    });
+    h += `</section>`;
+  }
+  if (r14 && isLatest && !review) h += `<div class="foot"><button class="btn go">Scope looks right</button><button class="btn">Needs changes…</button><span style="color:var(--faint);font-size:var(--t-meta)">or comment on any line first</span></div>`;
+  h += `</div>`;
+  if (!margin && r14) {  // (comment 2: the right side is the conversation; the scope stays at reading width)
+    const whole = D.r14.adds.filter(a => !a.line && a.v === shown.v).slice(0, 3);
+    h = `<div class="scopewrap"><div>${h}</div><aside class="side" aria-label="On the whole scope"><b>On the whole scope</b>
+      <div class="box">A comment on the whole scope, or something to add</div>
+      ${whole.length ? whole.map(a => `<div class="cm"><span class="w">${esc(cut(a.words, 180))}</span><span class="by">you · v${a.v}</span>${a.answer ? `<span class="a"><b>${{ in: "In scope", later: "Later", question: "A question back" }[a.answer]}:</b> ${esc(cut(a.answer_words, 160))}</span>` : ""}</div>`).join("") : `<span class="s" style="color:var(--muted)">Nothing yet on this version.</span>`}
+      </aside></div>`;
+  }
+  if (earlier.length) h += `<details class="earlier"><summary>${earlier.length} comments on earlier versions, all answered</summary>${earlier.map(a => `<div class="cm"><span class="w">“${esc(cut(a.words, 240))}”</span><span class="by">you, on v${a.v}${a.line ? ` · on “${esc(cut(a.line, 60))}”` : ""}</span>${a.answer ? `<span class="a"><b>${{ in: "In scope", later: "Later", question: "A question back" }[a.answer]}:</b> ${esc(cut(a.answer_words, 220))}</span>` : ""}</div>`).join("")}</details>`;
+  return h;
+}
+
+function buildTab(it, r14) {
+  if (r14) return `<p style="margin:0;color:var(--muted)">Steps come once you say the scope looks right. Then: what's next, your steps and Claude's, and the plan that builds it.</p>`;
+  const open = it.steps.filter(s => !s.done), done = it.steps.filter(s => s.done), next = open[0];
+  const mine = open.filter(s => s.whose === "brett"), cl = open.filter(s => s.whose !== "brett");
+  const rowOf = s => `<div class="lrow${s === next ? " next" : ""}">${s.whose === "brett" ? `<span class="tick" style="border-style:dashed"></span>` : `<span class="dot"></span>`}<span>${esc(cut(s.text, 160))}${s === next && s.whose !== "brett" ? `<span class="prline">Pull request 613 · open · checks 3 of 4 passed</span>` : ""}${s.whose === "brett" ? `<span class="prline">Yours: you mark it done in For you</span>` : ""}</span>${s === next ? `<span class="pill ${s.whose === "brett" ? "you" : "cl"}">Next</span>` : "<span></span>"}</div>`;
+  let h = `<div class="steps list">`;
+  h += `<div style="color:var(--muted);font-size:var(--t-meta)">${done.length} of ${it.steps.length} steps done</div>`;
+  if (mine.length) h += `<div class="grp">Yours</div>${mine.map(rowOf).join("")}`;
+  if (cl.length) h += `<div class="grp">Claude's</div>${cl.map(rowOf).join("")}`;
+  h += `<label class="fin" style="padding-top:8px"><input type="checkbox" data-act="fin"${st.fin ? " checked" : ""}> Show finished · ${done.length}</label>${st.fin ? done.map(s => `<div class="lrow done"><span>✓</span><span>${esc(cut(s.text, 140))}</span><span></span></div>`).join("") : ""}</div>`;  // (the one Show finished: pick 5's tables)
+  return h;
+}
+
+function activityTab(it, r14) {
+  const kinds = { versions: ["item_scope", "item_agreed", "item_changes"], decisions: ["question"], comments: ["item_addition", "item_comments", "item_answered", "item_review"], build: ["item_step"] };
+  const kindOf = k => Object.keys(kinds).find(g => kinds[g].some(p => k.startsWith(p))) || "";
+  let h = "";
+  if (r14) {
+    const d = D.r14.decisions.filter(x => x.answered);
+    h += `<div class="card"><div class="h"><b>Decided</b></div>${d.length ? d.map(x => `<div class="cm" style="border-left-color:var(--green)"><span class="w">${esc(cut(x.answer, 200))}</span><span class="by">${esc(cut(x.text, 120))}</span></div>`).join("") : `<span style="color:var(--muted)">Nothing decided on it yet.</span>`}</div>`;
+  }
+  const rows = it.history.map(e => ({ ...e, g: kindOf(e.kind), w: e.words.replace(/^(Roadmap item \d+|R\d+):\s*/, ""), you: /^(Brett|You)/.test(e.words.replace(/^(Roadmap item \d+|R\d+):\s*/, "")) }));
+  // (each line opens to what it's about: the words said and Claude's answer, or the version itself: comment 3)
+  const adds = r14 ? D.r14.adds.filter(a => a.where !== "repo").slice().reverse() : [];
+  let ai = 0;
+  rows.forEach(r => {
+    if (r.kind === "item_addition" && adds[ai]) { r.said = adds[ai].words; r.ans = adds[ai].answer_words; ai++; }
+    else if (r.kind === "item_answered" && adds[ai]) { r.said = adds[ai].answer_words; }
+    const v = /version (\d+)/.exec(r.w); if (v) r.ver = +v[1];
+  });
+  h += `<div class="row">${Object.keys(kinds).filter(k => rows.some(r => r.g === k)).map(k => `<button class="chip" data-hist="${k}" aria-pressed="${st.hist === k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}<span class="box" style="padding:2px 10px;min-width:180px">Search</span></div>`;
+  let out = `<div class="tl b">`, day2 = "";
+  for (const r of rows.filter(r => !st.hist || r.g === st.hist)) {
+    const dd = r.at.split(" ").slice(0, 2).join(" ");
+    if (dd !== day2) { day2 = dd; out += `<div class="hday">${dd}</div>`; }
+    const ic = `<span class="ic ${r.you ? "you" : "cl"}">${r.you ? "B" : "C"}</span>`;
+    const line = `${esc(r.w)}${r.said ? ` <span class="q">“${esc(cut(r.said, 90))}”</span>` : ""}`;
+    const more = r.said || r.ver ? `<details><summary>${line}</summary><div class="more">${r.said ? `<span>${esc(r.said)}</span>` : ""}${r.ans && r.kind === "item_addition" ? `<span class="a">Claude: ${esc(cut(r.ans, 300))}</span>` : ""}${r.ver ? `<a href="#" data-ver="${r.ver}">Open version ${r.ver}</a>` : `<a href="#">Open on the scope</a>`}</div></details>` : line;
+    out += `<div class="ev">${ic}<span>${more}</span><span class="when">${r.at.split(" ").slice(2).join(" ")}</span></div>`;
+  }
+  return h + out + `</div>`;
+}
+
+function roadmapPage() {
+  const groups = [["now", "Now"], ["next", "Next"], ["later", "Later"]];
+  const STAGE = { idea: ["Idea", ""], asked: ["Claude scopes it next", "go"], scoping: ["Scope: your OK", "you"], revising: ["Claude writes the next version", "go"], agreed: ["Scope agreed", "go"], building: ["Building", "go"], paused: ["Paused", ""], shipped: ["Shipped", "done"], not_doing: ["Not doing", ""] };
+  const who = i => i.next.whose === "brett" ? `<span class="pill you">You</span>` : i.next.whose === "claude" ? `<span class="pill cl">Claude</span>` : `<span style="color:var(--faint)">—</span>`;
+  const rows = D.roadmap.filter(i => !st.waiting || i.next.whose === "brett");
+  let h = quiet + `<div class="title"><h2>Roadmap</h2><button class="btn">+ New idea</button></div>`;
+  h += `<div class="stages"><span>Every stage an item passes through:</span>${Object.values(STAGE).map(([l, c]) => `<span class="stg ${c}">${l}</span>`).join("")}</div>`;
+  h += `<div class="row"><button class="chip" data-act="waiting" aria-pressed="${st.waiting}">Waiting on me · ${D.roadmap.filter(i => i.next.whose === "brett").length}</button><span style="color:var(--faint);font-size:var(--t-small)">Drag a row to change the order; drag it into another section to move it</span></div>`;
+  h += `<table class="t"><thead><tr><th style="width:24px"></th><th style="width:56px">ID</th><th>Item</th><th style="width:190px">Stage</th><th style="width:80px">Who</th><th>Next</th></tr></thead><tbody>`;
+  for (const [k, l] of groups) {
+    const g = rows.filter(i => i.section === k);
+    if (!g.length) continue;
+    h += `<tr class="gr"><td colspan="6">${l} · ${g.length}</td></tr>`;
+    h += g.map(i => { const [sl, sc] = STAGE[i.stage] || [i.stage, ""]; return `<tr><td class="grip" aria-hidden="true">⋮⋮</td><td><span class="rid">R${i.id}</span></td><td><a href="#" data-open="${i.id}" style="color:var(--text);text-decoration:none">${esc(i.title)}</a></td><td><span class="stg ${sc}">${sl}</span></td><td>${who(i)}</td><td>${esc(cut(i.next.step, 90))}</td></tr>`; }).join("");
+  }
+  h += `<tr class="gr"><td colspan="6">Finished · shown with Show finished</td></tr><tr style="opacity:.6"><td></td><td><span class="rid">R51</span></td><td>Your take on each note</td><td><span class="stg done">Shipped</span></td><td><span style="color:var(--faint)">—</span></td><td>Shipped Nov 30</td></tr>`;
+  return h + `</tbody></table>`;
+}
+
+function forYouPage() {
+  let h = quiet + `<div class="title"><h2>For you</h2></div>`;
+  h += `<section class="card"><div class="h"><b>Decide</b><span>one row per item, in your order</span></div>
+    <div class="lrow"><span><a href="#" data-open="14" style="color:var(--text)"><span class="rid">R14</span>${esc(cut(D.r14.title, 70))}</a><br><span class="s">OK scope v${D.r14.scopes[D.r14.scopes.length - 1].v}</span></span><button class="btn" data-open="14">Open</button></div>
+    <div class="lrow"><span><span class="rid">R10</span>The new flow: building it in slices<br><span class="s">Your step: talk slice 6 over with Claude before it's scoped</span></span><span class="row"><button class="btn">Done</button><button class="btn link">Open</button></span></div></section>`;
+  const tries = D.foryou.filter(g => !["Decide", "From the Roadmap"].includes(g.title));
+  h += `<section class="card"><div class="h"><b>Try</b><span>each takes a few minutes and starts a round</span></div>
+    <div class="grp">On this laptop <button class="btn" style="margin-left:8px">▶ Start round</button></div>
+    ${tries.flatMap(g => g.rows).map(r => `<div class="lrow"><span>${esc(r.title)}<br><span class="s">${esc(g_of(r))}</span></span><button class="btn">▶ Try it</button></div>`).join("")}</section>`;
+  return h;
+}
+const g_of = r => D.foryou.find(g => g.rows.includes(r))?.title || "";
+
+function modal() {
+  const m = MOCKS.find(x => x.id === st.modal);
+  if (!m) return "";
+  return `<div class="scrim"><div class="mwin" role="dialog" aria-label="${esc(m.title)}"><div class="mh"><b>${esc(m.title)}</b><span>v1${m.v > 1 ? ` · <u>v${m.v}</u>` : ""}</span><span class="sp"></span><button class="btn">Comment</button><a href="#">Open as a page</a><button class="btn" data-act="close" aria-label="Close">✕</button></div>
+    <div class="mb"><div class="frame">The mockup itself, across the window<br>(Open as a page shows it full screen)</div>
+    <div class="rail"><b style="color:var(--strong)">Comments · ${m.comments}</b>${m.comments ? `<div class="cm"><span class="w">“Hub, but built as if separate.”</span><span class="by">pin 1 · you, Dec 1</span></div><div class="cm"><span class="w">“What does the package update look like?”</span><span class="by">pin 2 · you, Dec 1</span></div><details class="earlier"><summary>On version 1 · 2</summary><div class="cm"><span class="w">“Too many boxes.”</span><span class="by">you, Nov 30</span></div></details>` : `<span>No comments yet.</span>`}</div></div>
+    ${m.q && st.state === "decision" ? `<div class="mf">${decisionBlock(false)}</div>` : ""}</div></div>`;
+}
+
+const NOTES = {
+  item: [
+    "<b>Only what reviewing needs is always visible:</b> the title, whose turn (one pill), Needs you, the scope and your verdict. Section, size and dates sit behind Details.",
+    "<b>Five tabs, in your order:</b> Scope, Mockups, Evidence, Build, Activity. Why is one line under the title, and Activity holds what was decided and the history.",
+    "<b>The right side is the conversation:</b> the comments on the whole scope beside it, and a line's comments beside that line while one is open (try Your review open). Comments on earlier versions fold away at the end, already answered.",
+    "<b>Your review</b> is a button at the top with its count. It opens a small panel with the verdicts; drafts sit beside their lines.",
+    "<b>A decision with its mockup:</b> the question, a card for the mockup, Claude's suggestion marked and Something else… Open mockup shows the whole page large, its comments beside it and the same question at its foot.",
+    "<b>Nothing in Claude's bookkeeping:</b> no counts of what waits on Claude, no colours to learn. A new line in a version would say \"new in v6\" in words, and only when few lines are new.",
+  ],
+  roadmap: ["<b>Four columns:</b> No., Item, Next (whose turn, and since when under it when it's yours) and Use.", "<b>Waiting on me</b> narrows the list to yours.", "Stage, size and section aren't repeated: the groups are the sections, and Next says what's happening."],
+  foryou: ["<b>Decide</b> is one row per item, saying everything it owes you; it opens the item at Needs you.", "<b>Try</b> stays its own table, as you asked: it takes longer and starts rounds."],
+};
+
+const ANSWERS = [
+  ["“It looks like I can select more than one questions option”", "A decision is one choice: its answers are rows (your inventory pick 7), Something else… is one of them, and picking one unpicks the others. Claude's suggestion is said in words, never in the chosen blue, so nothing looks picked until you pick. Try A decision waits."],
+  ["“The extra space on the right when not in a review seems strange”", "The right side is always the conversation: with no comment open on a line, the comments on the whole scope sit beside it; with one open, a line's comments sit beside that line. The scope stays at reading width."],
+  ["“I thought I would be able drill down to the details in the timeline”", "Every line that's about something opens (▸, the one fold marker): what was said and Claude's answer, or the scope version itself. Lines quote what was said, as your B did."],
+  ["“Help text … still has dividers” and “the spacing and differentiation between the descriptor text and the actual values is strange”", "Details is a Facts list: labels quiet on the left in sentence case, values plain on the right, one per row, no dividers (your Text and Facts picks)."],
+  ["“Space between [the why line] and the Needs you block is too small”", "More room under the header, and a breadcrumb line above the title (your inventory pick 1) so the header reads as one block."],
+  ["Drawn from Workshop's design system", "Section headings semibold as written, page parts as headed groups with a divider (no box in a box), one state pill, the one ID style, Show finished for done steps, the one timeline with search and filters."],
+];
+
+function render() {
+  const app = document.getElementById("app");
+  app.className = "app" + (st.text === "b" ? " tb" : st.text === "t" ? " tt" : "") + (st.space === "r" ? " roomy" : "");
+  document.querySelectorAll("[data-ctl]").forEach(g => g.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(st[g.dataset.ctl] === b.dataset.v))));
+  document.querySelectorAll('[data-ctl="item"],[data-ctl="state"]').forEach(g => { g.style.opacity = st.view === "item" ? 1 : .4; });
+  const page = st.view === "roadmap" ? roadmapPage() : st.view === "foryou" ? forYouPage() : itemPage();
+  app.innerHTML = `<div class="bar"><span class="logo"></span><b>askdnd</b><span>VTT test</span><span class="sp"></span><b>Backstage</b><span class="av">B</span></div><div class="shell">${side(st.view)}<main class="page">${page}</main></div>`;
+  document.querySelector(".appbox").querySelectorAll(".scrim").forEach(n => n.remove());
+  if (st.modal) document.querySelector(".appbox").insertAdjacentHTML("beforeend", modal());
+  document.getElementById("notes").innerHTML = `<h2>Your five comments from the local try, and what changed in version 3</h2><ul>${ANSWERS.map(([q, a]) => `<li><b>${q}</b><br>${a}</li>`).join("")}</ul><h2 style="margin-top:12px">On this page</h2><ul>${NOTES[st.view].map(n => `<li>${n}</li>`).join("")}</ul>`;
+  try { localStorage.setItem("rm-mock", JSON.stringify({ view: st.view, item: st.item, state: st.state, text: st.text, space: st.space, tab: st.tab })); } catch (e) {}
+}
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("button, a");
+  if (!t) return;
+  const g = t.closest("[data-ctl]");
+  if (g && t.dataset.v) { st[g.dataset.ctl] = t.dataset.v; if (g.dataset.ctl === "item") { st.tab = st.item === "r19" ? "build" : "scope"; st.ver = null; } if (g.dataset.ctl === "state") st.panel = st.state === "review"; render(); return; }
+  if (t.dataset.tab) { st.tab = t.dataset.tab; render(); return; }
+  if (t.dataset.ver) { st.ver = +t.dataset.ver; render(); return; }
+  if (t.dataset.go) { e.preventDefault(); st.view = t.dataset.go; render(); return; }
+  if (t.dataset.open) { e.preventDefault(); st.view = "item"; st.item = t.dataset.open === "19" ? "r19" : "r14"; st.tab = st.item === "r19" ? "build" : "scope"; render(); return; }
+  if (t.dataset.modal) { e.preventDefault(); st.modal = t.dataset.modal; render(); return; }
+  if (t.dataset.pick != null) { st.pick = t.dataset.pick === "else" ? "else" : +t.dataset.pick; render(); return; }
+  if (t.hasAttribute("data-pick-clear")) { st.pick = null; render(); return; }
+  if (t.dataset.ver && st.tab === "activity") { e.preventDefault(); st.tab = "scope"; st.ver = +t.dataset.ver; render(); return; }
+  if (t.dataset.hist) { st.hist = st.hist === t.dataset.hist ? "" : t.dataset.hist; render(); return; }
+  const act = t.dataset.act;
+  if (act === "panel") { st.panel = !st.panel; render(); }
+  if (act === "info") { st.info = !st.info; render(); }
+  if (t.dataset.tl) { st.tl = t.dataset.tl; render(); }
+  if (act === "fin") { st.fin = !st.fin; render(); }
+  if (act === "close") { st.modal = null; render(); }
+  if (act === "waiting") { st.waiting = !st.waiting; render(); }
+});
+document.addEventListener("change", e => { if (e.target.dataset && e.target.dataset.act === "fin") { st.fin = e.target.checked; render(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && (st.modal || st.panel)) { st.modal = null; st.panel = false; render(); } });
+render();
+</script>

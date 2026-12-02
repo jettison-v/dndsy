@@ -4,6 +4,7 @@
    the last saying what will happen before Start. On the one window, its buttons in the foot. #}
 {% from "_window.html" import window %}
 {% from "_form_bits.html" import field, pick_chips, pick_any %}
+{% from "_admin_bits.html" import facts %}
 {% set action = 'method="post" action="/manage/work/reviews/' ~ r.key ~ '/run"' %}
 {% macro starts() -%}
 {% if paused %}Waits while Deploys is Paused, and starts once you choose another
@@ -14,12 +15,10 @@
 {% set w_foot %}<button class="btn primary" type="submit" data-do="review-start">Run now</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
 {% call window("Run a review", r.title, foot=w_foot, form=action ~ ' data-review-run="' ~ r.key ~ '"') %}
   <p>{{ r.does }}</p>
-  <dl class="mech">
-    <dt>It covers</dt><dd data-covers="{{ 'since' if last else 'all' }}">{% if last %}What changed since its last run: {{ merged }} change{{ "s" if merged != 1 }} merged since {{ when(last.ended_at) }}{% else %}Everything: it hasn't run before{% endif %}</dd>
-    <dt>Starts</dt><dd>{{ starts() }}</dd>
-    <dt>Takes</dt><dd>Up to {{ r.limit }} minutes, stopping at its limit and saying what it covered</dd>
-    <dt>Hands back</dt><dd>One page on its row, what it found as issues in Feedback, and only real choices in your For you</dd>
-  </dl>
+  {% set covers %}{% if last %}What changed since its last run: {{ merged }} change{{ "s" if merged != 1 }} merged since {{ when(last.ended_at) }}{% else %}Everything: it hasn't run before{% endif %}{% endset %}
+  {{ facts([("It covers", covers, ' data-covers="' ~ ('since' if last else 'all') ~ '"'), ("Starts", starts()),
+            ("Takes", "Up to " ~ r.limit ~ " minutes, stopping at its limit and saying what it covered"),
+            ("Hands back", "One page on its row, what it found as issues in Feedback, and only real choices in your For you")]) }}
 {% endcall %}
 {% else %}
 {% set steps = [("which", "Which area"), ("focus", "Focus and devices")] if r.launch == "polish" else [("which", "Which feature"), ("why", "What prompted it"), ("against", "Check against"), ("start", "Start")] %}
@@ -36,7 +35,7 @@
   <div id="rs-focus" class="stack" hidden>
     {% call field("Focus", help="Optional: a page or what feels off.", key="focus") %}<textarea name="focus" rows="2" maxlength="500"></textarea>{% endcall %}
     {% call field("On", tag="div", key="devices") %}{{ pick_any("devices", opts.devices, ["laptop"], "On") }}{% endcall %}
-    <dl class="mech"><dt>Starts</dt><dd>{{ starts() }}</dd><dt>Takes</dt><dd>Up to {{ r.limit }} minutes</dd></dl>
+    {{ facts([("Starts", starts()), ("Takes", "Up to " ~ r.limit ~ " minutes")]) }}
   </div>
   {% else %}
   <div id="rs-which" class="stack">
@@ -58,15 +57,11 @@
     {% call field("How deep", tag="div", key="depth") %}{{ pick_chips("depth", opts.depths, "deep", "How deep") }}{% endcall %}
   </div>
   <div id="rs-start" class="stack" hidden>
-    <dl class="mech" data-review-summary>
-      <dt>Feature</dt><dd data-sum="feature"></dd>
-      <dt>Starting from</dt><dd data-sum="issues words"></dd>
-      <dt>Against</dt><dd data-sum="against"></dd>
-      <dt>Characters</dt><dd data-sum="characters device"></dd>
-      <dt>Starts</dt><dd>{{ starts() }}</dd>
-      <dt>Takes</dt><dd>About {{ fills.depths | map(attribute="minutes") | list | last }} minutes all the way, {{ fills.depths[0].minutes }} for a quick look, stopping at its limit</dd>
-      <dt>Hands back</dt><dd>Its findings as issues under that feature, one page of choices in For you</dd>
-    </dl>
+    {% set takes %}About {{ fills.depths | map(attribute="minutes") | list | last }} minutes all the way, {{ fills.depths[0].minutes }} for a quick look, stopping at its limit{% endset %}
+    {{ facts([("Feature", '<span data-sum="feature"></span>' | safe), ("Starting from", '<span data-sum="issues words"></span>' | safe),
+              ("Against", '<span data-sum="against"></span>' | safe), ("Characters", '<span data-sum="characters device"></span>' | safe),
+              ("Starts", starts()), ("Takes", takes), ("Hands back", "Its findings as issues under that feature, one page of choices in For you")],
+             attrs=" data-review-summary") }}
   </div>
   {% endif %}
 {% endcall %}

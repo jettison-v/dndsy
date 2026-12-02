@@ -15,25 +15,22 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import config, web
 from app.db import get_db
-from app.fft import rules, testing_page, views, work_page
-from app.fft.models import FftAddition, FftArea, FftEvent, FftItem, FftQuestion, FftScope, FftStep
+from app.fft import rules, taxonomy, testing_page, views, work_page
+from app.fft.models import FftAddition, FftArea, FftEvent, FftIssue, FftItem, FftQuestion, FftScope, FftStep
 from app.templating import templates
 
 router = APIRouter()
 ROADMAP = "/manage/roadmap"
 SECTION_SAID = {"now": "Now", "next": "Next", "later": "Later", "paused": "Paused", "shipped": "Shipped", "not_doing": "Not doing"}
-STAGE = {"idea": ("Idea", "quiet"), "asked": ("Scoping", "claude"), "scoping": ("Scope: your OK", "ask"), "revising": ("Scope: Claude's", "claude"), "agreed": ("Scope agreed", "claude"),
-         "building": ("Building", "claude"), "paused": ("Paused", "quiet"), "shipped": ("Shipped", "passed"),
-         "not_doing": ("Not doing", "quiet")}
-TABS = (("why", "Why"), ("scope", "Scope"), ("build", "Build"), ("mockups", "Mockups"), ("evidence", "Evidence"), ("history", "History"))
-OLD_TABS = {"steps": "build", "plans": "build", "updates": "history"}  # (a link to one of the old tabs opens its new one)
+TABS = (("scope", "Scope"), ("mockups", "Mockups"), ("evidence", "Evidence"), ("build", "Build"), ("activity", "Activity"))  # (Brett's comments on The Roadmap Module, Dec 1)
+OLD_TABS = {"steps": "build", "plans": "build", "updates": "activity", "history": "activity", "why": "activity"}  # (a link to one of the old tabs opens its new one)
 HISTORY = {"version": ("item_scope", "item_agreed", "item_changes", "item_scope_asked"), "decision": ("question_asked", "question_answered", "question_withdrawn"),
-           "comment": ("item_addition", "item_comments", "item_answered"), "build": ("item_step", "item_step_done", "item_step_open", "item_step_removed", "item_next")}  # (History's filters, Roadmap item 55)
+           "comment": ("item_addition", "item_comments", "item_answered", "item_review"), "build": ("item_step", "item_step_done", "item_step_open", "item_step_removed", "item_next")}  # (History's filters, Roadmap item 55)
 
 
 def _admin(request: Request):
@@ -77,8 +74,24 @@ def row(db: Session, it: FftItem) -> dict:
         last = ev_at
     owed = len(open_decisions) + (1 if s == "scoping" else 0) + sum(1 for x in steps if x.done_at is None and x.whose == "brett")
     since = min([d.created_at for d in open_decisions] + ([scope.created_at] if s == "scoping" and scope else []), default=None)
-    return {"it": it, "stage": s, "stage_said": STAGE[s], "scope": scope, "steps": len(steps), "done": sum(1 for x in steps if x.done_at),
-            "next": nxt, "last": last, "status": it.status, "owed": owed, "since": since}
+    return {"it": it, "stage": s, "scope": scope, "steps": len(steps), "done": sum(1 for x in steps if x.done_at),
+            "next": nxt, "last": last, "status": it.status, "owed": owed, "since": since, "unsent": rules.unsent(db, it)}
+
+
+def product_areas(db: Session, it: FftItem) -> list[str]:
+    """The Product Areas an item's work touches: the Features of the issues in its plans (Roadmap item 55, piece 3)."""
+    keys: list[str] = []
+    for key in db.scalars(select(FftIssue.feature).join(FftArea, FftIssue.area_id == FftArea.id).where(FftArea.item_id == it.id, FftIssue.feature != "")):
+        f = taxonomy.feature(key)
+        if f and f.area not in keys:
+            keys.append(f.area)
+    return keys
+
+
+def area_use(used: dict[str, int], key: str) -> int:
+    """How often the table used one Product Area: its Features' Feature use names, from `host.table_use`."""
+    a = taxonomy.area(key)
+    return sum(used.get(name, 0) for f in (a.features if a else ()) for name in f.use)
 
 
 def items(db: Session, history: bool = False) -> list[dict]:
@@ -136,8 +149,8 @@ def page(request: Request, history: int = 0, db: Session = Depends(get_db)):
     groups = [(k, SECTION_SAID[k], [r for r in rows if r["it"].section == k]) for k in rules.ROADMAP_SECTIONS]  # issue 174)
     db.commit()
     return templates.TemplateResponse(request, "fft_roadmap.html", {
-        "rows": rows, "finished": finished, "groups": groups, "stage_said": STAGE, "section_said": SECTION_SAID, "move_to": rules.ROADMAP_SECTIONS,
-        "yours": sum(1 for r in rows if r["next"][0] == "brett"), "status": testing_page.status(db),
+        "rows": rows, "finished": finished, "groups": groups, "section_said": SECTION_SAID, "move_to": rules.ROADMAP_SECTIONS,
+        "yours": sum(1 for r in rows if r["owed"] or r["next"][0] == "brett"), "status": testing_page.status(db),
         "toast": request.session.pop("toast", None)})
 
 
@@ -176,7 +189,7 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
     r = row(db, it)
     waits = rules.waits_on_brett(rules.latest_scope(db, it)) and it.section in rules.ROADMAP_SECTIONS
     tab = OLD_TABS.get(tab, tab)
-    tab = tab if tab in dict(TABS) else ("scope" if waits or r["stage"] in ("idea", "asked") else "why")  # (it opens on what waits on Brett, or Scope it for an idea, else its Why: his pick)
+    tab = tab if tab in dict(TABS) else ("build" if r["stage"] in ("building", "agreed") else "scope")  # (it opens on what's happening: the build once agreed, else the scope)
     scopes = list(db.scalars(select(FftScope).where(FftScope.item_id == it.id).order_by(FftScope.version)))
     shown = next((s for s in scopes if s.version == ver), scopes[-1] if scopes else None)
     adds = list(db.scalars(select(FftAddition).where(FftAddition.item_id == it.id).order_by(FftAddition.held.desc(), FftAddition.id.desc())))
@@ -188,6 +201,21 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
             lines.setdefault(a.on_line, []).append(a)
     answers = {int(a.on_line[2:]): a for a in reversed(on_latest) if a.on_line.startswith("q:") and a.on_line[2:].isdigit()}
     held = [a for a in adds if a.held]
+    seen = next((x for x in reversed(scopes) if shown and x.version < shown.version and (x.agreed_at or x.changes_at)), None)
+    fresh: set = set()  # (what changed since he last reviewed it: a line not in the version he last answered; piece 3)
+    if seen is not None:
+        before = {seen.what, *(seen.inside or []), *(seen.not_now or [])}
+        every = [("what", shown.what), *((f"in:{i}", x) for i, x in enumerate(shown.inside or [])), *((f"not:{i}", x) for i, x in enumerate(shown.not_now or []))]
+        fresh = {k for k, text in every if text not in before}
+        if len(fresh) * 2 > len(every):
+            fresh = set()  # (most of it new: a mark on every line says nothing, What changed says it; Brett, Dec 1)
+    replies: dict = {}  # (each thread's replies under the comment that began it, oldest first: piece 3)
+    for a in sorted(adds, key=lambda a: a.id):
+        if a.reply_to:
+            replies.setdefault(a.reply_to, []).append(a)
+    resolved = {a.id for a in adds if not a.reply_to and rules.thread_resolved([a, *replies.get(a.id, [])])}
+    on_lines_ids = [a.id for x in lines.values() for a in x] if shown is latest else []
+    margin = shown is latest and any(a.id not in resolved for x in lines.values() for a in x if not a.reply_to)  # (the comments' margin only while one is open)  # (a line's comments show under it, not again after the scope: round 3)
     steps = list(db.scalars(select(FftStep).where(FftStep.item_id == it.id).order_by(FftStep.place, FftStep.id)))
     pick, frozen = rules.pick_next(db), rules.freeze_state(db)["on"]
     plans = [work_page.plan_row(db, a, pick, frozen)
@@ -199,38 +227,50 @@ def item(request: Request, item_id: int, tab: str = "", ver: int = 0, db: Sessio
     who: dict = {}
     so_far = None if it.section == "not_doing" else rules.usage_shares(db).get(it.id)
     estimate = rules.usage_estimate(db, it.size) if it.size and it.section in rules.ROADMAP_SECTIONS else None
-    from datetime import timedelta
-
-    from app import config
-
-    today = config.table_today()
-
-    def day(at) -> str:  # (History groups by the table's day: Brett's pick)
-        d = at.astimezone(config.TABLE_TIME).date()
-        return "Today" if d == today else "Yesterday" if d == today - timedelta(days=1) else f"{d:%b} {d.day}"
-    import re
-
-    own = re.compile(rf"^(Roadmap item|R){it.id}:\s*")  # (on its own page, its name needn't open every line)
-    ev_rows = [(e, own.sub("", views.event_words(e)), work_page._who(db, e.actor, who), next((k for k, kinds in HISTORY.items() if e.kind in kinds), "other"), day(e.at))
-               for e in events]
+    own = ("item", it.id)  # (on its own page, its name needn't open every line: event_words leaves it out)
+    ev_rows = [(e, views.event_words(e, own), work_page._who(db, e.actor, who)) for e in events]
+    timeline = views.timeline(db, events, kind_of=lambda k: next((x for x, kinds in HISTORY.items() if k in kinds), "other"),
+                              own=own)  # (the one timeline, Brett's pick B: Dec 1)
     decided = [d for d in rules.decisions(db, it, open_only=False) if d.answered_at is not None]
+    from app.fft import host
+    from app.fft.host import documents as _docs
+
+    used = host.table_use(db)  # (Evidence: how the table used the item's Product Areas in 4 weeks, from Feature use; piece 3)
+    evidence_use = [(taxonomy.area(k).title, area_use(used, k),
+                     sorted(((f.title, n) for f in taxonomy.area(k).features if (n := sum(used.get(x, 0) for x in f.use))), key=lambda t: -t[1]))
+                    for k in product_areas(db, it)]
+
+    documents_with_links = _docs.with_links
+    draft_comments, draft_answers = rules.review_drafts(db, it) if it.review_at else ([], [])  # (his review's bar: piece 2)
+    from app.fft.models import FftPull
+
+    plan_pulls = {}  # (each plan's pull requests in a word: live, merged, open; round 3's Build tab, Brett's pick 1A)
+    pulls = list(db.scalars(select(FftPull).where(FftPull.area_id.in_([p["a"].id for p in plans] or [0]), FftPull.state != "closed")))
+    for p in plans:
+        got = [x for x in pulls if x.area_id == p["a"].id]
+        n = {"live": sum(1 for x in got if x.live_at), "merged": sum(1 for x in got if x.state == "merged" and not x.live_at),
+             "open": sum(1 for x in got if x.state == "open")}
+        plan_pulls[p["a"].id] = " · ".join(f"{v} {k}" for k, v in n.items() if v)
     db.commit()
     return templates.TemplateResponse(request, "fft_roadmap_item.html", {
         "decisions": rules.decisions(db, it) if it.section in rules.ROADMAP_SECTIONS else [], "decided": decided,
-        "history": ev_rows, "history_counts": {k: sum(1 for x in ev_rows if x[3] == k) for k in HISTORY},
+        "timeline": timeline, "history": ev_rows,
         "docs": {d.doc_path: views.doc_of(d.doc_path) for d in decided + rules.decisions(db, it) if d.doc_path},
         "usage": {"so_far": so_far, "estimate": estimate} if so_far is not None or estimate else None,
         "it": it, "r": r, "tab": tab, "tabs": TABS, "scopes": scopes, "shown": shown, "latest": latest,
-        "line_comments": lines, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": waits,
+        "line_comments": lines if shown is latest else {}, "answers": answers, "question_keys": [f"q:{i}" for i in range(len(latest.questions) if latest else 0)], "held": held, "on_lines_ids": on_lines_ids, "replies": replies, "resolved": resolved, "fresh": fresh, "seen": seen, "margin": margin, "commented": bool(latest) and rules.commented_on(db, it, latest), "waits": waits,
         "open": it.section in rules.ROADMAP_SECTIONS,
-        "adds": adds, "steps": steps, "plans": plans, "pages": pages(db, it), "page_answers": page_answers(db, it), "section_said": SECTION_SAID, "sections": rules.ROADMAP_SECTIONS,
-        "events": [x[:3] for x in ev_rows],
+        "adds": adds, "steps": steps, "plans": plans, "pages": mockup_rows(db, it, answers := page_answers(db, it)), "page_answers": answers, "section_said": SECTION_SAID, "sections": rules.ROADMAP_SECTIONS,
+        "events": ev_rows,
+        "use": evidence_use, "plan_pulls": plan_pulls, "lane_said": rules.LANE_SAID, "with_links": documents_with_links,
+        "review": {"comments": len(draft_comments), "answers": len(draft_answers)} if it.review_at else None,
         "toast": request.session.pop("toast", None)})
 
 
 @router.post("/manage/roadmap/{item_id:int}")
 def change(request: Request, item_id: int, do: str = Form(...), words: str = Form(""), section: str = Form(""), step: int = Form(0),
-           seen: int = Form(0), on: str = Form(""), addition: int = Form(0), back: str = Form(""), db: Session = Depends(get_db)):
+           seen: int = Form(0), on: str = Form(""), addition: int = Form(0), back: str = Form(""), mode: str = Form(""),
+           verdict: str = Form(""), question: int = Form(0), db: Session = Depends(get_db)):
     """Brett's presses on an item: a comment on its scope (a line, the whole, an answer to a question), Scope looks right,
     Needs changes…, take back a comment not sent, tick a step of his, Scope it (or Not now), move it, ship it."""
     user, denied = _admin(request)
@@ -241,20 +281,44 @@ def change(request: Request, item_id: int, do: str = Form(...), words: str = For
         raise HTTPException(404)
     me = views.person(db, user)
     actor = f"user:{me['id']}"
-    asked, back = back, f"{ROADMAP}/{it.id}" + ("?tab=scope" if do in ("comment", "drop", "changes", "agree", "scope_it", "not_now", "add") else "")  # (a press on the scope comes back to it: the review of #612)
+    asked, back = back, f"{ROADMAP}/{it.id}" + ("?tab=scope" if do in ("comment", "drop", "changes", "agree", "scope_it", "not_now", "add", "review_send", "review_discard", "draft_edit", "reply") else "")  # (a press on the scope comes back to it: the review of #612)
     try:
         if do == "add":
             rules.add_to_item(db, actor, it, words, user_id=me["id"])
             said = "Added: Claude answers it here and writes the scope's next version"
-        elif do == "comment":
-            a = rules.comment_on_scope(db, actor, it, words, on[:12], user_id=me["id"])
-            said = "Answer taken back" if a is None else "Sent to Claude: it answers here"
+        elif do == "comment":  # (Send now, or Start a review / Add to review: a draft only Brett sees; piece 2)
+            a = rules.comment_on_scope(db, actor, it, words, on[:12], user_id=me["id"], draft={"review": True, "now": False}.get(mode))
+            said = "Answer taken back" if a is None else "Added to your review: it goes when you send it" if a.held else "Sent to Claude: it answers here"
+        elif do == "review_send":  # (the review bar: Send, Needs changes or Scope looks right, every draft with it)
+            n = rules.send_review(db, actor, it, verdict if verdict in ("agree", "changes") else "", user_id=me["id"], seen=seen or None, words=words)
+            said = {"agree": "Scope looks right: sent with your review", "changes": "Needs changes: sent with your review"}.get(verdict, f"Sent your review: {n} to Claude")
+        elif do == "review_discard":
+            rules.discard_review(db, it)
+            said = "Review discarded: nothing was sent"
         elif do == "drop":
             a = db.get(FftAddition, addition)
             if a is None or a.item_id != it.id:
                 raise HTTPException(404)
             rules.drop_held(db, a)
-            said = "Taken back"
+            said = "Draft deleted" if it.review_at else "Taken back"
+        elif do == "reply":  # (a reply in a comment's thread: piece 3)
+            to = db.get(FftAddition, addition)
+            if to is None or to.item_id != it.id:
+                raise HTTPException(404)
+            a = rules.reply(db, actor, it, to, words, user_id=me["id"], draft={"review": True, "now": False}.get(mode))
+            said = "Added to your review: it goes when you send it" if a.held else "Sent to Claude: it answers here"
+        elif do == "draft_edit":  # (a draft comment reworded before its review is sent: piece 2)
+            a = db.get(FftAddition, addition)
+            if a is None or a.item_id != it.id:
+                raise HTTPException(404)
+            rules.edit_draft(db, a, words)
+            said = "Draft saved"
+        elif do == "undraft":  # (a draft answer taken out of the review: the decision waits again)
+            q = db.get(FftQuestion, question)
+            if q is None or q.item_id != it.id:
+                raise HTTPException(404)
+            rules.clear_draft_answer(db, q)
+            said = "Draft answer deleted"
         elif do == "changes":
             sc = rules.ask_changes(db, actor, it, words, user_id=me["id"], seen=seen or None)
             said = f"Sent to Claude: it answers each comment here and writes version {sc.version + 1}"
@@ -267,7 +331,7 @@ def change(request: Request, item_id: int, do: str = Form(...), words: str = For
                 raise HTTPException(404)
             rules.tick_step(db, actor, st, do == "tick")
             said = "Done" if do == "tick" else "Not done after all"
-            back += "?tab=steps"
+            back = "/manage/for-you" if asked == "/manage/for-you" else back + "?tab=build"  # (your step's Done is pressed in For you: back there; Brett, Dec 1)
         elif do in ("scope_it", "not_now"):  # (Scope it, Brett's pick Nov 21: first in Claude's queue, or back)
             rules.ask_scope(db, actor, it, do == "scope_it")
             said = "First in Claude's queue: its scope comes to For you for your OK" if do == "scope_it" else "Back in its place: Claude scopes it when it's next"
@@ -305,6 +369,30 @@ def pages(db: Session, it: FftItem) -> list[dict]:
     if sc is not None:
         words += [sc.what or "", *(sc.inside or []), *(sc.not_now or []), *(str(q) for q in (sc.questions or []))]
     return documents.linked(*words)
+
+
+def mockup_rows(db: Session, it: FftItem, answers: list[dict]) -> list[dict]:
+    """The Mockups tab's rows (The Roadmap Module, Dec 1): each page with its version, how many comments it holds and one
+    line on your picks, the whole answer one press away (it opens)."""
+    from app.fft.host import documents
+    from app.fft.models import FftDocComment, FftQuestion
+
+    said = {a["page"]["id"]: a for a in answers}
+    out = []
+    for p in pages(db, it):
+        e = documents.find(p["id"])
+        src = e["source"] if e else ""
+        a = said.get(p["id"])
+        if a and a["picks"]:
+            picks = "Your picks: " + ", ".join(str(x.get("label") or x.get("value")) for x in a["picks"])
+        elif a:
+            picks = "Answered"
+        else:
+            asked = src and db.scalar(select(FftQuestion.id).where(FftQuestion.doc_path == src, FftQuestion.answered_at.is_(None)).limit(1))
+            picks = "Waiting on your picks" if asked else ""
+        out.append({**p, "version": rules.doc_version(db, src) if src else 0, "picks": picks, "answer": a["q"].id if a else None,
+                    "comments": db.scalar(select(func.count()).select_from(FftDocComment).where(FftDocComment.doc == src)) if src else 0})
+    return out
 
 
 def page_answers(db: Session, it: FftItem) -> list[dict]:

@@ -439,7 +439,7 @@ def test_a_question_answered_in_for_you_names_itself(admin, db):
     db.flush()
     assert issue.state == "asks"
     page = admin.get(f"/manage/item/q{q.id}").text
-    assert "Claude&#39;s pick" in page or "Claude's pick" in page
+    assert page.count("data-mine") == 1 and 'data-choice="0" data-mine' in page  # (Claude's suggestion, marked on its row)
     admin.post(f"/manage/testing/questions/{q.id}", data={"text": ""})
     assert q.answered_at is None  # (nothing picked for you)
     admin.post(f"/manage/testing/questions/{q.id}", data={"choice": "1"})
@@ -643,7 +643,7 @@ def test_a_check_reads_goal_first_and_a_round_keeps_to_one_need(admin, db):
     assert 'data-need="laptop"' in page and 'data-need="people"' in page and "Now: It fits on one line." in page
     admin.post("/manage/testing/round", data={"need": "laptop"})
     card = admin.get("/manage/testing/card?at=/party").text
-    assert f'data-check-card="{solo.id}"' in card and '<details class="cc-goal" data-goal>' in card
+    assert f'data-check-card="{solo.id}"' in card and '<details class="fold cc-goal" data-goal>' in card
     admin.post(f"/manage/testing/checks/{solo.id}/try", data={"result": "passed", "seen": "to_try"})
     assert f'data-check-card="{duo.id}"' not in admin.get("/manage/testing/card?at=/party").text  # (the laptop round is done: never the two-person check)
     admin.post("/manage/testing/round/end")
@@ -705,7 +705,7 @@ def test_send_now_sends_your_comments_before_your_picks(admin, db):
     rail = admin.post("/manage/testing/comments", json=pin).text
     assert 'data-held="1"' in rail
     rail = admin.post("/manage/testing/comments/send", json={"doc": doc}).text
-    assert 'data-held="0"' in rail and "Sent to Claude" in rail
+    assert 'data-held="0"' in rail and "data-sent" in rail
     c = db.scalar(select(FftDocComment))
     db.refresh(c)
     db.refresh(q)

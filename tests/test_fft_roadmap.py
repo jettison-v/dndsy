@@ -10,10 +10,11 @@ from sqlalchemy import select
 
 from app import config
 from app.db import get_db
-from app.fft import rules, testing_page
+from app.fft import roadmap_page, rules, testing_page
 from app.fft.models import FftAddition, FftEvent, FftIdea, FftItem, FftNote
 from app.importer import import_bundle
 from app.main import app
+from tests import menu
 from tests.table_setup import BUNDLE
 
 CLAUDE = "c" * 40
@@ -51,7 +52,7 @@ def test_an_idea_is_scoped_in_versions_and_brett_says_it_looks_right(db, admin):
     rules.answer_addition(db, "claude", add, "in", "Its own page in Our work.", scope_version=2)
     db.flush()
     page = admin.get(f"/manage/roadmap/{it.id}").text
-    assert 'data-version="2"' in page and 'data-ver="1"' in page and "What changed in v2" in page and 'data-answer="in"' in page
+    assert 'data-version="2"' in page and 'data-ver="1"' in page and "data-changed" in page and 'data-answer="in"' in page
     assert 'data-do="agree"' in page
     assert "v1" in admin.get(f"/manage/roadmap/{it.id}?ver=1").text
     r = admin.post(f"/manage/roadmap/{it.id}", data={"do": "agree", "seen": 1}, follow_redirects=False)  # (read an old version: refused)
@@ -229,7 +230,7 @@ def test_comments_on_a_scope_reach_claude_at_once_then_needs_changes_is_claudes_
     rows = [r for g in testing_page.for_you(db, "laptop") for r in g["rows"]]
     assert not any(r["key"] == f"r{it.id}" for r in rows)  # (Claude's turn: off his For you)
     assert any(g["kind"] == "scope_changes" and g["id"] == it.id for g in views.gaps(db))
-    assert "data-changes-asked" in admin.get(f"/manage/roadmap/{it.id}").text
+    assert 'data-turn="claude"' in admin.get(f"/manage/roadmap/{it.id}").text  # (Claude's turn: the pill at the top says so)
     rules.write_scope(db, "claude", it, what="Smaller.", inside=["Items by section"], changed="From your comments")
     db.flush()
     assert not any(g["kind"] == "scope_changes" for g in views.gaps(db)) and 'data-do="changes"' in admin.get(f"/manage/roadmap/{it.id}").text
@@ -249,7 +250,7 @@ def test_a_scopes_open_questions_are_decisions_on_the_item_answered_under_needs_
     page = admin.get(f"/manage/roadmap/{it.id}").text
     needs = page[page.index("data-needs"):page.index("</section>", page.index("data-needs"))]
     assert f'data-decision="{ds[0].id}"' in needs and f'data-decision="{ds[1].id}"' in needs and 'data-decision="scope"' in needs
-    assert needs.count("rm-mine") == 1 and needs.count("data-in-words") == 2 and 'data-owed="3"' in page
+    assert needs.count("data-mine") == 1 and needs.count("data-in-words") == 2 and 'data-owed="3"' in page
     r = admin.post(f"/manage/testing/questions/{ds[0].id}", data={"choice": "0", "back": f"/manage/roadmap/{it.id}"}, follow_redirects=False)
     assert r.headers["location"] == f"/manage/roadmap/{it.id}"  # (back to the item it was answered on)
     admin.post(f"/manage/testing/questions/{ds[1].id}", data={"text": "Pause", "back": "/elsewhere"}, follow_redirects=False)
@@ -394,9 +395,10 @@ def test_an_items_why_is_a_line_then_points_with_the_decisions_behind_it(db, adm
     why = page[page.index("data-why>"):page.index("</section>", page.index("data-why>"))]
     assert why.count("<li>") == 2 and "homebrew items easy" in why.split("<li>")[0] and "data-why-from" in why
     facts = page[page.index("data-facts"):page.index("</p>", page.index("data-facts"))]  # (one quiet line of facts: issue 306)
-    assert 'data-section="' in facts and "Size</span> <b>M</b>" in facts and "data-stage-word" in facts
-    assert 'role="tablist"' in page and all(f'id="t-{t}"' in page for t in ("why", "scope", "build", "mockups", "evidence", "history"))
-    assert page.index('data-tab="t-why"') < page.index('data-tab="t-scope"')  # (Why the first tab: issue 304)
+    assert 'data-section="' in facts and "<dt>Size</dt><dd>M</dd>" in facts and "data-stage-word" in facts
+    assert 'role="tablist"' in page and all(f'id="t-{t}"' in page for t in ("scope", "mockups", "evidence", "build", "activity"))
+    assert page.index('data-tab="t-scope"') < page.index('data-tab="t-activity"') and 'id="t-why"' not in page  # (five tabs, Why under the title and on Activity: Brett, Dec 1)
+    assert admin.get(f"/manage/roadmap/{it.id}?tab=why").text.count('aria-selected="true" data-tab="t-activity"') == 1  # (an old Why link opens Activity)
     assert admin.get(f"/manage/roadmap/{it.id}?tab=steps").text.count('aria-selected="true" data-tab="t-build"') == 1  # (an old tab's link opens its new one)
 
 
@@ -493,8 +495,9 @@ def test_an_issue_says_where_it_came_from(db, admin, api):
     db.flush()
     assert (review.source, plain.source, rules.source_of(before)) == ("review", "claude", "speed")
     assert api.post("/api/fft/issues", headers=H, json={"title": "Nowhere", "source": "gossip"}).status_code == 400
-    page = admin.get("/manage/feedback?tab=open&chip=review").text
-    assert f'data-row="i{review.id}"' in page and f'data-row="i{plain.id}"' not in page
+    page = admin.get("/manage/feedback?tab=open&chip=review").text  # (filtered in place: each row says where it came from)
+    assert menu.forced(page) == {"found": ["review"]}
+    assert menu.row_filters(page, f"i{review.id}")["found"] == ["review"] and menu.row_filters(page, f"i{plain.id}")["found"] == ["claude"]
     assert "from a review" in admin.get(f"/manage/item/i{review.id}").text
 
 
@@ -549,3 +552,391 @@ def test_decisions_close_when_the_item_moves_on_and_a_superseded_answer_comes_ba
     rules.ship_item(db, "claude", it, not_doing=True)
     db.flush()
     assert rules.decisions(db, it) == []
+
+
+def test_a_review_keeps_comments_and_answers_as_drafts_until_its_send(db, admin, api):
+    """Roadmap item 55, piece 2 (Brett's picks 1A and 2A on docs/mockups/roadmap-item-page-2/, GitHub's way): while a scope
+    waits on him, Start a review keeps a comment or a decision's answer as a draft only he sees: nothing reaches Claude, a
+    draft is edited or deleted, the page shows each on its line and the review's bar, the Roadmap and For you say how many
+    wait unsent, Send now still sends one at once, and the bar's Send sends them all."""
+    from app.fft.models import FftQuestion
+
+    it = _scoped(db)
+    rules.write_scope(db, "claude", it, what="Roadmap items inside askdnd.", inside=["Items by section", "Steps"], questions=["Sections?"], suggested=["Four"])
+    db.commit()
+    d = rules.decisions(db, it)[0]
+    page = admin.get(f"/manage/roadmap/{it.id}").text
+    assert 'data-do="start-review"' in page and 'data-do="send-now"' in page and "data-review-bar" not in page
+    assert "data-dec-pick" in page  # (a choice picked first, then sent: his pick 2A)
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "One long list?", "mode": "review"})
+    admin.post(f"/manage/testing/questions/{d.id}", data={"choice": "0", "back": f"/manage/roadmap/{it.id}"})  # (a review open: a draft)
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "words": "Keep it small."})  # (Add to review, the default once one is open)
+    db.expire_all()
+    seen = api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()
+    assert not any(a["on"] == "in:0" or a["words"]["quoted"] == "Keep it small." for a in seen["additions"])  # (nothing reaches Claude yet)
+    assert db.get(FftQuestion, d.id).answered_at is None and db.get(FftQuestion, d.id).draft_choice == 0
+    page = admin.get(f"/manage/roadmap/{it.id}").text
+    assert "data-review-bar" in page and 'data-drafts="3"' in page and 'data-do="add-to-review"' in page and "data-draft-answer" in page
+    assert "Looks right, with my comments" in page  # (named for what it does: Brett's pick on Q68)
+    line = page[page.index('data-line="in:0"'):page.index('data-line="in:1"')]
+    assert "data-draft=" in line and "One long list?" in line
+    assert 'data-answer-in-review' in page and 'data-answer-scope' not in page  # (the verdicts move to the bar)
+    assert any(r["unsent"] == 3 for r in roadmap_page.items(db))
+    rows = [r for g in testing_page.for_you(db, "laptop") for r in g["rows"] if r["key"] == f"r{it.id}"]
+    assert rows and rows[0]["unsent"] == 3
+    try:  # (his unsent words are never lost by shipping it)
+        rules.ship_item(db, "claude", it, not_doing=True)
+        raise AssertionError("shipped with a review unsent")
+    except rules.RuleError:
+        pass
+    assert it.section != "not_doing"
+    draft = db.scalar(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.on_line == "in:0"))
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "draft_edit", "addition": draft.id, "words": "Sections, please."})
+    whole = db.scalar(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.words == "Keep it small."))
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "drop", "addition": whole.id})
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:1", "words": "Steps are fine.", "mode": "now"})  # (Send now: at once, alone)
+    db.expire_all()
+    assert draft.words == "Sections, please." and draft.held and db.get(FftAddition, whole.id) is None
+    sent = {a["words"]["quoted"] for a in api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()["additions"]}
+    assert "Steps are fine." in sent and "Sections, please." not in sent
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "review_send", "verdict": "", "words": "And one for the whole."})  # (the panel's comment goes in it)
+    db.expire_all()
+    assert "And one for the whole." in {a["words"]["quoted"] for a in api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()["additions"]}
+    assert not draft.held and db.get(FftQuestion, d.id).answered_at is not None and it.review_at is None
+    assert db.scalar(select(FftEvent).where(FftEvent.kind == "item_review", FftEvent.thing_id == it.id)) is not None
+    assert "data-review-bar" not in admin.get(f"/manage/roadmap/{it.id}").text
+    assert rules.latest_scope(db, it).agreed_at is None  # (Send sends; it says nothing of the scope)
+
+
+def test_a_reviews_verdict_sends_its_drafts_with_it_and_discard_sends_nothing(db, admin, api):
+    """Piece 2: Scope looks right and Needs changes… on the review's bar send every draft first, then the verdict, in one
+    go; Discard drops the drafts unsent; a draft answer to a decision a newer scope replaced is never sent."""
+    from app.fft.models import FftQuestion
+
+    it = _scoped(db)
+    rules.write_scope(db, "claude", it, what="Roadmap items.", inside=["Items"], questions=["Sections?"])
+    db.commit()
+    d = rules.decisions(db, it)[0]
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "Fine.", "mode": "review"})
+    admin.post(f"/manage/testing/questions/{d.id}", data={"text": "Four", "back": f"/manage/roadmap/{it.id}"})
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "review_discard"})
+    db.expire_all()
+    assert it.review_at is None and rules.unsent(db, it) == 0 and db.get(FftQuestion, d.id).draft_at is None
+    assert not db.scalar(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.words == "Fine."))
+    assert db.get(FftQuestion, d.id).answered_at is None
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "Too big.", "mode": "review"})
+    admin.post(f"/manage/testing/questions/{d.id}", data={"text": "Two", "back": f"/manage/roadmap/{it.id}", "mode": "review"})
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "undraft", "question": d.id})  # (a draft answer taken back out)
+    db.expire_all()
+    assert db.get(FftQuestion, d.id).draft_at is None and rules.unsent(db, it) == 1
+    admin.post(f"/manage/testing/questions/{d.id}", data={"text": "Two", "back": f"/manage/roadmap/{it.id}"})
+    sc = rules.latest_scope(db, it)
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "review_send", "verdict": "changes", "seen": sc.version, "words": "Smaller."})
+    db.expire_all()
+    assert sc.changes_at is not None and it.review_at is None and db.get(FftQuestion, d.id).answer_text == "Two"
+    sent = {a["words"]["quoted"] for a in api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()["additions"]}
+    assert {"Too big.", "Smaller."} <= sent
+    rules.write_scope(db, "claude", it, what="Smaller.", inside=["Items"], questions=["Names?"])
+    db.commit()
+    stale = rules.decisions(db, it)[0]
+    admin.post(f"/manage/testing/questions/{stale.id}", data={"choice": "", "text": "Short", "back": f"/manage/roadmap/{it.id}", "mode": "review"})
+    rules.write_scope(db, "claude", it, what="Smaller.", inside=["Items"], questions=["Names now?"])  # (supersedes the drafted one)
+    db.commit()
+    sc = rules.latest_scope(db, it)
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "review_send", "verdict": "agree", "seen": sc.version})
+    db.expire_all()
+    assert sc.agreed_at is not None and it.review_at is None
+    assert (db.get(FftQuestion, stale.id).answer_text or "").startswith("Withdrawn:")  # (superseded, never sent as his answer)
+
+
+def test_a_standing_rule_a_review_is_brett_s_alone(db, dm, player):
+    """A standing rule (the Roadmap is admins' only, Nov 20): a review's presses refuse anyone else, and nothing changes."""
+    it = _scoped(db)
+    db.commit()
+    before = len(list(db.scalars(select(FftAddition).where(FftAddition.item_id == it.id))))
+    for who in (dm, player):
+        for data in ({"do": "comment", "words": "x", "mode": "review"}, {"do": "review_send"}, {"do": "review_discard"}):
+            who.post(f"/manage/roadmap/{it.id}", data=data)
+    db.expire_all()
+    assert it.review_at is None and len(list(db.scalars(select(FftAddition).where(FftAddition.item_id == it.id)))) == before
+
+
+def test_picks_on_a_decisions_mockup_wait_in_an_open_review(db, admin):
+    """Piece 2 (scope v3: "comments, answers and picks wait as drafts"): with a review open on its item, Save my picks on a
+    decision's mockup keeps them as its draft answer (shown again when the mockup opens), its pinned comments still his;
+    the review's Send answers with the picks and takes the comments with them."""
+    from app.fft.models import FftDocComment, FftQuestion
+
+    doc = "docs/mockups/roadmap-item-page-2/index.html"
+    it = _scoped(db)
+    d = rules.ask(db, "claude", about="item", about_id=it.id, text="Which layout?", doc_path=doc)
+    db.add(FftDocComment(doc=doc, n=1, x=0.1, y=10, words="Tighter here.", user_id=None, origin="claude.ai"))
+    db.commit()
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "Fine.", "mode": "review"})
+    r = admin.post("/manage/testing/picks", json={"doc": doc, "picks": [{"name": "layout", "value": "a", "label": "1 A"}], "notes": "Mostly."})
+    assert r.status_code == 200 and r.json()["draft"]
+    db.expire_all()
+    q = db.get(FftQuestion, d.id)
+    assert q.answered_at is None and q.draft_picks[0]["value"] == "a" and rules.unsent(db, it) == 2
+    assert admin.get(f"/manage/testing/picks?doc={doc}").json()["picks"][0]["value"] == "a"
+    assert db.scalar(select(FftDocComment).where(FftDocComment.doc == doc)).sent_at is None
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "review_send"})
+    db.expire_all()
+    q = db.get(FftQuestion, d.id)
+    assert q.answered_at is not None and q.picks[0]["value"] == "a" and "Mostly." in q.answer_text and "Tighter here." in q.answer_text
+    assert db.scalar(select(FftDocComment).where(FftDocComment.doc == doc)).question_id == d.id
+
+
+def test_picks_notes_and_the_foots_words_are_drafted_apart(db, admin):
+    """The review of #613: the picks' notes on a decision's mockup and the decision foot's Something else… words shared one
+    field, so saving the picks again with no notes kept the old ones, answering at the foot overwrote them, and the foot
+    showed the notes as a picked Something else…. Each is what its own channel last sent; both go with the review."""
+    from app.fft.models import FftQuestion
+
+    doc = "docs/mockups/roadmap-item-page-2/index.html"
+    it = _scoped(db)
+    d = rules.ask(db, "claude", about="item", about_id=it.id, text="Which layout?", doc_path=doc, choices=[{"label": "A"}, {"label": "B"}])
+    db.commit()
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "Fine.", "mode": "review"})
+    picks = [{"name": "layout", "value": "a", "label": "1 A"}]
+    assert admin.post("/manage/testing/picks", json={"doc": doc, "picks": picks, "notes": "Mostly."}).json()["draft"]
+    foot = admin.get(f"/manage/roadmap/{it.id}").text.split(f'data-decision-form="{d.id}"', 1)[1].split("</form>", 1)[0]
+    assert "data-drafted" in foot and "Mostly." not in foot  # (a picks draft, its notes not the foot's words)
+    assert 'data-in-words' in foot and not re.search(r'value="words"[^>]*checked', foot)  # (nor a picked Something else…)
+    admin.post("/manage/testing/picks", json={"doc": doc, "picks": picks, "notes": ""})
+    assert admin.get(f"/manage/testing/picks?doc={doc}").json()["notes"] == ""  # (cleared: what was just sent)
+    admin.post("/manage/testing/picks", json={"doc": doc, "picks": picks, "notes": "Mostly, again."})
+    admin.post(f"/manage/testing/questions/{d.id}", data={"choice": "words", "text": "Or both.", "mode": "review", "back": f"/manage/roadmap/{it.id}"})
+    db.expire_all()
+    q = db.get(FftQuestion, d.id)
+    assert q.draft_notes == "Mostly, again." and q.draft_text == "Or both."  # (the foot's answer kept the picks' notes)
+    assert admin.get(f"/manage/testing/picks?doc={doc}").json()["notes"] == "Mostly, again."
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "review_send"})
+    db.expire_all()
+    q = db.get(FftQuestion, d.id)
+    assert "Mostly, again." in q.answer_text and "Or both." in q.answer_text and q.picks[0]["value"] == "a"
+
+
+def test_a_reply_on_an_older_versions_thread_isnt_a_comment_on_the_newest(db):
+    """The review of #613: a reply took its line from its thread's first comment but its version from the latest scope, so
+    replying on a v1 thread counted as commenting on v2, and Needs changes stopped asking for words."""
+    it = _scoped(db)
+    first = rules.comment_on_scope(db, "user:1", it, "One list, please.", on_line="in:0", draft=False)
+    rules.write_scope(db, "claude", it, what="Roadmap items inside askdnd, v2.", inside=["Items", "Steps"])
+    db.flush()
+    r = rules.reply(db, "user:1", it, first, "And keep it short.", draft=False)
+    assert r.on_version == first.on_version == 1 and r.on_line == "in:0"
+    assert not rules.commented_on(db, it, rules.latest_scope(db, it))
+
+
+def test_a_draft_answer_already_sent_isnt_deleted(db, admin):
+    """The review of #613: Delete draft pressed on a page left open after the answer was sent is refused."""
+    from app.fft.models import FftQuestion
+
+    it = _scoped(db)
+    d = rules.ask(db, "claude", about="item", about_id=it.id, text="Which way?", choices=[{"label": "A"}, {"label": "B"}])
+    db.commit()
+    admin.post(f"/manage/testing/questions/{d.id}", data={"choice": "0", "mode": "review", "back": f"/manage/roadmap/{it.id}"})
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "review_send"})
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "undraft", "question": d.id})
+    db.expire_all()
+    q = db.get(FftQuestion, d.id)
+    assert q.answered_at is not None and q.answer_choice == 0
+    with pytest.raises(rules.RuleError):
+        rules.clear_draft_answer(db, q)
+
+
+def test_a_review_from_a_page_left_open_sends_at_once_once_nothing_waits(db, admin, api):
+    """Piece 2 (the review of #613): Start a review pressed on a page from before Brett said Scope looks right elsewhere
+    opens no review: with nothing waiting on him, it reaches Claude at once, and the sent review says so in History."""
+    it = _scoped(db)
+    db.commit()
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "One list.", "mode": "review"})
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "review_send", "verdict": "agree", "seen": 1})
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:1", "words": "Steps later.", "mode": "review"})
+    db.expire_all()
+    assert it.review_at is None and not db.scalar(select(FftAddition).where(FftAddition.item_id == it.id, FftAddition.held.is_(True)))
+    assert "Steps later." in {a["words"]["quoted"] for a in api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()["additions"]}
+    from app.fft import views
+    ev = db.scalar(select(FftEvent).where(FftEvent.kind == "item_review", FftEvent.thing_id == it.id))
+    assert "Brett sent his review (1 draft): scope looks right" in views.event_words(ev)  # (the timeline folds it with its minute's other events)
+
+
+def test_comments_are_threads_open_until_every_message_is_answered(db, admin, api):
+    """Roadmap item 55, piece 3 ("The conversation as threads, Open or Resolved"): a reply joins its comment's thread on
+    the same line and reaches Claude; a thread resolves once Claude has answered every message in or later, and hides
+    until Show resolved; a reply waits in an open review like any comment."""
+    it = _scoped(db)
+    db.commit()
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "Sections?", "mode": "now"})
+    root = db.scalar(select(FftAddition).where(FftAddition.words == "Sections?"))
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "reply", "addition": root.id, "words": "Or one list?", "mode": "now"})
+    db.expire_all()
+    reply = db.scalar(select(FftAddition).where(FftAddition.words == "Or one list?"))
+    assert reply.reply_to == root.id and reply.on_line == "in:0" and not reply.held
+    got = {a["words"]["quoted"]: a for a in api.get(f"/api/fft/roadmap/{it.id}", headers=H).json()["additions"]}
+    assert got["Or one list?"]["reply_to"] == root.id  # (Claude reads it in its thread)
+    page = admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
+    line = page[page.index('data-line="in:0"'):page.index('data-line="in:1"')]
+    assert f'data-thread="{root.id}"' in line and "Or one list?" in line and "data-resolved" not in line and "data-show-finished" not in page.split('data-list="rm-threads-', 1)[1].split("data-scope", 1)[0]
+    rules.answer_addition(db, "claude", root, "in", "Sections, in v2.", scope_version=2)
+    db.commit()
+    assert f'data-thread="{root.id}" data-resolved' not in admin.get(f"/manage/roadmap/{it.id}?tab=scope").text  # (its reply still waits)
+    rules.answer_addition(db, "claude", reply, "later", "One list later.", scope_version=2)
+    db.commit()
+    page = admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
+    assert f'data-thread="{root.id}" data-resolved data-ls-row data-ls-finished hidden' in page and "data-show-finished" in page.split('data-list="rm-threads-', 1)[1].split("data-scope", 1)[0]  # (Show resolved: the one Show finished)
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "reply", "addition": reply.id, "words": "Fine.", "mode": "review"})  # (a reply to a reply joins the same thread)
+    db.expire_all()
+    fine = db.scalar(select(FftAddition).where(FftAddition.words == "Fine."))
+    assert fine.held and fine.reply_to == root.id and rules.unsent(db, it) == 1
+
+
+def test_a_scope_marks_what_changed_since_brett_last_reviewed_it(db, admin):
+    """Piece 3 ("A scope marks what changed since you last reviewed it"): the lines not in the version he last agreed or
+    asked changes on are marked new; the first version, or one he never answered before, marks nothing."""
+    it = _scoped(db)  # (v1: Items by section, Steps)
+    db.commit()
+    assert "data-new" not in admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "changes", "seen": 1, "words": "Add plans."})
+    rules.write_scope(db, "claude", it, what="Roadmap items inside askdnd.", inside=["Items by section", "Plans"], not_now=["Players"])
+    db.commit()
+    page = admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
+    assert page.count("data-new>") == 1 and "new in v2" in page  # (said in words, no colour to learn: Brett, Dec 1)
+    line = page[page.index('data-line="in:1"'):]
+    assert line.index("data-new") < line.index("Plans")
+
+
+def test_for_you_is_one_row_per_item_and_the_roadmap_says_whose_turn_and_the_tables_use(db, admin, api):
+    """Piece 3: For you shows a Roadmap item once, saying everything it owes (its decisions, the scope's OK, unsent
+    drafts), and its decisions leave Decide; the Roadmap list says whose turn, how many and since when, filters to
+    Waiting on me, and counts the table's use of the item's Product Areas in 4 weeks, as Evidence does."""
+    from app.fft import taxonomy
+    from app.fft.models import FftArea, FftIssue
+    from app.models import UsageEvent
+
+    it = rules.new_idea(db, "claude", "Usage limits", section="now")
+    rules.write_scope(db, "claude", it, what="Stop before a limit.", inside=["A setting"], questions=["Which limit?", "Pause?"])
+    area = FftArea(item_id=it.id, title="Limits build", place=1)
+    db.add(area)
+    db.flush()
+    hp = next(f for a in taxonomy.areas() for f in a.features if f.key == "hp")
+    db.add(FftIssue(area_id=area.id, title="Damage rounds wrong", state="to_fix", feature="hp"))
+    db.add(UsageEvent(user_id=None, campaign_id=None, feature=hp.use[0], page="battle", at=rules.now()))
+    db.commit()
+    rows = [r for g in testing_page.for_you(db, "laptop") for r in g["rows"]]
+    mine = [r for r in rows if r["key"] == f"r{it.id}"]
+    assert len(mine) == 1 and mine[0]["decisions"] == 2 and not any(r["key"].startswith("q") for r in rows)
+    page = admin.get("/manage/roadmap").text
+    assert "data-waiting-on-me" in page
+    row = page[page.index(f'data-item="{it.id}"'):]
+    row = row[:row.index("</tr>")]
+    assert 'data-whose="brett"' in row and "You · 3" in row and '"whose": "Yours"' in row.replace("&#34;", '"')
+    assert "data-use" not in row  # (use left the list for Evidence: Brett, Dec 1)
+    ev = admin.get(f"/manage/roadmap/{it.id}?tab=evidence").text
+    assert "data-table-use" in ev and "Hit points 1" in ev
+
+
+def test_your_roadmap_step_is_marked_done_in_for_you_not_on_build(db, admin):
+    """Brett, Dec 1 (The Roadmap Module): one place to act. Build shows his step as his, to mark done in For you; For
+    you's row for the item has its Done, which ticks the step and comes back to For you."""
+    from app.fft.models import FftStep
+
+    it = _scoped(db)
+    rules.agree_scope(db, "user:1", it)
+    st = rules.add_step(db, "claude", it, "Buy the domain", whose="brett")
+    db.commit()
+    build = admin.get(f"/manage/roadmap/{it.id}?tab=build").text
+    assert 'data-done-in="for-you"' in build and 'data-do="tick"' not in build
+    page = admin.get("/manage/for-you").text
+    assert f'data-row="r{it.id}"' in page and 'data-do="step-done"' in page
+    r = admin.post(f"/manage/roadmap/{it.id}", data={"do": "tick", "step": st.id, "back": "/manage/for-you"}, follow_redirects=False)
+    assert r.headers["location"] == "/manage/for-you"
+    db.expire_all()
+    assert db.get(FftStep, st.id).done_at is not None
+
+
+def test_a_draft_is_reworded_never_replied_to(db, admin):
+    """A draft in his review has no Reply (the review of #613): deleting the draft would take a reply sent with it."""
+    it = _scoped(db)
+    db.commit()
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "Sections?", "mode": "review"})
+    draft = db.scalar(select(FftAddition).where(FftAddition.words == "Sections?"))
+    assert draft.held
+    page = admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
+    assert f'data-show="rm-r-{draft.id}"' not in page
+    with pytest.raises(rules.RuleError):
+        rules.reply(db, "user:1", it, draft, "And this?", draft=False)
+
+
+def test_build_lists_every_plan_and_a_step_done_by_mistake_comes_back(db, admin):
+    """The Build tab (the review of #613): every plan shows, not only the one on Claude's next step, and a step in Done
+    has Not done; with no steps and no history the Activity timeline still draws."""
+    it = _scoped(db)
+    rules.agree_scope(db, "claude", it, None, None)
+    one, two = rules.new_area(db, "claude", it, "The build"), rules.new_area(db, "claude", it, "The polish")
+    mine = rules.add_step(db, "claude", it, "Try it on the laptop", whose="brett")
+    db.commit()
+    page = admin.get(f"/manage/roadmap/{it.id}?tab=build").text
+    assert f'data-plan="{one.id}"' in page and f'data-plan="{two.id}"' in page  # (his step is first: neither is on a Claude step)
+    rules.tick_step(db, "user:1", mine)
+    db.commit()
+    assert 'data-do="step-undo"' in admin.get(f"/manage/roadmap/{it.id}?tab=build").text
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "untick", "step": mine.id})
+    db.expire_all()
+    assert mine.done_at is None
+
+
+def test_the_one_timeline_draws_with_nothing_in_it():
+    """The one timeline with no rows says so, from any page that imports it (the review of #613: it needed the caller's
+    empty_state)."""
+    from app.templating import templates
+
+    html = templates.env.from_string('{% from "_fft_bits.html" import timeline %}{{ timeline([], key="t") }}').render()
+    assert "data-timeline" in html and "data-empty" in html and "otl-ev" not in html
+
+
+def test_a_timeline_line_opens_to_what_it_is_about(db, admin):
+    """Brett, Dec 1: "I thought I would be able to drill down to the details in the timeline": a line about something said
+    quotes it and opens to all of it; a scope version's line opens that version."""
+    it = _scoped(db)
+    db.commit()
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "Group them by section, please.", "mode": "now"})
+    page = admin.get(f"/manage/roadmap/{it.id}?tab=activity").text
+    tl = page[page.index("data-timeline"):]
+    assert re.search(r'class="otl-said">([^<]*)</p>', tl).group(1) == "Group them by section, please."  # (the words are the point here)
+    assert f'href="/manage/roadmap/{it.id}?tab=scope&amp;ver=1"' in tl
+
+
+def test_a_timeline_answer_quotes_the_answer_and_an_addition_is_its_writers(db, admin):
+    """The local look of Dec 1: "Claude answered an addition" quoted the comment, not the answer, and a comment Claude
+    filed from chat carried Claude's mark. An answer's line quotes the answer; an addition's line is its writer's."""
+    it = _scoped(db)
+    a = rules.add_to_item(db, "claude", it, "Group them by section.", user_id=None)
+    rules.answer_addition(db, "claude", a, "in", "Sections, in v2.", scope_version=2)
+    db.commit()
+    tl = admin.get(f"/manage/roadmap/{it.id}?tab=activity").text
+    tl = tl[tl.index("data-timeline"):]
+    answered = tl[tl.index('data-event="item_answered"'):]
+    assert re.search(r'class="otl-said">([^<]*)', answered).group(1).startswith("Sections, in v2.")
+    added = tl[tl.index('data-event="item_addition"'):]
+    assert 'otl-mark you' in added[:400]
+
+
+def test_a_pages_own_name_is_left_out_of_its_timeline_never_cut_from_words(db):
+    """The review of #613 (CLAUDE.md, nothing decides by display text): an issue's, a plan's and a Roadmap item's timeline
+    left out their own name by cutting "Issue 275:" off the words; event_words is told whose page it is instead."""
+    from datetime import UTC, datetime
+
+    from app.fft import views
+    from app.fft.models import FftEvent
+
+    at = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    moved = FftEvent(actor="claude", kind="issue_state", thing="issue", thing_id=275, data={"from": "new", "to": "closed"}, at=at)
+    item = FftEvent(actor="claude", kind="item_new", thing="item", thing_id=9, data={}, at=at.replace(hour=13))
+    assert views.event_words(moved).startswith("Issue 275: ")
+    assert not views.event_words(moved, ("issue", 275)).startswith("Issue") and "→" in views.event_words(moved, ("issue", 275))
+    assert views.event_words(moved, ("issue", 276)).startswith("Issue 275: ")  # (another issue's line keeps its name)
+    assert views.event_words(item, ("item", 9)) == "Added to the Roadmap" and views.event_words(item).startswith("Roadmap item 9: ")
+    rows = views.timeline(db, [moved, item], own=("issue", 275))
+    assert {r["words"].split(" ")[0] for r in rows} >= {"Roadmap"} and not any(r["words"].startswith("Issue") for r in rows)

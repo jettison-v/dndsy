@@ -1,12 +1,12 @@
-{% from "_admin_bits.html" import state_word, lane_tag %}
+{% from "_admin_bits.html" import lane_tag %}
 {# The round's card (screens 2 and 4 of docs/mockups/found-fixed-tried/; app/fft/testing_page.py `card`): on every
    askdnd page while a round is open, left by default; its top bar drags it to any corner, — folds it (both kept on the
    device: testing_page.card_prefs). The walkthrough, what you should see, ✓ Passed, ✗ Something's wrong…, Can't try…
    (keys P, F, C), Skip for now (S: it moves to the round's end, issue 171), End round. After a fail: what was sent, ✗ Another…, Change result…, Next check →. Never in a note's
    picture. `sample`: drawn on the Design system page, with no address to open. #}
-{% from "_lists.html" import grip %}
+{% from "_lists.html" import grip, progress_line %}
 {% from "_check_steps.html" import walkthrough, goal %}
-<aside class="check-card fft-card{{ ' folded' if folded }}{{ ' fft-card-failed' if failed }}"{% if not sample %} data-check-card="{{ c.id }}" data-fft-card{% endif %} data-corner="{{ corner }}" data-fb-skip aria-label="Testing: {{ c.title }}">
+<aside class="check-card{{ ' folded' if folded }}{{ ' fft-card-failed' if failed }}"{% if not sample %} data-check-card="{{ c.id }}" data-fft-card{% endif %} data-corner="{{ corner }}" data-fb-skip aria-label="Testing: {{ c.title }}">
   <div class="cc-top"{% if not sample %} data-cc-drag{% endif %}{% if folded %} hidden{% endif %}><span class="cc-label">{{ grip() }}Check {{ n }} of {{ of }}{% if area %} · {{ area.title }}{% endif %} · {{ device_name.get(device, device) }}</span>
     <button type="button" class="btn link small"{% if not sample %} data-cc-fold{% endif %} aria-expanded="true" aria-label="Fold the card">—</button></div>
   <div class="cc-body"{% if folded %} hidden{% endif %}>
@@ -14,13 +14,13 @@
     {% if came_back %}<p class="note" data-cc-came-back>You skipped this one: it's back before End round.</p>{% endif %}
     {% if elsewhere %}<p class="note" data-cc-elsewhere="{{ device }}">Do the steps {{ device_on[device] }}; mark them here, and they count for it.</p>{% endif %}
     {% if failed %}
-    <p class="state-line" data-cc-failed>{{ state_word("✗ Failed", "failed") }}<span>{{ sent }} issue{{ "s" if sent != 1 }} sent · now Claude's</span></p>
+    <p class="state-line" data-cc-failed>{{ state_word("failed") }}<span>{{ sent }} issue{{ "s" if sent != 1 }} sent · now Claude's</span></p>
     {% else %}
     {{ goal(v, folded=true) }}
     {{ walkthrough({"id": c.id, "steps": steps}) }}
     {# On a phone, one step at a time (Roadmap item 49, Brett's pick on docs/mockups/workshop-phone/): the step you're on
        is the first not ticked; Next step ticks it, Back takes the last tick off, and See the page folds the card. #}
-    {% if steps | length > 1 %}<div class="cc-stepper" data-cc-stepper><span class="note">Step <b data-cc-at>1</b> of {{ steps | length }}</span>
+    {% if steps | length > 1 %}<div class="cc-stepper" data-cc-stepper>{% call progress_line(1, steps | length, bar_attrs=" data-cc-bar") %}Step <b data-cc-at>1</b> of {{ steps | length }}{% endcall %}
       <span class="row tight"><button type="button" class="btn small" data-cc-back>Back</button><button type="button" class="btn small primary" data-cc-next>Next step</button></span></div>{% endif %}
     {% if v and v.expect %}<div class="cc-exp"><b>You should see</b>{{ v.expect }}</div>{% endif %}
     {% if not sample %}<button type="button" class="btn small cc-see" data-cc-fold>See the page</button>{% endif %}
@@ -34,9 +34,9 @@
       <form method="post" action="/manage/testing/round/next"><button class="btn small primary" type="submit" data-do="next">Next check →</button></form>
     </div>
     {% else %}
-    {% if sample %}<div class="row cc-acts"><button class="btn small ts-pass" type="button" data-do="passed">✓ Passed</button><button type="button" class="btn small" data-do="wrong">✗ Something's wrong…</button><button type="button" class="btn link small" data-do="cant">Can't try…</button></div>{# (marked as the real card's are, so a phone draws it the same) #}
+    {% if sample %}<div class="row cc-acts"><button class="btn small" type="button" data-do="passed">✓ Passed</button><button type="button" class="btn small" data-do="wrong">✗ Something's wrong…</button><button type="button" class="btn link small" data-do="cant">Can't try…</button></div>{# (marked as the real card's are, so a phone draws it the same) #}
     {% else %}<div class="row cc-acts">
-      <form method="post" action="/manage/testing/checks/{{ c.id }}/try"><input type="hidden" name="result" value="passed"><input type="hidden" name="seen" value="{{ devices.get(device, '') }}"><button class="btn small ts-pass" type="submit" data-do="passed" data-key="p">✓ Passed</button></form>
+      <form method="post" action="/manage/testing/checks/{{ c.id }}/try"><input type="hidden" name="result" value="passed"><input type="hidden" name="seen" value="{{ devices.get(device, '') }}"><button class="btn small" type="submit" data-do="passed" data-key="p">✓ Passed</button></form>
       <button type="button" class="btn small" data-fb-open data-fb-check="{{ c.id }}" data-fb-check-title="{{ c.title }}" data-do="wrong" data-key="f">✗ Something's wrong…</button>
       <button type="button" class="btn link small" data-modal-url="/manage/testing/checks/{{ c.id }}/cant" data-do="cant" data-key="c">Can't try…</button>
       {% if can_skip %}<form method="post" action="/manage/testing/round/skip"><input type="hidden" name="check" value="{{ c.id }}"><button class="btn link small" type="submit" data-do="skip" data-key="s">Skip for now</button></form>{% endif %}

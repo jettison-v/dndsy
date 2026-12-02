@@ -1,0 +1,6 @@
+{# The two Design system pages' own piece (Workshop's design system, phase 6, Dec 1): a sample's name, its class or
+   macro, and when to use it; `shared` says askdnd's own pages use it too, so it's drawn once, on Workshop's page. #}
+{% macro ds(name, code, about, shared=False) -%}
+<div class="ds-meta"><b>{{ name }}</b> <code>{{ code }}</code><span class="note">{{ about }}</span>
+  {%- if shared %}<span class="ds-shared" data-ds-shared>askdnd's own pages use it too</span>{% endif %}</div>
+{%- endmacro %}

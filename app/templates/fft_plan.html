@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% from "_admin_bits.html" import state_word, kind_word %}
+{% from "_admin_bits.html" import kind_tag, crumbs %}
 {% from "_tables.html" import table_box %}
 {% from "_lists.html" import empty_state, count_pill %}
-{% from "_fft_bits.html" import plan_facts with context %}
+{% from "_fft_bits.html" import plan_facts, timeline as timeline_box with context %}
 {% block title %}{{ a.title }} · Development · Backstage · askdnd{% endblock %}
 {% block content %}
 {# A plan's page (app/fft/work_page.py `plan`; The Work Pages, Nov 20): everything of its batch. Overview (its stage, lane,
@@ -10,22 +10,23 @@
    one files an issue back here), Timeline (what happened, from the record). One item opens in the item window. #}
 <main class="page manage-page" data-fft-page="plan" data-plan="{{ a.id }}">
   {% include "_manage_head.html" %}
-  <div class="title-row"><h1><a href="/manage/work" class="crumb">Development ›</a> {{ a.title }}</h1>
+  {{ crumbs([("Development", "/manage/work")], a.title) }}
+  <div class="title-row"><h1>{{ a.title }}</h1>
     {% if not a.archived %}<button class="btn title-action" type="button" data-modal-url="/manage/work/{{ a.id }}/discuss" data-do="discuss">Discuss with Claude ↗</button>{% endif %}</div>
-  <p class="subtitle note">{{ row.kind }}{% if item %} · {{ item.title }}{% endif %}{% if at %} · plan {{ at }} of {{ of }}{% endif %}</p>
-  {{ plan_facts(row, col, lane_said) }}{# (one line, the Board's words: P3, Nov 24) #}
+  <p class="subtitle">One batch of work: its issues, the checks that try its fix, and what happened, from the record.</p>
+  {{ plan_facts(row, col, lane_said, item, at, of) }}{# (one line, the Board's words: P3, Nov 24; facts under the title, never in the subtitle: Dec 1) #}
 
-  <nav class="tabbar" aria-label="{{ a.title }}">
+  <nav class="tabbar" aria-label="{{ a.title }}" data-in-place>
     {% for key, label in tabs %}<a href="?tab={{ key }}" class="{{ 'on' if key == tab }}" data-tab="{{ key }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}{% if key == "issues" %}{{ count_pill(open_n) }}{% elif key == "round" %}{{ count_pill(now_n) }}{% endif %}</a>{% endfor %}
   </nav>
 
   {% if tab == "overview" %}
   {% call table_box("next", "Next", 1 + questions | length, "", [("Whose", "dt-w3"), ("What", "")], attrs=' data-next' | safe, search=false) %}
-      {% if row.stage == "held" %}<tr><td>{{ state_word("Held", "quiet") }}</td><td class="dt-title">Below the line on Development: Claude takes it once you let it go.</td></tr>
-      {% elif row.turn == "brett" %}<tr><td>{{ state_word("Yours", "ask") }}</td><td class="dt-title">{{ row.waits[5:] }}: in <a href="/manage/for-you">For you</a></td></tr>
-      {% elif row.turn == "claude" %}<tr><td>{{ state_word("Claude's", "claude") }}</td><td class="dt-title">{{ {"building": "Building the fix, then the review and one pull request", "next": "Takes it next: reads its issues whole, then designs one fix", "frozen": "Waits for game night to end: nothing merges", "waiting": "Waits for the plans above it"}.get(row.stage, "Fixing what's open") }}</td></tr>
-      {% else %}<tr><td>{{ state_word("Done", "passed") }}</td><td class="dt-title">Nothing open.</td></tr>{% endif %}
-      {% for qn in questions %}<tr data-panel-url="/manage/item/q{{ qn.id }}" tabindex="0"><td>{{ state_word("Yours", "ask") }}</td><td class="dt-title">Answer: {{ qn.text | truncate(110) }}</td></tr>{% endfor %}
+      {% if row.stage == "held" %}<tr><td>{{ state_word("plan:held") }}</td><td class="dt-title">Below the line on Development: Claude takes it once you let it go.</td></tr>
+      {% elif row.turn == "brett" %}<tr><td>{{ state_word("turn:yours") }}</td><td class="dt-title">{{ row.waits[5:] }}: in <a href="/manage/for-you">For you</a></td></tr>
+      {% elif row.turn == "claude" %}<tr><td>{{ state_word("turn:claude") }}</td><td class="dt-title">{{ {"building": "Building the fix, then the review and one pull request", "next": "Takes it next: reads its issues whole, then designs one fix", "frozen": "Waits for game night to end: nothing merges", "waiting": "Waits for the plans above it"}.get(row.stage, "Fixing what's open") }}</td></tr>
+      {% else %}<tr><td>{{ state_word("plan:done") }}</td><td class="dt-title">Nothing open.</td></tr>{% endif %}
+      {% for qn in questions %}<tr data-panel-url="/manage/item/q{{ qn.id }}" tabindex="0"><td>{{ state_word("turn:yours") }}</td><td class="dt-title">Answer: {{ qn.text | truncate(110) }}</td></tr>{% endfor %}
   {% endcall %}
 
   {% elif tab == "issues" %}
@@ -33,10 +34,10 @@
       <tr data-panel-url="/manage/item/i{{ i.id }}?from={{ from_ | urlencode }}" tabindex="0" data-row="i{{ i.id }}" data-kind="issue" data-state="{{ i.state }}"{% if i.state == "closed" %} data-ls-finished{% endif %}>
         <td class="num"><span class="dt-id">{{ i.id }}</span></td>
         <td class="dt-title">{{ i.title }}</td>
-        <td>{{ kind_word(i.kind) }}</td>
+        <td>{{ kind_tag(i.kind) }}</td>
         <td>{{ paths[i.id] or "—" }}</td>
-        <td>{% if i.state == "closed" %}{{ state_word(closed_word.get(i.close_reason, "Closed"), "quiet") }}{% else %}{{ state_word(issue_word[i.state], "passed" if i.state == "ready" else "ask" if i.state in ("asks", "merge_ok") else "claude") }}{% endif %}</td>
-        <td>{% if turns.get(i.id) %}{{ state_word(turns[i.id][0], turns[i.id][1]) }}{% endif %}</td>
+        <td>{% if i.state == "closed" %}{{ state_word("closed:" ~ i.close_reason if i.close_reason in closed_word else "issue:closed") }}{% else %}{{ state_word("issue:" ~ i.state) }}{% endif %}</td>
+        <td>{% if turns.get(i.id) %}{{ state_word(turns[i.id][1], turns[i.id][0]) }}{% endif %}</td>
       </tr>
   {% endmacro %}
   {% set i_from = "plan:" ~ a.id %}
@@ -44,7 +45,7 @@
   {% call table_box("issues", "Issues", issues | length, "", [("#", "num dt-w1"), ("Issue", ""), ("Kind", "dt-w3"), ("Feature", "dt-w4"), ("State", "dt-w3"), ("Turn", "dt-w2")],
                     "Nothing open in this plan.", attrs=i_attrs, finished=closed_issues | length) %}
     {% for i in issues %}{{ issue_row(i, i_from) }}{% endfor %}
-    {% if closed_issues %}<tr class="dt-group" data-finished-head><td colspan="6">Finished · {{ closed_issues | length }}</td></tr>{% endif %}
+    {% if closed_issues %}<tr class="dt-group" data-finished-head><td colspan="6">Finished{{ count_pill(closed_issues | length) }}</td></tr>{% endif %}
     {% for i in closed_issues %}{{ issue_row(i, i_from ~ ":closed") }}{% endfor %}
   {% endcall %}
 
@@ -53,7 +54,7 @@
       <tr data-panel-url="/manage/item/{{ r.key }}?from={{ from_ | urlencode }}" tabindex="0" data-row="{{ r.key }}" data-kind="check"{% if done %} data-ls-finished{% endif %}>
         <td class="num"><span class="dt-id">{{ r.c.id }}</span></td>
         <td class="dt-title">{{ r.c.title }}<span class="dt-why">about {{ r.c.minutes }} min</span></td>
-        {% for d in devices %}<td>{% if r.devices.get(d) %}{{ state_word(r.devices[d][0], r.devices[d][1], ' data-device="' ~ d ~ '"') }}{% else %}<span class="dt-id">—</span>{% endif %}</td>{% endfor %}
+        {% for d in devices %}<td>{% if r.devices.get(d) %}{{ state_word(r.devices[d], attrs=' data-device="' ~ d ~ '"') }}{% else %}<span class="dt-id">—</span>{% endif %}</td>{% endfor %}
         <td>{% if r.issues %}issue{{ "s" if r.issues | length != 1 }} {{ r.issues | join(", ") }}{% else %}<span class="dt-id">—</span>{% endif %}</td>
       </tr>
   {% endmacro %}
@@ -63,16 +64,15 @@
   {% call table_box("round", "Test round", checks | length, "its checks on each device; they come to For you once the plan's fix is live, and a failed one files an issue back into this plan",
                     rc.cols + [("Tries", "dt-w3")], "No checks in this plan's open work.", attrs=r_attrs, finished=before | length) %}
     {% for r in checks %}{{ round_row(r, r_from) }}{% endfor %}
-    {% if before %}<tr class="dt-group" data-finished-head><td colspan="{{ 3 + devices | length }}">Passed before · {{ before | length }}</td></tr>{% endif %}
+    {% if before %}<tr class="dt-group" data-finished-head><td colspan="{{ 3 + devices | length }}">Passed before{{ count_pill(before | length) }}</td></tr>{% endif %}
     {% for r in before %}{{ round_row(r, r_from ~ ":passed", done=True) }}{% endfor %}
   {% endcall %}
 
   {% else %}
-  {% call table_box("timeline", "Timeline", events | length, "", [("When", "dt-w3"), ("Who", "dt-w2"), ("What", "")], "Nothing has happened in this plan yet.", attrs=' data-timeline' | safe) %}
-    {% for e, words, who in events %}
-      <tr data-event="{{ e.kind }}"><td><time datetime="{{ e.at.isoformat() }}" data-clock="ago">{{ e.at | ago }}</time></td><td>{{ who }}</td><td class="dt-title">{{ words }}</td></tr>
-    {% endfor %}
-  {% endcall %}
+  <section class="tbx{{ ' is-empty' if not events }}" data-table="timeline" aria-labelledby="tbx-h-timeline">
+    <header class="tbx-head"><h2 class="plabel tbx-name" id="tbx-h-timeline">Timeline{{ count_pill(events | length) }}</h2></header>
+    {% if events %}{{ timeline_box(timeline, key="plan-tl-" ~ a.id) }}{% else %}<div class="tbx-empty">{{ empty_state("Nothing has happened in this plan yet.") }}</div>{% endif %}
+  </section>{# (the one timeline, Brett's pick B, Dec 1: who acted, folded by the minute, with search and filters) #}
   {% endif %}
 </main>
 {% endblock %}

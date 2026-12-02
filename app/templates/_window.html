@@ -18,3 +18,12 @@
 {% if foot %}<div class="peek-foot row" data-window-foot>{{ foot }}</div>{% endif %}
 {% if form %}</form>{% endif %}
 {%- endmacro %}
+
+{# A short form's window, drawn with the page and opened by a button's data-modal-url="#<id>" (Workshop's design system,
+   phase 4, Brett's pick 8A, Dec 1: a reply opens in place in its thread, everything else that changes a thing in the one
+   window). It is window() itself, kept in a <template> until opened (app.js openPanel), so the form keeps its route,
+   fields and markers, and nothing of it is on the page (no repeated id) until it opens. `id`: the template's, the
+   button's data-modal-url without its #. #}
+{% macro window_tpl(id, kind, title, foot="", form="", size="small", attrs="") -%}
+{% set body = caller %}<template id="{{ id }}" data-window-tpl>{% call window(kind, title, foot=foot, form=form, size=size, attrs=attrs) %}{{ body() }}{% endcall %}</template>
+{%- endmacro %}

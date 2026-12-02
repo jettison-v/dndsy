@@ -14,6 +14,7 @@ from app import access, config
 from app.fft import rules, sending
 from app.fft.models import FftIdea, FftIssue, FftLine, FftNote, FftPicture
 from app.importer import import_bundle
+from tests import menu
 from tests.roles import set_role
 from tests.table_setup import BUNDLE
 
@@ -289,7 +290,7 @@ def test_where_it_stands_shows_each_plans_lane_and_the_freeze_switch(admin, play
 def test_pausing_deploys_says_why_in_the_bar(admin, db):
     """Brett's pick A on docs/mockups/deploy-controls/ (Nov 19): Deploys is labelled, pausing asks why (optional), and the bar says it."""
     page = admin.get("/manage/for-you").text
-    assert 'data-mode-menu' in page and 'data-show="fft-pause-why"' in page and 'id="fft-pause-why" hidden' in page
+    assert 'data-mode-menu' in page and 'data-modal-url="#w-fft-pause-why"' in page and 'id="fft-pause-why"' in page
     admin.post("/manage/for-you/mode", data={"mode": "frozen", "why": "a demo tomorrow"})
     assert rules.frozen(db) and rules.freeze_state(db)["why"] == "a demo tomorrow"
     page = admin.get("/manage/for-you").text
@@ -424,8 +425,9 @@ def test_found_on_a_check_lists_what_a_checks_try_turned_up(admin, db):
     db.flush()
     db.add(FftTryIssue(try_id=t.id, issue_id=found.id))
     db.flush()
-    page = admin.get("/manage/feedback?tab=open&chip=checks").text
-    assert "Found on a check" in page and f'data-row="i{found.id}"' in page and f'data-row="i{written_for.id}"' not in page
+    page = admin.get("/manage/feedback?tab=open&chip=checks").text  # (the chip filters in place: each row says what it matches)
+    assert "Found on a check" in page and menu.forced(page) == {"found": ["checks"]}
+    assert "checks" in menu.row_filters(page, f"i{found.id}")["found"] and "checks" not in menu.row_filters(page, f"i{written_for.id}")["found"]
     assert db.get(FftCheck, c.id)  # (still there: it just isn't what the chip lists)
 
 
@@ -650,3 +652,28 @@ def test_a_shipped_item_marked_not_doing_takes_its_ideas_with_it(db):
     assert idea.state == "shipped"
     rules.ship_item(db, "claude", item, not_doing=True, result="Taken out again")
     assert idea.state == "declined" and idea.reason
+
+
+def test_a_filtered_address_reaches_past_the_newest_and_the_window_walks_what_shows(admin, db, monkeypatch):
+    """The review of #613: Feedback filters in place over the newest rows the server drew (CAP), so a link filtered to an
+    older issue's chip (?chip=, ?pa=, ?feature=) missed it; and the item window's ↑ ↓ walked the whole list, not the
+    rows the filters showed."""
+    from app.fft import feedback_page
+
+    monkeypatch.setattr(feedback_page, "CAP", 2)
+    old = rules.new_issue(db, "claude", "An old improvement", kind="improvement", feature="hp")
+    hp_fix = rules.new_issue(db, "claude", "A fix to hit points", feature="hp")
+    newer = [rules.new_issue(db, "claude", f"A newer fix {n}", feature="cast") for n in range(2)]
+    db.flush()
+    assert f'data-row="i{old.id}"' not in admin.get("/manage/feedback?tab=open").text  # (the newest CAP only)
+    page = admin.get("/manage/feedback?tab=open&chip=improvement").text
+    assert f'data-row="i{old.id}"' in page and menu.forced(page) == {"kind": ["improvement"]}
+    page = admin.get("/manage/feedback?tab=open&pa=battle&feature=hp").text
+    assert f'data-row="i{old.id}"' in page and f'data-row="i{hp_fix.id}"' in page and f'data-row="i{newer[0].id}"' in page
+    # (the window walks the filtered rows, sent by app.js as ?sel=)
+    sel = '{"feature": ["hp"]}'
+    assert feedback_page.listed_keys(db, "open", sel=feedback_page.selection(sel)) == [f"i{hp_fix.id}", f"i{old.id}"]
+    w = admin.get(f"/manage/item/i{hp_fix.id}", params={"from": "feedback:open::::", "sel": sel}).text
+    assert f"/manage/item/i{old.id}?" in w and f"/manage/item/i{newer[1].id}?" not in w and "sel=" in w
+    assert f"/manage/item/i{newer[0].id}?" in admin.get(f"/manage/item/i{newer[1].id}", params={"from": "feedback:open::::"}).text
+    assert feedback_page.selection("not json") == {} and feedback_page.selection('["x"]') == {}

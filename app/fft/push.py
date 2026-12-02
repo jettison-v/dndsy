@@ -106,6 +106,9 @@ def rows(db: Session) -> list[dict]:
 def sig(row: dict) -> str:
     """What makes a row new: its key and kind, and for a Roadmap row its line too (a new scope version, a new step of his
     on an item already there; the review of #578)."""
+    if row["kind"] in ("scope", "roadmap") and "item" in row:  # (only what Claude adds, never what his own answer, OK, tick or draft
+        # changes: the newest decision ever asked, the newest scope version, the newest step of his; the review of #613)
+        return f"{row['key']}|item|{row.get('version') or ''}|{row.get('his_steps') or ''}|{row.get('asked') or ''}"  # (its kind follows his drafts too)
     return f"{row['key']}|{row['kind']}" + (f"|{row.get('sub', '')}" if row["kind"] in ("scope", "roadmap") else "")
 
 

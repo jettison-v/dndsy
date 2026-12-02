@@ -1,4 +1,6 @@
-{% from "_lists.html" import count_pill %}
+{% from "_lists.html" import count_pill, show_finished, empty_state %}
+{% from "_form_bits.html" import field, opt_row %}
+{% from "_admin_bits.html" import needs_line %}
 {# The whole review area. Actions post with HTMX and swap this block in place. #}
 {% set hx = 'hx-target="#review" hx-swap="outerHTML"' %}
 {# The review as a wizard (Brett, Nov 7): a tab per step, each ending with the way to the next; the open one is in the
@@ -7,7 +9,7 @@
 <div id="review" {% if drafting %}hx-get="{{ cbase }}/manage/sessions/{{ s.id }}/body" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
   <div class="title-row">
     <h1>{{ ("Session " ~ s.number) if s.number is not none else label }}{% if s.title %}: {{ s.title }}{% endif %}</h1>
-    {{ state_tag(status) }}
+    {{ state_word(status) }}
   </div>
   <p class="subtitle">{% if s.played_on %}Played {{ s.played_on.strftime("%b %-d, %Y") }} · {% endif %}{{ {"transcript": "from a transcript", "account": "written up from memory", "manual": "written by hand"}.get(s.source, "from the campaign notes") }} · only the DM, reviewers and admins see this page</p>
 
@@ -18,14 +20,14 @@
   {% set last = s.messages[-1] if s.messages else none %}
   <{{ "details" if latest else "section" }} class="section conversation" {% if latest %}id="conversation"{% endif %}>
     {% if latest %}<summary><b>Conversation with Claude</b> <span class="note">({{ s.messages | length }} messages; used for the draft)</span></summary>
-    {% else %}<div class="section-head"><h2>Tell Claude what happened</h2></div>
-    <p class="hint">Claude checks your account against the sessions before and after, then asks about gaps. Answer, add details or change your mind; later messages win.</p>{% endif %}
-    <div class="messages">
+    {% else %}<div class="section-head"><h2 class="plabel">Tell Claude what happened</h2></div>
+    <p class="note">Claude checks your account against the sessions before and after, then asks about gaps. Answer, add details or change your mind; later messages win.</p>{% endif %}
+    <div class="convo">{# (a conversation: the one bubbles, Brett's pick 15A, Dec 1) #}
       {% for m in s.messages %}
-      <div class="msg {{ m.role }}"><div class="msg-who">{{ "Claude" if m.role == "claude" else (m.author or "You") }}</div>
-        <div class="msg-body">{{ m.body | md | safe }}</div></div>
+      <div class="bub {{ 'claude' if m.role == 'claude' else 'you' }}" data-message-role="{{ m.role }}"><small>{{ "Claude" if m.role == "claude" else (m.author or "You") }}</small>
+        <div class="bub-md">{{ m.body | md | safe }}</div></div>
       {% endfor %}
-      <div class="msg claude thinking htmx-indicator" id="thinking"><div class="msg-who">Claude</div><div class="msg-body">Reading the sessions before and after…</div></div>
+      <div class="bub claude thinking htmx-indicator" id="thinking"><small>Claude</small><p>Reading the sessions before and after…</p></div>
     </div>
     {% if auto_check and last and last.role == "reviewer" %}<div hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/check" hx-trigger="load" {{ hx | safe }} hx-indicator="#thinking"></div>{% endif %}
     <form class="stack" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/messages" {{ hx | safe }} hx-indicator="#thinking" hx-disabled-elt="find button">
@@ -34,10 +36,9 @@
         {% if last and last.role == "reviewer" %}<button class="btn link" type="button" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/check" {{ hx | safe }} hx-indicator="#thinking">Ask Claude to check again</button>{% endif %}</div>
     </form>
     {% if not latest %}
-    <div class="callout{{ ' ready' if last and last.ready }}"><div class="row">
-      <span class="grow">{% if last and last.ready %}<b>Claude has enough to draft.</b>{% else %}<b>Ready when you are.</b> You can draft any time, even with questions open.{% endif %}</span>
-      <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/draft-account" {{ hx | safe }}><button type="submit" class="btn primary" {% if drafting %}disabled{% endif %}>Draft this session</button></form>
-      <span class="note">about $0.12</span></div></div>
+    {% set says %}{% if last and last.ready %}Claude has enough to draft.{% else %}Ready when you are: you can draft any time, even with questions open.{% endif %}{% endset %}
+    {% call needs_line("ready" if last and last.ready else "read", says, "draft") %}<form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/draft-account" {{ hx | safe }}><button type="submit" class="btn primary small" {% if drafting %}disabled{% endif %}>Draft this session</button></form>
+      <span class="note">about $0.12</span>{% endcall %}
     {% endif %}
   </{{ "details" if latest else "section" }}>
   {% endif %}
@@ -45,21 +46,21 @@
   {% if not latest and not (s.source == "transcript" and last_done) %}
   {% if s.source != "account" %}
   <section class="section">
-    <h2>{{ "Reading…" if drafting else "No draft yet" }}</h2>
-    <p class="hint mt-2">{% if drafting %}Claude's questions and suggested updates appear here; then you draft the recap.{% elif s.source == "transcript" %}Send this session's transcript from the askdnd Processor on your Mac. Claude reads it and asks its questions first; you draft the recap once they're settled.{% else %}Go back to <a href="{{ cbase }}/manage/sessions">Sessions</a> and choose <i>Draft from notes</i>.{% endif %}</p>
+    <h2 class="plabel">{{ "Reading…" if drafting else "No draft yet" }}</h2>
+    <p class="note mt-2">{% if drafting %}Claude's questions and suggested updates appear here; then you draft the recap.{% elif s.source == "transcript" %}Send this session's transcript from the askdnd Processor on your Mac. Claude reads it and asks its questions first; you draft the recap once they're settled.{% else %}Go back to <a href="{{ cbase }}/manage/sessions">Sessions</a> and choose <i>Draft from notes</i>.{% endif %}</p>
   </section>
   {% endif %}
   {% else %}
   <div class="layout">
     <div>
       <div class="tabbar review-steps" role="tablist" data-tab-param aria-label="Review steps">
-        {% for x in steps %}<button type="submit" role="tab" aria-selected="{{ 'true' if tab == x.key else 'false' }}" data-tab="t-{{ x.key }}" title="{{ x.label }}"><span class="step-l"><span class="step-n">{{ x.n }}</span><span class="step-name">{{ x.tab or x.label }}</span></span><small class="step-st">{% if x.left and x.key != "recap" %}<span class="notes-tab-new">{{ x.left }} left</span>{% elif x.left %}to draft{% else %}<span class="step-done" aria-label="done">✓</span>{% if x.count is defined %} {{ x.count }}{% endif %}{% endif %}</small></button>{% endfor %}
+        {% for x in steps %}<button type="submit" role="tab" aria-selected="{{ 'true' if tab == x.key else 'false' }}" data-tab="t-{{ x.key }}" title="{{ x.label }}"><span><span class="step-n">{{ x.n }}</span><span class="step-name">{{ x.tab or x.label }}</span></span><small class="step-st">{% if x.left and x.key != "recap" %}<span class="notes-tab-new">{{ x.left }} left</span>{% elif x.left %}to draft{% else %}<span class="step-done" aria-label="done">✓</span>{% if x.count is defined %} {{ x.count }}{% endif %}{% endif %}</small></button>{% endfor %}
       </div>
       {# 1. Questions #}
       <div id="t-questions" role="tabpanel"{% if tab != "questions" %} hidden{% endif %}>
       <section class="section" id="questions">
-        <div class="section-head"><h2><span class="num">1</span>Claude's questions</h2>{{ count_pill(open_questions | length, "to answer") }}</div>
-        <p class="hint">Answer what you know and skip the rest. {% if s.source == "transcript" %}Once the last one is settled, your answers go into the suggestions by themselves, and into the recap when you draft it.{% else %}Answers make the next draft more accurate.{% endif %}</p>
+        <div class="section-head"><h2 class="plabel"><span class="num">1</span>Claude's questions</h2>{{ count_pill(open_questions | length, "to answer") }}</div>
+        <p class="note">Answer what you know and skip the rest. {% if s.source == "transcript" %}Once the last one is settled, your answers go into the suggestions by themselves, and into the recap when you draft it.{% else %}Answers make the next draft more accurate.{% endif %}</p>
         {% for q in open_questions %}{% set qid = "q" ~ loop.index %}
         <div class="item">
           <p class="item-title">{{ q }}</p>
@@ -70,9 +71,8 @@
           </div>
           <form id="{{ qid }}-ask" class="stack" hidden hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/ask" {{ hx | safe }}>
             <input type="hidden" name="q" value="{{ q }}">
-            <label class="field">Who should answer?
-              <input type="text" name="person" list="ask-people" required autocomplete="off" placeholder="Pick or type a name"></label>
-            <label class="field">Note <span class="note">(optional)</span><textarea name="note" rows="2" placeholder="Anything that helps them answer…"></textarea></label>
+            {% call field("Who should answer?", size="mid") %}<input type="text" name="person" list="ask-people" required autocomplete="off" placeholder="Pick or type a name">{% endcall %}
+            {% call field("Note", help="Optional.") %}<textarea name="note" rows="2" placeholder="Anything that helps them answer…"></textarea>{% endcall %}
             <div class="row"><button type="submit" class="btn primary">Ask</button><button type="button" class="btn link" data-cancel="{{ qid }}-ask" data-restore="{{ qid }}-buttons">Cancel</button>
               <span class="note">They'll see it on Previously on… once they sign in. You can still publish meanwhile.</span></div>
           </form>
@@ -84,7 +84,7 @@
           </form>
         </div>
         {% else %}
-        <p class="all-clear">{% if waiting_count %}✓ Nothing left for you; {{ waiting_count }} waiting on others.{% elif done_questions %}✓ All questions handled.{% else %}No questions this time.{% endif %}</p>
+        {{ empty_state(("Nothing left for you; " ~ waiting_count ~ " waiting on others.") if waiting_count else "All questions handled." if done_questions else "No questions this time.") }}
         {% endfor %}
         <datalist id="ask-people">{% for name, hint in ask_options %}<option value="{{ name }}">{{ hint }}</option>{% endfor %}</datalist>
 
@@ -96,7 +96,7 @@
             <p class="item-title">{{ c.before }}</p>
             {% if c.note %}<p class="note byline">{{ c.asked_by or "You" }}: {{ c.note }}</p>{% endif %}
             <div class="row" id="{{ wid }}-buttons">
-              <span class="tag draft">Waiting</span>
+              {{ state_word("queued") }}
               <button type="button" class="btn link" data-show="{{ wid }}-form" data-hide="{{ wid }}-buttons">Record their answer</button>
               <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/reopen" {{ hx | safe }}><input type="hidden" name="q" value="{{ c.before }}"><button type="submit" class="btn link">Stop waiting</button></form>
             </div>
@@ -112,9 +112,9 @@
         {% endfor %}
 
         {% if done_questions %}
-        <details class="done"><summary>Done ({{ done_questions | length }})</summary>
+        <div class="stack" data-list="review-done-q-{{ s.id }}">{{ show_finished(done_questions | length) }}
           {% for c in done_questions %}{% set did = "dq" ~ loop.index %}
-          <div class="item">
+          <div class="item" data-ls-row data-ls-finished hidden>
             <p class="item-title" {% if c.kind == "skip" %}style="color:var(--muted)"{% endif %}>{{ c.before }}</p>
             {% if c.kind == "skip" %}
             <div class="row"><span class="tag">Skipped</span>
@@ -125,7 +125,7 @@
               {% if c.answered_by %}<p class="note byline">Answered by {{ c.answered_by }}</p>{% endif %}
               <div class="row">{% if c.standing_instruction %}<span class="tag">Used in every future draft</span>{% endif %}
                 <button type="button" class="btn link" data-show="{{ did }}-form" data-hide="{{ did }}-view">Edit</button>
-                <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/reopen" {{ hx | safe }}><input type="hidden" name="q" value="{{ c.before }}"><button type="submit" class="btn link danger" hx-confirm="Remove this answer? The question opens again.">Remove answer</button></form></div>
+                <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/reopen" {{ hx | safe }}><input type="hidden" name="q" value="{{ c.before }}"><button type="submit" class="btn link danger" data-confirm="Remove this answer?" data-confirm-words="The question opens again.">Remove answer</button></form></div>
             </div>
             <form id="{{ did }}-form" class="stack" hidden hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/answer" {{ hx | safe }}>
               <input type="hidden" name="q" value="{{ c.before }}">
@@ -136,7 +136,7 @@
             {% endif %}
           </div>
           {% endfor %}
-        </details>
+        </div>
         {% endif %}
       </section>
       {{ step_foot(step["questions"]) }}
@@ -145,14 +145,12 @@
       {# 2. Suggested updates #}
       <div id="t-suggestions" role="tabpanel"{% if tab != "suggestions" %} hidden{% endif %}>
       <section class="section" id="suggestions">
-        <div class="section-head"><h2><span class="num">2</span>Suggested updates</h2>{{ count_pill(open_proposals | length, "to review") }}</div>
-        <p class="hint">Changes to what askdnd knows about people, places, relationships and spellings.{% if s.source == "transcript" %} Settle these before drafting the recap, so it uses the right names and links to the entries you accept.{% endif %}</p>
+        <div class="section-head"><h2 class="plabel"><span class="num">2</span>Suggested updates</h2>{{ count_pill(open_proposals | length, "to review") }}</div>
+        <p class="note">Changes to what askdnd knows about people, places, relationships and spellings.{% if s.source == "transcript" %} Settle these before drafting the recap, so it uses the right names and links to the entries you accept.{% endif %}</p>
         {% if answers_for_suggestions and not drafting %}
-        <div class="callout" id="suggestions-update"><div class="row">
-          <span class="grow"><b>{{ answers_for_suggestions }} answer{{ "s" if answers_for_suggestions != 1 }} since these were written.</b> Claude puts {{ "them" if answers_for_suggestions != 1 else "it" }} in by itself once the last question is settled: names, spellings, who someone is. Or now:</span>
-          <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/suggestions/update" {{ hx | safe }}><button type="submit" class="btn primary" {% if anything_drafting %}disabled{% endif %}>Update the suggestions</button></form>
-          <span class="note">under a minute · about $0.10</span>
-        </div></div>
+        {% set says %}{{ answers_for_suggestions }} answer{{ "s" if answers_for_suggestions != 1 }} since these were written. Claude puts {{ "them" if answers_for_suggestions != 1 else "it" }} in by itself once the last question is settled: names, spellings, who someone is. Or now:{% endset %}
+        {% call needs_line("new", says, "suggestions-update") %}<form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/suggestions/update" {{ hx | safe }}><button type="submit" class="btn primary small" {% if anything_drafting %}disabled{% endif %}>Update the suggestions</button></form>
+          <span class="note">under a minute · about $0.10</span>{% endcall %}
         {% endif %}
         {% for p in open_proposals %}{% set d = p.payload %}
         <div class="item">
@@ -174,12 +172,12 @@
             </div>
           </div>
           <form id="p{{ p.id }}-form" class="stack" hidden hx-post="{{ cbase }}/manage/proposals/{{ p.id }}/accept" {{ hx | safe }}>
-            <div class="row"><label class="field grow">Name<input type="text" name="name" value="{{ d.name }}" maxlength="200" required></label>
-              {% if not d.entity_id %}<label class="field">Kind<select name="kind">{% for k in entity_kinds %}<option value="{{ k }}"{{ " selected" if k == d.kind }}>{{ {"npc": "NPC"}.get(k, k | capitalize) }}</option>{% endfor %}</select></label>{% endif %}</div>
-            {% if d.kind == "npc" %}<div class="row" data-traits><label class="field grow">Race<input type="text" name="race" value="{{ (d.traits or {}).race or '' }}" maxlength="60" placeholder="Human, owlin, tiefling…"></label>
-              <label class="field grow">Class<input type="text" name="class" value="{{ (d.traits or {})['class'] or '' }}" maxlength="60" placeholder="Wizard, or what they do"></label></div>{% endif %}
-            {% if d.entity_id %}<p class="note m-0">A new name keeps the old one as another name, so links still find it.</p>{% else %}<p class="note m-0">If Claude misheard it, its spelling is kept as a misspelling so later drafts spell it your way.</p>{% endif %}
-            <textarea name="summary" rows="3" required aria-label="Description">{{ d.summary }}</textarea>
+            {% set name_help = "A new name keeps the old one as another name, so links still find it." if d.entity_id else "If Claude misheard it, its spelling is kept as a misspelling so later drafts spell it your way." %}
+            {% call field("Name", help=name_help) %}<input type="text" name="name" value="{{ d.name }}" maxlength="200" required>{% endcall %}
+            {% if not d.entity_id %}{% call field("Kind", size="mid") %}<select name="kind">{% for k in entity_kinds %}<option value="{{ k }}"{{ " selected" if k == d.kind }}>{{ {"npc": "NPC"}.get(k, k | capitalize) }}</option>{% endfor %}</select>{% endcall %}{% endif %}
+            {% if d.kind == "npc" %}<div class="stack" data-traits>{% call field("Race", size="mid") %}<input type="text" name="race" value="{{ (d.traits or {}).race or '' }}" maxlength="60" placeholder="Human, owlin, tiefling…">{% endcall %}
+              {% call field("Class", size="mid") %}<input type="text" name="class" value="{{ (d.traits or {})['class'] or '' }}" maxlength="60" placeholder="Wizard, or what they do">{% endcall %}</div>{% endif %}
+            {% call field("Description") %}<textarea name="summary" rows="3" required>{{ d.summary }}</textarea>{% endcall %}
             <div class="row"><button type="submit" class="btn primary">Save and accept</button><button type="button" class="btn link" data-cancel="p{{ p.id }}-form" data-restore="p{{ p.id }}-view">Cancel</button></div>
           </form>
           {% elif p.kind == "relationship" %}
@@ -195,7 +193,7 @@
           {% endif %}
         </div>
         {% else %}
-        <p class="all-clear">{% if done_proposals %}✓ All suggestions handled.{% else %}No suggestions this time.{% endif %}</p>
+        {{ empty_state("All suggestions handled." if done_proposals else "No suggestions this time.") }}
         {% endfor %}
 
         {% if new_entries %}
@@ -213,9 +211,9 @@
         </div>
         {% endif %}
         {% if done_proposals %}
-        <details class="done"><summary>Done ({% if accepted_count %}{{ accepted_count }} accepted{% endif %}{% if accepted_count and rejected_count %}, {% endif %}{% if rejected_count %}{{ rejected_count }} rejected{% endif %})</summary>
+        <div class="stack" data-list="review-done-p-{{ s.id }}">{{ show_finished(done_proposals | length) }}
           {% for p in done_proposals %}{% set d = p.payload %}
-          <div class="item">
+          <div class="item" data-ls-row data-ls-finished hidden>
             {% include "_proposal_head.html" %}
             {% if p.status == "accepted" and p.kind == "entity" %}
             <div id="dp{{ p.id }}-view">
@@ -235,7 +233,7 @@
             {% endif %}
           </div>
           {% endfor %}
-        </details>
+        </div>
         {% endif %}
       </section>
       {{ step_foot(step["suggestions"]) }}
@@ -243,16 +241,14 @@
       {# 3. Recap: drafted once the questions and suggestions are settled (a transcript's), else with them #}
       <div id="t-recap" role="tabpanel"{% if tab != "recap" %} hidden{% endif %}>
       <section class="section" id="recap">
-        <div class="section-head"><h2><span class="num">3</span>Recap</h2>{% if latest %}<button type="button" class="btn link" id="recap-edit" data-show="recap-form" data-hide="recap-view recap-edit">Edit</button>{% endif %}</div>
-        <p class="hint">This is what the table reads on Previously on…{% if chapters %} <b>The full tale</b> sits beside Listen.{% endif %}</p>
+        <div class="section-head"><h2 class="plabel"><span class="num">3</span>Recap</h2>{% if latest %}<button type="button" class="btn link" id="recap-edit" data-show="recap-form" data-hide="recap-view recap-edit">Edit</button>{% endif %}</div>
+        <p class="note">This is what the table reads on Previously on…{% if chapters %} <b>The full tale</b> sits beside Listen.{% endif %}</p>
         {% if not latest %}
-        <div class="callout ready" id="draft-recap"><div class="row">
-          {% set answered = done_questions | selectattr("kind", "equalto", "answer") | list | length %}<span class="grow"><b>Draft the recap.</b> Claude reads the session again with {% if answered %}your {{ answered }} answer{{ "s" if answered != 1 }} and {% endif %}the World as it is now{% if accepted_count %} ({{ accepted_count }} suggestion{{ "s" if accepted_count != 1 }} accepted){% endif %}, then writes the recap, the full tale, key moments and awards.
-            {% if open_questions or open_proposals %}<br><span class="note">Still open: {% if open_questions %}{{ open_questions | length }} question{{ "s" if open_questions | length != 1 }}{% endif %}{% if open_questions and open_proposals %} and {% endif %}{% if open_proposals %}{{ open_proposals | length }} suggestion{{ "s" if open_proposals | length != 1 }}{% endif %}. You can draft anyway.</span>{% endif %}</span>
-          {% if s.transcript_key %}<form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/redraft" {{ hx | safe }}><button type="submit" class="btn primary" {% if drafting or anything_drafting %}disabled{% endif %}>Draft the recap</button></form>
+        {% set answered = done_questions | selectattr("kind", "equalto", "answer") | list | length %}{% set says %}Draft the recap. Claude reads the session again with {% if answered %}your {{ answered }} answer{{ "s" if answered != 1 }} and {% endif %}the World as it is now{% if accepted_count %} ({{ accepted_count }} suggestion{{ "s" if accepted_count != 1 }} accepted){% endif %}, then writes the recap, the full tale, key moments and awards.
+            {% if open_questions or open_proposals %}<br><span class="note">Still open: {% if open_questions %}{{ open_questions | length }} question{{ "s" if open_questions | length != 1 }}{% endif %}{% if open_questions and open_proposals %} and {% endif %}{% if open_proposals %}{{ open_proposals | length }} suggestion{{ "s" if open_proposals | length != 1 }}{% endif %}. You can draft anyway.</span>{% endif %}{% endset %}
+        {% call needs_line("ready", says, "draft-recap") %}{% if s.transcript_key %}<form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/redraft" {{ hx | safe }}><button type="submit" class="btn primary small" {% if drafting or anything_drafting %}disabled{% endif %}>Draft the recap</button></form>
           <span class="note">a few minutes · ≈ $1</span>
-          {% else %}<span class="note">askdnd doesn't have this session's transcript any more. Send it again from the Processor.</span>{% endif %}
-        </div></div>
+          {% else %}<span class="note">askdnd doesn't have this session's transcript any more. Send it again from the Processor.</span>{% endif %}{% endcall %}
         {% else %}
         {% if person_version %}{% set who = person_version.author_name or "your" %}
         <div class="item kept-words" id="recap-redraft">
@@ -263,13 +259,11 @@
         </div>
         {% endif %}
         {% if (unused_answers or world_changes) and s.source in ("notes", "transcript", "account") %}
-        <div class="callout" id="draft-update"><div class="row">
-          <span class="grow"><b>{% if unused_answers %}{{ unused_answers }} new answer{{ "s" if unused_answers > 1 }}{% endif %}{% if unused_answers and world_changes %} and {% endif %}{% if world_changes %}{{ world_changes }} suggestion{{ "s" if world_changes > 1 }} accepted{% endif %} since this draft.</b>
-            {% if s.source == "transcript" %}Update the draft: Claude keeps the recap, the full tale, key moments and awards as they are and changes only what these show.{% else %}Redraft so the recap, the full tale and key moments use {{ "them" if (unused_answers + world_changes) > 1 else "it" }}.{% endif %}</span>
-          <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/redraft" {{ hx | safe }}><button type="submit" class="btn primary" {% if drafting or anything_drafting %}disabled{% endif %}>{{ "Update the draft" if s.source == "transcript" else "Redraft" }}</button></form>
-          {% if s.source == "transcript" %}<form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/redraft" {{ hx | safe }}><input type="hidden" name="fresh" value="1"><button type="submit" class="btn link" {% if drafting or anything_drafting %}disabled{% endif %}>Start over</button></form>{% endif %}
-          <span class="note">{{ "about $0.35 within an hour of the last draft, else about $1" if s.source == "transcript" else "about $0.12" }} · your current version stays until you publish again</span>
-        </div></div>
+        {% set says %}{% if unused_answers %}{{ unused_answers }} new answer{{ "s" if unused_answers > 1 }}{% endif %}{% if unused_answers and world_changes %} and {% endif %}{% if world_changes %}{{ world_changes }} suggestion{{ "s" if world_changes > 1 }} accepted{% endif %} since this draft.
+            {% if s.source == "transcript" %}Update the draft: Claude keeps the recap, the full tale, key moments and awards as they are and changes only what these show.{% else %}Redraft so the recap, the full tale and key moments use {{ "them" if (unused_answers + world_changes) > 1 else "it" }}.{% endif %}{% endset %}
+        {% call needs_line("new", says, "draft-update") %}<form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/redraft" {{ hx | safe }}><button type="submit" class="btn primary small" {% if drafting or anything_drafting %}disabled{% endif %}>{{ "Update the draft" if s.source == "transcript" else "Redraft" }}</button></form>
+          {% if s.source == "transcript" %}<form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/redraft" {{ hx | safe }}><input type="hidden" name="fresh" value="1"><button type="submit" class="btn link small" {% if drafting or anything_drafting %}disabled{% endif %}>Start over</button></form>{% endif %}
+          <span class="note">{{ "about $0.35 within an hour of the last draft, else about $1" if s.source == "transcript" else "about $0.12" }} · your current version stays until you publish again</span>{% endcall %}
         {% endif %}
         <div class="story" id="recap-view">{{ ln.html(recap_html) }}</div>
         <form id="recap-form" class="stack" hidden hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/recap" {{ hx | safe }}>
@@ -295,8 +289,8 @@
       {# 4. The full tale (Session Story, Brett Nov 7): the session's own page (from Campaign › Sessions), a chapter per scene #}
       <div id="t-tale" role="tabpanel"{% if tab != "tale" %} hidden{% endif %}>
       <section class="section" id="tale">
-        <div class="section-head"><h2><span class="num">4</span>The full tale</h2>{{ count_pill(chapters | length, "chapters") }}{% if listen_full and vtt_on("recap_listen") %}<span class="note">Listen: {{ "about " ~ listen_full.says[2:] if listen_full.estimate else listen_full.says }}</span>{% endif %}</div>
-        <p class="hint">The long telling, on the session's own page, from <b>The full tale</b>. Each chapter is a scene; its kind and time make <i>Fights and story</i>.</p>
+        <div class="section-head"><h2 class="plabel"><span class="num">4</span>The full tale</h2>{{ count_pill(chapters | length, "chapters") }}{% if listen_full and vtt_on("recap_listen") %}<span class="note">Listen: {{ "about " ~ listen_full.says[2:] if listen_full.estimate else listen_full.says }}</span>{% endif %}</div>
+        <p class="note">The long telling, on the session's own page, from <b>The full tale</b>. Each chapter is a scene; its kind and time make <i>Fights and story</i>.</p>
         {% for c in chapters %}{% set cid = "ch" ~ loop.index0 %}
         <div class="item tale-chapter">
           <div id="{{ cid }}-view">
@@ -305,9 +299,9 @@
             <div class="story">{{ ln.html(c.text | md) }}</div>
           </div>
           <form id="{{ cid }}-form" class="stack" hidden hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/tale/{{ loop.index0 }}" {{ hx | safe }}>
-            <div class="row"><label class="field grow">Title<input type="text" name="title" value="{{ c.title }}" maxlength="120"></label>
-              <label class="field">Kind<select name="kind">{% for k, label in chapter_kinds.items() %}<option value="{{ k }}"{{ " selected" if k == c.kind }}>{{ label }}</option>{% endfor %}</select></label></div>
-            <textarea name="text" rows="10" required>{{ c.text }}</textarea>
+            {% call field("Title") %}<input type="text" name="title" value="{{ c.title }}" maxlength="120">{% endcall %}
+            {% call field("Kind", size="mid") %}<select name="kind">{% for k, label in chapter_kinds.items() %}<option value="{{ k }}"{{ " selected" if k == c.kind }}>{{ label }}</option>{% endfor %}</select>{% endcall %}
+            {% call field("The chapter") %}<textarea name="text" rows="10" required>{{ c.text }}</textarea>{% endcall %}
             <div class="row"><button type="submit" class="btn primary">Save</button><button type="button" class="btn link" data-cancel="{{ cid }}-form" data-restore="{{ cid }}-view">Cancel</button></div>
           </form>
         </div>
@@ -320,8 +314,8 @@
       {# 5. Key moments #}
       <div id="t-moments" role="tabpanel"{% if tab != "moments" %} hidden{% endif %}>
       <section class="section" id="events">
-        <div class="section-head"><h2><span class="num">5</span>Key moments</h2><button type="button" class="btn link" data-show="ev-new" data-hide="">+ Add</button></div>
-        <p class="hint">Shown under the recap. Theories appear as open threads, never as facts. ★ marks the major ones, which Story shows first (a draft marks up to 8); the rest are behind <b>Show the other</b>.</p>
+        <div class="section-head"><h2 class="plabel"><span class="num">5</span>Key moments</h2><button type="button" class="btn link" data-show="ev-new" data-hide="">+ Add</button></div>
+        <p class="note">Shown under the recap. Theories appear as open threads, never as facts. ★ marks the major ones, which Story shows first (a draft marks up to 8); the rest are behind <b>Show the other</b>.</p>
         <ul class="events">
           {% for ev in events %}
           <li class="ev {{ 'theory' if ev.kind.value == 'theory' }}" id="ev{{ ev.id }}-view">
@@ -331,24 +325,24 @@
             <button type="button" class="btn link" data-show="ev{{ ev.id }}-form" data-hide="ev{{ ev.id }}-view">Edit</button>
           </li>
           <li class="ev" id="ev{{ ev.id }}-form" hidden>
-            <form class="ev-form" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/events" {{ hx | safe }}>
+            <form class="composer" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/events" {{ hx | safe }}>
               <input type="hidden" name="event_id" value="{{ ev.id }}">
-              <select name="kind">{% for k in event_kinds %}<option value="{{ k }}" {% if k == ev.kind.value %}selected{% endif %}>{{ k | capitalize }}</option>{% endfor %}</select>
-              <textarea name="text" rows="2" required>{{ ev.text }}</textarea>
+              {% call field("Kind", size="mid") %}<select name="kind">{% for k in event_kinds %}<option value="{{ k }}" {% if k == ev.kind.value %}selected{% endif %}>{{ k | capitalize }}</option>{% endfor %}</select>{% endcall %}
+              {% call field("What happened") %}<textarea name="text" rows="2" required>{{ ev.text }}</textarea>{% endcall %}
               <div class="row"><button type="submit" class="btn primary">Save</button><button type="button" class="btn link" data-cancel="ev{{ ev.id }}-form" data-restore="ev{{ ev.id }}-view">Cancel</button>
-                <button type="button" class="btn link danger push" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/events/{{ ev.id }}/delete" {{ hx | safe }} hx-confirm="Delete this key moment?">Delete</button></div>
+                <button type="button" class="btn link danger push" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/events/{{ ev.id }}/delete" {{ hx | safe }} data-confirm="Delete this key moment?" data-confirm-words="It leaves this session's key moments.">Delete</button></div>
             </form>
           </li>
           {% endfor %}
           <li class="ev" id="ev-new" hidden>
-            <form class="ev-form" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/events" {{ hx | safe }}>
-              <select name="kind">{% for k in event_kinds %}<option value="{{ k }}">{{ k | capitalize }}</option>{% endfor %}</select>
-              <textarea name="text" rows="2" placeholder="What happened?" required></textarea>
+            <form class="composer" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/events" {{ hx | safe }}>
+              {% call field("Kind", size="mid") %}<select name="kind">{% for k in event_kinds %}<option value="{{ k }}">{{ k | capitalize }}</option>{% endfor %}</select>{% endcall %}
+              {% call field("What happened") %}<textarea name="text" rows="2" required></textarea>{% endcall %}
               <div class="row"><button type="submit" class="btn primary">Add</button><button type="button" class="btn link" data-cancel="ev-new">Cancel</button></div>
             </form>
           </li>
         </ul>
-        {% if not events %}<p class="muted">No key moments yet.</p>{% endif %}
+        {% if not events %}{{ empty_state("No key moments yet.") }}{% endif %}
       </section>
       {{ step_foot(step["moments"]) }}
       </div>
@@ -358,8 +352,8 @@
       {# 6. Awards: Claude's from the session, the dice's from Table rolls on the night #}
       <div id="t-awards" role="tabpanel"{% if tab != "awards" %} hidden{% endif %}>
       <section class="section" id="awards">
-        <div class="section-head"><h2><span class="num">6</span>Awards</h2>{{ count_pill(awards | length) }}</div>
-        <p class="hint">On the session's page after the full tale. Claude gives them only where the session earned one, with a few nominees each: pick who it goes to (Claude's first choice until you do). Hardest Luck and Damage King come from the rolls everyone saw that night.</p>
+        <div class="section-head"><h2 class="plabel"><span class="num">6</span>Awards</h2>{{ count_pill(awards | length) }}</div>
+        <p class="note">On the session's page after the full tale. Claude gives them only where the session earned one, with a few nominees each: pick who it goes to (Claude's first choice until you do). Hardest Luck and Damage King come from the rolls everyone saw that night.</p>
         {% for a in awards %}{% set aid = "aw" ~ loop.index0 %}
         <div class="item">
           <div id="{{ aid }}-view">
@@ -368,8 +362,8 @@
               <button type="button" class="btn link" data-show="{{ aid }}-form" data-hide="{{ aid }}-view">Edit</button>
               <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/awards/{{ a.index }}/drop" {{ hx | safe }}><button type="submit" class="btn link danger">Take away</button></form>{% endif %}</div>
             {% if a.nominees | length > 1 %}
-            <form class="rw-choices award-nominees" role="radiogroup" aria-label="Who {{ a.award }} goes to" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/awards/{{ a.index }}/pick" hx-trigger="change" {{ hx | safe }}>
-              {% for n in a.nominees %}<label class="rw-choice"><input type="radio" name="nominee" value="{{ loop.index0 }}"{{ " checked" if loop.index0 == a.pick }}><span><b>{{ n.who }}</b> · {% if n.quote %}“{{ n.quote }}” {% endif %}{{ n.why }}</span><small>{{ n.clock }}</small></label>{% endfor %}
+            <form class="fft-options mt-2" role="radiogroup" aria-label="Who {{ a.award }} goes to" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/awards/{{ a.index }}/pick" hx-trigger="change" {{ hx | safe }}>{# (the one row list: Brett's pick 7A) #}
+              {% for n in a.nominees %}{{ opt_row("nominee", loop.index0, n.who, ("“" ~ n.quote ~ "” " if n.quote else "") ~ n.why, n.clock, ' data-nominee="' ~ loop.index0 ~ '"', checked=loop.index0 == a.pick) }}{% endfor %}
             </form>
             {% else %}
             {% if a.quote %}<p class="answer">“{{ a.quote }}”</p>{% endif %}
@@ -378,15 +372,15 @@
           </div>
           {% if not a.dice %}
           <form id="{{ aid }}-form" class="stack" hidden hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/awards/{{ a.index }}" {{ hx | safe }}>
-            <label class="field">Goes to<input type="text" name="character" value="{{ a.character }}" required maxlength="120"></label>
-            <label class="field">Why<textarea name="why" rows="2">{{ a.why }}</textarea></label>
-            {% if a.award == "Line of the Night" %}<label class="field">The line<textarea name="quote" rows="2">{{ a.quote }}</textarea></label>{% else %}<input type="hidden" name="quote" value="{{ a.quote }}">{% endif %}
+            {% call field("Goes to", size="mid") %}<input type="text" name="character" value="{{ a.character }}" required maxlength="120">{% endcall %}
+            {% call field("Why") %}<textarea name="why" rows="2">{{ a.why }}</textarea>{% endcall %}
+            {% if a.award == "Line of the Night" %}{% call field("The line") %}<textarea name="quote" rows="2">{{ a.quote }}</textarea>{% endcall %}{% else %}<input type="hidden" name="quote" value="{{ a.quote }}">{% endif %}
             <div class="row"><button type="submit" class="btn primary">Save</button><button type="button" class="btn link" data-cancel="{{ aid }}-form" data-restore="{{ aid }}-view">Cancel</button></div>
           </form>
           {% endif %}
         </div>
         {% else %}
-        <p class="muted">No awards this time.</p>
+        {{ empty_state("No awards this time.") }}
         {% endfor %}
       </section>
       {{ step_foot(step["awards"]) }}
@@ -395,10 +389,10 @@
       {# 7. The session in numbers #}
       <div id="t-numbers" role="tabpanel"{% if tab != "numbers" %} hidden{% endif %}>
       <section class="section" id="numbers">
-        <div class="section-head"><h2><span class="num">7</span>The session in numbers</h2></div>
+        <div class="section-head"><h2 class="plabel"><span class="num">7</span>The session in numbers</h2></div>
         {% include "_session_numbers.html" %}
         {# When the recording began (Brett, Nov 10): the numbers count only the session's own rolls; the Processor sends it #}
-        <form class="row rec-start" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/start" {{ hx | safe }}>
+        <form class="row" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/start" {{ hx | safe }}>
           <label class="grow">Recording started at <input type="time" name="start" value="{{ (s.talk or {}).get('start', '') }}" aria-label="When the recording started"></label>
           <button type="submit" class="btn small">Save</button>
         </form>
@@ -425,9 +419,9 @@
     <aside class="aside">
       <div class="panel">
         <h3>Review</h3>
-        <ul class="checklist">
-          {% for x in steps %}<li><span class="tick {{ 'on' if not x.left }}">{{ '✓' if not x.left }}</span><a href="?tab={{ x.key }}" data-goto-tab="t-{{ x.key }}">{{ x.label }}</a><small>{% if x.left and x.key != "recap" %}{{ x.left }} left{% elif x.key == "recap" %}{{ ('v' ~ latest.version) if latest else 'to draft' }}{% elif x.count is defined %}{{ x.count }}{% else %}done{% endif %}{% if x.key == "questions" and waiting_count %} · {{ waiting_count }} waiting{% endif %}</small></li>{% endfor %}
-        </ul>
+        <ol class="step-list" data-review-steps>{# (the one step row and its tick: Workshop's design system, Dec 1; each a way to its tab, so a done one stays in sight) #}
+          {% for x in steps %}<li class="step-row" data-step="{{ x.key }}"{% if not x.left %} data-done{% endif %}><span class="step-tick{{ ' on' if not x.left }}" aria-hidden="true">{{ '✓' if not x.left }}</span><a class="step-text" href="?tab={{ x.key }}" data-goto-tab="t-{{ x.key }}">{{ x.label }}</a><small class="note">{% if x.left and x.key != "recap" %}{{ x.left }} left{% elif x.key == "recap" %}{{ ('v' ~ latest.version) if latest else 'to draft' }}{% elif x.count is defined %}{{ x.count }}{% else %}done{% endif %}{% if x.key == "questions" and waiting_count %} · {{ waiting_count }} waiting{% endif %}</small></li>{% endfor %}
+        </ol>
         {% if latest %}<div class="publish-block">{% include "_publish_button.html" %}
           <p class="note">Shows on Previously on… You can edit and publish again any time.</p></div>
         {% else %}<p class="note">Publish once the recap is drafted.</p>{% endif %}
@@ -444,12 +438,12 @@
       </div>
       <p class="source">{{ {"transcript": "From a transcript", "account": "From a written account"}.get(s.source, "From the campaign notes") }}{% if s.source != "transcript" and is_admin %} · <a href="{{ cbase }}/manage/sessions/doc">campaign doc</a>{% endif %}</p>
       {% if s.source == "transcript" %}<p class="note">{% if s.transcript_key %}askdnd keeps the cleaned transcript for drafting; no page shows it.{% if is_admin %}
-        <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/transcript/forget" {{ hx | safe }} hx-confirm="Let this session's transcript go? Redrafting then needs it sent again from the Processor."><button type="submit" class="btn link danger">Let it go</button></form>{% endif %}
+        <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/transcript/forget" {{ hx | safe }} data-confirm="Let this session's transcript go?" data-confirm-words="Redrafting then needs it sent again from the Processor."><button type="submit" class="btn link danger">Let it go</button></form>{% endif %}
         {% else %}askdnd doesn't keep this session's transcript; send it again from the Processor to redraft.{% endif %}</p>{% endif %}
     </aside>
   </div>
   {% if latest %}<div class="mobile-bar">
-    <span class="tag {{ {'draft': 'draft', 'published': 'published', 'edited': 'edited'}.get(status, '') }}">{{ {'draft': 'Draft', 'published': 'Published', 'edited': 'Edited'}.get(status, '') }}</span>
+    {% if status in ("draft", "published", "edited") %}{{ state_word(status) }}{% endif %}
     {% include "_publish_button.html" %}
   </div>{% endif %}
   {% endif %}

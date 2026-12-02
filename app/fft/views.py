@@ -8,7 +8,7 @@ from markupsafe import Markup
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import config
+from app import config, states, web
 from app.fft import host, rules, taxonomy
 from app.fft.models import (
     FftArea,
@@ -28,18 +28,15 @@ from app.fft.models import (
 
 KIND_SAID = {"problem": "A problem", "idea": "An idea", "question": "A question"}  # (in the window, nothing picked first)
 KIND_ASK = {"problem": "What's wrong?", "idea": "What would be better?", "question": "What would you like to know?"}
-TONE = {"yours": "ask", "claude": "claude", "player": "ready", "closed": "quiet"}  # (state_word's tones: _admin_bits.html)
-ISSUE_WORD = {"to_fix": "To fix", "fixing": "Fixing", "asks": "Claude asks", "merge_ok": "Your OK to merge",
-              "ready": "Ready to try", "closed": "Closed"}
-CLOSED_WORD = {"works": "Works now", "wont": "Won't do", "same": "Same as another", "cant_repro": "Can't reproduce",
-               "withdrawn": "Withdrawn"}
+ISSUE_WORD = states.words("issue")  # (each word and its colour: app/states.py, the one table)
+CLOSED_WORD = states.words("closed")
 LISTENING = timedelta(minutes=3)  # a listener heard this recently: a session is listening
 
 
 def turn_pill(turn: str, name: str = "") -> tuple[str, str]:
-    """(word, tone) for whose turn it is."""
-    word = {"yours": "Yours", "claude": "Claude's", "closed": "Closed"}.get(turn) or (f"{name}'s" if name else "A player's")
-    return word, TONE.get(turn, "ready")
+    """(word, state key) for whose turn it is: the key's word and colour from app/states.py, a player's word their name's."""
+    key = f"turn:{turn}" if turn in ("yours", "claude", "closed") else "turn:player"
+    return (f"{name}'s" if name and key == "turn:player" else states.word(key)), key
 
 
 def title_of(text: str, most: int = 90) -> str:
@@ -94,9 +91,7 @@ def first_name_of(db: Session, user_id: int | None) -> str:
     return ((u.name or "").split(" ")[0] if u else "") or "A player"
 
 
-CHECK_WORD = {"to_try": "To try", "again": "To try again", "later": "Later", "asks": "Claude asks", "failed": "Failed",
-              "fixing": "Being fixed", "wrong": "Being rewritten", "blocked": "Blocked", "preflight": "Claude tries it first", "deploying": "Waits for its deploy",
-              "passed": "Passed", "retired": "Retired"}  # (where a check stands, in words: `rules.check_state`)
+CHECK_WORD = states.words("check")  # (where a check stands, in words: `rules.check_state`; app/states.py)
 
 
 def check_word(st: dict) -> str:
@@ -161,13 +156,13 @@ _FETCH = object()  # (not given: sender_says looks it up itself)
 
 
 def sender_says(db: Session, note: FftNote, me_id: int | None, issue=_FETCH, idea=_FETCH, parts=_FETCH) -> dict:
-    """What a note's sender reads on Notes you sent: {turn, word, tone, sentence, open}. Never another sender's words,
+    """What a note's sender reads on Notes you sent: {turn, word, state, sentence, open} (state: its key in app/states.py). Never another sender's words,
     the issue's title or anything only an admin sees (R2). `issue` and `idea` may be given, already read (`markers`, for
     many notes at once). A line to them is a new reply, never "asked you something": a line isn't marked a question,
     and its words don't decide (Brett's round, Nov 18, issue 32 on askdnd.ai)."""
     def out(turn, sentence, open_=True, word=None):
-        w, tone = turn_pill(turn)
-        return {"turn": turn, "word": word or w, "tone": tone, "sentence": sentence, "open": open_}
+        w, key = turn_pill(turn)
+        return {"turn": turn, "word": word or w, "state": key, "sentence": sentence, "open": open_}
 
     if note.state == "waiting":
         return out("player", "An admin reads it first, then Claude.", word="With an admin")
@@ -202,7 +197,7 @@ def sender_says(db: Session, note: FftNote, me_id: int | None, issue=_FETCH, ide
             said = out("claude", f"Split into {len(each)} parts: {len(each) - left} done, {left} being fixed.")
         else:
             said = out("closed", f"Split into {len(each)} parts, all closed.", open_=False)
-        return said | {"parts": [{"word": w or turn_pill(t)[0], "tone": turn_pill(t)[1], "sentence": s, "open": o} for t, s, w, o in each]}
+        return said | {"parts": [{"word": w or turn_pill(t)[0], "state": turn_pill(t)[1], "sentence": s, "open": o} for t, s, w, o in each]}
     turn, sentence, word, open_ = _one_issue(issue, me_id)
     return out(turn, sentence, open_, word)
 
@@ -337,10 +332,12 @@ def pull_worth_saying(ev) -> bool:
     return ev.kind in ("pull_new", "pull_live") or bool(d.get("to")) or bool(ch.get("updated")) or ch.get("tests") in ("passed", "failed")
 
 
-def event_words(ev) -> str:
+def event_words(ev, own: tuple[str, int] | None = None) -> str:
     """One line saying what happened: Claude's inbox and an issue's History. It never quotes what anyone wrote (T1),
-    only what changed."""
+    only what changed. `own` (thing, id): the page's own thing, whose name needn't open its lines there ("Issue 275: …"
+    says only "…"; the review of #613: never cut out of the words afterwards)."""
     d = ev.data or {}
+    bare = own is not None and (ev.thing, ev.thing_id) == tuple(own)
     if ev.thing == "pull":  # (a pull request's record, item 39: on a plan's History; never an inbox, rules.heard)
         n = d.get("number")
         if ev.kind == "pull_live":
@@ -417,9 +414,10 @@ def event_words(ev) -> str:
                 "item_step_open": "A step not done after all", "item_step_removed": "A step taken off", "item_shipped": "Shipped",
                 "item_not_doing": "Not doing", "item_set": "Its " + ", ".join(k for k in ("title", "why", "size", "status", "result") if d.get(k) or (k == "why" and d.get("why_from"))) + " changed",
                 "item_scope_asked": "Brett pressed Scope it: first in Claude's queue", "item_scope_unasked": "Brett: not now (back in its place)",
+                "item_review": f"Brett sent his review ({d.get('n')} draft{'s' if d.get('n') != 1 else ''})" + {"agree": ": scope looks right", "changes": ": needs changes"}.get(d.get("verdict") or "", ""),
                 "item_moved": f"Moved to {str(d.get('section', '')).replace('_', ' ').title()}", "item_next": "Its next step changed"}.get(ev.kind)
         if said:
-            return f"Roadmap item {ev.thing_id}: {said}"
+            return said if bare else f"Roadmap item {ev.thing_id}: {said}"
     if ev.kind == "issue_split":  # (Split…, issue 22)
         return f"Issue {ev.thing_id} split: issues {', '.join(str(x) for x in d.get('into') or [])} have its notes too"
     if ev.kind == "issue_split_from":
@@ -444,9 +442,10 @@ def event_words(ev) -> str:
         return f"Check {ev.thing_id} followed issue {d.get('issue')} into this plan"
     if "to" in d:
         words = ISSUE_WORD if ev.thing == "issue" else {}
-        return f"{ev.thing.title()} {ev.thing_id}: {words.get(d.get('from'), d.get('from'))} → {words.get(d.get('to'), d.get('to'))}"
+        moved = f"{words.get(d.get('from'), d.get('from'))} → {words.get(d.get('to'), d.get('to'))}"
+        return moved if bare else f"{ev.thing.title()} {ev.thing_id}: {moved}"
     what = ev.kind.removeprefix(ev.thing + "_").replace("_", " ")  # ("check_restored" on check 21: "Check 21: restored")
-    return f"{ev.thing.title()} {ev.thing_id}: {what}"
+    return what if bare else f"{ev.thing.title()} {ev.thing_id}: {what}"
 
 
 # ------------------------------------------------------------------ what Claude left half done
@@ -661,3 +660,111 @@ def mark(key: str) -> Markup:
     """The short mark as the pages show it: <abbr> with the full word on hover, marked for tests and pages."""
     short, said = mark_of(key)
     return Markup('<abbr class="mark" title="{}" data-mark="{}">{}</abbr>').format(said, key, short)
+
+
+# ------------------------------------------------------------------ the one timeline (Brett's pick B on docs/mockups/timeline/, Dec 1)
+
+def timeline_kind(kind: str) -> str:
+    """Which filter an event sits under on an issue, a plan or a check: what someone said, the build, or a change (the
+    keys of `_fft_bits.html` `timeline`'s filters)."""
+    if kind.startswith(("line_", "note_", "question_")):
+        return "said"
+    if kind.startswith(("pull_", "area_", "check_", "try_")) or kind in ("issue_pr", "issue_live", "issue_back"):
+        return "build"
+    return "change"
+
+
+def who_of(db: Session, actor: str, said: dict | None = None) -> str:
+    """A person's first name, or Claude, askdnd, the Mac Mini: who acted, on every timeline."""
+    if said is not None and actor in said:
+        return said[actor]
+    if actor.startswith("user:") and actor[5:].isdigit():
+        out = first_name_of(db, int(actor[5:])) or "An admin"
+    else:
+        out = {"claude": "Claude", "askdnd": "askdnd", "mini": "Mac Mini", "github": "GitHub"}.get(actor.split(":")[0], actor or "Someone")
+    if said is not None:
+        said[actor] = out
+    return out
+
+
+def timeline_day(at: datetime) -> str:
+    """The table's day an event happened on, as the timeline groups them (the one helper, app/web.py)."""
+    return web.timeline_day(at)
+
+
+def fold_timeline(rows: list[dict]) -> list[dict]:
+    """The one timeline's rows, newest first: what the same one did in the same minute folds into one line, saying how many
+    more it holds (Brett's "folded into one", Dec 1); a line with words someone said never folds (the mockup's B)."""
+    out: list[dict] = []
+    for r in rows:
+        last = out[-1] if out else None
+        if last and not (last.get("said") or r.get("said")) and last["mine"] == r["mine"] and last["who"] == r["who"] and last["kind"] == r["kind"] \
+                and last["at"].replace(second=0, microsecond=0) == r["at"].replace(second=0, microsecond=0):
+            last["more"] = last.get("more", 0) + 1
+            last.setdefault("folded", []).append(r["words"])  # (what it holds: its search finds it, its details list it)
+            last.setdefault("inside", []).append(r)
+            continue
+        out.append(dict(r))
+    return out
+
+
+def timeline_details(db: Session, events) -> dict[int, dict]:
+    """What each event is about, for its line to open (Brett, Dec 1: "I thought I would be able to drill down"): what was
+    said (a comment and Claude's answer, a question and its answer, a line on an issue), a step's or a version's words, and
+    where it lives. Read in a few queries for all the events, never one per line. On an admin's page only."""
+    from app.fft.models import FftAddition, FftLine, FftPull, FftQuestion, FftScope, FftStep
+
+    def ids(kinds, key=None):
+        return {int((e.data or {}).get(key)) if key else e.thing_id for e in events
+                if e.kind in kinds and (str((e.data or {}).get(key) or "").isdigit() if key else e.thing_id)}
+    adds = {a.id: a for a in db.scalars(select(FftAddition).where(FftAddition.id.in_(ids(("item_addition", "item_answered"), "addition") or {0})))}
+    steps = {x.id: x for x in db.scalars(select(FftStep).where(FftStep.id.in_(ids(("item_step", "item_step_done", "item_step_open", "item_step_removed"), "step") or {0})))}
+    lines = {x.id: x for x in db.scalars(select(FftLine).where(FftLine.id.in_(ids(("line_added",), "line") or {0})))}
+    qs = {q.id: q for q in db.scalars(select(FftQuestion).where(FftQuestion.id.in_({e.thing_id for e in events if e.thing == "question"} or {0})))}
+    items = {e.thing_id for e in events if e.thing == "item" and (e.data or {}).get("version")}
+    scopes = {(x.item_id, x.version): x for x in db.scalars(select(FftScope).where(FftScope.item_id.in_(items or {0})))}
+    pulls = {x.id: x for x in db.scalars(select(FftPull).where(FftPull.id.in_({e.thing_id for e in events if e.thing == "pull"} or {0})))}
+    out: dict[int, dict] = {}
+    for e in events:
+        d, said, href = e.data or {}, "", ""
+        if e.kind == "item_addition" and (a := adds.get(int(d.get("addition") or 0))):
+            said = a.words + (f"\n\nClaude: {a.answer_words}" if a.answer_words else "")
+            href = f"/manage/roadmap/{e.thing_id}?tab=scope"
+            # (the words are the person's, even when Claude filed them from chat: the line carries their mark)
+            out[e.id] = {"said": said.strip(), "href": href, "mine": True,
+                         "who": (first_name_of(db, a.user_id) if a.user_id else "") or "You"}
+            continue
+        elif e.kind == "item_answered" and (a := adds.get(int(d.get("addition") or 0))):
+            said = (a.answer_words or "") + (f"\n\nOn: {a.words}" if a.words else "")  # (an answer quotes the answer)
+            href = f"/manage/roadmap/{e.thing_id}?tab=scope"
+        elif e.kind.startswith("item_step") and (st := steps.get(int(d.get("step") or 0))):
+            said, href = st.text, f"/manage/roadmap/{e.thing_id}?tab=build"
+        elif e.thing == "item" and d.get("version"):
+            sc = scopes.get((e.thing_id, int(d["version"])))
+            said, href = (sc.changed if sc else ""), f"/manage/roadmap/{e.thing_id}?tab=scope&ver={d['version']}"
+        elif e.thing == "question" and (q := qs.get(e.thing_id)):
+            said = q.text + (f"\n\nAnswer: {q.answer_text}" if q.answer_text else "")
+        elif e.kind == "line_added" and (ln := lines.get(int(d.get("line") or 0))):
+            said = ln.text
+        elif e.thing == "issue":
+            href = f"/manage/item/i{e.thing_id}"
+        elif e.thing == "check":
+            href = f"/manage/item/c{e.thing_id}"
+        elif e.thing == "pull" and (pr := pulls.get(e.thing_id)):
+            href = f"https://github.com/jettison-v/dndsy/pull/{pr.number}"
+        if said or href:
+            out[e.id] = {"said": said.strip(), "href": href}
+    return out
+
+
+def timeline(db: Session, events, kind_of=timeline_kind, words=None, own: tuple[str, int] | None = None) -> list[dict]:
+    """Events as the one timeline's rows (`_fft_bits.html` `timeline`), newest first and folded. `own` (("issue", 275)) is
+    the page's own thing, whose name needn't open every line on its own page (`event_words`)."""
+    said: dict = {}
+    events = list(events)
+    more = timeline_details(db, events)
+    rows = [{"at": e.at, "mine": (e.actor or "").startswith("user:"), "who": who_of(db, e.actor or "", said),
+             "words": (lambda w: w[:1].upper() + w[1:])(words(e) if words else event_words(e, own)), "kind": kind_of(e.kind), "day": timeline_day(e.at), "event": e.kind,
+             **more.get(e.id, {})}
+            for e in sorted(events, key=lambda e: (e.at, e.id), reverse=True)]
+    return fold_timeline(rows)
