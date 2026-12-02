@@ -11,12 +11,23 @@
   "link": "https://claude.ai/artifact/1GL6jifsqT5XJPZeNULQT1"
  },
  {
+  "title": "Workshop Vibes Wordmark",
+  "kind": "design",
+  "status": "For your look",
+  "state": "current",
+  "date": "Dec 2",
+  "what": "Roadmap item 14: first wordmark sketches drawn from architects' drawings (dimension line, section mark, plan sheet), each large and at menu-bar and browser-tab size, light and dark; a favourite and the versions to try next.",
+  "line": "Pick a favourite and describe the versions to try",
+  "source": "docs/mockups/wv-wordmark/index.html",
+  "link": "https://claude.ai/artifact/X2Tph4348pweJduxFomtrH"
+ },
+ {
   "title": "Workshop Vibes Ruled",
   "kind": "design",
   "status": "Picked (Dec 2)",
   "state": "done",
   "date": "Dec 2",
-  "what": "Roadmap item 14: every piece of Workshop's design system as it is today and in each of round 2's treatments (1 ruled with a filled needs-you band, 2 framed, 3 layered), light and dark, side by side; plus three first wordmark sketches drawn from architect's drawings. Claude's read: 3 layered.",
+  "what": "Roadmap item 14: every piece of Workshop's design system as it is today and in each of round 2's treatments (1 ruled with a filled needs-you band, 2 framed, 3 layered), light and dark, side by side. Claude's read: 3 layered.",
   "line": "Pick today's style or a treatment for each piece; a mix gets merged",
   "source": "docs/mockups/wv-ruled/index.html",
   "link": "https://claude.ai/artifact/KtmjrFEggDP5yTTfQFJcDW"
