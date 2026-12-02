@@ -3,151 +3,179 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
-/* VOICE work: every piece of Workshop's design system, today's style beside the ruled one, so the owner sees what changes
-   IDEA a before-and-after proof sheet, piece by piece, with one switch for light and dark
-   PICTURE twelve pairs, each the real piece drawn twice
-   COLOUR Workshop Vibes' round-2 tokens: true greys, ink blue, amber, green, red
+/* VOICE work: the three treatments drawn piece by piece against today's style, for an important, lasting choice
+   IDEA a comparison table of proofs: each design-system piece is a row, each treatment a column
+   PICTURE twelve rows of real pieces, four columns (Today, 1 Ruled with a filled Needs-you, 2 Framed, 3 Layered)
+   COLOUR Workshop Vibes' round-2 tokens, one switch for light and dark
    TYPE IBM Plex Sans and Plex Mono
-   LAYOUT laptop: a row per piece, Today | Ruled; phone: stacked */
+   LAYOUT laptop: the piece's name above, four columns under it; tablet two by two; phone one column */
 :root { color-scheme: light;
-  --bg: #ffffff; --ink: #161616; --muted: #5c5c5c; --line: #e6e6e6; --strong: #c6c6c6; --layer: #f4f4f4;
+  --bg: #ffffff; --ink: #161616; --muted: #5c5c5c; --line: #e6e6e6; --strong: #c6c6c6; --layer: #f4f4f4; --layer2: #ebebeb;
   --blue: #2e5288; --on-blue: #ffffff; --amber: #8a6100; --green: #2f7d4f; --red: #b3261e;
-  --amber-tint: #f6ecd2; --blue-tint: #e6ecf5; --green-tint: #e3f1e8; --red-tint: #f8e3e1; }
+  --amber-tint: #f6ecd2; --amber-faint: #fbf5e6; --blue-tint: #e6ecf5; --green-tint: #e3f1e8; --red-tint: #f8e3e1; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
-  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222; --layer2: #2c2c2c;
   --blue: #94aed6; --on-blue: #101820; --amber: #d9b45c; --green: #7fbf95; --red: #ef8a80;
-  --amber-tint: #3a3220; --blue-tint: #1f2836; --green-tint: #1d2e24; --red-tint: #3a2220; } }
+  --amber-tint: #3a3220; --amber-faint: #2a2519; --blue-tint: #1f2836; --green-tint: #1d2e24; --red-tint: #3a2220; } }
 :root[data-theme="dark"] { color-scheme: dark;
-  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222; --layer2: #2c2c2c;
   --blue: #94aed6; --on-blue: #101820; --amber: #d9b45c; --green: #7fbf95; --red: #ef8a80;
-  --amber-tint: #3a3220; --blue-tint: #1f2836; --green-tint: #1d2e24; --red-tint: #3a2220; }
+  --amber-tint: #3a3220; --amber-faint: #2a2519; --blue-tint: #1f2836; --green-tint: #1d2e24; --red-tint: #3a2220; }
 * { box-sizing: border-box; min-width: 0; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "IBM Plex Sans", system-ui, sans-serif; }
-.wrap { max-width: 1240px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 8px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.5 "IBM Plex Sans", system-ui, sans-serif; }
+.wrap { max-width: 1320px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 6px; }
 h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -.01em; }
-.lede { margin: 6px 0 14px; color: var(--muted); max-width: 84ch; font-size: 15px; }
+.lede { margin: 6px 0 12px; color: var(--muted); max-width: 88ch; font-size: 15px; }
 .top { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; }
 .switch { display: inline-flex; border: 1px solid var(--strong); }
 .switch button { font: 500 13px "IBM Plex Sans", sans-serif; padding: 5px 12px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
 .switch button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-.piece { display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1fr); gap: 20px; padding: 18px 0; border-top: 1px solid var(--strong); }
-.piece > div > .lab { font-size: 12px; color: var(--muted); margin: 0 0 8px; }
-.name b { display: block; font-size: 15px; }
-.name span { color: var(--muted); font-size: 13px; }
-@media (max-width: 860px) { .piece { grid-template-columns: minmax(0, 1fr); gap: 10px; } }
+.heads, .cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.heads { position: sticky; top: env(safe-area-inset-top, 0px); background: var(--bg); z-index: 2; padding: 8px 0; border-bottom: 1px solid var(--strong); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--bg); z-index: 10; }
+.heads b { font-size: 14px; display: block; } .heads span { color: var(--muted); font-size: 12px; }
+.piece { padding: 14px 0 18px; border-bottom: 1px solid var(--line); display: grid; gap: 10px; }
+.piece > .name b { font-size: 14.5px; } .piece > .name span { color: var(--muted); font-size: 12.5px; margin-left: 8px; }
+@media (max-width: 1000px) { .heads { display: none; } .heads, .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cols > div::before { content: attr(data-t); display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; } }
+@media (max-width: 560px) { .cols { grid-template-columns: minmax(0, 1fr); } }
 .mono { font: 500 12px "IBM Plex Mono", monospace; color: var(--muted); }
-
-/* Today: the soft, tinted, rounded style */
-.old .box { border-radius: 10px; background: var(--layer); border: 1px solid var(--line); padding: 12px 14px; }
-.old .hl { border-radius: 10px; background: var(--amber-tint); border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); padding: 12px 14px; }
-.old .pill { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.old .pa { background: var(--amber-tint); color: var(--amber); } .old .pb { background: var(--blue-tint); color: var(--blue); } .old .pg { background: var(--green-tint); color: var(--green); } .old .pr { background: var(--red-tint); color: var(--red); }
-.old .btn { font: 600 13px "IBM Plex Sans"; border-radius: 8px; padding: 7px 13px; border: 1px solid var(--strong); background: var(--bg); color: var(--ink); }
-.old .btn.p { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
-.old .btn.d { color: var(--red); }
-.old .tabs { display: flex; gap: 4px; background: var(--layer); border-radius: 10px; padding: 4px; width: max-content; max-width: 100%; }
-.old .tabs span { padding: 4px 12px; border-radius: 7px; font-size: 13px; color: var(--muted); }
-.old .tabs span.on { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px #0002; }
-.old .card { border-radius: 12px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 12px 32px #0003; padding: 14px; }
-.old .bubble { border-radius: 12px; padding: 8px 12px; background: var(--layer); max-width: 85%; }
-.old .bubble.me { margin-left: auto; background: var(--blue-tint); }
-.old .tile { border-radius: 10px; background: var(--layer); padding: 10px 12px; }
-.old input { font: 14px "IBM Plex Sans"; width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--strong); background: var(--bg); color: var(--ink); }
-.old .err input { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-tint); }
-
-/* Ruled: no fills, square corners, emphasis by rule weight and a colour bar */
-.new .box { border-top: 1px solid var(--strong); padding-top: 8px; }
-.new .hl { border-top: 3px solid var(--amber); padding-top: 9px; }
-.new .st { white-space: nowrap; font-size: 12.5px; }
-.new .st::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; background: var(--c); }
-.new .btn { font: 500 13px "IBM Plex Sans"; border-radius: 2px; padding: 7px 14px; border: 1px solid var(--strong); background: transparent; color: var(--ink); }
-.new .btn.p { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
-.new .btn.d { border-color: var(--red); color: var(--red); }
-.new .tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--strong); }
-.new .tabs span { padding: 6px 0; font-size: 13.5px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.new .tabs span.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
-.new .card { border: 1px solid var(--strong); border-top: 3px solid var(--ink); background: var(--bg); padding: 12px 14px; box-shadow: 0 2px 0 #0000000d; }
-.new .thread > div { border-top: 1px solid var(--line); padding: 8px 0; }
-.new .thread .who { font-size: 12px; color: var(--muted); }
-.new .thread .me .who { color: var(--blue); }
-.new .tile { border-top: 1px solid var(--strong); padding-top: 6px; }
-.new input { font: 14px "IBM Plex Sans"; width: 100%; padding: 8px 2px; border: 0; border-bottom: 1px solid var(--strong); background: transparent; color: var(--ink); border-radius: 0; }
-.new .err input { border-bottom: 2px solid var(--red); }
-.row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--line); }
-.row:first-of-type { border-top: 0; }
-.flexrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.tiles b { display: block; font-size: 20px; font-weight: 600; }
-.tiles span { font-size: 12px; color: var(--muted); }
-.tl { display: grid; gap: 0; }
-.tl > div { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; padding: 5px 0; }
-.old .tl > div { padding-left: 14px; position: relative; }
-.old .tl > div::before { content: ""; position: absolute; left: 0; top: 11px; width: 7px; height: 7px; border-radius: 50%; background: var(--blue); }
-.new .tl > div { border-top: 1px solid var(--line); }
 .note { color: var(--muted); font-size: 12.5px; }
-.verdict { margin-top: 18px; border-top: 3px solid var(--ink); padding-top: 12px; display: grid; gap: 6px; max-width: 90ch; }
+.row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
+.row.first, .head + .row { border-top: 0; }
+.flex { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tiles b { display: block; font-size: 18px; font-weight: 600; } .tiles span { font-size: 11.5px; color: var(--muted); }
+.btn { font: 500 12.5px "IBM Plex Sans"; padding: 6px 11px; border: 1px solid var(--strong); background: transparent; color: var(--ink); white-space: nowrap; }
+.btn.p { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+.btn.d { border-color: var(--red); color: var(--red); }
+.btn.q { border-color: transparent; color: var(--blue); padding-left: 2px; padding-right: 2px; }
+input { font: 13.5px "IBM Plex Sans"; width: 100%; color: var(--ink); }
+.who { font-size: 11.5px; color: var(--muted); }
+.tl > div { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; padding: 4px 0; }
+
+/* Today: soft, tinted, rounded */
+.t0 .box { border-radius: 10px; background: var(--layer); border: 1px solid var(--line); padding: 10px 12px; }
+.t0 .hl { border-radius: 10px; background: var(--amber-tint); border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); padding: 10px 12px; }
+.t0 .hl .head { color: var(--amber); }
+.t0 .st { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c); }
+.t0 .btn { border-radius: 8px; font-weight: 600; }
+.t0 .tabs { display: flex; gap: 3px; background: var(--layer); border-radius: 9px; padding: 3px; }
+.t0 .tabs > span { padding: 3px 9px; border-radius: 6px; color: var(--muted); }
+.t0 .tabs > span.on { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px #0002; }
+.t0 .card { border-radius: 12px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 10px 28px #0003; padding: 12px; }
+.t0 .bar { border-radius: 10px; background: var(--layer); border: 1px solid var(--line); padding: 6px 10px; }
+.t0 .msg { border-radius: 12px; padding: 6px 10px; background: var(--layer); margin-bottom: 6px; max-width: 90%; }
+.t0 .msg.me { margin-left: auto; background: var(--blue-tint); }
+.t0 .tile { border-radius: 10px; background: var(--layer); padding: 8px 10px; }
+.t0 input { padding: 7px 9px; border-radius: 8px; border: 1px solid var(--strong); background: var(--bg); }
+.t0 .err input { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-tint); }
+.t0 .tl > div { position: relative; padding-left: 12px; } .t0 .tl > div::before { content: ""; position: absolute; left: 0; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+
+/* 1 Ruled, with one exception: what needs you keeps a faint fill */
+.t1 .box { border-top: 1px solid var(--strong); padding-top: 6px; }
+.t1 .hl { background: var(--amber-faint); border-top: 3px solid var(--amber); padding: 8px 12px 6px; }
+.t1 .st { white-space: nowrap; font-size: 12px; } .t1 .st::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--c); }
+.t1 .tabs { display: flex; gap: 16px; border-bottom: 1px solid var(--strong); } .t1 .tabs > span { padding: 4px 0; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; } .t1 .tabs > span.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.t1 .card { border: 1px solid var(--strong); border-top: 3px solid var(--ink); padding: 10px 12px; }
+.t1 .bar { border-top: 1px solid var(--strong); border-bottom: 1px solid var(--strong); padding: 5px 0; }
+.t1 .msg { border-top: 1px solid var(--line); padding: 6px 0; }
+.t1 .tile { border-top: 1px solid var(--strong); padding-top: 4px; }
+.t1 input { padding: 7px 2px; border: 0; border-bottom: 1px solid var(--strong); background: transparent; }
+.t1 .err input { border-bottom: 2px solid var(--red); }
+.t1 .tl > div { border-top: 1px solid var(--line); }
+
+/* 2 Framed: square 1px frames, no fills; status an outlined square tag; what needs you, an amber frame with a heavy left edge */
+.t2 .box { border: 1px solid var(--strong); padding: 8px 10px; }
+.t2 .hl { border: 1px solid var(--amber); border-left-width: 4px; padding: 8px 10px; }
+.t2 .hl .head { color: var(--amber); }
+.t2 .st { white-space: nowrap; font-size: 11.5px; color: var(--c); border: 1px solid var(--c); border-radius: 2px; padding: 0 5px; }
+.t2 .tabs { display: flex; } .t2 .tabs > span { padding: 3px 10px; border: 1px solid var(--strong); margin-left: -1px; color: var(--muted); } .t2 .tabs > span.on { border-color: var(--ink); color: var(--ink); font-weight: 600; position: relative; }
+.t2 .card { border: 1px solid var(--ink); padding: 10px 12px; }
+.t2 .bar { border: 1px solid var(--strong); padding: 5px 10px; }
+.t2 .msg { border: 1px solid var(--line); padding: 6px 10px; margin-bottom: -1px; }
+.t2 .msg.me { border-left: 3px solid var(--blue); }
+.t2 .tile { border: 1px solid var(--strong); padding: 6px 8px; }
+.t2 input { padding: 7px 9px; border: 1px solid var(--strong); background: transparent; }
+.t2 .err input { border-color: var(--red); border-left-width: 3px; }
+.t2 .tl > div { border-top: 1px solid var(--line); }
+
+/* 3 Layered: Carbon's way: a container is a flat surface a step lighter or darker, no borders, no tints; status a coloured word */
+.t3 .box { background: var(--layer); padding: 8px 10px; }
+.t3 .hl { background: var(--amber-faint); padding: 8px 10px; box-shadow: inset 3px 0 0 var(--amber); }
+.t3 .st { white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--c); }
+.t3 .tabs { display: flex; } .t3 .tabs > span { padding: 4px 10px; color: var(--muted); background: var(--layer); } .t3 .tabs > span.on { background: var(--layer2); color: var(--ink); font-weight: 600; box-shadow: inset 0 2px 0 var(--blue); }
+.t3 .card { background: var(--layer); padding: 10px 12px; box-shadow: 0 2px 6px #0000001f; }
+.t3 .bar { background: var(--layer); padding: 5px 10px; }
+.t3 .msg { background: var(--layer); padding: 6px 10px; margin-bottom: 4px; } .t3 .msg.me { background: var(--layer2); }
+.t3 .tile { background: var(--layer); padding: 6px 8px; }
+.t3 input { padding: 7px 9px; border: 0; border-bottom: 1px solid var(--strong); background: var(--layer); }
+.t3 .err input { border-bottom: 2px solid var(--red); }
+.t3 .tl > div + div { margin-top: 2px; }
+
+.verdict { margin-top: 16px; display: grid; gap: 6px; max-width: 92ch; }
 .verdict p { margin: 0; }
+
+/* Wordmark sketches */
+.marks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 18px; margin-top: 8px; }
+.mark { border-top: 1px solid var(--strong); padding-top: 10px; display: grid; gap: 8px; }
+.mark svg { width: 100%; height: 90px; color: var(--ink); }
+.mark p { margin: 0; font-size: 13px; color: var(--muted); }
 </style>
 
 <div class="wrap">
-  <div class="top"><h1>What changes with the ruled look</h1>
+  <div class="top"><h1>The three treatments, piece by piece</h1>
     <span class="switch" role="group" aria-label="Light or dark"><button type="button" data-t="light" aria-pressed="true">Light</button><button type="button" data-t="dark" aria-pressed="false">Dark</button></span></div>
-  <p class="lede">Every piece of Workshop's design system, today's soft style beside the ruled one, so you can judge clarity piece by piece. The idea that keeps it clear: emphasis moves from fills to rule weight. A thin rule groups things, a heavy coloured rule marks what needs you, and every status still says its word.</p>
+  <p class="lede">Every piece of Workshop's design system as it is today, then in each of round 2's treatments. In 1 Ruled, what needs you now keeps a faint fill (your ask), so the one thing that must stand out still does. The same type, blue and words everywhere; only grouping and emphasis change.</p>
+  <div class="heads"><div><b>Today</b><span>soft, tinted, rounded</span></div><div><b>1 · Ruled</b><span>lines group; what needs you is filled</span></div><div><b>2 · Framed</b><span>square frames, no fills</span></div><div><b>3 · Layered</b><span>flat grey surfaces, no borders</span></div></div>
   <div id="pieces"></div>
   <section class="verdict" aria-label="What to weigh">
-    <b>What to weigh</b>
-    <p>Where clarity suffers most is the highlighted box: a tint is louder than a rule. If "Needs you" doesn't stand out enough in the ruled version, the honest fix is one exception, the needs-you band alone keeps a faint neutral fill, everything else stays ruled. Tell Claude if you want that exception.</p>
-    <p class="note">Nothing else changes: the pages, their order, what each press does. Only these pieces' look.</p>
+    <p><b>What to weigh.</b> Ruled is the quietest but, as you saw, grouping gets harder to read when pages are long. Framed keeps today's clear containers with square corners and no tints, the smallest step from today. Layered groups by surface like today, without borders or pills, and is how IBM's own products stay clear at length; it needs the greys tuned well in both modes.</p>
+    <p class="note">My read after drawing them all: <b>3 Layered</b> keeps the clarity you liked about today's style (things sit in visible containers) while dropping what reads as AI (rounded pills, tints, soft shadows). Framed is the close second.</p>
+  </section>
+
+  <section class="verdict" aria-labelledby="h-marks" style="margin-top:28px">
+    <h2 id="h-marks" style="margin:0;font-size:18px">A wordmark: first sketches (for after the look is settled)</h2>
+    <p class="note">Leaning into building and the architect's drawing, as you suggested, and cheap to redo if the name changes. Drawn in the page's ink so they work light and dark.</p>
+    <div class="marks" id="marks"></div>
   </section>
 </div>
 
 <script>
 {
+  const S = (c, w) => `<span class="st" style="--c:var(--${c})">${w}</span>`;
   const P = [
-    ["Highlighted box", "Needs you on a Roadmap item; a warning",
-      `<div class="hl"><b style="color:var(--amber)">Needs you · 2</b><div class="row"><span class="mono">Q4</span><span>How many saved carts may one person keep?</span><span></span></div><div class="row"><span class="mono">v1</span><span>OK scope version 1</span><span></span></div></div>`,
-      `<div class="hl"><b>Needs you · 2</b><div class="row"><span class="mono">Q4</span><span>How many saved carts may one person keep?</span><span></span></div><div class="row"><span class="mono">v1</span><span>OK scope version 1</span><span></span></div></div>`],
-    ["Status words", "a state, a kind, a count",
-      `<div class="flexrow"><span class="pill pa">Your yes</span><span class="pill pb">Question</span><span class="pill pg">Passed</span><span class="pill pr">Failed</span><span class="pill pb">3 to try</span></div>`,
-      `<div class="flexrow" style="gap:16px"><span class="st" style="--c:var(--amber)">Your yes</span><span class="st" style="--c:var(--blue)">Question</span><span class="st" style="--c:var(--green)">Passed</span><span class="st" style="--c:var(--red)">Failed</span><span class="mono">3 to try</span></div>`],
-    ["Status bar", "on every Workshop page",
-      `<div class="box flexrow"><span class="pill pg">● Claude is listening</span><span style="margin-left:auto" class="flexrow"><span class="pill pb">Usage 52%</span><span class="pill pb">Deploys: When tests pass</span></span></div>`,
-      `<div class="flexrow" style="gap:18px;border-top:1px solid var(--strong);border-bottom:1px solid var(--strong);padding:6px 0"><span class="st" style="--c:var(--green)">Claude is listening</span><span style="margin-left:auto">Usage <b>52%</b></span><span>Deploys <b>When tests pass</b> ▾</span></div>`],
-    ["Tabs", "an item's Why, Scope, Build…",
-      `<div class="tabs"><span>Why</span><span class="on">Scope</span><span>Build 2</span><span>History 6</span></div>`,
-      `<div class="tabs"><span>Why</span><span class="on">Scope</span><span>Build <span class="mono">2</span></span><span>History <span class="mono">6</span></span></div>`],
-    ["A table", "For you's Decide",
-      `<div class="box"><b>Decide</b> <span class="note">one read and one press each</span><div class="row"><span class="mono">I12</span><span>Saved carts lose their prices</span><span class="pill pa">Your yes</span></div><div class="row"><span class="mono">C7</span><span>Saving a cart on a phone</span><span class="pill pg">Passed</span></div></div>`,
-      `<div class="box"><b>Decide</b> <span class="note">one read and one press each</span><div class="row"><span class="mono">I12</span><span>Saved carts lose their prices</span><span class="st" style="--c:var(--amber)">Your yes</span></div><div class="row"><span class="mono">C7</span><span>Saving a cart on a phone</span><span class="st" style="--c:var(--green)">Passed</span></div></div>`],
-    ["Buttons", "main, other, quiet, removing",
-      `<div class="flexrow"><button class="btn p" type="button">Scope looks right</button><button class="btn" type="button">Needs changes…</button><button class="btn" type="button" style="border-color:transparent;color:var(--blue)">Show finished</button><button class="btn d" type="button">Close issue</button></div>`,
-      `<div class="flexrow"><button class="btn p" type="button">Scope looks right</button><button class="btn" type="button">Needs changes…</button><button class="btn" type="button" style="border-color:transparent;color:var(--blue);text-decoration:underline;text-underline-offset:3px">Show finished</button><button class="btn d" type="button">Close issue</button></div>`],
-    ["A window", "Something's wrong…, Change…",
-      `<div class="card"><b>Something's wrong…</b><p class="note" style="margin:4px 0 10px">What did you see?</p><div class="flexrow"><button class="btn p" type="button">Send</button><button class="btn" type="button">Cancel</button></div></div>`,
-      `<div class="card"><b>Something's wrong…</b><p class="note" style="margin:4px 0 10px">What did you see?</p><div class="flexrow"><button class="btn p" type="button">Send</button><button class="btn" type="button">Cancel</button></div></div>`],
-    ["Corner card", "a saved note, an undo",
-      `<div class="card" style="max-width:320px">Saved. <span style="color:var(--blue)">Undo</span></div>`,
-      `<div class="card" style="max-width:320px;border-top-color:var(--green)">Saved. <span style="color:var(--blue);text-decoration:underline">Undo</span></div>`],
-    ["A field", "and its error",
-      `<label class="err" style="display:grid;gap:4px"><span>Title</span><input value="Saved carts"><span style="color:var(--red);font-size:12.5px">Shorter, please: at most 80 letters.</span></label>`,
-      `<label class="err" style="display:grid;gap:4px"><span>Title</span><input value="Saved carts"><span style="color:var(--red);font-size:12.5px">Shorter, please: at most 80 letters.</span></label>`],
-    ["A conversation", "an issue's lines",
-      `<div style="display:grid;gap:6px"><div class="bubble"><span class="note">Claude</span><br>Fixed in pull request 41.</div><div class="bubble me"><span class="note">You</span><br>Looks right on my phone.</div></div>`,
-      `<div class="thread"><div><span class="who">Claude · 9:12 AM</span><br>Fixed in pull request 41.</div><div class="me"><span class="who">You · 9:20 AM</span><br>Looks right on my phone.</div></div>`],
-    ["Numbers at a glance", "tiles, progress",
-      `<div class="tiles"><div class="tile"><b>11</b><span>your turn</span></div><div class="tile"><b>6</b><span>to try</span></div><div class="tile"><b>2</b><span>waiting on Claude</span></div></div>`,
-      `<div class="tiles"><div class="tile"><b>11</b><span>your turn</span></div><div class="tile"><b>6</b><span>to try</span></div><div class="tile"><b>2</b><span>waiting on Claude</span></div></div>`],
-    ["Timeline", "an item's history",
-      `<div class="tl"><div><span class="mono">9:12</span><span>Scope v1 written</span></div><div><span class="mono">9:40</span><span>You added a comment</span></div></div>`,
-      `<div class="tl"><div><span class="mono">9:12</span><span>Scope v1 written</span></div><div><span class="mono">9:40</span><span>You added a comment</span></div></div>`],
+    ["Highlighted box", "Needs you on a Roadmap item; a warning", `<div class="hl"><b class="head">Needs you · 2</b><div class="row first"><span class="mono">Q4</span><span>How many saved carts may one person keep?</span><span></span></div><div class="row"><span class="mono">v1</span><span>OK scope version 1</span><span></span></div></div>`],
+    ["Status words", "a state, a kind, a count", `<div class="flex">${S("amber","Your yes")}${S("blue","Question")}${S("green","Passed")}${S("red","Failed")}</div>`],
+    ["Status bar", "on every Workshop page", `<div class="bar flex">${S("green","Claude is listening")}<span style="margin-left:auto">Usage <b>52%</b></span><span>Deploys <b>When tests pass</b></span></div>`],
+    ["Tabs", "an item's Why, Scope, Build…", `<div class="tabs"><span>Why</span><span class="on">Scope</span><span>Build <span class="mono">2</span></span><span>History <span class="mono">6</span></span></div>`],
+    ["A table", "For you's Decide", `<div class="box"><b class="head">Decide</b><div class="row"><span class="mono">I12</span><span>Saved carts lose their prices</span>${S("amber","Your yes")}</div><div class="row"><span class="mono">C7</span><span>Saving a cart on a phone</span>${S("green","Passed")}</div></div>`],
+    ["Buttons", "main, other, quiet, removing", `<div class="flex"><button class="btn p" type="button">Scope looks right</button><button class="btn" type="button">Needs changes…</button><button class="btn q" type="button">Show finished</button><button class="btn d" type="button">Close</button></div>`],
+    ["A window", "Something's wrong…", `<div class="card"><b>Something's wrong…</b><p class="note" style="margin:2px 0 8px">What did you see?</p><div class="flex"><button class="btn p" type="button">Send</button><button class="btn" type="button">Cancel</button></div></div>`],
+    ["Corner card", "a saved note, an undo", `<div class="card">Saved. <span style="color:var(--blue);text-decoration:underline">Undo</span></div>`],
+    ["A field", "and its error", `<label class="err" style="display:grid;gap:3px"><span>Title</span><input value="Saved carts" aria-label="Title"><span style="color:var(--red);font-size:12px">At most 80 letters.</span></label>`],
+    ["A conversation", "an issue's lines", `<div><div class="msg"><span class="who">Claude · 9:12</span><br>Fixed in pull request 41.</div><div class="msg me"><span class="who">You · 9:20</span><br>Looks right on my phone.</div></div>`],
+    ["Numbers at a glance", "tiles", `<div class="tiles"><div class="tile"><b>11</b><span>your turn</span></div><div class="tile"><b>6</b><span>to try</span></div><div class="tile"><b>2</b><span>on Claude</span></div></div>`],
+    ["Timeline", "an item's history", `<div class="tl"><div><span class="mono">9:12</span><span>Scope v1 written</span></div><div><span class="mono">9:40</span><span>You added a comment</span></div></div>`],
   ];
-  document.getElementById("pieces").innerHTML = P.map(([n, w, a, b]) => `
-    <div class="piece"><div class="name"><b>${n}</b><span>${w}</span></div><div class="old"><p class="lab">Today</p>${a}</div><div class="new"><p class="lab">Ruled</p>${b}</div></div>`).join("");
+  const T = [["t0", "Today"], ["t1", "1 · Ruled"], ["t2", "2 · Framed"], ["t3", "3 · Layered"]];
+  document.getElementById("pieces").innerHTML = P.map(([n, w, html]) => `
+    <div class="piece"><div class="name"><b>${n}</b><span>${w}</span></div>
+      <div class="cols">${T.map(([c, t]) => `<div class="${c}" data-t="${t}">${html}</div>`).join("")}</div></div>`).join("");
+
+  const MARKS = [
+    ["Dimension line", "The name set in Plex, with an architect's dimension line under WORKSHOP: two end ticks and arrows, as on a measured drawing. Quiet, typographic, ownable.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="Workshop Vibes with a dimension line"><text x="10" y="44" font-family="IBM Plex Sans" font-weight="600" font-size="30" fill="currentColor">Workshop</text><text x="160" y="44" font-family="IBM Plex Sans" font-weight="400" font-size="30" fill="currentColor">Vibes</text><g stroke="currentColor" stroke-width="1.2" fill="none"><path d="M10 56v14M150 56v14M10 63h140"/><path d="M10 63l6-3v6zM150 63l-6-3v6z" fill="currentColor"/></g></svg>`],
+    ["Section mark", "The architect's section marker (a circle cut by a line with an arrow), used as a symbol beside the name. It reads as 'look closer, here's how it's built'.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="A section marker and the name"><g stroke="currentColor" stroke-width="2" fill="none"><circle cx="38" cy="45" r="22"/><path d="M16 45h44"/></g><path d="M60 45l10-6v12z" fill="currentColor"/><text x="38" y="38" text-anchor="middle" font-family="IBM Plex Mono" font-size="11" fill="currentColor">W</text><text x="38" y="60" text-anchor="middle" font-family="IBM Plex Mono" font-size="11" fill="currentColor">V</text><text x="84" y="52" font-family="IBM Plex Sans" font-weight="600" font-size="26" fill="currentColor">Workshop Vibes</text></svg>`],
+    ["Plan sheet", "A W drawn as a floor plan in one line weight, with a tiny title block in the corner like a drawing sheet. The most 'blueprint' of the three; works small as an app icon.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="A W drawn as a floor plan"><g stroke="currentColor" stroke-width="2" fill="none"><rect x="8" y="10" width="70" height="70"/><path d="M18 22l10 46 10-30 10 30 10-46"/><path d="M58 70h20M58 70v10" stroke-width="1"/></g><text x="92" y="44" font-family="IBM Plex Sans" font-weight="600" font-size="24" fill="currentColor">Workshop</text><text x="92" y="70" font-family="IBM Plex Sans" font-weight="400" font-size="24" fill="currentColor">Vibes</text></svg>`],
+  ];
+  document.getElementById("marks").innerHTML = MARKS.map(([n, w, svg]) => `<div class="mark">${svg}<b>${n}</b><p>${w}</p></div>`).join("");
+
   document.querySelectorAll(".switch button").forEach(btn => btn.addEventListener("click", () => {
     document.documentElement.setAttribute("data-theme", btn.dataset.t);
     document.querySelectorAll(".switch button").forEach(o => o.setAttribute("aria-pressed", String(o === btn)));
   }));
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-  if (dark) document.querySelectorAll(".switch button").forEach(o => o.setAttribute("aria-pressed", String(o.dataset.t === "dark")));
+  if (matchMedia("(prefers-color-scheme: dark)").matches) document.querySelectorAll(".switch button").forEach(o => o.setAttribute("aria-pressed", String(o.dataset.t === "dark")));
 }
 </script>
