@@ -87,6 +87,10 @@ def key() -> str:
     sys.exit("No FEEDBACK_KEY: set it with scripts/set-secret.sh FEEDBACK_KEY (the same on askdnd.ai and here).")
 
 
+class Moved(SystemExit):
+    """askdnd answered 409 "moved": its Workshop is in Workshop Vibes now (main() asks where at once, and runs it there)."""
+
+
 def call(base: str, path: str, body: dict | None = None, raw: bool = False, timeout: int = 60):
     req = urllib.request.Request(base.rstrip("/") + "/api/fft" + path, method="POST" if body is not None else "GET",
                                  data=json.dumps(body).encode() if body is not None else None,
@@ -100,11 +104,13 @@ def call(base: str, path: str, body: dict | None = None, raw: bool = False, time
             said = json.loads(e.read()).get("detail", "")
         except ValueError:
             said = ""
+        if e.code == 409 and str(said).startswith("moved"):
+            raise Moved(f"askdnd answered 409 for {path}: {said}") from None
         sys.exit(f"askdnd answered {e.code} for {path}" + (f": {said}" if said else "") + (" (is FEEDBACK_KEY askdnd's?)" if e.code == 404 and not said else ""))
     return data if raw else json.loads(data)
 
 
-def _home(base: str) -> dict:
+def _home(base: str, fresh: bool = False) -> dict:
     """Where askdnd's Workshop lives (askdnd, moving or wv), asked of askdnd at most every 5 minutes (scripts/feedback_wv.py)."""
     sys.path.insert(0, str(ROOT))
     from scripts import feedback_wv
@@ -113,7 +119,7 @@ def _home(base: str) -> dict:
         k = key()
     except SystemExit:
         return {"home": "askdnd"}  # (no key: the command itself says so)
-    return feedback_wv.home(base, k, OUT)
+    return feedback_wv.home(base, k, OUT, fresh=fresh)
 
 
 def _quote(t: dict) -> str:
@@ -830,11 +836,15 @@ def chat(a) -> None:
             hook = json.loads(sys.stdin.read() or "{}")
             if hook.get("prompt", "").lstrip().startswith(NOT_SAID):  # (not Brett's words: a scheduled task's prompt, or the
                 return  # app's own notices and a helper's report arriving as a message)
-            got = call(a.base, "/chat", {"words": hook.get("prompt", ""), "session": hook.get("session_id", "")}, timeout=5)  # (never holds his message long)
-            if got.get("id") and _home(a.base).get("home") == "moving":  # (sent on to Workshop Vibes once it's there: step 7)
-                from scripts import feedback_wv
+            try:
+                got = call(a.base, "/chat", {"words": hook.get("prompt", ""), "session": hook.get("session_id", "")}, timeout=5)  # (never holds his message long)
+            except SystemExit as e:  # (askdnd didn't take it: kept to say in Workshop Vibes, while it's moving or moved; step 7)
+                where = _home(a.base, fresh=True) if isinstance(e, Moved) else _home(a.base)
+                if isinstance(e, Moved) or where.get("home") != "askdnd":
+                    from scripts import feedback_wv
 
-                feedback_wv.remember_chat(OUT, got["id"], hook.get("prompt", ""), hook.get("session_id", ""))
+                    feedback_wv.remember_chat(OUT, None, hook.get("prompt", ""), hook.get("session_id", ""))
+                raise
             if got.get("id"):
                 print(f"askdnd saved this message as chat {got['id']}: file it onto its item or issue, or as just chat (feedback.py chat file {got['id']} …).")
         except BaseException:  # (a hook must never stop his message reaching Claude)
@@ -1195,9 +1205,22 @@ def main() -> None:
             from scripts import feedback_wv
 
             sys.exit(feedback_wv.run(a, where, ROOT, _branch_files, _pr_files))
-    {"inbox": inbox, "wait": wait, "next": next_, "gaps": gaps, "notes": notes, "note": note, "issues": issues, "issue": issue, "checks": checks,
+    try:
+        _commands()[a.cmd](a)
+    except Moved as e:  # (the switch happened since home was last asked: ask again now, and run it there once; step 7)
+        where = _home(a.base, fresh=True)
+        if where.get("home") != "wv":
+            raise
+        from scripts import feedback_wv
+
+        print(f"({e.code}: running it in Workshop Vibes)", file=sys.stderr)
+        sys.exit(feedback_wv.run(a, where, ROOT, _branch_files, _pr_files))
+
+
+def _commands() -> dict:
+    return {"inbox": inbox, "wait": wait, "next": next_, "gaps": gaps, "notes": notes, "note": note, "issues": issues, "issue": issue, "checks": checks,
      "check": check, "ask": ask, "question": question, "questions": questions, "features": features, "areas": areas, "area": area, "item": item, "deploy": deploy, "live": live,
-     "lane": lane, "mini": mini, "tidy": tidy, "incident": incident, "freeze": freeze, "job": job, "sort": sort, "roadmap": roadmap, "ideas": ideas, "available": available, "local": local, "pulls": pulls, "claim": claim, "usage": usage, "page": page, "sync": sync, "chat": chat, "review": review}[a.cmd](a)
+     "lane": lane, "mini": mini, "tidy": tidy, "incident": incident, "freeze": freeze, "job": job, "sort": sort, "roadmap": roadmap, "ideas": ideas, "available": available, "local": local, "pulls": pulls, "claim": claim, "usage": usage, "page": page, "sync": sync, "chat": chat, "review": review}
 
 
 if __name__ == "__main__":

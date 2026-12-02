@@ -38,16 +38,17 @@ def _dotenv(root: Path, name: str) -> str:
     return ""
 
 
-def home(base: str, key: str, out: Path, now: float | None = None, timeout: float = 5) -> dict:
-    """Where the Workshop lives ({"home", "wv_url", "product"}), asked of askdnd at most every 5 minutes. An askdnd that
-    can't be reached keeps the last answer; one that doesn't know the question (before step 7) is askdnd."""
+def home(base: str, key: str, out: Path, now: float | None = None, timeout: float = 5, fresh: bool = False) -> dict:
+    """Where the Workshop lives ({"home", "wv_url", "product"}), asked of askdnd at most every 5 minutes, or at once
+    with `fresh` (askdnd said "moved": the switch happened since). An askdnd that can't be reached keeps the last
+    answer; one that doesn't know the question (before step 7) is askdnd."""
     now = time.time() if now is None else now
     kept = out / "home.json"
     try:
         old = json.loads(kept.read_text())
     except (OSError, ValueError):
         old = None
-    if isinstance(old, dict) and old.get("base") == base and now - float(old.get("at", 0)) < HOME_SECONDS:
+    if not fresh and isinstance(old, dict) and old.get("base") == base and now - float(old.get("at", 0)) < HOME_SECONDS:
         return old
     req = urllib.request.Request(base.rstrip("/") + "/api/fft/home", headers={"X-Fft-Key": key, "Accept": "application/json",
                                                                               "User-Agent": "askdnd-feedback-script"})
@@ -84,9 +85,10 @@ def running(base: str) -> str:
 CHATS = "chat-moving.json"  # (in private/fft: Brett's words in chat saved while the Workshop was moving)
 
 
-def remember_chat(out: Path, chat_id: int, words: str, session: str) -> None:
-    """A message saved in askdnd while the Workshop is moving: kept here too, to send on once it's in Workshop Vibes
-    (askdnd's backup for the copy may have been taken before it)."""
+def remember_chat(out: Path, chat_id: int | None, words: str, session: str) -> None:
+    """A message askdnd didn't take (it answered 409 "moved", or couldn't be reached) while the Workshop is moving or
+    moved: kept here, to say in Workshop Vibes once it's there. One askdnd saved is never kept (it's in the backup the
+    copy is made from, or askdnd's own: kept here too, it would be copied twice)."""
     try:
         f = out / CHATS
         kept = json.loads(f.read_text()) if f.exists() else []
@@ -111,7 +113,7 @@ def replay_chats(w, out: Path) -> int:
                              capture_output=True, text=True, check=False)
         if got.returncode == 0 and got.stdout.strip():  # (`wv chat said` says the number it saved it as; silence: not saved)
             sent += 1
-            print(got.stdout.strip() + f" (askdnd's chat {c['askdnd_chat']}, said while the Workshop moved)")
+            print(got.stdout.strip() + " (said while askdnd couldn't take it)")
         else:
             left.append(c)
     try:
