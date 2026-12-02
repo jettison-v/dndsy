@@ -912,8 +912,8 @@ def player_confirms(db: Session, actor: str, issue: FftIssue, works: bool, words
         if note is not None:
             said = "It works now." if works else ("Still broken. " + words).strip()
             wv.hold_line(db, add_line(db, actor, said, note=note, to="claude", who="sender", user_id=user_id), works=works)
-        issue.state, issue.confirm_by, issue.confirm_since = ("closed", issue.confirm_by, issue.confirm_since) if works else ("to_fix", None, None)
-        if works:
+        issue.state, issue.confirm_by, issue.confirm_since = ("closed" if works else "to_fix"), None, None  # (theirs no longer:
+        if works:  # replies leave it be until their answer is there: wv.has_unsent)
             issue.close_reason = "works"
         return
     if works:

@@ -173,8 +173,8 @@ def release_now() -> dict:
     from app.fft import host as fft_host
     from app.fft import rules as fft_rules
 
-    if fft_host.moved():  # (the Workshop is in Workshop Vibes: the running commit goes there, which releases what it carries; step 7)
-        return release_to_wv() if fft_host.home() == "wv" else {}
+    if fft_host.home() == "wv":  # (the Workshop is in Workshop Vibes: the running commit goes there, which releases what it carries; step 7)
+        return release_to_wv()
     try:
         with SessionLocal() as db:
             got = fft_rules.release_live(db, "askdnd", config.running_version())
@@ -190,17 +190,15 @@ def release_now() -> dict:
 
 
 def release_to_wv() -> dict:
-    """The running commit, posted to Workshop Vibes (app/fft/wv.py `deploy_live`): its answer, or {} when it can't be
-    reached (its GitHub App's next report releases against the commit it already knows)."""
+    """The running commit, for Workshop Vibes: a background job (app/fft/wv.py `deploy_live`), tried again until it
+    takes it, once per commit."""
     from app.fft import wv
 
-    try:
-        return wv.deploy_live(config.running_version())
-    except (wv.Unreachable, wv.Refused) as e:
-        import logging
-
-        logging.getLogger(__name__).warning("Workshop Vibes didn't take the deploy: %s", e)
-        return {}
+    commit = config.running_version()
+    with SessionLocal() as db:
+        wv.deploy_live(db, commit)
+        db.commit()
+    return {"queued": commit}
 
 
 def reparse_old_summaries() -> None:

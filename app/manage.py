@@ -315,7 +315,7 @@ def overview(request: Request, db: Session = Depends(get_db)):
         "product-areas": (_product_areas(db), ""),
         "for-you": _for_you_state(db, request),
         **_more_states(db),
-        **_moved_states(),
+        **_moved_states(db),
         "sync": sync_page.card_state(db),  # (its needs-you line here too: Brett's pick SQ5)
     }
     if config.DDB_BRIDGE:
@@ -361,14 +361,19 @@ def _more_states(db: Session) -> dict:
     }
 
 
-def _moved_states() -> dict:
+def _moved_states(db: Session) -> dict:
     """Overview's Workshop cards once the Workshop is in Workshop Vibes (step 7): where it is, nothing to count here."""
     from app.fft import host as fft_host
 
     if not fft_host.moved():
         return {}
+    from app.fft import wv
+
     said = ("Moving to Workshop Vibes" if fft_host.home() == "moving" else "In Workshop Vibes", "")
-    return dict.fromkeys(("for-you", "feedback", "roadmap", "work", "product-areas"), said)
+    out = dict.fromkeys(("for-you", "feedback", "roadmap", "work", "product-areas"), said)
+    if refused := wv.refused(db):  # (notes and lines Workshop Vibes refused: python -m app.fft.wv requeue sends them again)
+        out["feedback"] = (f"In Workshop Vibes · {_plural(refused, 'note or line', 'notes or lines')} it refused", "trouble")
+    return out
 
 
 def _books_state(db: Session) -> tuple[str, str]:
