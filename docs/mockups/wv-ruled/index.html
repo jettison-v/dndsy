@@ -115,6 +115,23 @@ input { font: 13.5px "IBM Plex Sans"; width: 100%; color: var(--ink); }
 .verdict { margin-top: 16px; display: grid; gap: 6px; max-width: 92ch; }
 .verdict p { margin: 0; }
 
+/* Picking: each cell is a choice for its piece */
+.pick { display: block; position: relative; cursor: pointer; padding: 28px 8px 8px; border: 2px solid transparent; }
+.pick:hover { border-color: var(--line); }
+.pick:has(input:checked) { border-color: var(--blue); }
+.pick input { position: absolute; opacity: 0; pointer-events: none; }
+.pick .choose { position: absolute; top: 5px; left: 8px; font-size: 12px; color: var(--muted); }
+.pick .choose::before { content: ""; display: inline-block; width: 10px; height: 10px; border: 1.5px solid var(--strong); border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.pick:has(input:checked) .choose { color: var(--blue); font-weight: 600; }
+.pick:has(input:checked) .choose::before { border-color: var(--blue); background: var(--blue); }
+.pick:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
+form.decide { position: sticky; bottom: 0; background: var(--bg); border-top: 2px solid var(--ink); padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; z-index: 3; }
+form.decide .tally { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; }
+form.decide textarea { width: 100%; min-height: 44px; font: 14px "IBM Plex Sans", sans-serif; padding: 8px; border: 1px solid var(--strong); background: var(--bg); color: var(--ink); }
+form.decide .go { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+form.decide .saved { font-size: 12.5px; color: var(--muted); }
+form.decide .saved.ok { color: var(--green); }
+
 /* Wordmark sketches */
 .marks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 18px; margin-top: 8px; }
 .mark { border-top: 1px solid var(--strong); padding-top: 10px; display: grid; gap: 8px; }
@@ -125,13 +142,19 @@ input { font: 13.5px "IBM Plex Sans"; width: 100%; color: var(--ink); }
 <div class="wrap">
   <div class="top"><h1>The three treatments, piece by piece</h1>
     <span class="switch" role="group" aria-label="Light or dark"><button type="button" data-t="light" aria-pressed="true">Light</button><button type="button" data-t="dark" aria-pressed="false">Dark</button></span></div>
-  <p class="lede">Every piece of Workshop's design system as it is today, then in each of round 2's treatments. In 1 Ruled, what needs you now keeps a faint fill (your ask), so the one thing that must stand out still does. The same type, blue and words everywhere; only grouping and emphasis change.</p>
+  <p class="lede">Every piece of Workshop's design system as it is today, then in each of round 2's treatments. Click the one you like in each row; the bar at the bottom says whether your picks are one treatment or a mix to merge, and saves them. In 1 Ruled, what needs you now keeps a faint fill (your ask), so the one thing that must stand out still does. The same type, blue and words everywhere; only grouping and emphasis change.</p>
   <div class="heads"><div><b>Today</b><span>soft, tinted, rounded</span></div><div><b>1 · Ruled</b><span>lines group; what needs you is filled</span></div><div><b>2 · Framed</b><span>square frames, no fills</span></div><div><b>3 · Layered</b><span>flat grey surfaces, no borders</span></div></div>
   <div id="pieces"></div>
   <section class="verdict" aria-label="What to weigh">
     <p><b>What to weigh.</b> Ruled is the quietest but, as you saw, grouping gets harder to read when pages are long. Framed keeps today's clear containers with square corners and no tints, the smallest step from today. Layered groups by surface like today, without borders or pills, and is how IBM's own products stay clear at length; it needs the greys tuned well in both modes.</p>
     <p class="note">My read after drawing them all: <b>3 Layered</b> keeps the clarity you liked about today's style (things sit in visible containers) while dropping what reads as AI (rounded pills, tints, soft shadows). Framed is the close second.</p>
   </section>
+
+  <form class="decide" aria-label="Your picks">
+    <div class="tally" id="tally"></div>
+    <textarea name="notes" placeholder="Anything to add: what to merge, what to change (optional)" aria-label="Notes"></textarea>
+    <div class="go"><button class="btn p" type="submit">Save my picks</button><span class="saved">Pick a column for each piece</span></div>
+  </form>
 
   <section class="verdict" aria-labelledby="h-marks" style="margin-top:28px">
     <h2 id="h-marks" style="margin:0;font-size:18px">A wordmark: first sketches (for after the look is settled)</h2>
@@ -158,9 +181,10 @@ input { font: 13.5px "IBM Plex Sans"; width: 100%; color: var(--ink); }
     ["Timeline", "an item's history", `<div class="tl"><div><span class="mono">9:12</span><span>Scope v1 written</span></div><div><span class="mono">9:40</span><span>You added a comment</span></div></div>`],
   ];
   const T = [["t0", "Today"], ["t1", "1 · Ruled"], ["t2", "2 · Framed"], ["t3", "3 · Layered"]];
+  const key = n => n.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
   document.getElementById("pieces").innerHTML = P.map(([n, w, html]) => `
     <div class="piece"><div class="name"><b>${n}</b><span>${w}</span></div>
-      <div class="cols">${T.map(([c, t]) => `<div class="${c}" data-t="${t}">${html}</div>`).join("")}</div></div>`).join("");
+      <div class="cols">${T.map(([c, t]) => `<label class="pick ${c}" data-t="${t}"><input type="radio" name="${key(n)}" value="${c}"><span class="choose">${t}</span>${html}</label>`).join("")}</div></div>`).join("");
 
   const MARKS = [
     ["Dimension line", "The name set in Plex, with an architect's dimension line under WORKSHOP: two end ticks and arrows, as on a measured drawing. Quiet, typographic, ownable.",
@@ -171,6 +195,54 @@ input { font: 13.5px "IBM Plex Sans"; width: 100%; color: var(--ink); }
       `<svg viewBox="0 0 300 90" role="img" aria-label="A W drawn as a floor plan"><g stroke="currentColor" stroke-width="2" fill="none"><rect x="8" y="10" width="70" height="70"/><path d="M18 22l10 46 10-30 10 30 10-46"/><path d="M58 70h20M58 70v10" stroke-width="1"/></g><text x="92" y="44" font-family="IBM Plex Sans" font-weight="600" font-size="24" fill="currentColor">Workshop</text><text x="92" y="70" font-family="IBM Plex Sans" font-weight="400" font-size="24" fill="currentColor">Vibes</text></svg>`],
   ];
   document.getElementById("marks").innerHTML = MARKS.map(([n, w, svg]) => `<div class="mark">${svg}<b>${n}</b><p>${w}</p></div>`).join("");
+
+  // Picks: one column per piece. They save in askdnd when opened there (its Documents), else in this page's claude.ai store.
+  const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
+  const NAMES = P.map(([n]) => key(n)), LABEL = Object.fromEntries(T), PIECE = Object.fromEntries(P.map(([n]) => [key(n), n]));
+  let db = null, inAskdnd = false;
+  const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  const show = (text, ok) => { said.textContent = text; said.classList.toggle("ok", !!ok); };
+  const value = n => { const v = document.querySelector(`input[name="${n}"]:checked`); return v ? v.value : ""; };
+  const tally = () => {
+    const counts = {}; let picked = 0;
+    NAMES.forEach(n => { const v = value(n); if (v) { counts[v] = (counts[v] || 0) + 1; picked++; } });
+    const parts = T.map(([c, t]) => `<span>${t}: <b>${counts[c] || 0}</b></span>`).join("");
+    const used = Object.keys(counts).length;
+    const word = !picked ? "Nothing picked yet" : picked < NAMES.length ? `${picked} of ${NAMES.length} pieces picked` : used === 1 ? "All one treatment: consistent" : `A mix of ${used}: Claude will merge them into one consistent set`;
+    document.getElementById("tally").innerHTML = `<span><b>${word}</b></span>` + parts;
+  };
+  const picks = () => NAMES.map(n => ({ name: n, value: value(n), label: value(n) ? `${PIECE[n]}: ${LABEL[value(n)]}` : "" }));
+  const fill = (list, notes) => { (list || []).forEach(p => document.querySelectorAll(`input[name="${p.name}"]`).forEach(i => { i.checked = i.value === p.value; })); form.querySelector("textarea").value = notes || ""; tally(); };
+  document.getElementById("pieces").addEventListener("change", () => { tally(); show("Not saved yet"); });
+  form.addEventListener("input", () => show("Not saved yet"));
+  addEventListener("message", e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.askdnd !== "picks") return;
+    inAskdnd = true;
+    if (d.loaded) { if (d.picks && d.picks.length) { fill(d.picks, d.notes); show("Saved in askdnd " + when(d.at), true); } }
+    else if (d.saved) { show("Saved in askdnd " + when(d.at) + " · Claude reads it now", true); save.disabled = false; }
+    else { show(d.said || "Couldn't save it. Try again."); save.disabled = false; }
+  });
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const list = picks(), notes = form.querySelector("textarea").value.trim();
+    if (!list.some(p => p.value)) { show("Pick something first."); return; }
+    if (inAskdnd) { save.disabled = true; show("Saving…"); parent.postMessage({ askdnd: "picks-save", picks: list, notes }, "*"); return; }
+    if (!db) { show("Open this page on claude.ai or in askdnd, signed in, to save; or tell Claude your picks in chat."); return; }
+    save.disabled = true;
+    const at = new Date().toISOString(), doc = { notes, at };
+    list.forEach(p => { doc[p.name] = p.value; });
+    try { await db.collection("answers").doc("verdict").set(doc); show("Saved " + when(at) + " · Claude reads it when it next checks", true); }
+    catch (err) { show("Couldn't save it. Try again."); }
+    save.disabled = false;
+  });
+  tally();
+  if (parent !== window) parent.postMessage({ askdnd: "picks-load" }, "*");
+  (async () => {
+    try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
+    if (!db) return;
+    try { const d = await db.collection("answers").doc("verdict").get(); if (!d.exists) return; const a = d.data(); fill(NAMES.map(n => ({ name: n, value: a[n] || "" })), a.notes); show("Saved " + when(a.at) + " · change anything and Save again", true); } catch (err) { /* nothing saved yet */ }
+  })();
 
   document.querySelectorAll(".switch button").forEach(btn => btn.addEventListener("click", () => {
     document.documentElement.setAttribute("data-theme", btn.dataset.t);
