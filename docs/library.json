@@ -1,5 +1,16 @@
 [
  {
+  "title": "Workshop Vibes Panel",
+  "kind": "design",
+  "status": "For tomorrow's discussion",
+  "state": "waiting",
+  "date": "Dec 2",
+  "what": "Roadmap item 14: five simulated evaluators (a VC, a serial entrepreneur, small-business, mid-market and enterprise buyers) on the three ways to serve Workshop Vibes' customers: recommendations, agreements and splits.",
+  "line": "Five views: self-hosted, hosted by you, or a kit",
+  "source": "docs/mockups/wv-panel/index.html",
+  "link": "https://claude.ai/artifact/DfSkyJJU7BWFtfeDKpwA1Q"
+ },
+ {
   "title": "Where Workshop Vibes Lives",
   "kind": "design",
   "status": "For tomorrow's discussion",
