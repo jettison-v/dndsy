@@ -1,5 +1,16 @@
 [
  {
+  "title": "Workshop Vibes Ruled",
+  "kind": "design",
+  "status": "For your look",
+  "state": "waiting",
+  "date": "Dec 2",
+  "what": "Roadmap item 14: every piece of Workshop's design system in today's soft style beside the ruled style (Brett's pick of treatment 1), light and dark: the highlighted box, status words, the status bar, tabs, tables, buttons, windows, corner cards, fields, conversations, tiles and the timeline.",
+  "line": "What changes with the ruled look, piece by piece",
+  "source": "docs/mockups/wv-ruled/index.html",
+  "link": "https://claude.ai/artifact/KtmjrFEggDP5yTTfQFJcDW"
+ },
+ {
   "title": "Workshop Vibes Market",
   "kind": "plan",
   "status": "For your read",
