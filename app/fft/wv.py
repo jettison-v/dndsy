@@ -61,6 +61,9 @@ KEYS = {"product": "WV_PRODUCT_KEY", "github": "WV_GITHUB_KEY", "runner": "WV_RU
 PATH = re.compile(rf"/v1/products/{host.WV_PRODUCT}/(?:notes(?:/\d+/lines)?|deploys?|jobs/[a-z][a-z0-9_]{{0,39}})(?:\?[A-Za-z0-9_.%+=:-]*)?")
 MERGED = re.compile(r"\d{1,12}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})")  # (when main's commit reached main)
 JOB = re.compile(r"[a-z][a-z0-9_]{0,39}")
+# A sender's line, refused for good: 409, the note was declined or there's no fix of theirs to confirm; 403, not its
+# sender (not_sender). Never sent again by the sweep: kept on the line with why, and the next replies say how it stands
+LINE_FINAL = frozenset({403, 409})
 RETRYABLE = frozenset({401, 403, 408, 409, 425, 429})  # (a key not set up yet, busy, too soon: tried again, as no answer)
 MAX_HTML = 500_000  # (Workshop Vibes keeps the page as drawn up to this; a longer one goes without it)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -130,10 +133,12 @@ def _said(got: dict) -> str:
     return str(got.get("message") or got.get("detail") or got.get("error") or "")[:300]
 
 
-def call(method: str, path: str, body: dict | None = None, *, key: str = "product", timeout: float = 20) -> dict:
-    """`request`, its answer when it's a 2xx; Unreachable for no answer, a 5xx or one of RETRYABLE; else Refused."""
+def call(method: str, path: str, body: dict | None = None, *, key: str = "product", timeout: float = 20,
+         final: frozenset = frozenset()) -> dict:
+    """`request`, its answer when it's a 2xx; Unreachable for no answer, a 5xx or one of RETRYABLE (but those `final`
+    says are this route's answer); else Refused."""
     status, got = request(method, path, body, key=key, timeout=timeout)
-    if status >= 500 or status in RETRYABLE:
+    if status >= 500 or (status in RETRYABLE and status not in final):
         raise Unreachable(f"Workshop Vibes answered {status}" + (f": {_said(got)}" if _said(got) else ""))
     if status >= 400:
         raise Refused(status, _said(got))
@@ -403,7 +408,7 @@ def _line_run(db: Session, job: dict) -> dict:
     if ctx.get(WORKS) is not None:
         body["works"] = ctx[WORKS]
     try:
-        call("POST", f"{NOTES}/{int(number)}/lines", body)
+        call("POST", f"{NOTES}/{int(number)}/lines", body, final=LINE_FINAL)
     except Unreachable as e:
         raise host.job_expected(f"Workshop Vibes didn't take it: {e}") from None
     except Refused as e:

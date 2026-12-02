@@ -800,3 +800,25 @@ def test_a_deploy_while_moving_waits_for_workshop_vibes(db, monkeypatch, stand_i
     assert db.execute(text("SELECT payload FROM jobs WHERE kind = 'wv_deploy'")).scalars().all() == [{"commit": "def456"}]
     wv.tick(db, 2)
     assert db.execute(text("SELECT count(*) FROM jobs WHERE kind = 'wv_deploy'")).scalar() == 1  # (once)
+
+
+@pytest.mark.parametrize("status", [409, 403])
+def test_a_line_workshop_vibes_refuses_for_good_is_never_sent_again(db, monkeypatch, stand_in, status):
+    """On a sender's line, 409 (the note was declined, or no fix of theirs to confirm) and 403 (not its sender) are
+    Workshop Vibes' answer, not a busy moment: kept on the line with why and counted, never swept again. 429 still waits."""
+    at(monkeypatch, None)
+    n = _note(db, user_id=None)
+    db.commit()
+    at(monkeypatch, "wv")
+    reported = []
+    monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
+    line = rules.add_line(db, "askdnd", "It works now.", note=n, who="sender")
+    db.commit()
+    stand_in.answers[f"/v1/products/askdnd/notes/{n.id}/lines"] = (429, {"message": "slow down"})
+    with pytest.raises(jobs.Expected):
+        wv._line_run(db, {"line": line.id})
+    assert wv.lines_out(db) == [line.id]
+    stand_in.answers[f"/v1/products/askdnd/notes/{n.id}/lines"] = (status, {"error": "not_sender" if status == 403 else "stale"})
+    assert str(status) in wv._line_run(db, {"line": line.id})["refused"]
+    assert wv.lines_out(db) == [] and wv.refused(db) == 1 and reported == [f"refused line {line.id}"]
+    assert wv.sweep(db) == 0 and db.execute(text("SELECT count(*) FROM jobs WHERE kind = 'wv_line' AND state = 'queued'")).scalar() <= 1
