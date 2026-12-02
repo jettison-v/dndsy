@@ -99,10 +99,13 @@ def test_the_look_counts_from_when_listening_began_not_across_a_night_without_it
     db.flush()
     assert _row(db, "look") is None  # (not due until 15 minutes after listening began)
     since = db.get(host.ToolSetting, rules.LISTENING_SINCE)
-    since.value = (rules.now() - timedelta(minutes=20)).isoformat()  # (20 minutes on, still no look)
+    since.value = (rules.now() - timedelta(minutes=20)).isoformat()  # (20 minutes on: within the hourly sweep's time)
+    db.flush()
+    assert _row(db, "look") is None
+    since.value = (rules.now() - timedelta(minutes=85)).isoformat()  # (85 minutes on, still no look: the sweep missed one)
     db.flush()
     r = _row(db, "look")
-    assert r["state"] == "missed" and rules.now() - r["at"] < timedelta(minutes=21)  # (late by minutes, not a day)
+    assert r["state"] == "missed" and rules.now() - r["at"] < timedelta(minutes=86)  # (late by minutes, not a day)
 
 
 def test_asking_again_after_a_short_gap_keeps_when_listening_began(db):
@@ -203,7 +206,8 @@ def test_the_list_costs_the_same_few_queries_however_many_handoffs(db):
 
 def test_a_look_in_the_quiet_hours_is_missed_only_after_an_hour(db, monkeypatch):
     """Brett, Nov 28 (the independent review of #568): from 11 PM to 7 AM Claude looks at claude.ai once an hour, so a
-    look 40 minutes ago at 1 AM isn't missed; 70 minutes ago it is. By day, 20 minutes is."""
+    look 40 minutes ago at 1 AM isn't missed; 85 minutes ago it is. By day the hourly sweep looks (Roadmap item 50, scope v5,
+    Dec 1): 20 minutes isn't missed, 85 is."""
     monkeypatch.setattr(quiet, "FROM", 23)
     monkeypatch.setattr(quiet, "TO", 7)
     _listening(db)
@@ -214,11 +218,14 @@ def test_a_look_in_the_quiet_hours_is_missed_only_after_an_hour(db, monkeypatch)
     row.value = (night - timedelta(minutes=40)).isoformat()
     db.flush()
     assert not any(r["key"] == "look" for r in handoffs.rows(db, now=night))
-    row.value = (night - timedelta(minutes=70)).isoformat()
+    row.value = (night - timedelta(minutes=85)).isoformat()
     db.flush()
     r = next(r for r in handoffs.rows(db, now=night) if r["key"] == "look")
     assert r["state"] == "missed"
     day = datetime(2026, 11, 28, 14, 0, tzinfo=TABLE_TIME)
     row.value = (day - timedelta(minutes=20)).isoformat()
+    db.flush()
+    assert not any(r["key"] == "look" for r in handoffs.rows(db, now=day))
+    row.value = (day - timedelta(minutes=85)).isoformat()
     db.flush()
     assert next(r for r in handoffs.rows(db, now=day) if r["key"] == "look")["state"] == "missed"

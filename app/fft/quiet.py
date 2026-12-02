@@ -1,5 +1,5 @@
-"""The quiet hours (Brett, Nov 28): from 11 PM to 7 AM, the table's time, Claude looks at claude.ai once an hour, not
-every 10 minutes; askdnd still wakes Claude at once. One rule for both sides: the listener (scripts/feedback.py `wait`)
+"""The quiet hours (Brett, Nov 28): from 11 PM to 7 AM, the table's time, Claude looks at claude.ai once an hour (by day
+the hourly sweep looks since Dec 1); askdnd still wakes Claude at once. One rule for both sides: the listener (scripts/feedback.py `wait`)
 and Handoffs' "Claude's look at claude.ai" row (app/fft/handoffs.py), so a look isn't called missed in the night."""
 
 from datetime import datetime, timedelta
