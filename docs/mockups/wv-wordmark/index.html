@@ -1,7 +1,7 @@
 <title>Workshop Vibes Wordmark</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Serif:wght@500;600&family=Josefin+Sans:wght@400;600&family=Barlow+Semi+Condensed:wght@500;600&family=Archivo:wght@600;800&family=Libre+Caslon+Text:wght@400;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE a drawing sheet of candidate marks, calm and exact, for a name that may still change
    IDEA each candidate drawn large, then at the sizes it must survive (menu bar, browser tab), in both modes
@@ -53,6 +53,21 @@ form.decide .saved { font-size: 12.5px; color: var(--muted); }
 form.decide .saved.ok { color: var(--green); }
 .btn { font: 500 13px "IBM Plex Sans"; padding: 7px 12px; border: 1px solid var(--blue); border-radius: 3px; background: var(--blue); color: var(--on-blue); cursor: pointer; }
 .btn:disabled { opacity: .6; }
+.study { border-top: 2px solid var(--ink); padding-top: 14px; margin-top: 10px; display: grid; gap: 8px; }
+.study h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.fonts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.font { border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; display: grid; gap: 6px; cursor: pointer; }
+.font:has(input:checked) { border-color: var(--blue); box-shadow: inset 0 3px 0 var(--blue); }
+.font svg { width: 100%; height: auto; color: var(--ink); display: block; }
+.font .cap { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.font .cap input { accent-color: var(--blue); }
+.font .cap span { color: var(--muted); }
+.inners { display: flex; flex-wrap: wrap; gap: 12px; }
+.inner { border: 1px solid var(--line); border-radius: 4px; padding: 10px; display: grid; gap: 4px; justify-items: center; cursor: pointer; width: 132px; }
+.inner:has(input:checked) { border-color: var(--blue); box-shadow: inset 0 3px 0 var(--blue); }
+.inner svg { width: 72px; height: 72px; color: var(--ink); }
+.inner span { font-size: 12.5px; color: var(--muted); text-align: center; }
+.inner input { accent-color: var(--blue); }
 </style>
 
 <div class="wrap">
@@ -64,6 +79,14 @@ form.decide .saved.ok { color: var(--green); }
   <p class="note" style="max-width:80ch"><b>Direction (your comment, Dec 2):</b> lean on it being a full package. Others make slop; Workshop Vibes makes products that keep serving a company and get better with time, not messier. Sketches 04 to 07 are drawn from that: a keystone, a cornerstone, the whole kit, true courses. Then (your next comment): less about the build, more about the end result; 08 to 11 are the finished thing: the building people live in, a maker's hallmark, growth rings, lights on.</p>
 
   <div id="cands"></div>
+
+  <section class="study" aria-labelledby="h-study">
+    <h2 id="h-study">02 Section mark: type study</h2>
+    <p class="note">Your comment: keep the shape, not the letters. The same section mark with the name set in eight typefaces (each loaded from Google Fonts here; the chosen one would be bundled with Workshop Vibes, as Plex is), and five ways to fill the circle. Pick one of each.</p>
+    <div class="fonts" id="fonts"></div>
+    <p class="note" style="margin-top:6px">Inside the circle:</p>
+    <div class="inners" id="inners"></div>
+  </section>
 
   <section class="next" aria-labelledby="h-next">
     <h2 id="h-next">What comes after a pick</h2>
@@ -132,6 +155,35 @@ form.decide .saved.ok { color: var(--green); }
       </div>
     </section>`).join("");
 
+  // The section mark's type study (Brett, Dec 2: "I don't like the letters, but the shape is interesting")
+  const MARK = inner => `<g stroke="currentColor" stroke-width="2" fill="none"><circle cx="38" cy="45" r="22"/>${inner === "blank" ? "" : '<path d="M16 45h44"/>'}</g><path d="M60 45l10-6v12z" fill="currentColor"/>`;
+  const INNER = {
+    wv: `<text x="38" y="38" text-anchor="middle" font-family="IBM Plex Mono" font-size="11" fill="currentColor">W</text><text x="38" y="60" text-anchor="middle" font-family="IBM Plex Mono" font-size="11" fill="currentColor">V</text>`,
+    numbers: `<text x="38" y="38" text-anchor="middle" font-family="IBM Plex Mono" font-size="10" fill="currentColor">01</text><text x="38" y="60" text-anchor="middle" font-family="IBM Plex Mono" font-size="10" fill="currentColor">A2</text>`,
+    dot: `<circle cx="38" cy="33" r="3.2" fill="currentColor"/>`,
+    half: `<path d="M16 45a22 22 0 0 1 44 0z" fill="currentColor"/>`,
+    blank: ``,
+  };
+  const INNER_SAID = { wv: "W over V (today)", numbers: "Sheet and detail, as on a drawing", dot: "One mark above the line", half: "Upper half filled (a true section marker)", blank: "Circle and arrow only" };
+  const FONTS = [
+    ["plex", "IBM Plex Sans", "'IBM Plex Sans'", 600, 26, "", "Today's: the system's own face"],
+    ["plexserif", "IBM Plex Serif", "'IBM Plex Serif'", 600, 26, "", "The same family, with serifs: more 'made'"],
+    ["josefin", "Josefin Sans", "'Josefin Sans'", 600, 22, "uppercase", "Architects' hand lettering: geometric capitals, spaced"],
+    ["barlow", "Barlow Semi Condensed", "'Barlow Semi Condensed'", 600, 28, "", "Signage and plan titles: narrow and sturdy"],
+    ["archivo", "Archivo", "Archivo", 800, 25, "", "A heavy grotesque: confident, built"],
+    ["caslon", "Libre Caslon Text", "'Libre Caslon Text'", 400, 25, "", "Classic book face: lasting, quiet authority"],
+    ["spacemono", "Space Mono", "'Space Mono'", 400, 21, "", "Monospace, like a drawing's title block"],
+    ["plexlight", "IBM Plex Sans, two weights", "'IBM Plex Sans'", 600, 26, "split", "Workshop strong, Vibes light, as the first sketch did"],
+  ];
+  const nameSvg = ([k, n, fam, w, size, mode]) => {
+    const text = mode === "uppercase" ? `<text x="84" y="53" font-family="${fam}" font-weight="${w}" font-size="${size}" letter-spacing="3" fill="currentColor">WORKSHOP VIBES</text>`
+      : mode === "split" ? `<text x="84" y="53" font-family="${fam}" font-size="${size}" fill="currentColor"><tspan font-weight="600">Workshop</tspan><tspan font-weight="300" dx="6">Vibes</tspan></text>`
+      : `<text x="84" y="53" font-family="${fam}" font-weight="${w}" font-size="${size}" fill="currentColor">Workshop Vibes</text>`;
+    return `<svg viewBox="0 0 330 90" role="img" aria-label="The section mark with the name in ${n}">${MARK("wv")}${INNER.blank}${text}</svg>`;
+  };
+  document.getElementById("fonts").innerHTML = FONTS.map(f => `<label class="font">${nameSvg(f)}<span class="cap"><input type="radio" name="font" value="${f[0]}"><b>${f[1]}</b><span>${f[6]}</span></span></label>`).join("");
+  document.getElementById("inners").innerHTML = Object.keys(INNER).map(k => `<label class="inner"><svg viewBox="8 15 70 60" role="img" aria-label="${INNER_SAID[k]}">${MARK(k)}${INNER[k]}</svg><input type="radio" name="inner" value="${k}"><span>${INNER_SAID[k]}</span></label>`).join("");
+
   // Picks: saved in askdnd when opened there (its Documents), else in this page's claude.ai store.
   const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
   const LABEL = Object.fromEntries(MARKS.map(([k, n]) => [k, n]));
@@ -139,9 +191,13 @@ form.decide .saved.ok { color: var(--green); }
   const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
   const show = (text, ok) => { said.textContent = text; said.classList.toggle("ok", !!ok); };
   const fav = () => { const v = document.querySelector('input[name="favourite"]:checked'); return v ? v.value : ""; };
-  const picks = () => [{ name: "favourite", value: fav(), label: fav() ? "Favourite: " + LABEL[fav()] : "" }];
-  const fill = (list, notes) => { (list || []).forEach(p => { if (p.name === "favourite") document.querySelectorAll('input[name="favourite"]').forEach(i => { i.checked = i.value === p.value; }); }); form.querySelector("textarea").value = notes || ""; };
-  document.getElementById("cands").addEventListener("change", () => show("Not saved yet"));
+  const one = n => { const v = document.querySelector(`input[name="${n}"]:checked`); return v ? v.value : ""; };
+  const FONT_SAID = Object.fromEntries(FONTS.map(f => [f[0], f[1]]));
+  const picks = () => [{ name: "favourite", value: fav(), label: fav() ? "Favourite: " + LABEL[fav()] : "" },
+    { name: "font", value: one("font"), label: one("font") ? "Section mark's name in " + FONT_SAID[one("font")] : "" },
+    { name: "inner", value: one("inner"), label: one("inner") ? "Inside the circle: " + INNER_SAID[one("inner")] : "" }];
+  const fill = (list, notes) => { (list || []).forEach(p => { if (p.value) document.querySelectorAll(`input[name="${p.name}"]`).forEach(i => { i.checked = i.value === p.value; }); }); form.querySelector("textarea").value = notes || ""; };
+  document.querySelector(".wrap").addEventListener("change", () => show("Not saved yet"));
   form.addEventListener("input", () => show("Not saved yet"));
   addEventListener("message", e => {
     const d = e.data;
@@ -154,12 +210,12 @@ form.decide .saved.ok { color: var(--green); }
   form.addEventListener("submit", async e => {
     e.preventDefault();
     const list = picks(), notes = form.querySelector("textarea").value.trim();
-    if (!fav() && !notes) { show("Pick a favourite or describe a version first."); return; }
+    if (!fav() && !one("font") && !one("inner") && !notes) { show("Pick something or describe a version first."); return; }
     if (inAskdnd) { save.disabled = true; show("Saving…"); parent.postMessage({ askdnd: "picks-save", picks: list, notes }, "*"); return; }
     if (!db) { show("Open this page on claude.ai or in askdnd, signed in, to save; or tell Claude in chat."); return; }
     save.disabled = true;
     const at = new Date().toISOString();
-    try { await db.collection("answers").doc("verdict").set({ favourite: fav(), notes, at }); show("Saved " + when(at) + " · Claude reads it when it next checks", true); }
+    try { await db.collection("answers").doc("verdict").set({ favourite: fav(), font: one("font"), inner: one("inner"), notes, at }); show("Saved " + when(at) + " · Claude reads it when it next checks", true); }
     catch (err) { show("Couldn't save it. Try again."); }
     save.disabled = false;
   });
@@ -167,7 +223,7 @@ form.decide .saved.ok { color: var(--green); }
   (async () => {
     try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
     if (!db) return;
-    try { const d = await db.collection("answers").doc("verdict").get(); if (!d.exists) return; const a = d.data(); fill([{ name: "favourite", value: a.favourite || "" }], a.notes); show("Saved " + when(a.at) + " · change anything and Save again", true); } catch (err) { /* nothing saved yet */ }
+    try { const d = await db.collection("answers").doc("verdict").get(); if (!d.exists) return; const a = d.data(); fill([{ name: "favourite", value: a.favourite || "" }, { name: "font", value: a.font || "" }, { name: "inner", value: a.inner || "" }], a.notes); show("Saved " + when(a.at) + " · change anything and Save again", true); } catch (err) { /* nothing saved yet */ }
   })();
 
   const buttons = document.querySelectorAll(".switch button");
