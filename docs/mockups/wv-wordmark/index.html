@@ -87,6 +87,9 @@ form.decide .saved.ok { color: var(--green); }
     <h2 id="h-drawn" style="margin-top:14px">02 Section mark: Workshop typed, Vibes drawn</h2>
     <p class="note">Your next comment: a wordmark is drawn, not typed. Workshop stays as it is; Vibes is lettered by hand, the way an architect letters a drawing, and it's the word that gets to play. Four hands to choose from; the chosen one gets redrawn carefully as the final art.</p>
     <div class="fonts" id="drawn"></div>
+    <h2 id="h-sketched" style="margin-top:14px">02 Vibes, sketched (after your reference)</h2>
+    <p class="note">Your reference: heavy letters shaded with pencil hatching, construction lines running through and past them. Taken as an influence, drawn fresh: Workshop stays typed and steady, and Vibes is the drawing still in progress.</p>
+    <div class="fonts" id="sketched"></div>
     <p class="note" style="margin-top:6px">Inside the circle:</p>
     <div class="inners" id="inners"></div>
   </section>
@@ -234,6 +237,31 @@ form.decide .saved.ok { color: var(--green); }
   ];
   document.getElementById("drawn").innerHTML = DRAWN.map(([k, n, w, draw]) => `<label class="font"><svg viewBox="0 0 330 90" role="img" aria-label="Workshop typed and Vibes drawn: ${n}">${SEC}${WORK}${draw()}</svg><span class="cap"><input type="radio" name="vibes" value="${k}"><b>${n}</b><span>${w}</span></span></label>`).join("");
 
+  // Vibes sketched: hatched heavy letters and construction lines (Brett's reference, Dec 2: influence only)
+  const HATCH = (id, gap = 2.4, w = 1.05, angle = 35) => `<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="${gap}" height="${gap}" patternTransform="rotate(${angle})"><line x1="0" y1="0" x2="0" y2="${gap}" stroke="currentColor" stroke-width="${w}"/></pattern></defs>`;
+  const sketched = (x0, id, { heavy = 6.8, guides = .55, edge = 0, lower = false, tilt = [] } = {}) => {
+    let x = x0, letters = "", vert = "";
+    const word = "VIBES";
+    [...word].forEach((ch, i) => {
+      const [w, f] = CAPS[ch];
+      const d = f(x, TOP, BASE, 0), rot = tilt[i] || 0, cx = x + w / 2;
+      letters += `<g transform="rotate(${rot} ${cx} ${BASE})"><path d="${d}" stroke="url(#${id})" stroke-width="${heavy}" fill="none" stroke-linecap="butt" stroke-linejoin="miter"/>`
+        + (edge ? `<path d="${d}" stroke="currentColor" stroke-width="${edge}" fill="none" stroke-linecap="butt" stroke-linejoin="miter" opacity=".9"/>` : "") + `</g>`;
+      vert += `<path d="M${x - heavy / 2} ${TOP - 9}V${BASE + 8}M${x + w + heavy / 2} ${TOP - 6}V${BASE + 10}"/>`;
+      x += w + 9.5;
+    });
+    const end = x - 9.5;
+    const horiz = `<path d="M${x0 - 14} ${TOP}H${end + 12}M${x0 - 8} ${BASE}H${end + 16}M${x0 - 4} ${TOP + H / 2}H${end + 8}"/>`;
+    return `<g transform="translate(${x0} ${BASE}) scale(1.18) translate(${-x0} ${-BASE})"><g stroke="currentColor" stroke-width=".5" opacity="${guides}" fill="none">${horiz}${vert}</g>${letters}</g>`;
+  };
+  const SK = [
+    ["reference", "Hatched, construction lines through", "Closest to your reference: heavy letters shaded in pencil, every guide left showing", id => HATCH(id) + sketched(VX + 4, id, { tilt: [0, 0, 0, 0, 0] })],
+    ["inked", "Hatched with an inked edge", "The same, with a firm edge drawn over the hatching: reads at small sizes, still clearly hand-made", id => HATCH(id, 2.6, .9) + sketched(VX + 4, id, { edge: 1.2, guides: .4 })],
+    ["light", "Light pencil, few guides", "A softer hand: finer hatching, only the baseline and cap line ruled", id => HATCH(id, 2, .7, 40) + sketched(VX + 4, id, { heavy: 5.4, guides: .35 })],
+    ["both", "Workshop ruled too", "Workshop stays typed but sits on the same ruled lines, so the whole name is one drawing sheet", id => HATCH(id) + `<g stroke="currentColor" stroke-width=".6" opacity=".45"><path d="M76 ${TOP}H200M78 ${BASE}H204"/></g>` + sketched(VX + 4, id, { guides: .5 })],
+  ];
+  document.getElementById("sketched").innerHTML = SK.map(([k, n, w, draw]) => `<label class="font"><svg viewBox="0 0 330 90" role="img" aria-label="Workshop typed and Vibes sketched: ${n}">${SEC}${WORK}${draw("hatch-" + k)}</svg><span class="cap"><input type="radio" name="vibes" value="sketch-${k}"><b>${n}</b><span>${w}</span></span></label>`).join("");
+
   // Picks: saved in askdnd when opened there (its Documents), else in this page's claude.ai store.
   const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
   const LABEL = Object.fromEntries(MARKS.map(([k, n]) => [k, n]));
@@ -246,7 +274,7 @@ form.decide .saved.ok { color: var(--green); }
   const picks = () => [{ name: "favourite", value: fav(), label: fav() ? "Favourite: " + LABEL[fav()] : "" },
     { name: "font", value: one("font"), label: one("font") ? "Section mark's name in " + FONT_SAID[one("font")] : "" },
     { name: "inner", value: one("inner"), label: one("inner") ? "Inside the circle: " + INNER_SAID[one("inner")] : "" },
-    { name: "vibes", value: one("vibes"), label: one("vibes") ? "Vibes drawn: " + (DRAWN.find(d => d[0] === one("vibes")) || [, ""])[1] : "" }];
+    { name: "vibes", value: one("vibes"), label: one("vibes") ? "Vibes drawn: " + ([...DRAWN, ...SK.map(x => ["sketch-" + x[0], x[1]])].find(d => d[0] === one("vibes")) || [, ""])[1] : "" }];
   const fill = (list, notes) => { (list || []).forEach(p => { if (p.value) document.querySelectorAll(`input[name="${p.name}"]`).forEach(i => { i.checked = i.value === p.value; }); }); form.querySelector("textarea").value = notes || ""; };
   document.querySelector(".wrap").addEventListener("change", () => show("Not saved yet"));
   form.addEventListener("input", () => show("Not saved yet"));
