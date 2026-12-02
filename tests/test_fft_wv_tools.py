@@ -267,7 +267,7 @@ def test_switching_back_places_rows_by_number_and_children_by_parent_and_version
     said = "\n".join(report.lines())
     assert "fft_nonsense" in said and "place': 7" in said and "setting secret" in said and "no longer has 1" in said
     again = workshop_back.apply(db, workshop_back.read_export(_export(tmp_path, {"fft_scopes": tables["fft_scopes"]})))
-    assert again.counts["fft_scopes"]["updated"] == 1  # (the same row again: updated, never twice)
+    assert again.counts["fft_scopes"] == {"unchanged": 1}  # (the same row again: never twice, and said as unchanged)
     nxt = rules.new_issue(db, "claude", "After", feature="feedback")
     assert nxt.id > 5000  # (the sequence moved past what came back)
 
@@ -291,7 +291,7 @@ def test_a_forwarded_note_s_children_land_on_askdnd_s_note_and_a_rerun_adds_noth
             {"note_id": 412, "issue_id": None, "who": "claude", "to": "sender", "text": "Which coins?", "approved": True,
              "askdnd_id": None, "match": {"note_id": 412, "issue_id": None, "place": 1}},  # (written back: by its name there)
             {"note_id": 412, "issue_id": None, "who": "sender", "to": "claude", "text": "CHANGED", "approved": True,
-             "askdnd_id": None, "match": {"note_id": 412, "issue_id": None, "place": 2}, "wv": {"askdnd_line": mine.id}},  # (askdnd's own)
+             "askdnd_id": None, "match": {"note_id": 412, "issue_id": None, "place": 2}, "askdnd_line": mine.id},  # (askdnd's own: its id at the top, as the export gives it)
             {"note_id": 412, "issue_id": None, "who": "admin", "to": "sender", "text": "Thanks", "approved": True, "created_at": at,
              "askdnd_id": None, "match": {"note_id": 412, "issue_id": None, "place": 3}}],  # (new there)
     }
@@ -442,3 +442,40 @@ def test_a_forwarded_note_s_and_line_s_pictures_are_already_here(db, tmp_path):
     assert db.query(FftPicture).count() == 2
     db.expire_all()
     assert db.get(FftLine, line.id).text == "Here's another" and db.get(FftLine, line.id).context["wv_key"] == "note:412:1"
+
+
+
+def test_a_chat_askdnd_saved_is_never_kept_to_say_again(monkeypatch, tmp_path):
+    """While moving, askdnd saves Brett's words (they're in the backup the copy is made from): keeping them to say again
+    in Workshop Vibes too would copy them twice. Only what askdnd didn't take (409 moved, or no answer) is kept."""
+    from scripts import feedback as fb
+
+    monkeypatch.setattr(fb, "OUT", tmp_path)
+    monkeypatch.setattr(fb, "_home", lambda base, fresh=False: {"home": "moving"})
+    hook = lambda: io.StringIO(json.dumps({"prompt": "Keep going", "session_id": "s1"}))
+    monkeypatch.setattr(fb.sys, "stdin", hook())
+    monkeypatch.setattr(fb, "call", lambda *a, **k: {"id": 257})
+    fb.chat(type("A", (), {"do": "said", "base": ""})())
+    assert not (tmp_path / shim.CHATS).exists()
+    asked = []
+    monkeypatch.setattr(fb, "_home", lambda base, fresh=False: asked.append(fresh) or {"home": "wv"})
+    monkeypatch.setattr(fb.sys, "stdin", hook())
+    monkeypatch.setattr(fb, "call", lambda *a, **k: (_ for _ in ()).throw(fb.Moved("askdnd answered 409 for /chat: moved")))
+    fb.chat(type("A", (), {"do": "said", "base": ""})())
+    assert [c["words"] for c in json.loads((tmp_path / shim.CHATS).read_text())] == ["Keep going"] and asked == [True]
+
+
+def test_moved_refreshes_where_it_lives_and_runs_it_there_once(monkeypatch):
+    """After the switch, the kept answer still says askdnd: askdnd's 409 "moved" asks again at once, and the command
+    runs in Workshop Vibes, with no file to delete by hand."""
+    from scripts import feedback as fb
+
+    asked = []
+    monkeypatch.setattr(fb, "_home", lambda base, fresh=False: asked.append(fresh) or ({"home": "wv"} if fresh else {"home": "askdnd"}))
+    monkeypatch.setattr(fb, "inbox", lambda a: (_ for _ in ()).throw(fb.Moved("askdnd answered 409 for /inbox: moved")))
+    ran = []
+    monkeypatch.setattr(shim, "run", lambda a, where, root, b, p: ran.append((a.cmd, where["home"])) or 0)
+    monkeypatch.setattr(sys, "argv", ["feedback.py", "inbox"])
+    with pytest.raises(SystemExit) as e:
+        fb.main()
+    assert e.value.code == 0 and ran == [("inbox", "wv")] and asked == [False, True]

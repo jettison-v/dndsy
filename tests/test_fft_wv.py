@@ -528,6 +528,8 @@ def test_a_forwarded_note_carries_its_pictures(db, monkeypatch, stand_in):
     assert pic["kind"] == "page" and pic["type"] == "image/png" and sent["context"]["pictures"] == 1
     assert base64.b64decode(pic["data"]) == PNG + b"safe" and base64.b64decode(pic["safe"]["data"]) == PNG + b"safe"  # (the safe copy only:
     assert b"full" not in json.dumps(sent).encode() and base64.b64encode(PNG + b"full").decode() not in json.dumps(sent)  # the full one is its sender's)
+    plain = _picture(db, note_id=n.id, safe=False)  # (nothing covered: the one copy as itself, never marked covered)
+    assert "safe" not in wv.picture(plain) and base64.b64decode(wv.picture(plain)["data"]) == PNG + b"full"
 
 
 def test_the_pictures_file_for_the_copy(db):
