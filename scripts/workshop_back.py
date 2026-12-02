@@ -39,7 +39,7 @@ sys.path.insert(0, str(ROOT))
 
 FORMAT = "wv-askdnd-back/1"
 SETTINGS = ("fft_freeze", "fft_available", "fft_round_after", "fft_lane_rules", "tidy_up", "fft_usage_limits")
-META = ("made", "wv", "refs", "askdnd_id", "match", "wv_read_id", "wv_id")  # (the export's own words about a row, never columns)
+META = ("made", "wv", "refs", "askdnd_id", "askdnd_line", "askdnd_picture", "match", "wv_read_id", "wv_id")  # (the export's own words about a row, never columns)
 # Parents before children, so a child's parent is there when it's placed
 ORDER = ("fft_items", "fft_areas", "fft_ideas", "fft_issues", "fft_notes", "fft_checks", "fft_check_versions", "fft_scopes",
          "fft_additions", "fft_steps", "fft_questions", "fft_lines", "fft_pictures", "fft_check_issues", "fft_note_issues", "fft_check_waits",
@@ -132,8 +132,21 @@ def _forwarded(db, table, row: dict) -> int | None:
     return nid if isinstance(nid, int) and _find(db, table, {"id": nid}) else None
 
 
+def _update(db, table, rid: int, values: dict, report: Report, name: str) -> None:
+    """A row brought up to date, and counted as updated only when something in it changed (a re-run says unchanged)."""
+    from sqlalchemy import select, update
+
+    now = db.execute(select(*[table.c[k] for k in values]).where(table.c.id == rid)).mappings().one_or_none() if values else None
+    changed = {k: v for k, v in values.items() if now is None or now[k] != v}
+    if not changed:
+        report.count(name, "unchanged")
+        return
+    db.execute(update(table).where(table.c.id == rid).values(**changed))
+    report.count(name, "updated")
+
+
 def _numbered(db, table, name: str, raw: dict, row: dict, report: Report, fwd: dict | None = None) -> None:
-    from sqlalchemy import insert, select, update
+    from sqlalchemy import insert, select
 
     fwd = {} if fwd is None else fwd
     rid = (_forwarded(db, table, row) or fwd.get(row.get("id"))) if name == "fft_notes" else None
@@ -155,15 +168,14 @@ def _numbered(db, table, name: str, raw: dict, row: dict, report: Report, fwd: d
                 return
     row["id"] = rid
     if _find(db, table, {"id": rid}):
-        db.execute(update(table).where(table.c.id == rid).values(**{k: v for k, v in row.items() if k != "id"}))
-        report.count(name, "updated")
+        _update(db, table, rid, {k: v for k, v in row.items() if k != "id"}, report, name)
     else:
         db.execute(insert(table).values(**row))
         report.count(name, "added")
 
 
 def _unnumbered(db, table, name: str, raw: dict, row: dict, report: Report) -> None:
-    from sqlalchemy import insert, update
+    from sqlalchemy import insert
 
     for col, key in (raw.get("refs") or {}).items():  # (a link to a new row of an unnumbered kind, by that row's own key)
         target = _target(table, col)
@@ -188,8 +200,7 @@ def _unnumbered(db, table, name: str, raw: dict, row: dict, report: Report) -> N
         _picture(db, table, raw, row, found, report)
         return
     if found and "id" in table.c:
-        db.execute(update(table).where(table.c.id == found[0]).values(**row))
-        report.count(name, "updated")
+        _update(db, table, found[0], row, report, name)
     elif found:  # (a link table without ids: it's there already)
         report.count(name, "already there")
     else:
@@ -209,7 +220,7 @@ def _picture(db, table, raw: dict, row: dict, report: Report) -> None:
     from app import files
     from app.fft.models import FftLine, FftPicture
 
-    mine = raw.get("askdnd_id") if isinstance(raw.get("askdnd_id"), int) else (raw.get("wv") or {}).get("askdnd_picture")
+    mine = next((v for v in (raw.get("askdnd_id"), raw.get("askdnd_picture"), (raw.get("wv") or {}).get("askdnd_picture")) if isinstance(v, int)), None)
     if isinstance(mine, int) and _find(db, table, {"id": mine}):
         report.count("fft_pictures", "already there")
         return
@@ -305,11 +316,11 @@ def _line(db, table, raw: dict, row: dict, report: Report) -> None:
     """A line, by what never changes: askdnd's own id for one that came from askdnd (a sender's line it forwarded, or
     one copied), else Workshop Vibes' name for it (its conversation and place there), which askdnd keeps on a line it
     wrote back. Never by its place here (the two sides number differently), and never a player's words overwritten."""
-    from sqlalchemy import insert, select, update
+    from sqlalchemy import insert, select
 
     from app.fft.models import FftLine
 
-    rid = raw.get("askdnd_id") if isinstance(raw.get("askdnd_id"), int) else (raw.get("wv") or {}).get("askdnd_line")
+    rid = next((v for v in (raw.get("askdnd_id"), raw.get("askdnd_line"), (raw.get("wv") or {}).get("askdnd_line")) if isinstance(v, int)), None)
     name = _line_name(raw.get("match") or {})
     found = db.get(FftLine, rid) if isinstance(rid, int) else None
     if found is None and name:
@@ -319,8 +330,7 @@ def _line(db, table, raw: dict, row: dict, report: Report) -> None:
         keep = {k: v for k, v in row.items() if not (k == "text" and found.who == "sender") and k != "context"}
         if name and (found.context or {}).get("wv_key") != name:  # (askdnd's own line: its name there kept, so what points at it finds it)
             keep["context"] = {**(found.context or {}), "wv_key": name}
-        db.execute(update(table).where(table.c.id == found.id).values(**keep))
-        report.count("fft_lines", "updated")
+        _update(db, table, found.id, keep, report, "fft_lines")
         return
     if name is None:
         report.miss("fft_lines", f"a line with nothing to place it by: {str(raw)[:80]}")
