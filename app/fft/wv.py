@@ -201,13 +201,15 @@ def _bytes(key: str | None) -> dict | None:
 
 
 def picture(pic: FftPicture) -> dict | None:
-    """One picture as Workshop Vibes takes it with a note or a line (its docs/api.md › Notes): {"type", "data", "kind",
-    "safe"}, the safe copy only, in both places: their character notes covered (T5). The full copy stays in askdnd, its
-    sender's alone; nobody in Workshop Vibes sees it. None when storage no longer has the safe copy."""
-    safe = _bytes(pic.safe_key or pic.key)
-    if safe is None:
+    """One picture as Workshop Vibes takes it with a note or a line (its docs/api.md › Notes): {"type", "data", "kind"},
+    and "safe" only when something was covered (its character notes, T5): then the picture is the safe copy and says
+    so, and the full one stays in askdnd, its sender's alone; nobody in Workshop Vibes sees it. Nothing covered: the one
+    copy as itself. None when storage no longer has it."""
+    covered = bool(pic.safe_key) and pic.safe_key != pic.key
+    one = _bytes(pic.safe_key if covered else pic.key)
+    if one is None:
         return None
-    return {**safe, "kind": pic.kind if pic.kind in ("page", "added") else "page", "safe": dict(safe)}
+    return {**one, "kind": pic.kind if pic.kind in ("page", "added") else "page"} | ({"safe": dict(one)} if covered else {})
 
 
 def _pictures(db: Session, **where) -> list[dict]:
