@@ -54,9 +54,9 @@ a { color: var(--blue); }
   </header>
 
   <div class="strip" aria-label="Where things stand">
-    <div class="cell"><b id="n-now">2</b><span>to do now</span></div>
+    <div class="cell"><b id="n-now">1</b><span>to do now</span></div>
     <div class="cell"><b>3</b><span>later, Claude says when</span></div>
-    <div class="cell"><b>6</b><span>already done</span></div>
+    <div class="cell"><b>7</b><span>already done</span></div>
   </div>
 
   <h2>Now</h2>
@@ -80,7 +80,7 @@ a { color: var(--blue); }
     <div class="tell">Then tell Claude "Google is set". Claude makes your company and the askdnd product, and sends you an invite link to sign in with.</div></div>
   </section>
 
-  <section class="step now" id="dns">
+  <section class="step now" id="dns" hidden>
     <div class="head"><input type="checkbox" aria-label="Done: point the domain at Workshop Vibes"><div class="t"><b>2. Point workshop-vibes.com at Workshop Vibes</b><div>About 10 minutes, then a wait of minutes to a few hours · the domain stays registered at GoDaddy; only its DNS moves to Cloudflare, as askdnd's is</div></div><span class="tag t-now">Now</span></div>
     <div class="body"><ol>
       <li>Open <a href="https://dash.cloudflare.com">dash.cloudflare.com</a> › <b>Add a domain</b> (or <b>Onboard a domain</b>), type <span class="copy"><code>workshop-vibes.com</code><button type="button" data-copy>Copy</button></span>, keep <b>Quick scan</b>, press <b>Continue</b>, and choose the <b>Free</b> plan.</li>
@@ -98,7 +98,7 @@ a { color: var(--blue); }
   </section>
 
   <section class="step now" id="github">
-    <div class="head"><input type="checkbox" aria-label="Done: the GitHub App"><div class="t"><b>3. The GitHub App</b><div>About 15 minutes · lets GitHub tell Workshop Vibes about pull requests and checks. Do it once the domain is active and Claude gives the go</div></div><span class="tag t-now">Next</span></div>
+    <div class="head"><input type="checkbox" aria-label="Done: the GitHub App"><div class="t"><b>The GitHub App</b><div>About 15 minutes · lets GitHub tell Workshop Vibes about pull requests and checks. The domain is live, so this is ready now</div></div><span class="tag t-now">Now</span></div>
     <div class="body"><ol>
       <li>Make the webhook secret: in Terminal run this and keep the line it prints (you'll paste it twice): <span class="copy"><code>python3 -c "import secrets; print(secrets.token_urlsafe(32))"</code><button type="button" data-copy>Copy</button></span></li>
       <li>Open <a href="https://github.com/settings/apps/new">github.com/settings/apps/new</a> and fill in:
@@ -145,6 +145,7 @@ a { color: var(--blue); }
 
   <h2>Already done</h2>
   <ul class="done-list">
+    <li><span class="tag t-done">Done</span> workshop-vibes.com live through Cloudflare (after a Railway support thread); sign-in works there <span>Dec 2</span></li>
     <li><span class="tag t-done">Done</span> Bought workshop-vibes.com (at GoDaddy) <span>Dec 2</span></li>
     <li><span class="tag t-done">Done</span> The Google sign-in client, in Railway <span>Dec 2</span></li>
     <li><span class="tag t-done">Done</span> OK'd scope v10 on Roadmap item 14 <span>Dec 2</span></li>
