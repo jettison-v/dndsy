@@ -1,0 +1,244 @@
+<title>Workshop Vibes Inside a Product</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE a design decision for step 8: which of Workshop Vibes' pieces a product's own people meet, and how they get there
+   IDEA the pieces drawn in the product's look (askdnd's dark table look), beside what Workshop Vibes supplies; then three ways in
+   COLOUR the page in Workshop Vibes' tokens; the drawn pieces in askdnd's own colours, to show they wear the product's look
+   TYPE IBM Plex for the page; the drawn pieces in askdnd's sans
+   LAYOUT laptop: each piece a band, the drawing left, the words and the pick right; phone stacks */
+:root { color-scheme: light;
+  --bg: #ffffff; --ink: #161616; --muted: #5c5c5c; --line: #e6e6e6; --strong: #c6c6c6; --layer: #f4f4f4; --layer2: #ebebeb;
+  --blue: #2e5288; --on-blue: #ffffff; --amber: #8a6100; --amber-faint: #fbf5e6; --green: #2f7d4f; --red: #b3261e;
+  /* askdnd's own look, the same in both modes (it is the product's, not ours) */
+  --a-bg: #15171a; --a-surface: #1f2226; --a-surface2: #272b30; --a-line: #34383e; --a-text: #ebe7df; --a-muted: #a29d93; --a-amber: #e8b34b; --a-link: #f08a8a; --a-green: #7fc79a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222; --layer2: #2c2c2c;
+  --blue: #94aed6; --on-blue: #101820; --amber: #d9b45c; --amber-faint: #2a2519; --green: #7fbf95; --red: #ef8a80; } }
+:root[data-theme="dark"] { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222; --layer2: #2c2c2c;
+  --blue: #94aed6; --on-blue: #101820; --amber: #d9b45c; --amber-faint: #2a2519; --green: #7fbf95; --red: #ef8a80; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 "IBM Plex Sans", system-ui, sans-serif; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 10px; }
+h1 { margin: 0; font-size: 26px; font-weight: 600; }
+h2 { margin: 22px 0 2px; font-size: 18px; font-weight: 600; }
+.lede { margin: 0 0 4px; color: var(--muted); max-width: 84ch; font-size: 15px; }
+.top { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
+.switch { display: inline-flex; border: 1px solid var(--strong); border-radius: 3px; overflow: hidden; }
+.switch button { font: 500 13px "IBM Plex Sans", sans-serif; padding: 5px 12px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.switch button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.mono { font: 500 12px "IBM Plex Mono", monospace; color: var(--muted); }
+.note { color: var(--muted); font-size: 13px; margin: 0; }
+.mine { font-size: 12px; color: var(--green); margin-left: 6px; white-space: nowrap; }
+
+/* where it lives */
+.where { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--strong); border-radius: 4px; }
+.where > div { padding: 12px 14px; border-left: 1px solid var(--line); display: grid; gap: 4px; align-content: start; }
+.where > div:first-child { border-left: 0; }
+.where b { font-size: 14px; }
+.where span { color: var(--muted); font-size: 13px; }
+@media (max-width: 760px) { .where { grid-template-columns: minmax(0, 1fr); } .where > div { border-left: 0; border-top: 1px solid var(--line); } .where > div:first-child { border-top: 0; } }
+
+/* a piece */
+.piece { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px; padding: 18px 0; border-top: 1px solid var(--strong); }
+@media (max-width: 860px) { .piece { grid-template-columns: minmax(0, 1fr); } }
+.piece h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.piece p { margin: 0 0 8px; }
+.supplies { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 12px; font-size: 13px; margin: 6px 0 10px; }
+.supplies dt { color: var(--muted); }
+.supplies dd { margin: 0; }
+.opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.opt { display: inline-flex; gap: 6px; align-items: center; padding: 5px 10px; border: 1px solid var(--line); border-radius: 3px; cursor: pointer; font-size: 13px; }
+.opt:has(input:checked) { border-color: var(--blue); box-shadow: inset 0 -2px 0 var(--blue); }
+.opt input { accent-color: var(--blue); margin: 0; }
+
+/* askdnd's look, drawn */
+.prod { background: var(--a-bg); color: var(--a-text); font: 14px/1.5 Inter, system-ui, sans-serif; border-radius: 4px; padding: 16px; position: relative; overflow: hidden; min-height: 220px; }
+.prod .lbl { position: absolute; top: 8px; right: 10px; font: 500 11px "IBM Plex Mono", monospace; color: var(--a-muted); }
+.p-win { background: var(--a-surface); border: 1px solid var(--a-line); border-radius: 12px; padding: 14px 16px; box-shadow: 0 10px 28px #0006; max-width: 440px; }
+.p-win h4 { margin: 0 0 8px; font-size: 15px; }
+.p-box { background: var(--a-bg); border: 1px solid var(--a-line); border-radius: 8px; padding: 8px 10px; color: var(--a-text); font-size: 13.5px; min-height: 58px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 12.5px; color: var(--a-muted); }
+.p-chip { background: var(--a-surface2); border-radius: 999px; padding: 2px 9px; font-size: 12px; color: var(--a-text); }
+.p-btn { background: var(--a-amber); color: #1b1408; border-radius: 8px; padding: 6px 12px; font-weight: 600; font-size: 13px; margin-left: auto; }
+.p-btn.q { background: transparent; color: var(--a-link); padding: 6px 4px; font-weight: 500; }
+.p-list { display: grid; gap: 8px; max-width: 520px; }
+.p-item { background: var(--a-surface); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; }
+.p-item .t { display: flex; gap: 8px; align-items: baseline; }
+.p-item .t b { font-weight: 600; }
+.p-pill { margin-left: auto; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.p-pill.amber { background: #e8b34b26; color: var(--a-amber); }
+.p-pill.green { background: #7fc79a22; color: var(--a-green); }
+.p-pill.grey { background: var(--a-surface2); color: var(--a-muted); }
+.p-msg { background: var(--a-surface2); border-radius: 10px; padding: 6px 10px; font-size: 13px; max-width: 92%; }
+.p-msg.me { margin-left: auto; background: #f08a8a1f; }
+.p-msg small { display: block; color: var(--a-muted); font-size: 11.5px; }
+.p-card { position: absolute; right: 14px; bottom: 14px; background: var(--a-surface); border: 1px solid var(--a-line); border-top: 3px solid var(--a-amber); border-radius: 10px; padding: 10px 12px; width: 270px; font-size: 13px; box-shadow: 0 8px 22px #0007; }
+.p-bar { display: flex; gap: 14px; align-items: center; height: 40px; border-bottom: 1px solid var(--a-line); margin: -16px -16px 14px; padding: 0 16px; font-size: 13px; color: var(--a-muted); }
+.p-bar b { color: var(--a-text); font-family: Inter, sans-serif; }
+.p-av { margin-left: auto; position: relative; width: 26px; height: 26px; border-radius: 50%; background: var(--a-surface2); display: grid; place-items: center; color: var(--a-text); font-size: 12px; }
+.p-av i { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--a-amber); border: 2px solid var(--a-bg); }
+
+/* ways in */
+.ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 900px) { .ways { grid-template-columns: minmax(0, 1fr); } }
+.way { border: 1px solid var(--strong); border-radius: 4px; padding: 14px; display: grid; gap: 8px; align-content: start; cursor: pointer; }
+.way:has(input:checked) { border-color: var(--blue); box-shadow: inset 0 3px 0 var(--blue); }
+.way .h { display: flex; gap: 8px; align-items: baseline; }
+.way .h b { font-size: 15px; }
+.way input { accent-color: var(--blue); }
+.way dl { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 4px 10px; margin: 0; font-size: 13px; }
+.way dt { color: var(--muted); }
+.way dd { margin: 0; }
+.flow { overflow-x: auto; }
+.flow svg { display: block; width: 100%; min-width: 640px; height: auto; color: var(--ink); }
+
+form.decide { position: sticky; bottom: 0; background: var(--bg); border-top: 2px solid var(--ink); padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; z-index: 3; margin-top: 12px; }
+form.decide .tally { font-size: 13.5px; }
+form.decide textarea { width: 100%; min-height: 44px; font: 14px "IBM Plex Sans", sans-serif; padding: 8px; border: 1px solid var(--muted); border-radius: 3px; background: var(--bg); color: var(--ink); }
+form.decide .go { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+form.decide .saved { font-size: 12.5px; color: var(--muted); }
+form.decide .saved.ok { color: var(--green); }
+.btn { font: 500 13px "IBM Plex Sans"; padding: 7px 12px; border: 1px solid var(--blue); border-radius: 3px; background: var(--blue); color: var(--on-blue); cursor: pointer; }
+.btn:disabled { opacity: .6; }
+</style>
+
+<div class="wrap">
+  <div class="top"><h1>Workshop Vibes inside a product</h1>
+    <div class="switch" role="group" aria-label="Light or dark"><button type="button" data-t="light" aria-pressed="true">Light</button><button type="button" data-t="dark" aria-pressed="false">Dark</button></div></div>
+  <p class="lede">Step 8. Your team works in Workshop Vibes; a product's own people (askdnd's players and DM) never go there. A few pieces have to meet them inside the product: sending a note, seeing what happened to it, answering a question, trying a fix. This page shows those pieces, drawn in askdnd's own look (they wear each product's look, not ours), and three ways they could get into a product. Your picks decide what step 8 builds.</p>
+
+  <div class="where" aria-label="Who sees what where">
+    <div><b>Workshop Vibes' pages</b><span>Your team: For you, Feedback, Development, the Roadmap, Documents. Our look.</span></div>
+    <div><b>Inside the product</b><span>Its own people: the pieces below. The product's look, its sign-in, its pages.</span></div>
+    <div><b>Between them</b><span>The product's server talks to Workshop Vibes with its key. A person goes across as the product's id for them and a first name, never an email.</span></div>
+  </div>
+
+  <h2>The pieces</h2>
+  <p class="note">For each, choose: in the product, only in Workshop Vibes (your team handles it there), or not needed. My pick is selected.</p>
+  <div id="pieces"></div>
+
+  <h2>How the pieces get into a product</h2>
+  <p class="note">The same records and rules either way (they live in Workshop Vibes); what differs is who draws the pieces and where their code runs.</p>
+  <div class="ways" id="ways"></div>
+
+  <figure class="flow" style="margin:6px 0 0">
+    <svg viewBox="0 0 900 150" role="img" aria-label="A person in the product presses Send; the product's own page sends it to the product's server; the server adds its key and sends it to Workshop Vibes; replies come back the same way, the server asking Workshop Vibes every minute.">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <g fill="none" stroke="currentColor" stroke-width="1.2">
+        <rect x="10" y="40" width="190" height="62" rx="4"/><rect x="330" y="40" width="200" height="62" rx="4"/><rect x="680" y="40" width="200" height="62" rx="4"/>
+        <path d="M200 62h126" marker-end="url(#ar)"/><path d="M530 62h146" marker-end="url(#ar)"/>
+        <path d="M680 84H534" marker-end="url(#ar)" stroke-dasharray="4 3"/><path d="M330 84H204" marker-end="url(#ar)" stroke-dasharray="4 3"/>
+      </g>
+      <g fill="currentColor" font-family="IBM Plex Sans" font-size="13">
+        <text x="105" y="66" text-anchor="middle" font-weight="600">The product's page</text><text x="105" y="86" text-anchor="middle" font-size="11.5">a player presses Send</text>
+        <text x="430" y="66" text-anchor="middle" font-weight="600">The product's server</text><text x="430" y="86" text-anchor="middle" font-size="11.5">adds its key; id + first name</text>
+        <text x="780" y="66" text-anchor="middle" font-weight="600">Workshop Vibes</text><text x="780" y="86" text-anchor="middle" font-size="11.5">records, rules, your team</text>
+        <text x="265" y="54" text-anchor="middle" font-size="11">a note</text><text x="605" y="54" text-anchor="middle" font-size="11">POST notes (key)</text>
+        <text x="605" y="118" text-anchor="middle" font-size="11">replies, asked every minute</text><text x="265" y="118" text-anchor="middle" font-size="11">shown in Notes you sent</text>
+      </g>
+    </svg>
+    <figcaption class="note">The key never reaches a browser: only the product's server holds it. This is how askdnd works from Thursday, and step 8 makes it a package any product installs.</figcaption>
+  </figure>
+
+  <form class="decide" aria-label="Your picks">
+    <div class="tally" id="tally"></div>
+    <textarea name="notes" placeholder="Anything to add: a piece we missed, how askdnd's should differ (optional)" aria-label="Notes"></textarea>
+    <div class="go"><button class="btn" type="submit">Save my picks</button><span class="saved">My picks are selected; Save to confirm or change them first</span></div>
+  </form>
+</div>
+
+<script>
+{
+  const P = [
+    ["send", "Send a note", "Anyone in the product presses \\ (or Send a note), says what they saw or want, and can add a picture. The page they were on goes with it, drawn as they saw it.",
+      [["Workshop Vibes", "Takes the note: who (id, first name), words, page, pictures; files it for your team; rules on who waits for an admin"], ["The product", "The window and the \\ key, in its look; attaches the page; sends it through its server"]],
+      `<div class="prod"><span class="lbl">askdnd · Send a note</span><div class="p-win"><h4>Something to tell us?</h4><div class="p-box">The hit points window jumps when Big C takes damage twice in a row.</div><div class="p-row"><span class="p-chip">📎 1 picture</span><span class="p-chip">Battle · this page</span><span class="p-btn">Send</span></div></div></div>`, "in"],
+    ["sent", "Notes you sent", "Each person's own notes, with whose turn it is in plain words (With the team, Being fixed, Ready for you to try, Done), the conversation meant for them, and Add to it.",
+      [["Workshop Vibes", "The note's state, the lines meant for its sender (never internal ones, never another sender's words), new since they last looked"], ["The product", "The page or panel in its look, the badge on the person's picture"]],
+      `<div class="prod"><span class="lbl">askdnd · Your notes</span><div class="p-list"><div class="p-item"><div class="t"><b>HP window jumps</b><span class="p-pill amber">Ready for you to try</span></div><span style="color:var(--a-muted);font-size:12.5px">Sent Tuesday · Battle</span><div class="p-msg">Fixed: the window keeps its place now. Does it work for you?<small>From the team · today</small></div></div><div class="p-item"><div class="t"><b>Rest button on Party</b><span class="p-pill grey">With the team</span></div></div></div></div>`, "in"],
+    ["ask", "Answer a question", "When the team needs more from the sender (which device? what did you expect?), the question waits in their notes, with tap-to-answer choices when there are some.",
+      [["Workshop Vibes", "The question, its choices, the answer back into the issue"], ["The product", "Shows it in Notes you sent and as a corner card; sends the answer"]],
+      `<div class="prod"><span class="lbl">askdnd · a question</span><div class="p-list"><div class="p-item"><div class="t"><b>A question about your note</b></div><div class="p-msg">Was it on your phone or your laptop?<small>From the team</small></div><div class="p-row" style="margin-top:4px"><span class="p-chip">Phone</span><span class="p-chip">Laptop</span><span class="p-chip">Both</span></div></div></div></div>`, "in"],
+    ["try", "Does it work now?", "When a fix the person asked for is live, they get one press each: It works, or Still wrong (with what they saw). It closes the loop with the person who noticed.",
+      [["Workshop Vibes", "Which fix waits for whom, their answer as a try on the check"], ["The product", "The two buttons in Notes you sent, in its look"]],
+      `<div class="prod"><span class="lbl">askdnd · after a fix</span><div class="p-list"><div class="p-item"><div class="t"><b>HP window jumps</b><span class="p-pill green">Fixed</span></div><span style="font-size:13px">Try it: take damage twice in a row on Battle.</span><div class="p-row" style="margin-top:4px"><span class="p-btn" style="margin-left:0">It works</span><span class="p-btn q">Still wrong…</span></div></div></div></div>`, "in"],
+    ["told", "Being told something moved", "A badge on their picture and one corner card when their note moves (a reply, a question, a fix to try). Email or a push only if they asked for it.",
+      [["Workshop Vibes", "What changed and for whom (one card per change, never a flood)"], ["The product", "The badge, the card, its own email and pushes if it has them"]],
+      `<div class="prod"><span class="lbl">askdnd · any page</span><div class="p-bar"><b>askdnd</b><span>Battle</span><span>Sheet</span><span>Party</span><span class="p-av">C<i></i></span></div><div class="p-card"><b>Your note has a reply</b><br><span style="color:var(--a-muted)">HP window jumps: ready for you to try.</span> <span style="color:var(--a-link)">Open</span></div></div>`, "in"],
+  ];
+  const CHOICES = [["in", "In the product"], ["wv", "Only in Workshop Vibes"], ["no", "Not needed"]];
+  document.getElementById("pieces").innerHTML = P.map(([k, n, w, sup, draw, mine]) => `
+    <section class="piece" aria-labelledby="h-${k}">
+      <div>${draw}</div>
+      <div><h3 id="h-${k}">${n}</h3><p>${w}</p>
+        <dl class="supplies">${sup.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>
+        <div class="opts" role="radiogroup" aria-label="${n}">${CHOICES.map(([v, l]) => `<label class="opt"><input type="radio" name="${k}" value="${v}"${v === mine ? " checked" : ""}>${l}${v === mine ? '<span class="mine">pick</span>' : ""}</label>`).join("")}</div>
+      </div></section>`).join("");
+
+  const W = [
+    ["claude", "A · Built into each product by its Claude", true,
+      [["Who draws", "The product's own Claude, from a Workshop Vibes skill and a reference of how each piece behaves"], ["Look", "Exactly the product's: its design system, its words"], ["Code", "Lives in the product's repo, reviewed like any change"], ["Safety", "No outside code in the product's pages; the key stays on its server"], ["Upkeep", "A check kit tells the product's Claude when a piece falls behind the API"]],
+      "How askdnd works today, and the way that fits Workshop Vibes: the product, its code and its Claude stay the customer's. A kickoff builds them once."],
+    ["script", "B · A drop-in script from Workshop Vibes", false,
+      [["Who draws", "Workshop Vibes, as ready-made pieces the product loads"], ["Look", "Close: it takes the product's colours and type, not its layout or words"], ["Code", "Ours, running inside every product's pages"], ["Safety", "Our script runs with each product's signed-in people: one mistake of ours reaches every customer (askdnd's own rule forbids this)"], ["Upkeep", "We update it for everyone at once"]],
+      "Fastest to install, but it breaks the rule that nothing from outside runs in a product's pages."],
+    ["frame", "C · A sealed panel from Workshop Vibes", false,
+      [["Who draws", "Workshop Vibes, in a sealed frame on the product's page"], ["Look", "Ours, inside their product: it looks bolted on"], ["Code", "Ours, kept apart from the product's page"], ["Safety", "Good: sealed off; needs a sign-in hand-off per person"], ["Upkeep", "We update it for everyone"]],
+      "Safe and quick, but the product's people would feel they left the product."],
+  ];
+  document.getElementById("ways").innerHTML = W.map(([k, t, mine, rows, why]) => `
+    <label class="way"><span class="h"><input type="radio" name="way" value="${k}"${mine ? " checked" : ""}><b>${t}</b>${mine ? '<span class="mine">Claude\'s pick</span>' : ""}</span>
+      <dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl><span class="note">${why}</span></label>`).join("");
+
+  // Picks: saved in askdnd when opened there (its Documents), else in this page's claude.ai store.
+  const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
+  const NAMES = [...P.map(p => p[0]), "way"];
+  const LABEL = { ...Object.fromEntries(P.flatMap(([k, n]) => CHOICES.map(([v, l]) => [k + ":" + v, n + ": " + l]))), ...Object.fromEntries(W.map(([k, t]) => ["way:" + k, "Way in: " + t])) };
+  let db = null, inAskdnd = false;
+  const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  const show = (text, ok) => { said.textContent = text; said.classList.toggle("ok", !!ok); };
+  const value = n => { const v = document.querySelector(`input[name="${n}"]:checked`); return v ? v.value : ""; };
+  const tally = () => { const inProd = P.filter(p => value(p[0]) === "in").length; document.getElementById("tally").innerHTML = `<b>${inProd} of ${P.length}</b> pieces in the product · way in: <b>${(W.find(w => w[0] === value("way")) || [, "none yet"])[1]}</b>`; };
+  const picks = () => NAMES.map(n => ({ name: n, value: value(n), label: value(n) ? LABEL[n + ":" + value(n)] : "" }));
+  const fill = (list, notes) => { (list || []).forEach(p => { if (p.value) document.querySelectorAll(`input[name="${p.name}"]`).forEach(i => { i.checked = i.value === p.value; }); }); form.querySelector("textarea").value = notes || ""; tally(); };
+  document.querySelector(".wrap").addEventListener("change", e => { if (e.target.matches('input[type="radio"]')) { tally(); show("Not saved yet"); } });
+  form.addEventListener("input", () => show("Not saved yet"));
+  addEventListener("message", e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.askdnd !== "picks") return;
+    inAskdnd = true;
+    if (d.loaded) { if (d.picks && d.picks.length) { fill(d.picks, d.notes); show("Saved in askdnd " + when(d.at), true); } }
+    else if (d.saved) { show("Saved in askdnd " + when(d.at) + " · Claude reads it now", true); save.disabled = false; }
+    else { show(d.said || "Couldn't save it. Try again."); save.disabled = false; }
+  });
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const list = picks(), notes = form.querySelector("textarea").value.trim();
+    if (inAskdnd) { save.disabled = true; show("Saving…"); parent.postMessage({ askdnd: "picks-save", picks: list, notes }, "*"); return; }
+    if (!db) { show("Open this page on claude.ai or in askdnd, signed in, to save; or tell Claude in chat."); return; }
+    save.disabled = true;
+    const at = new Date().toISOString(), doc = { notes, at };
+    list.forEach(p => { doc[p.name] = p.value; });
+    try { await db.collection("answers").doc("verdict").set(doc); show("Saved " + when(at) + " · Claude reads it when it next checks", true); }
+    catch (err) { show("Couldn't save it. Try again."); }
+    save.disabled = false;
+  });
+  tally();
+  if (parent !== window) parent.postMessage({ askdnd: "picks-load" }, "*");
+  (async () => {
+    try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
+    if (!db) return;
+    try { const d = await db.collection("answers").doc("verdict").get(); if (!d.exists) return; const a = d.data(); fill(NAMES.map(n => ({ name: n, value: a[n] || "" })), a.notes); show("Saved " + when(a.at) + " · change anything and Save again", true); } catch (err) { /* nothing saved yet */ }
+  })();
+
+  const buttons = document.querySelectorAll(".switch button");
+  buttons.forEach(btn => btn.addEventListener("click", () => {
+    document.documentElement.setAttribute("data-theme", btn.dataset.t);
+    buttons.forEach(o => o.setAttribute("aria-pressed", String(o === btn)));
+  }));
+  if (matchMedia("(prefers-color-scheme: dark)").matches) buttons.forEach(o => o.setAttribute("aria-pressed", String(o.dataset.t === "dark")));
+}
+</script>

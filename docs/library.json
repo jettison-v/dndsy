@@ -1,5 +1,16 @@
 [
  {
+  "title": "Workshop Vibes Inside a Product",
+  "kind": "design",
+  "status": "For your picks",
+  "state": "current",
+  "date": "Dec 2",
+  "what": "Roadmap item 14, step 8: the pieces of Workshop Vibes a product's own people meet (send a note, Notes you sent, answer a question, does it work now, being told), drawn in askdnd's look with what Workshop Vibes supplies and what the product draws; and three ways in (built by the product's Claude, a drop-in script, a sealed panel). Claude's picks: all five in the product, built by its Claude.",
+  "line": "Pick which pieces a product's people meet, and how they get in",
+  "source": "docs/mockups/wv-in-product/index.html",
+  "link": "https://claude.ai/artifact/9qdAhNBG9KMbbNmHaN6k4M"
+ },
+ {
   "title": "Workshop Vibes Menu",
   "kind": "design",
   "status": "For your pick",

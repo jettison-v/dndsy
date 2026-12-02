@@ -16,6 +16,7 @@ where each opens from its copy here; `scripts/library.py` writes the roadmap's t
 |---|---|---|---|
 | Workshop Vibes Pieces | [4gs1WL5W9ASk6uugGsPS4w](https://claude.ai/artifact/4gs1WL5W9ASk6uugGsPS4w) | `../mockups/wv-pieces/index.html` | Brett, Dec 2 (Roadmap item 14): where each piece lives, the setup pages |
 | Workshop Vibes Design System | [1GL6jifsqT5XJPZeNULQT1](https://claude.ai/artifact/1GL6jifsqT5XJPZeNULQT1) | `../mockups/wv-system/index.html` | Brett, Dec 2 (Roadmap item 14): the blended design system from his picks |
+| Workshop Vibes Inside a Product | [9qdAhNBG9KMbbNmHaN6k4M](https://claude.ai/artifact/9qdAhNBG9KMbbNmHaN6k4M) | `../mockups/wv-in-product/index.html` | Roadmap item 14, step 8: the pieces in a product and three ways in |
 | Workshop Vibes Menu | [CtR96fbLphz68tLfVzkXkn](https://claude.ai/artifact/CtR96fbLphz68tLfVzkXkn) | `../mockups/wv-menu/index.html` | Brett, Dec 2 (Roadmap item 14): menu vs page width, four layouts |
 | askdnd's Move | [N4BGUGBFqMA9Pjj76ij8tU](https://claude.ai/artifact/N4BGUGBFqMA9Pjj76ij8tU) | `../mockups/wv-move/index.html` | Roadmap item 14, step 7: Thursday's move and seven choices |
 | Workshop Vibes Wordmark | [X2Tph4348pweJduxFomtrH](https://claude.ai/artifact/X2Tph4348pweJduxFomtrH) | `../mockups/wv-wordmark/index.html` | Brett, Dec 2 (Roadmap item 14): the wordmark sketches on their own page, with versions to try |
