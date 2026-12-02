@@ -214,8 +214,9 @@ def _picture(db, table, raw: dict, row: dict, report: Report) -> None:
     filled in, on its note or on its line (a line made there found by its stable key, never by place), and added once:
     the same bytes on the same note or line are the same picture (a key is the bytes' own hash), so a re-run adds none."""
     import base64
+    import hashlib
 
-    from sqlalchemy import insert, select
+    from sqlalchemy import insert, or_, select
 
     from app import files
     from app.fft.models import FftLine, FftPicture
@@ -241,15 +242,22 @@ def _picture(db, table, raw: dict, row: dict, report: Report) -> None:
     try:
         full = body(wv["body"])
         safe = body(wv["safe_body"]) if wv.get("safe_body") else full
+    except (KeyError, ValueError, TypeError) as e:
+        report.miss("fft_pictures", f"a picture on note {row.get('note_id')} that can't be read ({type(e).__name__}: {e})")
+        return
+    # (the same picture is the same bytes, wherever askdnd keeps it: a key ends in the bytes' own hash; Workshop Vibes
+    # holds a forwarded picture's safe copy only, askdnd both)
+    on = FftPicture.line_id == row["line_id"] if row.get("line_id") else FftPicture.note_id == row.get("note_id")
+    hashes = {hashlib.sha256(b).hexdigest() for b in (full, safe)}
+    same = or_(*[c.like(f"%/{h}.%") for h in hashes for c in (FftPicture.key, FftPicture.safe_key)])
+    if db.scalar(select(FftPicture.id).where(on, same)):
+        report.count("fft_pictures", "already there")
+        return
+    try:
         row["key"] = files.put(db, None, full, wv["content_type"])
         row["safe_key"] = files.put(db, None, safe, wv.get("safe_type") or wv["content_type"]) if safe != full else row["key"]
-    except (KeyError, ValueError, TypeError, files.FileError) as e:
+    except (KeyError, files.FileError) as e:
         report.miss("fft_pictures", f"a picture on note {row.get('note_id')} that can't be kept ({type(e).__name__}: {e})")
-        return
-    on = FftPicture.line_id == row["line_id"] if row.get("line_id") else FftPicture.note_id == row.get("note_id")
-    same = {row["key"], row["safe_key"]}  # (Workshop Vibes holds a forwarded picture's safe copy only: askdnd's has both)
-    if db.scalar(select(FftPicture.id).where(on, FftPicture.key.in_(same) | FftPicture.safe_key.in_(same))):
-        report.count("fft_pictures", "already there")
         return
     row.pop("id", None)
     db.execute(insert(table).values(**row))
@@ -385,8 +393,16 @@ def apply(db, data: dict) -> Report:
         if k not in SETTINGS:
             report.missed.append(f"setting {k}: not one askdnd takes back")
             continue
-        row = db.get(ToolSetting, k) or ToolSetting(key=k)
-        row.value = v if isinstance(v, str) else json.dumps(v)
+        value = v if isinstance(v, str) else json.dumps(v)
+        row = db.get(ToolSetting, k)
+        try:
+            same = row is not None and json.loads(row.value or "null") == json.loads(value)
+        except ValueError:
+            same = row is not None and row.value == value
+        if same:
+            continue  # (as it is already: nothing to say)
+        row = row or ToolSetting(key=k)
+        row.value = value
         db.merge(row)
         report.count("tool_settings", "replaced")
     for name, ids in data["gone"].items():
