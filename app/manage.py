@@ -224,9 +224,10 @@ def needs(db: Session, user: dict) -> list[dict]:
         if n:
             out.append({"text": f"{n} tool correction{'s' if n != 1 else ''} to build into askdnd", "admin": True,
                         "sub": "Each is a patch until askdnd's code is fixed", "href": "/manage/tool-corrections", "go": "Send them to Claude"})
+        from app.fft import host as fft_host
         from app.fft import views as fft_views
 
-        notes = fft_views.to_approve(db)
+        notes = fft_views.to_approve(db) if not fft_host.moved() else 0  # (in Workshop Vibes, its notes wait there: step 7)
         if notes:  # (the table's notes for Claude wait for an admin's approval, Brett, Nov 6)
             out.append({"text": f"{notes} note{'s' if notes != 1 else ''} from the table to approve", "admin": True,
                         "sub": "Claude sees none of it until you approve it", "href": "/manage/feedback?tab=approve", "go": "Approve them"})
@@ -269,13 +270,16 @@ def needs_you(request: Request, db: Session = Depends(get_db)):
 def counts(request: Request, db: Session = Depends(get_db)):
     """What's waiting, for the counts beside Needs you and Inbox (asked for when the Manage menu opens, and by Manage
     pages, so no other page waits for them)."""
+    from app.fft import host as fft_host
     from app.fft import testing_page
     from app.fft import views as fft_views
     from app.suggestions import waiting_count
 
     user = current_user(request)
-    # (Feedback: notes waiting for your approval; For you: everything that's your turn)
-    mine = {"feedback": fft_views.to_approve(db), "for-you": testing_page.your_turn(db, testing_page.device_of(request))["n"]} if is_admin(user) else {}
+    # (Feedback: notes waiting for your approval; For you: everything that's your turn; none once the Workshop is in
+    # Workshop Vibes, which counts them there: step 7)
+    mine = ({"feedback": fft_views.to_approve(db), "for-you": testing_page.your_turn(db, testing_page.device_of(request))["n"]}
+            if is_admin(user) and not fft_host.moved() else {})
     if not user or not can_moderate(user) or web.campaign(db) is None:
         return JSONResponse(mine, headers={"Cache-Control": "no-store"})
     return JSONResponse({"needs": len(needs(db, user)), "inbox": waiting_count(db), **mine}, headers={"Cache-Control": "no-store"})
@@ -311,6 +315,7 @@ def overview(request: Request, db: Session = Depends(get_db)):
         "product-areas": (_product_areas(db), ""),
         "for-you": _for_you_state(db, request),
         **_more_states(db),
+        **_moved_states(),
         "sync": sync_page.card_state(db),  # (its needs-you line here too: Brett's pick SQ5)
     }
     if config.DDB_BRIDGE:
@@ -354,6 +359,16 @@ def _more_states(db: Session) -> dict:
         "dice": ("askdnd's own timings" if dice.tuning_from(db) == dice.clean_tuning({}) else "Tuned for everyone", ""),
         "books": _books_state(db),
     }
+
+
+def _moved_states() -> dict:
+    """Overview's Workshop cards once the Workshop is in Workshop Vibes (step 7): where it is, nothing to count here."""
+    from app.fft import host as fft_host
+
+    if not fft_host.moved():
+        return {}
+    said = ("Moving to Workshop Vibes" if fft_host.home() == "moving" else "In Workshop Vibes", "")
+    return dict.fromkeys(("for-you", "feedback", "roadmap", "work", "product-areas"), said)
 
 
 def _books_state(db: Session) -> tuple[str, str]:

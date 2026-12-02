@@ -118,10 +118,15 @@ def _sent_from_db() -> dict:
 
 
 def sent_from(db) -> dict:
-    """{"docs": {source: (entry, sent_at)}, "files": {path: digest}}: what Claude sent, without the files' bodies."""
+    """{"docs": {source: (entry, sent_at)}, "files": {path: digest}}: what Claude sent, without the files' bodies. None
+    once the Workshop is in Workshop Vibes (step 7): `page send` goes there, and Documents shows the repo's copies."""
     from sqlalchemy import select
 
+    from app.fft import host
     from app.fft.models import FftSentDoc, FftSentFile
+
+    if host.moved():
+        return {"docs": {}, "files": {}}
 
     return {"docs": {d.source: (dict(d.entry or {}), d.sent_at) for d in db.scalars(select(FftSentDoc))},
             "files": dict(db.execute(select(FftSentFile.path, FftSentFile.digest)).all())}
