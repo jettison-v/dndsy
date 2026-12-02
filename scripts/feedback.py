@@ -831,6 +831,10 @@ def chat(a) -> None:
             if hook.get("prompt", "").lstrip().startswith(NOT_SAID):  # (not Brett's words: a scheduled task's prompt, or the
                 return  # app's own notices and a helper's report arriving as a message)
             got = call(a.base, "/chat", {"words": hook.get("prompt", ""), "session": hook.get("session_id", "")}, timeout=5)  # (never holds his message long)
+            if got.get("id") and _home(a.base).get("home") == "moving":  # (sent on to Workshop Vibes once it's there: step 7)
+                from scripts import feedback_wv
+
+                feedback_wv.remember_chat(OUT, got["id"], hook.get("prompt", ""), hook.get("session_id", ""))
             if got.get("id"):
                 print(f"askdnd saved this message as chat {got['id']}: file it onto its item or issue, or as just chat (feedback.py chat file {got['id']} …).")
         except BaseException:  # (a hook must never stop his message reaching Claude)

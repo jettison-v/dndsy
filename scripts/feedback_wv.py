@@ -17,8 +17,10 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -68,6 +70,52 @@ def home(base: str, key: str, out: Path, now: float | None = None, timeout: floa
     return got
 
 
+def running(base: str) -> str:
+    """The commit askdnd runs (its /health's version), or ""."""
+    try:
+        req = urllib.request.Request(base.rstrip("/") + "/health", headers={"User-Agent": "askdnd-feedback-script"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return str(json.loads(r.read()).get("version") or "")[:40]
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        print("askdnd didn't say which commit it runs (/health).", file=sys.stderr)
+        return ""
+
+
+CHATS = "chat-moving.json"  # (in private/fft: Brett's words in chat saved while the Workshop was moving)
+
+
+def remember_chat(out: Path, chat_id: int, words: str, session: str) -> None:
+    """A message saved in askdnd while the Workshop is moving: kept here too, to send on once it's in Workshop Vibes
+    (askdnd's backup for the copy may have been taken before it)."""
+    try:
+        f = out / CHATS
+        kept = json.loads(f.read_text()) if f.exists() else []
+        kept.append({"askdnd_chat": chat_id, "words": words, "session": session})
+        out.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(kept))
+    except (OSError, ValueError):
+        pass  # (a hook never fails his message)
+
+
+def replay_chats(w, out: Path) -> int:
+    """Once home is wv: each message kept while moving, said again through `wv chat said` (its number there is new,
+    and filed from there). How many."""
+    f = out / CHATS
+    try:
+        kept = json.loads(f.read_text()) if f.exists() else []
+    except (OSError, ValueError):
+        return 0
+    sent = 0
+    for c in kept:
+        got = subprocess.run([w.path, "chat", "said"], env=w.env, input=json.dumps({"prompt": c["words"], "session_id": c.get("session", "")}),
+                             capture_output=True, text=True, check=False)
+        sent += got.returncode == 0
+        if got.stdout.strip():
+            print(got.stdout.strip() + f" (askdnd's chat {c['askdnd_chat']}, said while the Workshop moved)")
+    f.unlink(missing_ok=True)
+    return sent
+
+
 def tool(root: Path) -> str | None:
     """The plugin's `wv`: WV_TOOL, else on the PATH, else the Workshop Vibes checkout beside this one."""
     named = _dotenv(root, "WV_TOOL")
@@ -80,11 +128,21 @@ def tool(root: Path) -> str | None:
     return str(beside) if beside.exists() else None
 
 
+def safe_url(url: str) -> bool:
+    """An address the key may go to: https, or plain http to this machine alone."""
+    parts = urllib.parse.urlsplit(url or "")
+    return bool(parts.hostname) and (parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1")))
+
+
 def env_for(where: dict, root: Path) -> dict:
-    """The tool's settings: Workshop Vibes' address and askdnd's slug as askdnd says, and Brett's claude key (WV_KEY)."""
+    """The tool's settings: Workshop Vibes' address and askdnd's slug as askdnd says (an address only when it's https or
+    this machine: askdnd's answer, or the file kept from it, never sends the key anywhere else), and Brett's claude key
+    (WV_KEY)."""
     env = dict(os.environ)
     env["WV_PRODUCT"] = where.get("product") or "askdnd"
     if where.get("wv_url") and not os.getenv("WV_URL"):
+        if not safe_url(where["wv_url"]):
+            raise SystemExit(f"askdnd says Workshop Vibes is at {where['wv_url']!r}, which isn't https: set WV_URL yourself.")
         env["WV_URL"] = where["wv_url"]
     got = _dotenv(root, "WV_KEY")
     if got:
@@ -196,8 +254,6 @@ def argv(a, area_number) -> list[str] | str:
         return ["page", a.do, a.path]
     if c == "sync":
         return "Nothing in play: Workshop Vibes keeps the pages and their comments now."
-    if c == "live":
-        return "Nothing to do: askdnd posts each deploy to Workshop Vibes itself (app/fft/wv.py deploy_live)."
     raise SystemExit(f"feedback.py {c} has no Workshop Vibes command: use wv directly.")
 
 
@@ -239,21 +295,26 @@ def wv_rules(w: Wv) -> list[dict]:
     return [r | {"mini": bool(r.get("run"))} for r in w.json(["lanes"]).get("rules", [])]
 
 
-def set_lane(w: Wv, lanes, number: int, files: list[str], read, to: str = "", why_to: str = "") -> None:
+def set_lane(w: Wv, lanes, number: int, files: list[str], read, to: str = "", why_to: str = "") -> int:
     """The lane a change takes, picked from Workshop Vibes' rules, set on its plan there (up only: Workshop Vibes keeps
-    that), and the live run asked for when a rule wants the Mac Mini's."""
+    that), and the live run asked for when a rule wants the Mac Mini's: 0, or the exit code of what Workshop Vibes
+    refused (and then nothing is said to be owed)."""
     kept = wv_rules(w)
     picked, why = lanes.pick(files, read=read, rules=kept)
     if to and lanes.higher(to, picked):
         picked, why = to, why_to or f"Claude moved it up from {picked}: {why}"
     print(f"{picked}: {why}")
-    if picked in lanes.RAISES:
-        w.run(["lane", str(number), picked, why])
+    if picked in lanes.RAISES and (code := w.run(["lane", str(number), picked, why])):
+        print(f"  Workshop Vibes didn't set the lane on plan {number} (wv lane exited {code}).", file=sys.stderr)
+        return code
     found = lanes.hits(files, read, kept)
     if lanes.mini(found):
         what = "; ".join(f"{r['name']}: {', '.join(got[:3])}" for r, got in found if r.get("mini"))
-        w.run(["run", "wanted", str(number), what])
+        if code := w.run(["run", "wanted", str(number), what]):
+            print(f"  Workshop Vibes didn't take the live run on plan {number} (wv run wanted exited {code}).", file=sys.stderr)
+            return code
         print(f"  The live run is owed before it merges ({what}): run Part 1 of docs/live-test-plan.md, then feedback.py mini --area {number} \"what it showed\"")
+    return 0
 
 
 def run(a, where: dict, root: Path, branch_files, pr_files) -> int:
@@ -265,17 +326,25 @@ def run(a, where: dict, root: Path, branch_files, pr_files) -> int:
         if hook:
             return 0  # (a hook never stops Brett's message or the turn)
         raise SystemExit("askdnd's Workshop is in Workshop Vibes, and its wv tool isn't here: set WV_TOOL in .env (the plugin's bin/wv).")
-    w = Wv(path, env_for(where, root))
+    try:
+        w = Wv(path, env_for(where, root))
+    except SystemExit:
+        if hook:
+            return 0
+        raise
+    replay_chats(w, root / "private" / "fft")
     if a.cmd == "lane":
         from app.fft import lanes
 
         files, read = branch_files(a)
         if a.area:
-            set_lane(w, lanes, area_numbers(w)(a.area), files, read, a.to or "", a.why)
-        else:
-            picked, why = lanes.pick(files, read=read, rules=wv_rules(w))
-            print(f"{picked}: {why}")
+            return set_lane(w, lanes, area_numbers(w)(a.area), files, read, a.to or "", a.why)
+        picked, why = lanes.pick(files, read=read, rules=wv_rules(w))
+        print(f"{picked}: {why}")
         return 0
+    if a.cmd == "live":  # (the deploy again, by hand: askdnd's running commit, with Claude's own key)
+        commit = running(a.base)
+        return w.run(["deploy", commit]) if commit else 1
     got = argv(a, area_numbers(w))
     if isinstance(got, str):
         print(got)
@@ -287,6 +356,10 @@ def run(a, where: dict, root: Path, branch_files, pr_files) -> int:
 
         number = w.json(["issue", str(a.id)]).get("area")
         files, read = pr_files(pr)
-        if number and files:
-            set_lane(w, lanes, int(number), files, read)
+        if not number:
+            print(f"  Lane: issue {a.id} isn't in a plan yet (give it its Feature), so its lane waits: feedback.py lane --area <plan> once it is.")
+        elif not files:
+            print(f"  Lane: couldn't read the pull request's files; set it with feedback.py lane --area {number}")
+        else:
+            code = set_lane(w, lanes, int(number), files, read)
     return 0 if hook else code
