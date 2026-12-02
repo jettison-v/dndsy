@@ -57,8 +57,8 @@
  {
   "title": "The Roadmap Module",
   "kind": "design",
-  "status": "Version 3: for your look",
-  "state": "waiting",
+  "status": "Version 3: your OK",
+  "state": "building",
   "date": "Dec 1",
   "what": "Roadmap item 55: the whole Roadmap module as one working mockup on today's real data (an item waiting on you or being built, with a decision and its mockup, your review open, the Mockups, Evidence, Build and Activity tabs; the Roadmap list; For you), with switches for text size and spacing. Brett comments on claude.ai; each comment is answered in its thread before anything is built.",
   "line": "The Roadmap module as one working mockup",
