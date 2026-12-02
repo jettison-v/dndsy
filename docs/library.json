@@ -1,5 +1,16 @@
 [
  {
+  "title": "Where Workshop Vibes Lives",
+  "kind": "design",
+  "status": "For tomorrow's discussion",
+  "state": "waiting",
+  "date": "Dec 2",
+  "what": "Roadmap item 14: for each way of serving Workshop Vibes' customers (self-hosted, hosted by Brett's team, a method and starter kit), what lives in each place (your servers, theirs, their GitHub, their Claude, mockups and comments, updates, improvement requests, sign-in) and who runs it.",
+  "line": "Self-hosted, hosted by you, or a kit: what lives where",
+  "source": "docs/mockups/wv-where-things-live/index.html",
+  "link": "https://claude.ai/artifact/CdYoipyBQud9k123aU2cXh"
+ },
+ {
   "title": "Workshop's End State",
   "kind": "design",
   "status": "Your answers",
