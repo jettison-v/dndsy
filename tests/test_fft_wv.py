@@ -50,9 +50,32 @@ class StandIn:
 def stand_in(monkeypatch):
     s = StandIn()
     monkeypatch.setattr(wv, "SEND", s)
+    wv._freeze_cache.clear()  # (the pause is asked once a while per process: each test asks afresh)
     for k, v in (("WV_URL", WV), ("WV_PRODUCT_KEY", "wv_product"), ("WV_GITHUB_KEY", "wv_github"), ("WV_RUNNER_KEY", "wv_runner")):
         monkeypatch.setenv(k, v)
     return s
+
+
+@pytest.fixture
+def signer(monkeypatch):
+    """Workshop Vibes' Deploys signing key, its public half where askdnd keeps it: sign(frozen, goes, merged, …)."""
+    import base64
+    from datetime import UTC, datetime, timedelta
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key = Ed25519PrivateKey.generate()
+    b64 = lambda b: base64.urlsafe_b64encode(b).decode().rstrip("=")
+    monkeypatch.setenv("WV_DEPLOYS_PUBLIC_KEY", b64(key.public_key().public_bytes_raw()))
+
+    def sign(frozen=False, goes=True, merged="", at=None, company="team", product="askdnd", other=None):
+        at = at or datetime.now(UTC).replace(microsecond=0)
+        body = {"v": 1, "company": company, "product": product, "frozen": frozen, "goes": goes, "merged": merged,
+                "issued_at": at.strftime("%Y-%m-%dT%H:%M:%SZ"), "expires_at": (at + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        raw = json.dumps(body, sort_keys=True).encode()
+        return {"frozen": frozen, "goes": goes, "signed": b64(raw), "signature": b64((other or key).sign(raw))}
+
+    return sign
 
 
 def at(monkeypatch, where: str | None):
@@ -196,7 +219,7 @@ def test_a_note_is_saved_here_and_forwarded_with_workshop_vibes_number(db, monke
     db.refresh(n)
     assert n.context[wv.NUMBER] == 301 and n.state == "waiting"  # (askdnd keeps it, as the outbox)
     sent = stand_in.sent("/v1/products/askdnd/notes")[0]
-    assert sent["person"] == {"external_id": "askdnd:cole", "first_name": "Cole"} and sent["kind"] == "problem"
+    assert sent["person"] == {"external_id": f"askdnd:note-{n.id}", "first_name": "Cole"} and sent["kind"] == "problem"
     assert sent["context"]["askdnd_note"] == n.id and sent["context"]["pictures"] == 0 and "environment" not in sent
     assert stand_in.calls[0][3] == "wv_product"  # (the product key)
     assert jobs.KINDS[wv.KIND].run(db, job) == {"number": 301} and len(stand_in.sent("/notes")) == 1  # (never twice)
@@ -219,13 +242,33 @@ def test_workshop_vibes_down_keeps_the_note_and_the_sweep_sends_it_later(db, mon
     assert wv.outbox(db) == [] and len(stand_in.sent("/notes")) == 1
 
 
-def test_a_note_workshop_vibes_refuses_is_kept_with_why_and_not_swept_again(db, monkeypatch, stand_in):
+def test_a_note_workshop_vibes_refuses_is_kept_with_why_reported_counted_and_requeued(db, monkeypatch, stand_in):
     at(monkeypatch, "wv")
+    reported = []
+    monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
     stand_in.answers["/v1/products/askdnd/notes"] = (422, {"message": "environment: none by that name"})
     n = _note(db)
     db.commit()
     assert "refused" in wv._run(db, {"note": n.id})
-    assert "422" in n.context[wv.REFUSED] and wv.outbox(db) == []
+    assert "422" in n.context[wv.REFUSED] and wv.outbox(db) == [] and reported == [f"refused note {n.id}"]
+    assert wv.refused(db) == 1
+    del stand_in.answers["/v1/products/askdnd/notes"]
+    assert wv.requeue(db) == 1 and wv.refused(db) == 0
+    wv._run(db, {"note": n.id})
+    assert n.context[wv.NUMBER] and wv.outbox(db) == []
+
+
+def test_a_refusal_that_may_pass_later_is_tried_again(db, monkeypatch, stand_in):
+    """401, 403, 408, 409, 425 and 429 (a key not set up yet, busy, too soon) are no answer: the job tries again, the
+    note stays in the outbox, nothing is marked refused."""
+    at(monkeypatch, "wv")
+    n = _note(db)
+    db.commit()
+    for status in (401, 403, 409, 429):
+        stand_in.answers["/v1/products/askdnd/notes"] = (status, {"message": "not yet"})
+        with pytest.raises(jobs.Expected):
+            wv._run(db, {"note": n.id})
+        assert wv.REFUSED not in n.context and wv.outbox(db) == [n.id]
 
 
 def test_sending_from_a_page_saves_it_and_queues_it(admin, db, monkeypatch, stand_in):
@@ -289,35 +332,47 @@ def test_no_email_ever_goes_to_workshop_vibes(db, monkeypatch, stand_in):
 # ------------------------------------------------------------------ wv: the pause, jobs, the deploy
 
 
-def test_the_pause_is_workshop_vibes_kept_signed_and_not_paused_with_none(api, db, monkeypatch, stand_in):
-    import base64
-
+def test_the_pause_is_workshop_vibes_signed_answer_kept_and_not_paused_with_none(api, db, monkeypatch, stand_in, signer):
+    """Brett's pick: the last signed answer while Workshop Vibes can't be reached; with none, not paused."""
     at(monkeypatch, "wv")
-    body = {"v": 1, "company": "team", "product": "askdnd", "frozen": True, "goes": False, "merged": "",
-            "issued_at": "2026-12-04T08:00:00Z", "expires_at": "2026-12-04T08:30:00Z"}
-    signed = base64.urlsafe_b64encode(json.dumps(body).encode()).decode().rstrip("=")
-    stand_in.answers["/v1/products/askdnd/deploys"] = (200, {"frozen": True, "goes": False, "signed": signed, "signature": "sig"})
+    stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=False))
     assert api.get("/api/fft/freeze").json() == {"frozen": True}
     assert stand_in.calls[-1][3] == "wv_github"  # (askdnd asks with its GitHub key)
+    assert api.get("/api/fft/freeze").json() == {"frozen": True} and len(stand_in.calls) == 1  # (asked once a while)
+    wv._freeze_cache.clear()
     stand_in.down = True
     assert api.get("/api/fft/freeze?merged=2026-12-04T07:00:00Z").json() == {"frozen": True, "goes": False}  # (the kept answer)
     db.execute(text("DELETE FROM tool_settings WHERE key = :k"), {"k": wv.KEPT})
+    db.expire_all()
+    wv._freeze_cache.clear()
     assert api.get("/api/fft/freeze").json() == {"frozen": False}  # (none kept: not paused)
 
 
-def test_a_kept_answer_with_a_bad_signature_is_none(db, monkeypatch, stand_in):
-    import base64
+def test_a_bad_or_expired_answer_is_none_and_a_refusal_holds_nothing(db, monkeypatch, stand_in, signer):
+    from datetime import UTC, datetime, timedelta
 
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     at(monkeypatch, "wv")
-    key = Ed25519PrivateKey.generate()
-    pub = key.public_key().public_bytes_raw()
-    monkeypatch.setenv("WV_DEPLOYS_PUBLIC_KEY", base64.urlsafe_b64encode(pub).decode())
-    raw = json.dumps({"frozen": True, "goes": False, "merged": ""}).encode()
-    b64 = lambda b: base64.urlsafe_b64encode(b).decode().rstrip("=")
-    assert wv._signed_body({"signed": b64(raw), "signature": b64(key.sign(raw))})["frozen"] is True
-    assert wv._signed_body({"signed": b64(raw), "signature": b64(Ed25519PrivateKey.generate().sign(raw))}) is None
+    reported = []
+    monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
+    for bad in (signer(frozen=True, other=Ed25519PrivateKey.generate()),  # (another key's signature)
+                signer(frozen=True, at=datetime.now(UTC) - timedelta(hours=2)),  # (expired)
+                signer(frozen=True, company="another"), signer(frozen=True, product="other"),
+                {"frozen": True, "goes": False, "signed": "e30", "signature": "sig"}):  # (no signature at all)
+        stand_in.answers["/v1/products/askdnd/deploys"] = (200, bad)
+        assert wv._freeze(db, "") == {"frozen": False, "goes": True, "from": "none"}
+    assert len(reported) == 5
+    stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=False))
+    wv._freeze(db, "")  # (a valid one, kept)
+    stand_in.answers["/v1/products/askdnd/deploys"] = (403, {"message": "This key can't do that"})
+    assert wv._freeze(db, "") == {"frozen": False, "goes": True, "from": "refused"}  # (a refusal is an answer: never the kept one)
+    stand_in.answers["/v1/products/askdnd/deploys"] = (503, {"error": "not_set_up"})
+    assert wv._freeze(db, "")["frozen"] is True  # (not set up there: paused, as its spec says)
+    stand_in.down = True
+    assert wv._freeze(db, "")["from"] == "kept"
+    monkeypatch.setattr(wv, "_now", lambda: datetime.now(UTC) + timedelta(hours=1))
+    assert wv._freeze(db, "") == {"frozen": False, "goes": True, "from": "none"}  # (the kept one expired: none)
 
 
 def test_the_mac_minis_and_githubs_jobs_go_on_with_their_own_keys(api, db, monkeypatch, stand_in):
@@ -334,15 +389,35 @@ def test_the_mac_minis_and_githubs_jobs_go_on_with_their_own_keys(api, db, monke
     assert api.post("/api/fft/jobs/nightly", headers=_as(MINI), json={"result": "ok"}).status_code == 502
 
 
-def test_the_deploy_posts_its_commit_to_workshop_vibes(db, monkeypatch, stand_in):
+def test_the_deploy_posts_its_commit_to_workshop_vibes_as_a_job(db, monkeypatch, stand_in):
     from app import main
 
     at(monkeypatch, "wv")
     monkeypatch.setattr(config, "running_version", lambda: "abc123")
-    assert main.release_now() == {}
+    monkeypatch.setattr(main, "SessionLocal", lambda: _Same(db))
+    main.release_now()
+    main.release_now()  # (once per commit)
+    job = db.execute(text("SELECT payload FROM jobs WHERE kind = 'wv_deploy'")).scalars().all()
+    assert job == [{"commit": "abc123"}]
+    stand_in.down = True
+    with pytest.raises(jobs.Expected):  # (tried again)
+        wv._deploy_run(db, job[0])
+    stand_in.down = False
+    wv._deploy_run(db, job[0])
     assert stand_in.sent("/v1/products/askdnd/deploy") == [{"commit": "abc123"}]  # (the commit alone: Workshop Vibes refuses more from a product key)
-    at(monkeypatch, "moving")
-    assert main.release_now() == {} and len(stand_in.calls) == 1  # (nothing while moving)
+
+
+class _Same:
+    """The test's own session where the code opens one (with SessionLocal() as db)."""
+
+    def __init__(self, db):
+        self.db = db
+
+    def __enter__(self):
+        return self.db
+
+    def __exit__(self, *a):
+        return False
 
 
 # ------------------------------------------------------------------ askdnd's own findings, tool corrections, readers
@@ -439,9 +514,8 @@ def test_a_forwarded_note_carries_its_pictures(db, monkeypatch, stand_in):
     sent = stand_in.sent("/notes")[0]
     (pic,) = sent["pictures"]
     assert pic["kind"] == "page" and pic["type"] == "image/png" and sent["context"]["pictures"] == 1
-    assert base64.b64decode(pic["data"]) == PNG + b"full" and base64.b64decode(pic["safe"]["data"]) == PNG + b"safe"
-    plain = _picture(db, note_id=n.id, safe=False)  # (nothing private on screen: the full copy is the safe one, sent as both)
-    assert wv.picture(plain)["safe"] == {"type": "image/png", "data": wv.picture(plain)["data"]}
+    assert base64.b64decode(pic["data"]) == PNG + b"safe" and base64.b64decode(pic["safe"]["data"]) == PNG + b"safe"  # (the safe copy only:
+    assert b"full" not in json.dumps(sent).encode() and base64.b64encode(PNG + b"full").decode() not in json.dumps(sent)  # the full one is its sender's)
 
 
 def test_the_pictures_file_for_the_copy(db):
@@ -486,7 +560,7 @@ def test_a_reply_round_trip(db, monkeypatch, stand_in):
         "issues": [{"number": 7000, "state": "fixing", "close_reason": "", "close_words": "", "yours": False}],
         "lines": [{"on": "note", "number": number, "place": 1, "who": "claude", "text": "Which coins?", "at": "2026-12-04T10:00:00+00:00"},
                   {"on": "issue", "number": 7000, "place": 1, "who": "admin", "text": "We're on it.", "at": "2026-12-04T10:01:00+00:00"}]}]})
-    assert wv._replies_run(db, {}) == {"notes": 1, "lines": 2, "unknown": 0}
+    assert wv._replies_run(db, {}) == {"notes": 1, "lines": 2, "unknown": 0, "skipped": 0, "pending": 0}
     db.refresh(n)
     assert n.state == "filed" and n.issue_id == 7000 and db.get(FftIssue, 7000).state == "fixing"
     assert db.get(FftIssue, 7000).title == "The coins"  # (the team's title never reaches its sender: R2)
@@ -500,7 +574,13 @@ def test_a_reply_round_trip(db, monkeypatch, stand_in):
     wv._line_run(db, {"line": line.id})
     body = stand_in.sent(f"/notes/{number}/lines")[0]
     assert body["text"] == "The gold ones" and body["person"] == {"external_id": str(u.id), "first_name": "Cole"} and "works" not in body
+    assert body["askdnd_line"] == line.id  # (what Workshop Vibes de-duplicates on)
     assert wv.lines_out(db) == [] and wv._line_run(db, {"line": line.id}) == {"skipped": True}  # (once)
+    # the same words again from Claude are a new line at a new place: they reach the player too
+    stand_in.answers["/v1/products/askdnd/notes"] = (200, {"cursor": 43, "notes": [{"number": number, "askdnd_note": n.id, "person": str(u.id),
+        "state": "filed", "filed_as": "issue", "issues": [{"number": 7000, "state": "fixing"}],
+        "lines": [{"on": "note", "number": number, "place": 3, "who": "claude", "text": "Which coins?"}]}]})
+    assert wv._replies_run(db, {})["lines"] == 1
     # the fix is ready for them to try; their yes goes forward
     stand_in.answers["/v1/products/askdnd/notes"] = (200, {"cursor": 45, "notes": [{"number": number, "askdnd_note": n.id, "state": "filed",
         "filed_as": "issue", "issues": [{"number": 7000, "state": "ready", "yours": True, "trying": {"steps": ["Open it."], "expect": "It adds up."}}],
@@ -512,11 +592,15 @@ def test_a_reply_round_trip(db, monkeypatch, stand_in):
 
     shown = your_notes.fft_note(db, db.get(FftNote, n.id), u.id)["trying"]  # (Notes you sent: what to try, from the reply)
     assert shown == {"issue": 7000, "steps": ["Open it."], "expect": "It adds up."}
+    wv._replies_run(db, {})  # (asked again: confirm_by stays theirs)
+    assert db.get(FftIssue, 7000).confirm_by == u.id
     rules.player_confirms(db, f"user:{u.id}", issue, True, user_id=u.id)
     db.commit()
-    said = db.scalar(select(FftLine).where(FftLine.note_id == n.id).order_by(FftLine.id.desc()))
+    assert issue.state == "closed" and issue.confirm_by is None  # (theirs no longer, here at once)
+    assert wv._replies_run(db, {})["pending"] == 1 and db.get(FftIssue, 7000).state == "closed"  # (an older reply doesn't undo it)
+    said = db.scalar(select(FftLine).where(FftLine.note_id == n.id, FftLine.who == "sender").order_by(FftLine.id.desc()))
     wv._line_run(db, {"line": said.id})
-    assert stand_in.sent(f"/notes/{number}/lines")[-1]["works"] is True and issue.state == "closed"
+    assert stand_in.sent(f"/notes/{number}/lines")[-1]["works"] is True
     assert db.execute(text("SELECT nextval(pg_get_serial_sequence('fft_issues', 'id'))")).scalar() > 7000
 
 
@@ -528,9 +612,27 @@ def test_replies_about_a_note_from_before_the_move_find_it_by_its_own_number(db,
     stand_in.answers["/v1/products/askdnd/notes"] = (200, {"cursor": 3, "notes": [{"number": old.id, "askdnd_note": None, "state": "declined",
         "lines": [{"on": "note", "number": old.id, "place": 1, "who": "admin", "text": "We won't change that."}]},
         {"number": 99999, "askdnd_note": None, "state": "filed", "lines": []}]})
-    assert wv._replies_run(db, {}) == {"notes": 1, "lines": 1, "unknown": 1}
+    assert wv._replies_run(db, {}) == {"notes": 1, "lines": 1, "unknown": 1, "skipped": 0, "pending": 0}
     db.refresh(old)
     assert old.state == "declined"
+
+
+def test_a_reply_that_doesnt_fit_is_skipped_and_reported_and_the_rest_go_on(db, monkeypatch, stand_in):
+    at(monkeypatch, None)
+    a, b, c = _note(db, user_id=None), _note(db, user_id=None), _note(db, user_id=None)
+    db.commit()
+    at(monkeypatch, "wv")
+    reported = []
+    monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
+    stand_in.answers["/v1/products/askdnd/notes"] = (200, {"cursor": 9, "notes": [
+        {"number": a.id, "state": "filed", "filed_as": "a pyramid", "lines": []},  # (a value askdnd can't hold)
+        {"number": b.id, "person": "999", "state": "declined", "lines": []},  # (another person's)
+        {"number": c.id, "state": "filed", "filed_as": "issue", "issues": [{"number": 7100, "state": "fixing", "close_reason": "x" * 40}], "lines": []},
+        {"number": a.id, "state": "declined", "lines": []}]})
+    got = wv._replies_run(db, {})
+    assert got["skipped"] == 3 and got["notes"] == 1 and len(reported) == 3
+    db.refresh(a)
+    assert a.state == "declined" and db.get(FftNote, b.id).state == "waiting" and db.get(FftIssue, 7100) is None
 
 
 def test_a_line_waits_until_its_note_is_in_workshop_vibes(db, monkeypatch, stand_in):
@@ -543,6 +645,38 @@ def test_a_line_waits_until_its_note_is_in_workshop_vibes(db, monkeypatch, stand
     assert wv.lines_out(db) == [line.id]
 
 
+def test_a_refused_line_is_never_marked_sent_and_keeps_why(db, monkeypatch, stand_in):
+    at(monkeypatch, None)
+    n = _note(db, user_id=None)
+    db.commit()
+    at(monkeypatch, "wv")
+    line = rules.add_line(db, "askdnd", "More words", note=n, who="sender")
+    db.commit()
+    stand_in.answers[f"/v1/products/askdnd/notes/{n.id}/lines"] = (422, {"message": "text: needed"})
+    assert "422" in wv._line_run(db, {"line": line.id})["refused"]
+    assert wv.SENT not in line.context and "422" in line.context[wv.REFUSED] and wv.lines_out(db) == [] and wv.refused(db) == 1
+
+
+def test_a_staging_sender_is_a_person_of_their_own(db, monkeypatch):
+    at(monkeypatch, "wv")
+    monkeypatch.setattr(config, "STAGING", True)
+    n = _note(db, user_id=None, first_name="Cole")
+    m = _note(db, user_id=None, first_name="Cole")
+    assert wv.person(n)["external_id"] != wv.person(m)["external_id"]  # (never merged by a first name)
+    from app.models import User
+
+    u = User(email="x@example.com", name="Ann")
+    db.add(u)
+    db.flush()
+    assert wv.person(_note(db, user_id=u.id))["external_id"] == f"staging:{u.id}"  # (apart from askdnd.ai's people)
+
+
+def test_url_and_page_carry_no_email(db, monkeypatch, stand_in):
+    at(monkeypatch, "wv")
+    n = _note(db, url="/x?who=cole@example.com", page="Cole cole@example.com")
+    assert "@" not in wv.payload(db, n)["url"] and "@" not in wv.payload(db, n)["page"]
+
+
 def test_replies_are_asked_only_in_workshop_vibes(db, monkeypatch, stand_in):
     at(monkeypatch, "moving")
     assert wv._replies_run(db, {}) == {"skipped": True}
@@ -551,3 +685,41 @@ def test_replies_are_asked_only_in_workshop_vibes(db, monkeypatch, stand_in):
     at(monkeypatch, "wv")
     wv.tick(db, 1)
     assert db.execute(text("SELECT count(*) FROM jobs WHERE kind = 'wv_replies'")).scalar() == 1
+
+
+@pytest.mark.parametrize("where", ["moving", "wv"])
+def test_every_press_on_the_workshop_pages_answers_409_once_moved(admin, db, monkeypatch, where):
+    """Every route that changes something on the Workshop's five page routers (feedback, For you and its checks,
+    Development, the Roadmap, the item window) answers 409 while the Workshop has moved, and the database is as it was."""
+    from app.fft import feedback_page, item_page, roadmap_page, testing_page, work_page
+
+    at(monkeypatch, where)
+    paths = sorted({(m, r.path) for mod in (feedback_page, testing_page, work_page, roadmap_page, item_page)
+                    for r in mod.router.routes for m in getattr(r, "methods", ()) if m not in ("GET", "HEAD")})
+    assert len(paths) > 30
+    before = db.execute(text("SELECT count(*) FROM fft_events")).scalar()
+    for method, path in paths:
+        url = path.replace("{key}", "i1")
+        for part in ("note_id", "issue_id", "idea_id", "line_id", "area_id", "item_id", "check_id", "try_id", "question_id", "comment_id", "run_id"):
+            url = url.replace("{" + part + ":int}", "1").replace("{" + part + "}", "1")
+        r = admin.request(method, url, data={"do": "x"})
+        assert r.status_code == 409, (method, path, r.status_code)
+    assert db.execute(text("SELECT count(*) FROM fft_events")).scalar() == before
+
+
+def test_while_moving_brett_s_words_in_chat_are_still_saved(api, db, monkeypatch):
+    at(monkeypatch, "moving")
+    r = api.post("/api/fft/chat", headers=_as(CLAUDE), json={"words": "Keep going", "session": "s1"})
+    assert r.status_code == 200 and r.json()["id"]
+    assert api.post(f"/api/fft/chat/{r.json()['id']}", headers=_as(CLAUDE), json={"as": "chat"}).status_code == 409
+    assert api.get("/api/fft/inbox", headers=_as(CLAUDE)).status_code == 200  # (read marks keep working)
+    at(monkeypatch, "wv")
+    assert api.post("/api/fft/chat", headers=_as(CLAUDE), json={"words": "x"}).status_code == 409
+
+
+def test_the_owner_s_own_note_says_it_goes_straight_in(db, monkeypatch):
+    from app.fft import views
+
+    at(monkeypatch, "wv")
+    assert views.send_line(db, True, sent=True, owner=True) == "Sent: it goes straight to Claude."
+    assert views.send_line(db, True, sent=True) == "Sent: an admin reads it first, then Claude."

@@ -117,9 +117,8 @@ def test_each_command_runs_as_its_wv_command(given, want):
     assert wv_args(*given, areas={"battle": 3}) == want
 
 
-def test_sync_and_live_say_there_is_nothing_to_do():
+def test_sync_says_there_is_nothing_in_play():
     assert "Nothing in play" in wv_args("sync", "list")
-    assert "Nothing to do" in wv_args("live")
 
 
 def test_a_hook_never_fails_without_the_tool(monkeypatch, tmp_path):
@@ -271,3 +270,83 @@ def test_switching_back_places_rows_by_number_and_children_by_parent_and_version
     assert again.counts["fft_scopes"]["updated"] == 1  # (the same row again: updated, never twice)
     nxt = rules.new_issue(db, "claude", "After", feature="feedback")
     assert nxt.id > 5000  # (the sequence moved past what came back)
+
+
+def test_a_forwarded_note_s_children_land_on_askdnd_s_note_and_a_rerun_adds_nothing(db, tmp_path):
+    """Workshop Vibes numbers a forwarded note its own way: every note_id in the export (rows, matches, refs, events)
+    comes back to askdnd's own note. A second run of the same export changes nothing and adds no event twice. Lines
+    from both sides are found by what never changes, never by their place, and a player's words are never overwritten."""
+    from app.fft.models import FftLine
+
+    sent = rules.send_note(db, user_id=None, first_name="Cole", role="player", kind="problem", text="Mine", url="/", page="")
+    sent.context = {"wv_outbox": True, "wv_number": 412}
+    other = rules.send_note(db, user_id=None, first_name="Ann", role="player", kind="problem", text="Hers", url="/", page="")
+    mine = rules.add_line(db, "askdnd", "My answer", note=sent, who="sender")
+    back = FftLine(note_id=sent.id, who="claude", to="sender", text="Which coins?", context={"wv_key": "note:412:1"})
+    db.add(back)
+    db.flush()
+    at = {"$dt": "2026-12-04T09:30:00+00:00"}
+    tables = {
+        "fft_lines": [
+            {"note_id": 412, "issue_id": None, "who": "claude", "to": "sender", "text": "Which coins?", "approved": True,
+             "askdnd_id": None, "match": {"note_id": 412, "issue_id": None, "place": 1}},  # (written back: by its name there)
+            {"note_id": 412, "issue_id": None, "who": "sender", "to": "claude", "text": "CHANGED", "approved": True,
+             "askdnd_id": None, "match": {"note_id": 412, "issue_id": None, "place": 2}, "wv": {"askdnd_line": mine.id}},  # (askdnd's own)
+            {"note_id": 412, "issue_id": None, "who": "admin", "to": "sender", "text": "Thanks", "approved": True, "created_at": at,
+             "askdnd_id": None, "match": {"note_id": 412, "issue_id": None, "place": 3}}],  # (new there)
+    }
+    events = [{"wv_id": 900, "actor": "claude", "kind": "line_added", "thing": "note", "thing_id": 412, "data": {"note": 412}, "at": at, "area_id": None}]
+    f = _export(tmp_path, tables, events)
+    workshop_back.apply(db, workshop_back.read_export(f))
+    db.expire_all()
+    assert db.get(FftLine, mine.id).text == "My answer"  # (a player's words, never overwritten)
+    assert db.query(FftLine).filter_by(note_id=sent.id).count() == 3 and db.query(FftLine).filter_by(note_id=other.id).count() == 0
+    assert db.query(FftLine).filter_by(note_id=sent.id, text="Thanks").one().context["wv_key"] == "note:412:3"
+    (ev,) = db.query(FftEvent).filter_by(kind="line_added", actor="claude").all()  # (the event back on askdnd's own note)
+    assert ev.thing_id == sent.id and ev.data["note"] == sent.id
+    n_events = db.query(FftEvent).count()
+    again = workshop_back.apply(db, workshop_back.read_export(f))  # (the same export again)
+    db.expire_all()
+    assert db.query(FftLine).filter_by(note_id=sent.id).count() == 3 and db.query(FftEvent).count() == n_events
+    assert again.counts["fft_events"]["applied before"] == 1
+
+
+def test_lane_says_when_workshop_vibes_refuses_and_never_that_a_run_is_owed(capsys):
+    from app.fft import lanes
+
+    class W:
+        def __init__(self, codes):
+            self.codes, self.ran = codes, []
+
+        def run(self, args):
+            self.ran.append(args)
+            return self.codes.get(args[0], 0)
+
+        def json(self, args):
+            return {"rules": [{"key": "bridge", "name": "The bridge", "lane": "look", "kind": "files", "match": ["extension/**"], "run": True}]}
+
+    assert shim.set_lane(W({"lane": 1}), lanes, 12, ["extension/x.js"], lambda f: "") == 1
+    assert shim.set_lane(W({"run": 1}), lanes, 12, ["extension/x.js"], lambda f: "") == 1
+    assert "owed" not in capsys.readouterr().out
+
+
+def test_the_key_goes_only_to_https_or_this_machine(tmp_path, monkeypatch):
+    monkeypatch.delenv("WV_URL", raising=False)
+    with pytest.raises(SystemExit):
+        shim.env_for({"wv_url": "http://evil.test"}, tmp_path)
+    assert shim.env_for({"wv_url": "http://localhost:8011"}, tmp_path)["WV_URL"] == "http://localhost:8011"
+    assert shim.env_for({"wv_url": "https://wv.test"}, tmp_path)["WV_URL"] == "https://wv.test"
+
+
+def test_words_said_while_moving_are_said_again_in_workshop_vibes(tmp_path, monkeypatch):
+    shim.remember_chat(tmp_path, 41, "Keep going", "s1")
+    shim.remember_chat(tmp_path, 42, "And this", "s1")
+    said = []
+
+    class Done:
+        returncode, stdout = 0, "Workshop Vibes saved this message as chat 300"
+
+    monkeypatch.setattr(shim.subprocess, "run", lambda args, env, input, capture_output, text, check: said.append(json.loads(input)) or Done())
+    assert shim.replay_chats(shim.Wv("/bin/wv", {}), tmp_path) == 2
+    assert [s["prompt"] for s in said] == ["Keep going", "And this"] and not (tmp_path / shim.CHATS).exists()
+    assert shim.replay_chats(shim.Wv("/bin/wv", {}), tmp_path) == 0  # (once)
