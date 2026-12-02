@@ -132,10 +132,11 @@ def _forwarded(db, table, row: dict) -> int | None:
     return nid if isinstance(nid, int) and _find(db, table, {"id": nid}) else None
 
 
-def _numbered(db, table, name: str, raw: dict, row: dict, report: Report) -> None:
+def _numbered(db, table, name: str, raw: dict, row: dict, report: Report, fwd: dict | None = None) -> None:
     from sqlalchemy import insert, select, update
 
-    rid = _forwarded(db, table, row) if name == "fft_notes" else None
+    fwd = {} if fwd is None else fwd
+    rid = (_forwarded(db, table, row) or fwd.get(row.get("id"))) if name == "fft_notes" else None
     if rid is not None:  # (askdnd's own note: its outbox marks stay beside what Workshop Vibes says of it)
         mine = db.execute(select(table.c.context).where(table.c.id == rid)).scalar() or {}
         row["context"] = {**mine, **(row.get("context") or {}), "wv_number": row.get("id") or mine.get("wv_number")}
@@ -146,9 +147,10 @@ def _numbered(db, table, name: str, raw: dict, row: dict, report: Report) -> Non
             return
         if name == "fft_notes" and _find(db, table, {"id": rid}):
             held = db.execute(select(table.c.context).where(table.c.id == rid)).scalar() or {}
-            if held.get("wv_outbox") and held.get("wv_number") != rid:  # (askdnd's own outbox note has this id: a new id here)
-                row.pop("id")
-                db.execute(insert(table).values(**row))
+            if held.get("wv_outbox") and held.get("wv_number") != rid:  # (askdnd's own outbox note has this id: a new id here,
+                number = row.pop("id")  # its number there kept on it, so its children, its events and a re-run find it)
+                row["context"] = {**(row.get("context") or {}), "wv_number": number}
+                fwd[number] = db.execute(insert(table).values(**row).returning(table.c.id)).scalar()
                 report.count(name, "added with a new id")
                 return
     row["id"] = rid
@@ -195,19 +197,29 @@ def _unnumbered(db, table, name: str, raw: dict, row: dict, report: Report) -> N
         report.count(name, "added")
 
 
-def _picture(db, table, raw: dict, row: dict, found: list, report: Report) -> None:
-    """A picture Workshop Vibes has that askdnd doesn't: its bytes (`wv.body`, `wv.safe_body`; its `content_type` and
-    `safe_type`) stored in askdnd's file storage (S3 under v2/files/), `key` and `safe_key` filled in. One askdnd has is
-    never changed; a line's picture (no note: its `n` counts on its note there) is new unless it came from askdnd."""
+def _picture(db, table, raw: dict, row: dict, report: Report) -> None:
+    """A picture: one askdnd has (`askdnd_id`) is never changed; one made there is stored in askdnd's file storage (S3
+    under v2/files/; its bytes `wv.body`, `wv.safe_body`, types `content_type`, `safe_type`), `key` and `safe_key`
+    filled in, on its note or on its line (a line made there found by its stable key, never by place), and added once:
+    the same bytes on the same note or line are the same picture (a key is the bytes' own hash), so a re-run adds none."""
     import base64
 
-    from sqlalchemy import insert
+    from sqlalchemy import insert, select
 
     from app import files
+    from app.fft.models import FftLine, FftPicture
 
-    if found and (row.get("note_id") is not None or isinstance(raw.get("askdnd_id"), int)):
+    if isinstance(raw.get("askdnd_id"), int) and _find(db, table, {"id": raw["askdnd_id"]}):
         report.count("fft_pictures", "already there")
         return
+    ref = (raw.get("refs") or {}).get("line_id")
+    if row.get("line_id") is None and isinstance(ref, dict):
+        name = _line_name(ref)
+        line = db.scalar(select(FftLine).where(FftLine.context["wv_key"].as_string() == name)) if name else None
+        if line is None:
+            report.miss("fft_pictures", f"a picture on a line askdnd doesn't have ({ref})")
+            return
+        row["line_id"], row["note_id"] = line.id, None
     wv = raw.get("wv") or {}
 
     def body(v) -> bytes:
@@ -221,6 +233,11 @@ def _picture(db, table, raw: dict, row: dict, found: list, report: Report) -> No
     except (KeyError, ValueError, TypeError, files.FileError) as e:
         report.miss("fft_pictures", f"a picture on note {row.get('note_id')} that can't be kept ({type(e).__name__}: {e})")
         return
+    on = FftPicture.line_id == row["line_id"] if row.get("line_id") else FftPicture.note_id == row.get("note_id")
+    if db.scalar(select(FftPicture.id).where(on, FftPicture.key == row["key"])):
+        report.count("fft_pictures", "already there")
+        return
+    row.pop("id", None)
     db.execute(insert(table).values(**row))
     report.count("fft_pictures", "added")
 
@@ -273,6 +290,14 @@ def _remap(row: dict, fwd: dict) -> dict:
     return one(row)
 
 
+def _line_name(match: dict) -> str | None:
+    """A line's name in Workshop Vibes (its conversation, by number there, and its place), from its match: what askdnd
+    keeps on a line it wrote back or took back (`wv_key`)."""
+    on = "note" if match.get("note_id") is not None else "issue"
+    number = match.get("note_id") if on == "note" else match.get("issue_id")
+    return f"{on}:{number}:{match.get('place')}" if isinstance(number, int) and isinstance(match.get("place"), int) else None
+
+
 def _line(db, table, raw: dict, row: dict, report: Report) -> None:
     """A line, by what never changes: askdnd's own id for one that came from askdnd (a sender's line it forwarded, or
     one copied), else Workshop Vibes' name for it (its conversation and place there), which askdnd keeps on a line it
@@ -282,10 +307,7 @@ def _line(db, table, raw: dict, row: dict, report: Report) -> None:
     from app.fft.models import FftLine
 
     rid = raw.get("askdnd_id") if isinstance(raw.get("askdnd_id"), int) else (raw.get("wv") or {}).get("askdnd_line")
-    match = raw.get("match") or {}
-    on = "note" if match.get("note_id") is not None else "issue"
-    number = match.get("note_id") if on == "note" else match.get("issue_id")
-    name = f"{on}:{number}:{match.get('place')}" if isinstance(number, int) and isinstance(match.get("place"), int) else None
+    name = _line_name(raw.get("match") or {})
     found = db.get(FftLine, rid) if isinstance(rid, int) else None
     if found is None and name:
         found = db.scalar(select(FftLine).where(FftLine.context["wv_key"].as_string() == name))
@@ -322,10 +344,12 @@ def apply(db, data: dict) -> Report:
             row = _clean(table, raw, report, name)
             if name == "fft_lines" and "askdnd_id" in raw:
                 _line(db, table, raw, _remap(row, fwd), report)
+            elif name == "fft_pictures":
+                _picture(db, table, raw, _remap(row, fwd), report)
             elif "match" in raw or "askdnd_id" in raw:
                 _unnumbered(db, table, name, _remap(dict(raw), fwd), _remap(row, fwd), report)
             else:
-                _numbered(db, table, name, raw, row if name == "fft_notes" else _remap(row, fwd), report)
+                _numbered(db, table, name, raw, row if name == "fft_notes" else _remap(row, fwd), report, fwd)
     events = meta.tables["fft_events"]
     last = applied.get("last_event") or 0
     for raw in data["events"]:
