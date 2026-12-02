@@ -55,8 +55,8 @@ a { color: var(--blue); }
 
   <div class="strip" aria-label="Where things stand">
     <div class="cell"><b id="n-now">0</b><span>to do now</span></div>
-    <div class="cell"><b>3</b><span>later, Claude says when</span></div>
-    <div class="cell"><b>8</b><span>already done</span></div>
+    <div class="cell"><b>1</b><span>any time (Sentry)</span></div>
+    <div class="cell"><b>10</b><span>done or not needed</span></div>
   </div>
 
   <h2>Now</h2>
@@ -126,26 +126,20 @@ a { color: var(--blue); }
     <div class="tell">Then tell Claude "GitHub app is set". Claude has already set the keys it makes itself; checks GitHub's test delivery answers, and walks you through linking askdnd's repository when askdnd moves in.</div></div>
   </section>
 
-  <h2>Later (Claude tells you when)</h2>
+  <h2>Any time</h2>
 
-  <section class="step" id="token">
-    <div class="head"><input type="checkbox" aria-label="Done: Claude subscription token"><div class="t"><b>4. A Claude token for scheduled jobs</b><div>2 minutes · step 6 · nightly reviews and sweeps run on your subscription</div></div><span class="tag t-later">Later</span></div>
-    <div class="body"><ol><li>In Terminal run <span class="copy"><code>claude setup-token</code><button type="button" data-copy>Copy</button></span> and sign in with your Claude account when it asks.</li><li>Claude then runs a command that asks you to paste it, so it never goes in chat.</li></ol></div>
-  </section>
 
   <section class="step" id="sentry">
-    <div class="head"><input type="checkbox" aria-label="Done: Sentry project"><div class="t"><b>5. A Sentry project</b><div>3 minutes · step 6 · catches errors and missed runs</div></div><span class="tag t-later">Later</span></div>
+    <div class="head"><input type="checkbox" aria-label="Done: Sentry project"><div class="t"><b>A Sentry project</b><div>3 minutes, or say the word and Claude makes it · catches Workshop Vibes' errors and missed jobs</div></div><span class="tag t-now">Now</span></div>
     <div class="body"><ol><li>At <a href="https://sentry.io">sentry.io</a> › <b>Projects › Create Project</b>, platform <b>FastAPI</b>, name <b>workshop-vibes</b>. Or tell Claude it may make it through the Sentry connection.</li></ol></div>
   </section>
 
 
-  <section class="step" id="move">
-    <div class="head"><input type="checkbox" aria-label="Done: askdnd's move day"><div class="t"><b>6. Pick askdnd's move day</b><div>Step 7 · a weekday morning, at least two days from a game night · be around for about an hour</div></div><span class="tag t-later">Later</span></div>
-    <div class="body"><ol><li>When steps 1–6 are built, Claude asks you for a morning. askdnd moves as a copy with a way back: askdnd's own Workshop stays whole, and switching back is one setting.</li></ol></div>
-  </section>
 
   <h2>Already done</h2>
   <ul class="done-list">
+    <li><span class="tag t-done">Done</span> Picked askdnd's move day: Thursday morning, Dec 3 <span>Dec 2</span></li>
+    <li><span class="tag t-done">Not needed</span> A Claude token for scheduled jobs: they run as Claude Code scheduled tasks on your own Mac, signed in as you, so no token is made or stored <span>Dec 2</span></li>
     <li><span class="tag t-done">Done</span> The GitHub App, its six variables in Railway; its key, permissions and webhook checked <span>Dec 2</span></li>
     <li><span class="tag t-done">Done</span> workshop-vibes.com live through Cloudflare (after a Railway support thread); sign-in works there <span>Dec 2</span></li>
     <li><span class="tag t-done">Done</span> Bought workshop-vibes.com (at GoDaddy) <span>Dec 2</span></li>
