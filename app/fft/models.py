@@ -429,6 +429,7 @@ class FftQuestion(_Stamped, Base):
     draft_text: Mapped[str] = mapped_column(Text, server_default="")  # (no Python default, here or below: a row the carry-over migration writes never names them)
     draft_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     draft_picks: Mapped[list] = mapped_column(JSONB, server_default="[]")  # (picks on its mockup, as a draft)
+    draft_notes: Mapped[str] = mapped_column(Text, server_default="")  # (his notes with those picks, apart from the foot's words: the review of #613)
     picked_version: Mapped[int | None] = mapped_column(Integer, nullable=True)  # (the mockup's version its picks were made on: piece 3)
 
 

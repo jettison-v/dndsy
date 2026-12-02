@@ -227,3 +227,47 @@ def test_a_tap_inside_a_pop_up_that_a_redraw_replaced_keeps_it_open(people, serv
       document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', clientX: x, clientY: y })); }""")
     assert not page.evaluate("document.getElementById('test-pop').open")  # (a tap outside still closes it)
     assert player.errors == []
+
+
+def test_a_tab_switched_in_place_starts_at_its_top_with_its_title(people, server, browser_db):
+    """The review of #613: a tab switched in place kept the last tab's scroll and title; it's a new page to read, so it
+    starts at its top with its own title (a redraw of the same tab keeps where you were)."""
+    admin = people("admin")
+    page = admin.open("/manage/work")
+    page.evaluate("document.body.style.paddingBottom = '3000px'; window.scrollTo(0, 900); document.title = 'Stale title'")
+    page.evaluate("document.querySelector('nav.tabbar [data-tab=\"checks\"]').click()")  # (pressed where it is: no scroll first)
+    page.locator('nav.tabbar [data-tab="checks"][aria-current="page"]').wait_for()
+    page.wait_for_function("document.title !== 'Stale title'")
+    assert page.evaluate("window.scrollY") == 0 and page.title()
+    assert not admin.errors, admin.errors
+
+
+def test_back_from_a_fragment_on_an_address_the_list_let_go_of_redraws_nothing(people, server, browser_db):
+    """The review of #613: the list engine lets go of ?pa= in the address (replaceState), so Back from a #fragment
+    followed on the page looked like another tab and redrew it."""
+    admin = people("admin")
+    page = admin.open("/manage/feedback?tab=open&pa=battle")
+    page.wait_for_function("!location.search.includes('pa=')")
+    page.evaluate("""() => { window.__asked = []; const f = window.fetch;
+      window.fetch = (u, ...a) => { window.__asked.push(String(u)); return f(u, ...a); }; }""")
+    page.evaluate("location.hash = 'nowhere'")
+    page.evaluate("new Promise(r => { addEventListener('popstate', () => setTimeout(r, 0), { once: true }); history.back(); })")
+    assert not [u for u in page.evaluate("window.__asked") if "/manage/feedback" in u]
+    assert not admin.errors, admin.errors
+
+
+def test_a_window_drawn_from_its_template_survives_a_redraw(people, server, browser_db):
+    """The review of #613: a window opened from the page's own <template> kept "#w-…" as its address, so a redraw (Back
+    after switching tabs in place) fetched that address, the page itself, into the window."""
+    admin = people("admin")
+    page = admin.open("/manage/work")
+    page.evaluate("window.__swaps = 0; document.addEventListener('askdnd:swapped', () => window.__swaps++)")
+    page.locator('nav.tabbar [data-tab="checks"]').click()
+    page.wait_for_function("window.__swaps > 0")  # (the tab drawn in place)
+    page.locator("[data-mode-menu] > summary").click()
+    page.locator('[data-mode-pick="frozen"]').click()
+    page.locator('#fft-pause-why input[name="why"]').wait_for()
+    page.evaluate("history.back()")
+    page.wait_for_function("window.__swaps > 1")  # (the board drawn again, and the open windows with it)
+    assert page.locator('#fft-pause-why input[name="why"]').count() == 1 and page.locator(".peek main, .peek nav.tabbar").count() == 0
+    assert not admin.errors, admin.errors

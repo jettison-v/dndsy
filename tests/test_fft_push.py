@@ -268,9 +268,37 @@ def test_his_own_drafts_and_answers_never_push_a_roadmap_row(db):
     saved or a count that moved (the review of #613: the row's line holds his counts)."""
     from app.fft import push
 
-    row = {"key": "r7", "kind": "scope", "item": 7, "version": 3, "step": None, "newest": 12, "sub": "2 decisions · OK scope v3"}
-    same = row | {"kind": "scope", "sub": "1 decision · OK scope v3 · 2 drafts unsent"}
+    row = {"key": "r7", "kind": "scope", "item": 7, "version": 3, "step": None, "his_steps": 0, "asked": 12, "sub": "2 decisions · OK scope v3"}
+    same = row | {"kind": "scope", "sub": "1 decision · OK scope v3 · 2 drafts unsent", "step": 41}
     assert push.sig(row) == push.sig(same) == push.sig(row | {"kind": "roadmap"})
     assert push.sig(row) != push.sig(row | {"version": 4})
-    assert push.sig(row) != push.sig(row | {"newest": 13})
-    assert push.sig(row) != push.sig(row | {"step": 40})
+    assert push.sig(row) != push.sig(row | {"asked": 13})
+    assert push.sig(row) != push.sig(row | {"his_steps": 40})
+
+
+def test_answering_the_newest_decision_agreeing_or_ticking_his_step_never_pushes(db, pushed):
+    """The review of #613: the row's signature came from the highest open decision and a version set only while the scope
+    waited, so his own answer to the newest decision, or his Scope looks right, changed it and pushed his phone. Only
+    what Claude adds is news: a decision asked, a scope version written, a step of his added."""
+    item = rules.new_item(db, "claude", "A thing to decide", section="now")
+    rules.write_scope(db, "claude", item, what="Version one", inside=["a"])
+    older = rules.ask(db, "claude", about="item", about_id=item.id, text="First thing?", item_id=item.id)
+    newer = rules.ask(db, "claude", about="item", about_id=item.id, text="Second thing?", item_id=item.id)
+    first = rules.add_step(db, "claude", item, "Look at the mockup", whose="brett")
+    rules.add_step(db, "claude", item, "Then the next one", whose="brett")
+    db.flush()
+    push.subscribe(db, _me(db), SUB)
+    assert push.check(db) == "first"
+    rules.answer(db, "user:1", newer, choice=None, text="This way", user_id=None)  # (his answer to the newest)
+    db.flush()
+    assert push.check(db) == "nothing"
+    rules.agree_scope(db, "user:1", item, user_id=None)  # (his OK)
+    db.flush()
+    assert push.check(db) == "nothing"
+    rules.tick_step(db, "user:1", first)  # (his step done: the next one of his shows)
+    db.flush()
+    assert push.check(db) == "nothing" and not pushed
+    rules.answer(db, "user:1", older, choice=None, text="That way", user_id=None)
+    rules.ask(db, "claude", about="item", about_id=item.id, text="Third thing?", item_id=item.id)  # (Claude asks again)
+    db.flush()
+    assert push.check(db) == "sent" and len(pushed) == 1

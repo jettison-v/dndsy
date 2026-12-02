@@ -339,7 +339,12 @@ def for_you(db: Session, device: str) -> list[dict]:
                                                 "sub": " · ".join(x for x in owes if x) if (ds or waits or n) else (it.next_step or "Its next step is yours"),
                                                 "unsent": n, "decisions": len(ds), "from": it.section.capitalize(),
                                                 "step": mine.id if mine else None, "step_text": mine.text if mine else "", "item": it.id,
-                                                "version": sc.version if waits else None, "newest": max((d.id for d in ds), default=0)})  # (his step's Done whatever else waits: the review of #613)
+                                                # (what's new to his phone is only what Claude adds: the newest decision ever asked, the
+                                                # newest scope version written, the newest step of his; never what his answer or OK
+                                                # changes: the review of #613)
+                                                "asked": db.scalar(select(func.max(FftQuestion.id)).where(FftQuestion.item_id == it.id)) or 0,
+                                                "version": sc.version if sc else 0,
+                                                "his_steps": db.scalar(select(func.max(FftStep.id)).where(FftStep.item_id == it.id, FftStep.whose == "brett")) or 0})
     return sorted((groups[k] for k in order), key=lambda g: SECTION_ORDER[g["section"]])  # (in the page's order: ↑ ↓ follow it)
 
 
@@ -1173,7 +1178,7 @@ def picks_read(request: Request, doc: str = "", db: Session = Depends(get_db)):
         return denied
     asked = _doc_question(db, doc, open_only=True)
     if asked is not None and asked.draft_at is not None and asked.draft_picks:  # (a draft in his review: shown as he left them; piece 2)
-        return {"open": True, "picks": asked.draft_picks, "notes": asked.draft_text or "", "at": asked.draft_at.isoformat(), "draft": True}
+        return {"open": True, "picks": asked.draft_picks, "notes": asked.draft_notes or "", "at": asked.draft_at.isoformat(), "draft": True}
     done = db.scalar(select(FftQuestion).where(FftQuestion.doc_path == doc, func.jsonb_array_length(FftQuestion.picks) > 0).order_by(FftQuestion.answered_at.desc()))
     return {"open": asked is not None, "picks": done.picks if done else [], "notes": rules.answer_notes(done.answer_text) if done else "",  # (his notes alone: never the picks line or the comments)
             "at": done.answered_at.isoformat() if done and done.answered_at else ""}

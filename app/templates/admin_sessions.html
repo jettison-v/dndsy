@@ -18,7 +18,7 @@
       {% else %}<a class="btn" href="{{ cbase }}/manage/sessions/new" data-item="add-session">+ Add session</a>{% endif %}
       {% if review_next or (missing and not running) %}{% call more_menu("More for sessions") %}
         <a href="{{ cbase }}/manage/sessions/new" data-item="add-session">+ Add session</a>
-        {% if missing | length > 1 and not running %}<form method="post" action="{{ cbase }}/manage/sessions/draft" class="inline" data-confirm="Draft all {{ missing | length }} now? About ${{ '%.2f' | format(per * (missing | length)) }} in all, and later drafts won't know what you accept in earlier ones.">
+        {% if missing | length > 1 and not running %}<form method="post" action="{{ cbase }}/manage/sessions/draft" class="inline" data-confirm="Draft all {{ missing | length }} now?" data-confirm-words="About ${{ '%.2f' | format(per * (missing | length)) }} in all, and later drafts won't know what you accept in earlier ones.">
           {% for id in missing %}<input type="hidden" name="session_ids" value="{{ id }}">{% endfor %}
           <button type="submit" data-busy="Starting drafts…" data-item="draft-all">Draft all {{ missing | length }} (about ${{ '%.2f' | format(per * (missing | length)) }})</button></form>{% endif %}
       {% endcall %}{% endif %}

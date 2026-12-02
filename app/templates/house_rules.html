@@ -15,7 +15,7 @@
       {% for x in rules %}{% set r = x.r %}
       <tr data-rule-id="{{ r.id }}"><td class="dt-title"><b>{{ x.name }}</b><span class="dt-why">{{ x.text }}</span></td>
         <td class="dt-wrap note">{% if r.reason %}{{ r.reason }} · {% endif %}{{ r.set_by }}, {{ r.updated_at | ago }}</td>
-        <td class="end"><form method="post" action="{{ cbase }}/manage/house-rules/{{ r.id }}/delete" class="inline" data-confirm="Remove this house rule? History can bring it back."><button class="btn link danger small" type="submit">Remove</button></form></td></tr>
+        <td class="end"><form method="post" action="{{ cbase }}/manage/house-rules/{{ r.id }}/delete" class="inline" data-confirm="Remove this house rule?" data-confirm-words="History can bring it back."><button class="btn link danger small" type="submit">Remove</button></form></td></tr>
       {% endfor %}
   {% endcall %}
 

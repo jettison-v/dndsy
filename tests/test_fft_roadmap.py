@@ -687,6 +687,65 @@ def test_picks_on_a_decisions_mockup_wait_in_an_open_review(db, admin):
     assert db.scalar(select(FftDocComment).where(FftDocComment.doc == doc)).question_id == d.id
 
 
+def test_picks_notes_and_the_foots_words_are_drafted_apart(db, admin):
+    """The review of #613: the picks' notes on a decision's mockup and the decision foot's Something else… words shared one
+    field, so saving the picks again with no notes kept the old ones, answering at the foot overwrote them, and the foot
+    showed the notes as a picked Something else…. Each is what its own channel last sent; both go with the review."""
+    from app.fft.models import FftQuestion
+
+    doc = "docs/mockups/roadmap-item-page-2/index.html"
+    it = _scoped(db)
+    d = rules.ask(db, "claude", about="item", about_id=it.id, text="Which layout?", doc_path=doc, choices=[{"label": "A"}, {"label": "B"}])
+    db.commit()
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "comment", "on": "in:0", "words": "Fine.", "mode": "review"})
+    picks = [{"name": "layout", "value": "a", "label": "1 A"}]
+    assert admin.post("/manage/testing/picks", json={"doc": doc, "picks": picks, "notes": "Mostly."}).json()["draft"]
+    foot = admin.get(f"/manage/roadmap/{it.id}").text.split(f'data-decision-form="{d.id}"', 1)[1].split("</form>", 1)[0]
+    assert "data-drafted" in foot and "Mostly." not in foot  # (a picks draft, its notes not the foot's words)
+    assert 'data-in-words' in foot and not re.search(r'value="words"[^>]*checked', foot)  # (nor a picked Something else…)
+    admin.post("/manage/testing/picks", json={"doc": doc, "picks": picks, "notes": ""})
+    assert admin.get(f"/manage/testing/picks?doc={doc}").json()["notes"] == ""  # (cleared: what was just sent)
+    admin.post("/manage/testing/picks", json={"doc": doc, "picks": picks, "notes": "Mostly, again."})
+    admin.post(f"/manage/testing/questions/{d.id}", data={"choice": "words", "text": "Or both.", "mode": "review", "back": f"/manage/roadmap/{it.id}"})
+    db.expire_all()
+    q = db.get(FftQuestion, d.id)
+    assert q.draft_notes == "Mostly, again." and q.draft_text == "Or both."  # (the foot's answer kept the picks' notes)
+    assert admin.get(f"/manage/testing/picks?doc={doc}").json()["notes"] == "Mostly, again."
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "review_send"})
+    db.expire_all()
+    q = db.get(FftQuestion, d.id)
+    assert "Mostly, again." in q.answer_text and "Or both." in q.answer_text and q.picks[0]["value"] == "a"
+
+
+def test_a_reply_on_an_older_versions_thread_isnt_a_comment_on_the_newest(db):
+    """The review of #613: a reply took its line from its thread's first comment but its version from the latest scope, so
+    replying on a v1 thread counted as commenting on v2, and Needs changes stopped asking for words."""
+    it = _scoped(db)
+    first = rules.comment_on_scope(db, "user:1", it, "One list, please.", on_line="in:0", draft=False)
+    rules.write_scope(db, "claude", it, what="Roadmap items inside askdnd, v2.", inside=["Items", "Steps"])
+    db.flush()
+    r = rules.reply(db, "user:1", it, first, "And keep it short.", draft=False)
+    assert r.on_version == first.on_version == 1 and r.on_line == "in:0"
+    assert not rules.commented_on(db, it, rules.latest_scope(db, it))
+
+
+def test_a_draft_answer_already_sent_isnt_deleted(db, admin):
+    """The review of #613: Delete draft pressed on a page left open after the answer was sent is refused."""
+    from app.fft.models import FftQuestion
+
+    it = _scoped(db)
+    d = rules.ask(db, "claude", about="item", about_id=it.id, text="Which way?", choices=[{"label": "A"}, {"label": "B"}])
+    db.commit()
+    admin.post(f"/manage/testing/questions/{d.id}", data={"choice": "0", "mode": "review", "back": f"/manage/roadmap/{it.id}"})
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "review_send"})
+    admin.post(f"/manage/roadmap/{it.id}", data={"do": "undraft", "question": d.id})
+    db.expire_all()
+    q = db.get(FftQuestion, d.id)
+    assert q.answered_at is not None and q.answer_choice == 0
+    with pytest.raises(rules.RuleError):
+        rules.clear_draft_answer(db, q)
+
+
 def test_a_review_from_a_page_left_open_sends_at_once_once_nothing_waits(db, admin, api):
     """Piece 2 (the review of #613): Start a review pressed on a page from before Brett said Scope looks right elsewhere
     opens no review: with nothing waiting on him, it reaches Claude at once, and the sent review says so in History."""
@@ -862,3 +921,22 @@ def test_a_timeline_answer_quotes_the_answer_and_an_addition_is_its_writers(db, 
     assert re.search(r'class="otl-said">([^<]*)', answered).group(1).startswith("Sections, in v2.")
     added = tl[tl.index('data-event="item_addition"'):]
     assert 'otl-mark you' in added[:400]
+
+
+def test_a_pages_own_name_is_left_out_of_its_timeline_never_cut_from_words(db):
+    """The review of #613 (CLAUDE.md, nothing decides by display text): an issue's, a plan's and a Roadmap item's timeline
+    left out their own name by cutting "Issue 275:" off the words; event_words is told whose page it is instead."""
+    from datetime import UTC, datetime
+
+    from app.fft import views
+    from app.fft.models import FftEvent
+
+    at = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    moved = FftEvent(actor="claude", kind="issue_state", thing="issue", thing_id=275, data={"from": "new", "to": "closed"}, at=at)
+    item = FftEvent(actor="claude", kind="item_new", thing="item", thing_id=9, data={}, at=at.replace(hour=13))
+    assert views.event_words(moved).startswith("Issue 275: ")
+    assert not views.event_words(moved, ("issue", 275)).startswith("Issue") and "→" in views.event_words(moved, ("issue", 275))
+    assert views.event_words(moved, ("issue", 276)).startswith("Issue 275: ")  # (another issue's line keeps its name)
+    assert views.event_words(item, ("item", 9)) == "Added to the Roadmap" and views.event_words(item).startswith("Roadmap item 9: ")
+    rows = views.timeline(db, [moved, item], own=("issue", 275))
+    assert {r["words"].split(" ")[0] for r in rows} >= {"Roadmap"} and not any(r["words"].startswith("Issue") for r in rows)

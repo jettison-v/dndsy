@@ -381,7 +381,7 @@ def test_the_red_button_follows_the_state_and_draft_all_says_its_cost(client, db
     db.flush()
     page = client.get("/c/main/manage/sessions").text
     assert 'data-item="draft-next"' in page and 'data-item="review-next"' not in page
-    assert 'data-item="draft-all"' in page and "Draft all 3 now? About $0.39 in all" in page  # (asked first, with its cost)
+    assert 'data-item="draft-all"' in page and 'data-confirm="Draft all 3 now?" data-confirm-words="About $0.39 in all' in page  # (asked first, with its cost)
     assert page.count("data-backlog") == 1 and "3 not drafted yet" in page
     first = db.scalar(select(GameSession).where(GameSession.number == 1))
     run = ExtractionRun(session_id=first.id, source="notes", status="done", cost_usd=0.2)
@@ -392,4 +392,4 @@ def test_the_red_button_follows_the_state_and_draft_all_says_its_cost(client, db
     db.expire_all()
     page = client.get("/c/main/manage/sessions").text
     assert f'href="/c/main/manage/sessions/{first.id}" data-item="review-next"' in page and 'data-item="draft-next"' not in page
-    assert "Draft all 2 now? About $0.40 in all" in page  # (the cost as drafts have cost so far)
+    assert 'data-confirm="Draft all 2 now?" data-confirm-words="About $0.40 in all' in page  # (the cost as drafts have cost so far)

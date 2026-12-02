@@ -23,7 +23,7 @@
         <td class="dt-title">{{ s.title or s.google_doc_id }}<span class="dt-why">Campaign notes · visible to the table</span></td>
         <td class="dt-wrap note" data-label="Synced">{% if st.latest %}Synced {{ s.last_synced_at | clock(date=True) }}<br>{{ "{:,}".format(st.words) }} words · {{ st.images }} images{% else %}Not synced yet{% endif %}</td>
         <td class="end"><span class="row tight">{% if st.latest %}<a class="btn small" href="{{ cbase }}/manage/sessions/doc/snapshots/{{ st.latest.id }}">View</a>{% endif %}
-          <form class="inline" method="post" action="{{ cbase }}/manage/sessions/doc/sources/{{ s.id }}/delete" data-confirm="Remove this doc? Its synced copies are deleted too."><button type="submit" class="btn link danger small">Remove</button></form></span></td>
+          <form class="inline" method="post" action="{{ cbase }}/manage/sessions/doc/sources/{{ s.id }}/delete" data-confirm="Remove this doc?" data-confirm-words="Its synced copies are deleted too."><button type="submit" class="btn link danger small">Remove</button></form></span></td>
       </tr>
       {% endfor %}
   {% endcall %}

@@ -14,6 +14,8 @@ Product Area with open work narrows the list, and the Features of the one presse
 
 Every change goes through app/fft/rules.py."""
 
+import json
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import func, or_, select
@@ -87,9 +89,40 @@ def pictures(db: Session, note: FftNote) -> list[FftPicture]:
 FOUND_BY = ("sentry", "speed", "live_test", "iphone", "review", "claude")  # (Who found it's chips beyond players and checks)
 
 
-def rows(db: Session, tab: str, chip: str = "", area: int = 0) -> list[dict]:
-    """The list: each row's id ("n" a note, "i" an issue, "d" an idea), title, pill and line under it."""
+CAP = 300  # (a tab's newest issues; a filter asked for, by the address or a window's ↑ ↓, reaches past it: the review of #613)
+
+
+def selection(raw: str | dict | None) -> dict[str, list[str]]:
+    """A list's filters as the list engine keeps them ({group: [values]}: OR within a group, AND across), from the address
+    or a window's `sel` (JSON); anything else is no filter."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw) if raw else {}
+        except ValueError:
+            return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {g: [str(v) for v in vs] for g, vs in raw.items() if isinstance(g, str) and isinstance(vs, list) and vs}
+
+
+def passes(row: dict, sel: dict[str, list[str]]) -> bool:
+    """A row shows under these filters, as the list engine decides it (app.js "Lists": its data-f values)."""
+    f = row.get("f") or {}
+    for g, vs in sel.items():
+        have = f.get(g)
+        have = have if isinstance(have, list) else [have] if have else []
+        if not set(have) & set(vs):
+            return False
+    return True
+
+
+def rows(db: Session, tab: str, chip: str = "", area: int = 0, sel: dict[str, list[str]] | None = None) -> list[dict]:
+    """The list: each row's id ("n" a note, "i" an issue, "d" an idea), title, pill and line under it. With `sel` (filters),
+    only the rows they show, every one of them, past the newest CAP."""
     out = []
+    sel = sel or {}
+    if not chip and len(sel.get("found") or []) == 1 and sel["found"][0] in ("players", "checks", *FOUND_BY):
+        chip = sel["found"][0]  # (who found it, narrowed in the query as its chip is)
     if tab == "approve":
         for n in db.scalars(select(FftNote).where(FftNote.state == "waiting").order_by(FftNote.id)):
             word, key = views.turn_pill("yours")
@@ -112,14 +145,21 @@ def rows(db: Session, tab: str, chip: str = "", area: int = 0) -> list[dict]:
         q = q.where(or_(FftIssue.origin_try_id.isnot(None), FftIssue.id.in_(select(FftTryIssue.issue_id))))
     if chip in FOUND_BY:  # (Who found it, by where it came from: R10's slice 5; its own source in the query, before the
         q = q.where(FftIssue.source.in_((chip, "")))  # limit; one made before sources were kept is worked out below)
+    if sel.get("kind"):  # (filters narrow the query first; `passes` below decides each row as the page does)
+        q = q.where(FftIssue.kind.in_(sel["kind"]))
+    if sel.get("pa"):
+        q = q.where(FftIssue.feature.in_([f.key for a in taxonomy.areas() if a.key in sel["pa"] for f in a.features] or [""]))
+    if sel.get("feature"):
+        q = q.where(FftIssue.feature.in_(sel["feature"]))
+    cap = None if sel else CAP
     kept = 0
     on_checks = set(db.scalars(select(FftTryIssue.issue_id))) if tab != "approve" else set()  # (Found on a check's chip, in place)
-    for i in db.scalars(q if chip in FOUND_BY else q.limit(300)):  # (Who found it: the 300 are counted after the guess for
-        notes = notes_of_issue(db, i)                               # issues made before sources were kept; the review of Nov 27)
-        if chip in FOUND_BY and rules.source_of(i, bool(notes)) != chip:
+    for i in db.scalars(q if chip in FOUND_BY or cap is None else q.limit(cap)):  # (Who found it: the 300 are counted after the
+        notes = notes_of_issue(db, i)                                           # guess for issues made before sources were kept;
+        if chip in FOUND_BY and rules.source_of(i, bool(notes)) != chip:        # the review of Nov 27)
             continue
         kept += 1
-        if kept > 300:
+        if cap is not None and kept > cap:
             break
         turn, name = views.issue_turn(db, i)
         word, key = views.turn_pill(turn, name)
@@ -138,6 +178,10 @@ def rows(db: Session, tab: str, chip: str = "", area: int = 0) -> list[dict]:
         out.append({"key": f"i{i.id}", "title": i.title, "word": word, "state": key, "sub": " · ".join(bits), "kind": i.kind,
                     "pa": f.area if f else "", "feature": f.key if f else "",
                     "f": {"kind": i.kind, "found": found, "pa": f.area if f else "", "feature": f.key if f else ""}})  # (its filter values: the chips filter in place)
+        if sel and not passes(out[-1], sel):
+            out.pop()
+    if sel:  # (a filtered list holds issues only: a note's row has no filter values, so no filter shows it)
+        return out
     if tab == "open" and not chip and not area:  # (a question sent for Claude to answer, waiting: Claude's; issue 27)
         for n in db.scalars(select(FftNote).where(FftNote.state == "filed", FftNote.filed_as == "question").order_by(FftNote.id)):
             word, key = views.turn_pill("claude")
@@ -214,7 +258,7 @@ def issue_view(db: Session, issue: FftIssue, viewer_id: int | None) -> dict:
             "area": db.get(FftArea, issue.area_id) if issue.area_id else None, "feature": taxonomy.feature(issue.feature),
             "pa": taxonomy.area(taxonomy.feature(issue.feature).area) if taxonomy.feature(issue.feature) else None, "notes": [note_view(db, n, viewer_id) for n in notes],
             "senders": senders(notes), "lines": list(db.scalars(select(FftLine).where(FftLine.issue_id == issue.id).order_by(FftLine.id))),
-            "may_merge": rules.may_merge(db, issue), "events": events, "timeline": views.timeline(db, events, own=f"Issue {issue.id}"), "listening": views.listening(db),
+            "may_merge": rules.may_merge(db, issue), "events": events, "timeline": views.timeline(db, events, own=("issue", issue.id)), "listening": views.listening(db),
             "checks": views.issue_checks(db, issue), "found": found_on_checks(db, issue), **new_since(db, issue, viewer_id, asked)}
 
 
@@ -273,13 +317,6 @@ def page(request: Request, tab: str = "", open: str = "", chip: str = "", area: 
         pa, area, from_address = keyed.key, 0, from_address + " area"
     # Every row, its filter values on it: the chips filter in place, the list engine's (Workshop's design system, Brett's
     # pick 6A, Dec 1); a link's ?chip=, ?pa=, ?feature= start it filtered (data-ls-force), as one from Product areas does
-    listed = rows(db, tab, "", area)
-    grouped = by_area(listed, "", "") if tab in ("open", "ready", "closed") else None
-    if grouped:
-        listed = grouped["rows"]
-    finished = []
-    if tab in ("open", "ready"):  # (closed issues and declined notes: the same table's finished rows, behind Show finished;
-        finished = by_area(rows(db, "closed", "", area), "", "")["rows"]  # issue 174, Brett's pick F1 A: they were the Closed tab)
     force: dict[str, list[str]] = {}
     if chip:
         force["kind" if chip in rules.ISSUE_KINDS else "found"] = [chip]
@@ -288,10 +325,20 @@ def page(request: Request, tab: str = "", open: str = "", chip: str = "", area: 
         force["pa"] = [picked.key]
         if any(f.key == feature for f in picked.features):
             force["feature"] = [feature]
+    # (the newest CAP, and every row the address's filter shows, however old: filtering in place mustn't miss one; the
+    # review of #613)
+    listed = with_filtered(rows(db, tab, "", area), rows(db, tab, "", area, sel=force) if force and tab in ("open", "ready", "closed") else [])
+    grouped = by_area(listed, "", "") if tab in ("open", "ready", "closed") else None
+    if grouped:
+        listed = grouped["rows"]
+    finished = []
+    if tab in ("open", "ready"):  # (closed issues and declined notes: the same table's finished rows, behind Show finished;
+        finished = by_area(with_filtered(rows(db, "closed", "", area), rows(db, "closed", "", area, sel=force) if force else []), "", "")["rows"]
+        # (issue 174, Brett's pick F1 A: they were the Closed tab)
     pick = open if open[:1] in ("n", "i", "d") and open[1:].isdigit() else ""  # (an old link to one item: it opens in the item window)
     return templates.TemplateResponse(request, "fft_feedback.html", {
         "finished": finished, "closed_from": from_key("closed", "", area, "", ""),
-        "tab": tab, "tabs": TABS, "counts": n, "rows": listed, "pick": pick, "area": area, "area_said": keyed.title if area and keyed is not None else "",
+        "tab": tab, "tabs": TABS, "counts": n, "rows": listed, "pick": pick, "pick_sel": json.dumps(force) if force else "", "area": area, "area_said": keyed.title if area and keyed is not None else "",
         "grouped": grouped, "filters": filter_groups(listed + finished) if grouped else [], "force": force, "from_address": from_address, "from_": from_key(tab, "", area, "", ""),
         "status": testing_page.status(db),  # (the bar every Our work page has: issue 109)
         "toast": request.session.pop("toast", None)})
@@ -316,8 +363,21 @@ def filter_groups(listed: list[dict]) -> list[dict]:
     return [g for g in groups if g["values"]]
 
 
-def listed_keys(db: Session, tab: str, chip: str = "", area: int = 0, pa: str = "", feature: str = "") -> list[str]:
-    """The rows of one view of Feedback, in their order: the item window's ↑ ↓ follow it."""
+def with_filtered(listed: list[dict], filtered: list[dict]) -> list[dict]:
+    """The capped rows and the filtered ones, each once: issues newest first, then the rows that are notes."""
+    if not filtered:
+        return listed
+    keys = {r["key"] for r in listed}
+    issues = [r for r in listed + [r for r in filtered if r["key"] not in keys] if r["key"][:1] == "i"]
+    return sorted(issues, key=lambda r: -int(r["key"][1:])) + [r for r in listed if r["key"][:1] != "i"]
+
+
+def listed_keys(db: Session, tab: str, chip: str = "", area: int = 0, pa: str = "", feature: str = "", sel: dict | None = None) -> list[str]:
+    """The rows of one view of Feedback, in their order: the item window's ↑ ↓ follow it, and the filters it was opened
+    under (`sel`, the list engine's), as the page shows them (the review of #613)."""
+    sel = selection(sel)
+    if sel and tab in ("open", "ready", "closed"):
+        return [r["key"] for r in by_area(rows(db, tab, chip, area, sel=sel), "", "")["rows"]]
     listed = rows(db, tab, chip, area)
     grouped = by_area(listed, pa, feature) if tab in ("open", "ready", "closed") else None
     return [r["key"] for r in (grouped["rows"] if grouped else listed)]

@@ -125,7 +125,7 @@
               {% if c.answered_by %}<p class="note byline">Answered by {{ c.answered_by }}</p>{% endif %}
               <div class="row">{% if c.standing_instruction %}<span class="tag">Used in every future draft</span>{% endif %}
                 <button type="button" class="btn link" data-show="{{ did }}-form" data-hide="{{ did }}-view">Edit</button>
-                <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/reopen" {{ hx | safe }}><input type="hidden" name="q" value="{{ c.before }}"><button type="submit" class="btn link danger" data-confirm="Remove this answer? The question opens again.">Remove answer</button></form></div>
+                <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/reopen" {{ hx | safe }}><input type="hidden" name="q" value="{{ c.before }}"><button type="submit" class="btn link danger" data-confirm="Remove this answer?" data-confirm-words="The question opens again.">Remove answer</button></form></div>
             </div>
             <form id="{{ did }}-form" class="stack" hidden hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/answer" {{ hx | safe }}>
               <input type="hidden" name="q" value="{{ c.before }}">
@@ -330,7 +330,7 @@
               {% call field("Kind", size="mid") %}<select name="kind">{% for k in event_kinds %}<option value="{{ k }}" {% if k == ev.kind.value %}selected{% endif %}>{{ k | capitalize }}</option>{% endfor %}</select>{% endcall %}
               {% call field("What happened") %}<textarea name="text" rows="2" required>{{ ev.text }}</textarea>{% endcall %}
               <div class="row"><button type="submit" class="btn primary">Save</button><button type="button" class="btn link" data-cancel="ev{{ ev.id }}-form" data-restore="ev{{ ev.id }}-view">Cancel</button>
-                <button type="button" class="btn link danger push" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/events/{{ ev.id }}/delete" {{ hx | safe }} data-confirm="Delete this key moment? It leaves this session's key moments.">Delete</button></div>
+                <button type="button" class="btn link danger push" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/events/{{ ev.id }}/delete" {{ hx | safe }} data-confirm="Delete this key moment?" data-confirm-words="It leaves this session's key moments.">Delete</button></div>
             </form>
           </li>
           {% endfor %}
@@ -438,7 +438,7 @@
       </div>
       <p class="source">{{ {"transcript": "From a transcript", "account": "From a written account"}.get(s.source, "From the campaign notes") }}{% if s.source != "transcript" and is_admin %} · <a href="{{ cbase }}/manage/sessions/doc">campaign doc</a>{% endif %}</p>
       {% if s.source == "transcript" %}<p class="note">{% if s.transcript_key %}askdnd keeps the cleaned transcript for drafting; no page shows it.{% if is_admin %}
-        <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/transcript/forget" {{ hx | safe }} data-confirm="Let this session's transcript go? Redrafting then needs it sent again from the Processor."><button type="submit" class="btn link danger">Let it go</button></form>{% endif %}
+        <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/transcript/forget" {{ hx | safe }} data-confirm="Let this session's transcript go?" data-confirm-words="Redrafting then needs it sent again from the Processor."><button type="submit" class="btn link danger">Let it go</button></form>{% endif %}
         {% else %}askdnd doesn't keep this session's transcript; send it again from the Processor to redraft.{% endif %}</p>{% endif %}
     </aside>
   </div>

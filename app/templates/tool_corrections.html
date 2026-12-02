@@ -14,7 +14,7 @@
   <td class="dt-title">{% if n.panel %}<button type="button" class="link-plain" data-panel-url="{{ n.panel }}" title="Open it on a character's sheet"><b>{{ n.name }}</b></button>{% else %}<b>{{ n.name }}</b>{% endif %}{% if n.what %} <span class="note">{{ n.what }}</span>{% endif %}
     <span class="dt-why">{{ says[o.id] }} · {{ o.updated_at | ago }}{% if o.id in unseen %} · no character has it now{% endif %}</span></td>
   <td class="dt-wrap">{% if built %}{% if o.reason %}<span class="note">{{ o.reason }}</span>{% endif %}{% else %}{{ inline_edit("why-" ~ o.id, o.reason, "/manage/tool-corrections/overrides/" ~ o.id ~ "/reason", "reason", "Why " ~ n.name ~ " was corrected", empty="No reason yet.", add_label="Add why", placeholder="What askdnd got wrong") }}{% endif %}</td>
-  <td class="end"><form method="post" action="/manage/tool-corrections/overrides/{{ o.id }}/delete" class="inline"{% if built %} data-confirm="Remove this correction? askdnd already chooses the same."{% endif %}><button class="btn link small{{ ' danger' if built }}" type="submit">{{ "Remove" if built else "Undo" }}</button></form></td>
+  <td class="end"><form method="post" action="/manage/tool-corrections/overrides/{{ o.id }}/delete" class="inline"{% if built %} data-confirm="Remove this correction?" data-confirm-words="askdnd already chooses the same."{% endif %}><button class="btn link small{{ ' danger' if built }}" type="submit">{{ "Remove" if built else "Undo" }}</button></form></td>
 </tr>
 {% endmacro %}
 <main class="page manage-page">

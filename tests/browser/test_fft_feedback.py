@@ -513,3 +513,23 @@ def test_a_link_to_a_product_area_starts_filtered_and_lets_the_address_go(people
     page.reload()
     page.locator(f'tr[data-row="i{hp}"]').wait_for()
     assert not page.locator(f'tr[data-row="i{dice}"]').is_visible()  # (remembered, as every list's filters)
+
+
+def test_the_window_walks_only_the_rows_the_filters_show(people, server, browser_db):
+    """The review of #613: the item window's ↑ ↓ walked the whole list, past rows a filter in place had hidden; a row
+    opened from a filtered list sends its filters (?sel=), so ↓ goes to the next row that shows."""
+    engine = create_engine(browser_db[0])
+    with engine.begin() as conn:
+        older = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Temp HP box is cramped', 'hp', 1) RETURNING id")).scalar()
+        between = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Prone icon is faint', 'cond', 1) RETURNING id")).scalar()
+        newest = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Max HP wraps', 'hp', 1) RETURNING id")).scalar()
+    engine.dispose()
+    admin = people("admin")
+    page = admin.open("/manage/feedback?tab=open&pa=battle&feature=hp")
+    page.locator(f'tr[data-row="i{newest}"]').wait_for()
+    assert not page.locator(f'tr[data-row="i{between}"]').is_visible()
+    page.locator(f'tr[data-row="i{newest}"]').click()
+    _item(page, f"i{newest}")
+    page.keyboard.press("ArrowDown")
+    _item(page, f"i{older}")  # (not the hidden row between them)
+    assert not admin.errors, admin.errors

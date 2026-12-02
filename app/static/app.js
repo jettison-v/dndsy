@@ -933,6 +933,12 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // (a Wild Shape form, the Spell Book). A side panel opened from inside a modal goes on the top
   // layer. Opening something from inside a panel remembers what was there, so "← Back" returns to it.
   function openPanel(url, opener, fallback, modal, back) {
+    // (a window drawn with the page ("#<its template>") whose template a new copy of the page took away: nothing to open,
+    // and one going back to it closes; the review of #613)
+    if (url && url[0] === '#' && !document.getElementById(url.slice(1)) && !(back && back.nodes && !back.stale)) {
+      if (back) closeLayer(back.layer);
+      return;
+    }
     const base = layers.base;
     const fromModal = !modal && opener && isOpen(base) && base.panel.classList.contains('modal') && base.panel.contains(opener);
     const fromTop = opener && isOpen(layers.top) && layers.top.panel.contains(opener);
@@ -1038,8 +1044,19 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if ((own && (own === t || t.contains(own))) || t.closest('summary')) return;
     e.preventDefault();
     if (t.dataset.modalUrl) openPanel(t.dataset.modalUrl, t, t.getAttribute('href'), ['large', 'full'].includes(t.dataset.modalSize) ? t.dataset.modalSize : true);
-    else openPanel(t.dataset.panelUrl, t, t.getAttribute('href'));
+    else openPanel(withFilters(t, t.dataset.panelUrl), t, t.getAttribute('href'));
   });
+  // A row opened from a list filtered in place (the list engine's chips) says its filters (?sel=, {group: [values]}), so
+  // its window's ↑ ↓ walk the rows that show, not the whole list (the review of #613). Searching pauses the filters.
+  function withFilters(row, url) {
+    const st = row.hasAttribute('data-ls-row') && row.closest('[data-list]') && row.closest('[data-list]')._ls;
+    if (!st || st.q || !url || url[0] === '#') return url;
+    const sel = Object.fromEntries(Object.entries(st.sel || {}).filter(([, v]) => v && v.length));
+    if (!Object.keys(sel).length) return url;
+    const u = new URL(url, location.href);
+    u.searchParams.set('sel', JSON.stringify(sel));
+    return u.pathname + u.search;
+  }
   document.addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('[data-roll], [data-use-url]')) return;
     const t = e.target.closest && e.target.closest('[data-panel-url][tabindex], [data-modal-url][tabindex]');
@@ -1442,7 +1459,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // (a panel as when it opened: panel:loaded). A button's own answer, such as a pin's or Wild Shape's, still swaps
   // just the box it changed.
   const PARTY = /^(\/c\/[^/]+)?\/(party|table)$/;  // (and askdnd's table: everyone on it)
-  let showWait = null, showing = false, again = false, againNow = false;
+  let showWait = null, showing = false, again = false, againNow = false, tabSwitched = false;
   function showsAny(ids) {  // ids: character ids as text, or '*' for any
     const page = document.querySelector('main[data-character]');
     const mine = document.querySelector('[data-cond-dots]');  // your character's button in the menu bar shows its conditions
@@ -1613,9 +1630,11 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (!now && (busyHere() || document.visibilityState !== 'visible')) return later();
     showing = true;
     const get = url => fetch(url, { headers: { 'HX-Request': 'true' } }).then(r => r.ok ? r.text() : Promise.reject(r.status));
-    const open = ['base', 'top'].map(n => layers[n]).filter(l => isOpen(l) && l.panel.dataset.url);
+    // (a window drawn from the page's own <template> ("#w-…") isn't fetched again: its address is no page; the review of #613)
+    const open = ['base', 'top'].map(n => layers[n]).filter(l => isOpen(l) && l.panel.dataset.url && l.panel.dataset.url[0] !== '#');
+    const urls = open.map(l => l.panel.dataset.url);
     const asked = location.pathname + location.search;
-    Promise.all([get(asked), ...open.map(l => get(l.panel.dataset.url))])
+    Promise.all([get(asked), ...urls.map(get)])
       .then(([page, ...panels]) => {
         showing = false;
         const queued = again, queuedNow = againNow;
@@ -1625,8 +1644,13 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         if (asked !== location.pathname + location.search) return showInPlace(queuedNow);
         if (!now && busyHere()) return queuedNow ? showInPlace(true) : later();
         const main = document.querySelector('main');
-        if (main && !typingIn(main)) swapMain(page);  // (askdnd:swapped measures Resources again)
-        open.forEach((l, i) => { if (isOpen(l) && l.panel.dataset.url && !typingIn(l.panel)) swapPanel(l, panels[i]); });
+        if (main && !typingIn(main)) {
+          const doc = new DOMParser().parseFromString(page, 'text/html');
+          swapMain(doc);  // (askdnd:swapped measures Resources again)
+          // (a tab switched in place is a new page to read: its title, from its top; a refresh keeps where you were)
+          if (tabSwitched) { tabSwitched = false; if (doc.title) document.title = doc.title; window.scrollTo(0, 0); }
+        }
+        open.forEach((l, i) => { if (isOpen(l) && l.panel.dataset.url === urls[i] && !typingIn(l.panel)) swapPanel(l, panels[i]); });
         if (queued) showInPlace(queuedNow);
       })
       .catch(() => { showing = false; });
@@ -1640,6 +1664,10 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // (?tab=…, so a link still opens it) but loads it as every new copy of a page comes, through showInPlace: no reload,
   // what's open around it stays. Back and Forward walk the tabs the same way. A press with a modifier opens a new tab.
   let tabAt = location.pathname + location.search;
+  // (an address rewritten in place, as the list engine lets go of ?chip=, is still the tab that's drawn, so Back from a
+  // #fragment followed on it redraws nothing: every replaceState keeps tabAt with it; the review of #613)
+  const replaceState = history.replaceState.bind(history);
+  history.replaceState = (...args) => { replaceState(...args); tabAt = location.pathname + location.search; };
   document.addEventListener('click', e => {
     const a = e.target.closest('[data-in-place] a[href]');
     if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
@@ -1651,11 +1679,12 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     bar.querySelectorAll('a[href]').forEach(x => { const on = x === a; x.classList.toggle('on', on); if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
     history.pushState({ inPlace: true }, '', to.pathname + to.search + to.hash);
     tabAt = to.pathname + to.search;
+    tabSwitched = true;
     showInPlace(true);
   });
   window.addEventListener('popstate', () => {
     const here = location.pathname + location.search;  // (a #fragment's own move changes no tab)
-    if (here !== tabAt && document.querySelector('main [data-in-place]')) { tabAt = here; showInPlace(true); }
+    if (here !== tabAt && document.querySelector('main [data-in-place]')) { tabAt = here; tabSwitched = true; showInPlace(true); }
   });
   // ---------------------------------------------------------------- live connection
   // (VTT 0.3, app/realtime.py) One WebSocket per page to its campaign's table. askdnd says what changed ("rolls", or
@@ -7239,23 +7268,27 @@ document.addEventListener('askdnd:mention', e => {
 //   data-reset-after on an htmx form  empties it once its request succeeded (once hx-on::after-request)
 //   data-ds-toast="…" (-kind, -undo)  the Design system page's sample corner cards
 (function () {
-  // Confirm first (Workshop's design system, phase 4, Brett's pick 10A, Dec 1): data-confirm="Its question? What happens."
-  // on a form (asked before it's sent) or a button (before its own click runs: the bridge's checks, a button of an htmx
-  // form) opens the one confirm window (_confirm_window.html, the one window in a <dialog>): the question its title, the
-  // rest its words, Go ahead named for the button pressed (or data-confirm-go). Go ahead sends the same press on, once;
-  // Cancel, ✕ or Escape leaves everything as it was. Never the browser's own box.
-  const box = document.getElementById('confirm-win');
+  // Confirm first (Workshop's design system, phase 4, Brett's pick 10A, Dec 1): data-confirm="Its question?" (with
+  // data-confirm-words="What happens.") on a form (asked before it's sent) or a button (before its own click runs: the
+  // bridge's checks, a button of an htmx form) opens the one confirm window (_confirm_window.html, the one window in a
+  // <dialog>): the question its title, the words under it, Go ahead named by data-confirm-go or else the button pressed,
+  // as it reads. Each is its own marker: nothing is cut out of the words (the review of #613). Go ahead sends the same
+  // press on, once; Cancel, ✕ or Escape leaves everything as it was. Never the browser's own box.
   let allowed = null;  // (the form or button whose next press Go ahead let through)
   // (Escape closes only the confirm window, never the window or side panel it was asked over)
-  if (box) box.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); });
-  const ask = (said, go, label, then) => {
-    if (!box) return;  // (every signed-in page has it; without it nothing goes ahead unasked)
-    const cut = said.search(/\?(\s|$)/), title = cut < 0 ? said : said.slice(0, cut + 1), rest = cut < 0 ? '' : said.slice(cut + 1).trim();
-    box.querySelector('[data-confirm-title]').textContent = title;
-    const words = box.querySelector('[data-confirm-words]');
+  const box0 = document.getElementById('confirm-win');
+  if (box0) box0.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); });
+  const ask = (el, go, label, then) => {
+    const box = document.getElementById('confirm-win');
+    if (!box) {  // (every signed-in page has it; without it nothing goes ahead unasked, and the corner card says so)
+      if (window.askdndToast) window.askdndToast({ text: "Couldn't ask first, so nothing was sent: reload the page and try again.", kind: 'warn' });
+      return;
+    }
+    box.querySelector('[data-confirm-title]').textContent = el.dataset.confirm;
+    const words = box.querySelector('[data-confirm-words]'), rest = el.dataset.confirmWords || '';
     words.textContent = rest; words.hidden = !rest;
     const yes = box.querySelector('[data-confirm-yes]');
-    yes.textContent = (go || label || 'Go ahead').replace(/…$/, '');
+    yes.textContent = go || label || 'Go ahead';
     const done = ok => { box.close(); if (ok) then(); };
     yes.onclick = () => done(true);
     box.querySelector('[data-confirm-no]').onclick = () => done(false);
@@ -7270,14 +7303,14 @@ document.addEventListener('askdnd:mention', e => {
     if (allowed === f) { allowed = null; return; }
     e.preventDefault(); e.stopImmediatePropagation();
     const by = e.submitter;
-    ask(f.dataset.confirm, (by && by.dataset.confirmGo) || f.dataset.confirmGo, by && wordsOf(by), () => { allowed = f; f.requestSubmit(by && by.form === f ? by : undefined); allowed = null; });  // (sent at once, or refused by its own checks: either way the next press asks again)
+    ask(f, (by && by.dataset.confirmGo) || f.dataset.confirmGo, by && wordsOf(by), () => { allowed = f; f.requestSubmit(by && by.form === f ? by : undefined); allowed = null; });  // (sent at once, or refused by its own checks: either way the next press asks again)
   }, true);
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('button[data-confirm]');
     if (!b || b.closest('form[data-confirm]')) return;
     if (allowed === b) { allowed = null; return; }
     e.preventDefault(); e.stopImmediatePropagation();
-    ask(b.dataset.confirm, b.dataset.confirmGo, wordsOf(b), () => { allowed = b; b.click(); allowed = null; });
+    ask(b, b.dataset.confirmGo, wordsOf(b), () => { allowed = b; b.click(); allowed = null; });
   }, true);
   document.body.addEventListener('htmx:afterRequest', e => {
     const f = e.detail.elt && e.detail.elt.closest && e.detail.elt.closest('form[data-reset-after]');

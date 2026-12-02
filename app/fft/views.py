@@ -332,10 +332,12 @@ def pull_worth_saying(ev) -> bool:
     return ev.kind in ("pull_new", "pull_live") or bool(d.get("to")) or bool(ch.get("updated")) or ch.get("tests") in ("passed", "failed")
 
 
-def event_words(ev) -> str:
+def event_words(ev, own: tuple[str, int] | None = None) -> str:
     """One line saying what happened: Claude's inbox and an issue's History. It never quotes what anyone wrote (T1),
-    only what changed."""
+    only what changed. `own` (thing, id): the page's own thing, whose name needn't open its lines there ("Issue 275: …"
+    says only "…"; the review of #613: never cut out of the words afterwards)."""
     d = ev.data or {}
+    bare = own is not None and (ev.thing, ev.thing_id) == tuple(own)
     if ev.thing == "pull":  # (a pull request's record, item 39: on a plan's History; never an inbox, rules.heard)
         n = d.get("number")
         if ev.kind == "pull_live":
@@ -415,7 +417,7 @@ def event_words(ev) -> str:
                 "item_review": f"Brett sent his review ({d.get('n')} draft{'s' if d.get('n') != 1 else ''})" + {"agree": ": scope looks right", "changes": ": needs changes"}.get(d.get("verdict") or "", ""),
                 "item_moved": f"Moved to {str(d.get('section', '')).replace('_', ' ').title()}", "item_next": "Its next step changed"}.get(ev.kind)
         if said:
-            return f"Roadmap item {ev.thing_id}: {said}"
+            return said if bare else f"Roadmap item {ev.thing_id}: {said}"
     if ev.kind == "issue_split":  # (Split…, issue 22)
         return f"Issue {ev.thing_id} split: issues {', '.join(str(x) for x in d.get('into') or [])} have its notes too"
     if ev.kind == "issue_split_from":
@@ -440,9 +442,10 @@ def event_words(ev) -> str:
         return f"Check {ev.thing_id} followed issue {d.get('issue')} into this plan"
     if "to" in d:
         words = ISSUE_WORD if ev.thing == "issue" else {}
-        return f"{ev.thing.title()} {ev.thing_id}: {words.get(d.get('from'), d.get('from'))} → {words.get(d.get('to'), d.get('to'))}"
+        moved = f"{words.get(d.get('from'), d.get('from'))} → {words.get(d.get('to'), d.get('to'))}"
+        return moved if bare else f"{ev.thing.title()} {ev.thing_id}: {moved}"
     what = ev.kind.removeprefix(ev.thing + "_").replace("_", " ")  # ("check_restored" on check 21: "Check 21: restored")
-    return f"{ev.thing.title()} {ev.thing_id}: {what}"
+    return what if bare else f"{ev.thing.title()} {ev.thing_id}: {what}"
 
 
 # ------------------------------------------------------------------ what Claude left half done
@@ -754,17 +757,14 @@ def timeline_details(db: Session, events) -> dict[int, dict]:
     return out
 
 
-def timeline(db: Session, events, kind_of=timeline_kind, words=None, own: str = "") -> list[dict]:
-    """Events as the one timeline's rows (`_fft_bits.html` `timeline`), newest first and folded. `own` ("Issue 275") is
-    the page's own name, which needn't open every line on its own page."""
-    import re
-
+def timeline(db: Session, events, kind_of=timeline_kind, words=None, own: tuple[str, int] | None = None) -> list[dict]:
+    """Events as the one timeline's rows (`_fft_bits.html` `timeline`), newest first and folded. `own` (("issue", 275)) is
+    the page's own thing, whose name needn't open every line on its own page (`event_words`)."""
     said: dict = {}
     events = list(events)
     more = timeline_details(db, events)
-    strip = re.compile(rf"^{re.escape(own)}:\s*") if own else None
     rows = [{"at": e.at, "mine": (e.actor or "").startswith("user:"), "who": who_of(db, e.actor or "", said),
-             "words": (lambda w: w[:1].upper() + w[1:])((lambda w: strip.sub("", w) if strip else w)(words(e) if words else event_words(e))), "kind": kind_of(e.kind), "day": timeline_day(e.at), "event": e.kind,
+             "words": (lambda w: w[:1].upper() + w[1:])(words(e) if words else event_words(e, own)), "kind": kind_of(e.kind), "day": timeline_day(e.at), "event": e.kind,
              **more.get(e.id, {})}
             for e in sorted(events, key=lambda e: (e.at, e.id), reverse=True)]
     return fold_timeline(rows)

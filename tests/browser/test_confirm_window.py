@@ -25,6 +25,11 @@ def test_remove_asks_in_the_confirm_window_first(people, server, browser_db):
     win = page.locator("#confirm-win[open]")
     win.wait_for()
     assert win.locator("[data-confirm-words]").is_visible()  # (what will happen, under its question)
+    # (each from its own marker, nothing cut out of words; Go ahead named for the button pressed)
+    assert page.evaluate("""cole => { const f = document.querySelector(`form[action$="/characters/${cole}/remove"]`),
+      w = document.getElementById('confirm-win'), t = s => w.querySelector(s).textContent.trim();
+      return t('[data-confirm-title]') === f.dataset.confirm && t('[data-confirm-words]') === f.dataset.confirmWords
+        && t('[data-confirm-yes]') === f.querySelector('button').textContent.trim(); }""", server["cole"])
     win.locator("[data-confirm-no]").click()
     page.locator("#confirm-win").wait_for(state="hidden")
     assert _at_table(browser_db[0], server["cole"]) == 1  # (Cancel: nothing happened)
@@ -32,4 +37,18 @@ def test_remove_asks_in_the_confirm_window_first(people, server, browser_db):
     win.wait_for()
     press(win.locator("[data-confirm-yes]"))
     assert _at_table(browser_db[0], server["cole"]) == 0  # (Go ahead: the same press, sent)
+    assert not dm.errors, dm.errors
+
+
+def test_with_no_confirm_window_nothing_is_sent_and_a_corner_card_says_so(people, server, browser_db):
+    """The review of #613: a page without the confirm window sent nothing and said nothing; now a corner card says it
+    couldn't ask first, and still nothing is sent."""
+    dm = people("dm")
+    page = dm.open("/c/main/manage/table")
+    page.evaluate("document.getElementById('confirm-win').remove()")
+    seat = page.locator("details.seat").filter(has=page.locator(f'form[action$="/characters/{server["cole"]}/remove"]'))
+    seat.locator("summary").first.click()
+    page.locator(f'form[action$="/characters/{server["cole"]}/remove"] button').click()
+    page.locator('#cards > .card[role="alert"]').wait_for()
+    assert _at_table(browser_db[0], server["cole"]) == 1  # (not sent)
     assert not dm.errors, dm.errors

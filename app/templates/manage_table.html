@@ -31,8 +31,8 @@
       <p class="note">The character must be set to Public on D&amp;D Beyond.</p></details>{% endif %}
   </div>{% endmacro %}
   {# Remove says what it will do before it does it (Brett, 2026-10-30), and never deletes #}
-  {% macro remove_character(c, who) %}{% set ask %}Remove {{ c.name }} from {{ campaign.name }}? It leaves the table and the fight. Its story, rolls and notes stay.{% if who %} {{ who }} stays at the table with no character.{% endif %}{% endset %}
-  <form method="post" action="{{ cbase }}/manage/table/characters/{{ c.id }}/remove" class="inline" data-confirm="{{ ask }}"><button class="btn link danger small" type="submit">Remove {{ c.name }}</button></form>{% endmacro %}
+  {% macro remove_character(c, who) %}{% set ask %}Remove {{ c.name }} from {{ campaign.name }}?{% endset %}{% set said %}It leaves the table and the fight. Its story, rolls and notes stay.{% if who %} {{ who }} stays at the table with no character.{% endif %}{% endset %}
+  <form method="post" action="{{ cbase }}/manage/table/characters/{{ c.id }}/remove" class="inline" data-confirm="{{ ask }}" data-confirm-words="{{ said }}"><button class="btn link danger small" type="submit">Remove {{ c.name }}</button></form>{% endmacro %}
   {# One row of the list: click it for everything about that seat #}
   {% macro seat(s, n) %}{% set p, c = s.person, s.character %}{% set snap = c.snapshot if c else none %}{% set pic = (snap.summary or {}).get("portrait") if snap else "" %}
   <details class="seat">
@@ -54,8 +54,8 @@
       {% if can_change %}
       <div class="seat-remove">
         {% if c %}{{ remove_character(c, p.name or p.email) }}{% endif %}
-        {% set ask %}Remove {{ p.name or p.email }} from {{ campaign.name }}? They stop seeing this campaign.{% if c %} {{ c.name }} stays at the table, with nobody playing it.{% endif %} Their account stays, and their other campaigns aren't touched.{% endset %}
-        <form method="post" action="{{ cbase }}/manage/table/people" class="inline" data-confirm="{{ ask }}"><input type="hidden" name="email" value="{{ p.email }}"><input type="hidden" name="role" value="none"><button class="btn link danger small" type="submit" data-confirm-go="Remove {{ p.name or p.email }}">Remove from the table</button></form>
+        {% set ask %}Remove {{ p.name or p.email }} from {{ campaign.name }}?{% endset %}{% set said %}They stop seeing this campaign.{% if c %} {{ c.name }} stays at the table, with nobody playing it.{% endif %} Their account stays, and their other campaigns aren't touched.{% endset %}
+        <form method="post" action="{{ cbase }}/manage/table/people" class="inline" data-confirm="{{ ask }}" data-confirm-words="{{ said }}"><input type="hidden" name="email" value="{{ p.email }}"><input type="hidden" name="role" value="none"><button class="btn link danger small" type="submit" data-confirm-go="Remove {{ p.name or p.email }}">Remove from the table</button></form>
       </div>
       {% endif %}
     </div>

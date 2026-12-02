@@ -36,7 +36,7 @@
             <button class="btn small" type="submit" name="verdict" value="changes" data-do="review-changes"{% if not commented %} data-require="words"{% endif %}>Needs changes</button>{% endif %}
             <button class="btn small{{ ' primary' if not (waits and latest) }}" type="submit" name="verdict" value="" data-do="review-send">Send{% if n %} {{ n }}{% endif %}</button></div>
         </form>
-        <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline" data-confirm="Discard your review? Its {{ n }} draft{{ 's' if n != 1 }} go, unsent."><input type="hidden" name="do" value="review_discard"><button class="btn link small" type="submit" data-do="review-discard">Discard</button></form>
+        <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline" data-confirm="Discard your review?" data-confirm-words="Its {{ n }} draft{{ 's' if n != 1 }} go, unsent."><input type="hidden" name="do" value="review_discard"><button class="btn link small" type="submit" data-do="review-discard">Discard</button></form>
     {% endcall %}{% endif %}
     <button class="btn title-action" type="button" data-modal-url="/manage/roadmap/{{ it.id }}/discuss" data-do="discuss">New chat about R{{ it.id }} ↗</button>{# (a fresh chat, said honestly: issue 309) #}
     {% call more_menu("More for " ~ it.title) %}

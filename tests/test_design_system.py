@@ -237,6 +237,20 @@ def test_backstage_confirms_in_the_confirm_window():
     assert 'id="confirm-win"' in (root / "templates" / "_confirm_window.html").read_text()
 
 
+def test_a_confirm_says_its_question_and_words_by_markers():
+    """The review of #613 (CLAUDE.md, nothing decides by display text): the confirm window's title is data-confirm, its
+    words data-confirm-words, its Go ahead data-confirm-go or the button as it reads; app.js cuts nothing out of words.
+    So a data-confirm holds only its question, and a confirming button whose label ends in … names its Go ahead."""
+    root = Path(__file__).parent.parent / "app"
+    asks = [(p.name, m.group(1)) for p in (root / "templates").rglob("*.html") for m in re.finditer(r'data-confirm="([^"]*)"', p.read_text())]
+    assert asks and not [(n, a) for n, a in asks if re.search(r"\?\s+\S", a)], "Put what happens in data-confirm-words"
+    buttons = [(p.name, b) for p in (root / "templates").rglob("*.html") for b in re.findall(r"<button[^>]*data-confirm=[^>]*>.*?</button>", p.read_text())]
+    assert not [(n, b) for n, b in buttons if re.search(r'…"? *(%}|<)', b.split(">", 1)[1]) and "data-confirm-go" not in b]
+    js = (root / "static" / "app.js").read_text()
+    confirm = js[js.index("Confirm first (Workshop"):js.index("const wordsOf")]
+    assert "search(" not in confirm and ".replace(" not in confirm  # (no words parsed)
+
+
 def test_backstage_says_nothing_matches_one_way():
     """Workshop's design system, phase 4: an empty list on Backstage is empty_state(), and what a search or a filter
     leaves is the one no_match(): no hand-made "Nothing matches." on a Backstage template."""

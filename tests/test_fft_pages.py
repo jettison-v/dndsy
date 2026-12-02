@@ -652,3 +652,28 @@ def test_a_shipped_item_marked_not_doing_takes_its_ideas_with_it(db):
     assert idea.state == "shipped"
     rules.ship_item(db, "claude", item, not_doing=True, result="Taken out again")
     assert idea.state == "declined" and idea.reason
+
+
+def test_a_filtered_address_reaches_past_the_newest_and_the_window_walks_what_shows(admin, db, monkeypatch):
+    """The review of #613: Feedback filters in place over the newest rows the server drew (CAP), so a link filtered to an
+    older issue's chip (?chip=, ?pa=, ?feature=) missed it; and the item window's ↑ ↓ walked the whole list, not the
+    rows the filters showed."""
+    from app.fft import feedback_page
+
+    monkeypatch.setattr(feedback_page, "CAP", 2)
+    old = rules.new_issue(db, "claude", "An old improvement", kind="improvement", feature="hp")
+    hp_fix = rules.new_issue(db, "claude", "A fix to hit points", feature="hp")
+    newer = [rules.new_issue(db, "claude", f"A newer fix {n}", feature="cast") for n in range(2)]
+    db.flush()
+    assert f'data-row="i{old.id}"' not in admin.get("/manage/feedback?tab=open").text  # (the newest CAP only)
+    page = admin.get("/manage/feedback?tab=open&chip=improvement").text
+    assert f'data-row="i{old.id}"' in page and menu.forced(page) == {"kind": ["improvement"]}
+    page = admin.get("/manage/feedback?tab=open&pa=battle&feature=hp").text
+    assert f'data-row="i{old.id}"' in page and f'data-row="i{hp_fix.id}"' in page and f'data-row="i{newer[0].id}"' in page
+    # (the window walks the filtered rows, sent by app.js as ?sel=)
+    sel = '{"feature": ["hp"]}'
+    assert feedback_page.listed_keys(db, "open", sel=feedback_page.selection(sel)) == [f"i{hp_fix.id}", f"i{old.id}"]
+    w = admin.get(f"/manage/item/i{hp_fix.id}", params={"from": "feedback:open::::", "sel": sel}).text
+    assert f"/manage/item/i{old.id}?" in w and f"/manage/item/i{newer[1].id}?" not in w and "sel=" in w
+    assert f"/manage/item/i{newer[0].id}?" in admin.get(f"/manage/item/i{newer[1].id}", params={"from": "feedback:open::::"}).text
+    assert feedback_page.selection("not json") == {} and feedback_page.selection('["x"]') == {}

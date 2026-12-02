@@ -1248,7 +1248,7 @@ def reply(db: Session, actor: str, item: FftItem, to: FftAddition, words: str, u
     if drafting and item.review_at is None:
         item.review_at = now()
     a = FftAddition(item_id=item.id, words=words.strip()[:8000], where="askdnd", user_id=user_id, on_line=root.on_line, line_text=root.line_text,
-                    on_version=sc.version if sc else root.on_version, held=bool(drafting), reply_to=root.id)
+                    on_version=root.on_version, held=bool(drafting), reply_to=root.id)  # (its thread's version, never a newer one: the review of #613)
     db.add(a)
     db.flush()
     if not drafting:
@@ -1264,7 +1264,8 @@ def thread_resolved(thread: list[FftAddition]) -> bool:
 
 def draft_answer(db: Session, q: FftQuestion, choice: int | None = None, text: str = "", picks: list | None = None) -> None:
     """His answer to a decision, kept as a draft in the item's review: a choice or words from its foot, or `picks` saved on
-    its mockup (with `text`, his notes there, if any), each keeping what the other drafted."""
+    its mockup (with `text`, his notes there), each keeping what the other drafted. Each channel's words are what it just
+    sent, empty included, and never show in the other (the review of #613: they shared one field)."""
     if q.item_id is None or q.answered_at is not None:
         raise RuleError("stale", "It's already answered, or a newer scope replaced it.")
     if picks is not None:
@@ -1272,8 +1273,7 @@ def draft_answer(db: Session, q: FftQuestion, choice: int | None = None, text: s
             raise RuleError("bad", "Pick something first.")
         q.draft_picks = picks
         q.picked_version = doc_version(db, q.doc_path) if q.doc_path else None  # (the version they were made on: piece 3)
-        if text.strip():
-            q.draft_text = text.strip()[:8000]
+        q.draft_notes = text.strip()[:8000]
     else:
         if choice is None and not text.strip():
             raise RuleError("bad", "Pick an answer, or say it in words.")
@@ -1304,8 +1304,11 @@ def edit_draft(db: Session, addition: FftAddition, words: str) -> None:
 
 
 def clear_draft_answer(db: Session, q: FftQuestion) -> None:
-    """A draft answer taken out of his review: the decision waits again."""
-    q.draft_choice, q.draft_text, q.draft_at, q.draft_picks, q.picked_version = None, "", None, [], None
+    """A draft answer taken out of his review: the decision waits again. Once it's answered there's no draft to take out
+    (a page left open: the review of #613)."""
+    if q.answered_at is not None:
+        raise RuleError("stale", "It's already answered: the answer stays as sent.")
+    q.draft_choice, q.draft_text, q.draft_at, q.draft_picks, q.draft_notes, q.picked_version = None, "", None, [], "", None
 
 
 def review_drafts(db: Session, item: FftItem) -> tuple[list[FftAddition], list[FftQuestion]]:
@@ -1319,16 +1322,18 @@ def _send_drafted_answers(db: Session, actor: str, item: FftItem, user_id: int |
     n = 0
     for d in decisions(db, item):
         if d.draft_at is not None:
-            text, held = d.draft_text or "", []
-            if d.draft_picks:  # (the picks line first, then his words, as sent at once)
-                text = picks_said(d.draft_picks) + (f"\n\n{text}" if text else "")
+            text, held = "", []
+            if d.draft_picks:  # (the picks line first, then his notes, as sent at once)
+                text = picks_said(d.draft_picks) + (f"\n\n{d.draft_notes}" if d.draft_notes else "")
                 if d.doc_path:  # (his comments pinned on its mockup go with its picks, as they do sent at once: issue 24)
                     held = held_comments(db, d.doc_path, user_id)
                     text += comments_said(held)
+            if d.draft_text:  # (then his words at the decision's foot)
+                text = f"{text}\n\n{d.draft_text}" if text else d.draft_text
             answer(db, actor, d, choice=d.draft_choice, text=text[:8000], user_id=user_id, picks=d.draft_picks or None)
             for c in held:
                 c.question_id, c.sent_at = d.id, now()
-            d.draft_choice, d.draft_text, d.draft_at, d.draft_picks = None, "", None, []
+            d.draft_choice, d.draft_text, d.draft_at, d.draft_picks, d.draft_notes = None, "", None, [], ""
             n += 1
     return n
 

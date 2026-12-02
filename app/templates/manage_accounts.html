@@ -30,7 +30,7 @@
         {% if p.user or p.email in can_view or (p.invited and not fixed) %}{% call more_menu("More for " ~ (p.shown or p.email)) %}
           {% if p.user %}<button type="button" data-modal-url="/manage/accounts/rename?email={{ p.email | urlencode }}" data-item="rename">Rename…</button>{% endif %}
           {% if p.email in can_view %}<form method="post" action="/view-as" class="inline"><input type="hidden" name="email" value="{{ p.email }}"><button type="submit" title="See askdnd as {{ p.name or p.email }} does, read-only">View as</button></form>{% endif %}
-          {% if p.invited and not fixed %}<form method="post" action="/manage/accounts/update" class="inline" data-confirm="Remove {{ p.name or p.email }}? They can't sign in; their campaign roles stay, for coming back."><input type="hidden" name="email" value="{{ p.email }}"><button type="submit" name="remove" value="1" class="danger">Remove</button></form>{% endif %}
+          {% if p.invited and not fixed %}<form method="post" action="/manage/accounts/update" class="inline" data-confirm="Remove {{ p.name or p.email }}?" data-confirm-words="They can't sign in; their campaign roles stay, for coming back."><input type="hidden" name="email" value="{{ p.email }}"><button type="submit" name="remove" value="1" class="danger">Remove</button></form>{% endif %}
         {% endcall %}{% endif %}</td>
     </tr>
     {% endmacro %}

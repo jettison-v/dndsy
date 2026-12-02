@@ -89,7 +89,7 @@
 {% from "_admin_bits.html" import facts %}
 {% set stage %}{% if col %}{{ state_word("column:" ~ col.col, attrs=' data-col-word="' ~ col.col ~ '"') }}{% if col.stuck %} {{ state_word("stuck", attrs=" data-stuck") }}{% endif %}{% else %}{{ state_word("plan:" ~ row.stage, attrs=' data-stage-word="' ~ row.stage ~ '"') }}{% endif %}{% endset %}
 {% set builds %}{% if item %}<a class="link-plain" href="/manage/roadmap/{{ item.id }}">{{ item.title }}</a>{% endif %}{% endset %}
-{{ facts([("Stage", stage), ("Kind", row.kind), ("Builds", builds), ("Plan", (at ~ " of " ~ of) if at else none),
+{{ facts([("Stage", stage), ("Kind", row.kind), ("Builds", builds), ("Plan", (at ~ " of " ~ of) if at else none, ' data-fact="plan"'),
           ("Lane", lane_said[row.lane] if row.lane else "No lane yet"), ("Fixed", (row.fixed ~ " of " ~ row.issues) if row.issues else none),
           ("Passed", (row.passed ~ " of " ~ row.checks) if row.checks else none), ("To try", (row.minutes ~ " min") if row.minutes else none),
           ("Waits on", row.waits)], "row", attrs=" data-facts") }}

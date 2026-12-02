@@ -660,14 +660,12 @@ def job_panel(request: Request, key: str, db: Session = Depends(get_db)):
     return templates.TemplateResponse(request, "_fft_job.html", {"j": j, "runs": runs})
 
 
-def _above(db: Session) -> list[int]:
-    """The plans above the line, in order (as the Queue lists them): a plan's page says where it is among them."""
-    out = []
-    for it in db.scalars(select(FftItem).order_by(FftItem.place, FftItem.id)):
-        for a in db.scalars(select(FftArea).where(FftArea.item_id == it.id, FftArea.archived.is_(False), FftArea.held.is_(False)).order_by(FftArea.place, FftArea.id)):
-            if rules.area_open_issues(db, a) or rules.area_turn(db, a) != "done":
-                out.append(a.id)
-    return out
+def _its_plans(db: Session, a: FftArea) -> list[int]:
+    """The plans of the item this plan builds, in their order: Plan N of M says where it is among them (the review of
+    #613: it counted all of Development's)."""
+    if a.item_id is None:
+        return []
+    return list(db.scalars(select(FftArea.id).where(FftArea.item_id == a.item_id, FftArea.archived.is_(False)).order_by(FftArea.place, FftArea.id)))
 
 
 def _plan_issues(db: Session, area_id: int) -> list[FftIssue]:
@@ -715,13 +713,13 @@ def plan(request: Request, area_id: int, tab: str = "overview", history: int = 0
               if e.thing != "pull" or views.pull_worth_saying(e)]
     questions = list(db.scalars(select(FftQuestion).where(FftQuestion.answered_at.is_(None), FftQuestion.about == "issue",
                                                           FftQuestion.about_id.in_([i.id for i in issues] or [0]))))
-    order = _above(db)
+    order = _its_plans(db, a)
     at = order.index(a.id) + 1 if a.id in order else 0
     db.commit()
     return templates.TemplateResponse(request, "fft_plan.html", {
         "a": a, "item": db.get(FftItem, a.item_id), "row": row, "col": on_board(board(db)).get(f"a{a.id}"), "tab": tab, "tabs": PLAN_TABS, "issues": shown_issues, "closed_issues": closed_issues,
         "open_n": sum(1 for i in issues if i.state != "closed"), "checks": now_, "before": before, "now_n": len(now_), "devices": devices, "device_name": DEVICE_NAME,
-        "events": events, "timeline": views.timeline(db, events, own=f"Area {a.id}"), "questions": questions,
+        "events": events, "timeline": views.timeline(db, events, own=("area", a.id)), "questions": questions,
         "issue_word": views.ISSUE_WORD, "closed_word": views.CLOSED_WORD, "lane_said": rules.LANE_SAID, "lanes": rules.LANES,
         "at": at, "of": len(order), "paths": {i.id: taxonomy.path(i.feature) for i in issues},
         "turns": {i.id: views.turn_pill(*views.issue_turn(db, i)) for i in issues if i.state != "closed"},

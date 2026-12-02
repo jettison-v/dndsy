@@ -46,7 +46,7 @@
   </tr>
   {% endmacro %}
   {% set fb_cols = [("No.", "num dt-w1"), ({"approve": "Note", "ideas": "Idea"}.get(tab, "Issue") ~ ", and where it stands", "")] + ([("Kind", "dt-w3")] if issues_on else []) + [("Whose", "dt-w3")] %}
-  {% set fb_attrs %} data-fft-list="{{ tab }}"{% if pick %} data-open-item="/manage/item/{{ pick }}?from={{ from_ | urlencode }}"{% endif %}{% endset %}
+  {% set fb_attrs %} data-fft-list="{{ tab }}"{% if pick %} data-open-item="/manage/item/{{ pick }}?from={{ from_ | urlencode }}{% if pick_sel %}&amp;sel={{ pick_sel | urlencode }}{% endif %}"{% endif %}{% endset %}
   {% call table_box("feedback", {"approve": "To approve", "open": "Open", "ready": "Ready to try", "closed": "Closed", "ideas": "Ideas"}[tab], rows | length, "", fb_cols,
                     {"approve": "Nothing waits for your approval.", "open": "Nothing open. Press \\ on any page to send a note.", "ready": "Nothing ready to try.", "closed": "Nothing closed yet.", "ideas": "No ideas yet."}[tab], attrs=fb_attrs, finished=finished | length, own_list=not issues_on) %}
     {% if g %}{% for grp in g.groups %}

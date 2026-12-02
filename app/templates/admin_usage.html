@@ -33,7 +33,7 @@
     <h2 class="plabel">Credit top-ups{{ count_pill(topups | length) }}</h2>
     <ul class="records">{% for t in topups %}
       <li class="record"><span class="record-main"><b>${{ "%.2f" | format(t.amount_usd) }}</b><span class="note">{{ t.added_on.strftime("%b %-d, %Y") }}{% if t.note %} · {{ t.note }}{% endif %}</span></span>
-        <form class="record-actions" method="post" action="/manage/usage/topups/{{ t.id }}/delete" data-confirm="Remove this top-up of ${{ '%.2f' | format(t.amount_usd) }}? Claude's balance left is estimated without it."><button type="submit" class="btn link danger small">Remove</button></form></li>
+        <form class="record-actions" method="post" action="/manage/usage/topups/{{ t.id }}/delete" data-confirm="Remove this top-up of ${{ '%.2f' | format(t.amount_usd) }}?" data-confirm-words="Claude's balance left is estimated without it."><button type="submit" class="btn link danger small">Remove</button></form></li>
     {% endfor %}</ul>
   </section>
   {% endif %}

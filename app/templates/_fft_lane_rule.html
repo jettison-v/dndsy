@@ -8,7 +8,7 @@
 {% from "_admin_bits.html" import rd_section %}
 {% from "_fft_bits.html" import timeline with context %}
 {% set w_foot %}<button class="btn primary" type="submit" data-do="lane-rule-save">{{ "Save" if r else "Add the rule" }}</button><button class="btn link peek-close" type="button">Cancel</button>
-  {%- if r %}<button class="btn link danger end" type="submit" name="do" value="remove" formnovalidate data-do="lane-rule-remove" data-confirm="Remove “{{ r.name }}”? Plans its files would raise aren't moved; History keeps the rule.">Remove</button>{% endif %}{% endset %}
+  {%- if r %}<button class="btn link danger end" type="submit" name="do" value="remove" formnovalidate data-do="lane-rule-remove" data-confirm="Remove “{{ r.name }}”?" data-confirm-words="Plans its files would raise aren't moved; History keeps the rule.">Remove</button>{% endif %}{% endset %}
 {% set w_head %} data-lane-rule="{{ r.key if r else 'new' }}"{% endset %}
 {% call window("Lane rule", r.name if r else "Add a rule", foot=w_foot, form='method="post" action="/manage/work/lane-rules"', attrs=w_head, size="small") %}
   <input type="hidden" name="key" value="{{ r.key if r else '' }}">
