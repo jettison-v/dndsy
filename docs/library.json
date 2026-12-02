@@ -2,8 +2,8 @@
  {
   "title": "Workshop Design System Inventory",
   "kind": "design",
-  "status": "Your picks",
-  "state": "waiting",
+  "status": "Picked: 15 as marked, 1B breadcrumb",
+  "state": "building",
   "date": "Dec 1",
   "what": "Roadmap item 14: every piece Backstage's pages use (42), how many ways each is drawn today (176 variants, from an audit of every Backstage template and app.css), which are one way already, which fold without a choice, and 16 picks, each drawn small.",
   "line": "Workshop's design system: every piece and 16 picks",
