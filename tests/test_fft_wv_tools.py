@@ -1,0 +1,244 @@
+"""Claude's side once askdnd's Workshop is in Workshop Vibes (Roadmap item 14, step 7): scripts/feedback.py becomes a
+shim to the plugin's `wv` (scripts/feedback_wv.py), and scripts/workshop_back.py takes Workshop Vibes' export back
+after a switch back. No internet: askdnd's answer and the tool are stand-ins."""
+
+import argparse
+import gzip
+import io
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from sqlalchemy import text
+
+from app.fft import rules
+from app.fft.models import FftEvent, FftIssue, FftItem, FftNote, FftScope
+from scripts import feedback_wv as shim
+from scripts import workshop_back
+
+# ------------------------------------------------------------------ where the Workshop lives, kept 5 minutes
+
+
+class Answer(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_home_is_asked_once_in_five_minutes_and_kept_when_askdnd_is_away(monkeypatch, tmp_path):
+    asked = []
+
+    def answer(req, timeout=0):
+        asked.append(req.full_url)
+        return Answer(json.dumps({"home": "wv", "wv_url": "https://wv.test", "product": "askdnd"}).encode())
+
+    monkeypatch.setattr(shim.urllib.request, "urlopen", answer)
+    got = shim.home("http://askdnd.test", "k" * 40, tmp_path, now=1000)
+    assert got["home"] == "wv" and got["wv_url"] == "https://wv.test" and asked == ["http://askdnd.test/api/fft/home"]
+    assert shim.home("http://askdnd.test", "k" * 40, tmp_path, now=1200)["home"] == "wv" and len(asked) == 1  # (kept)
+
+    def away(req, timeout=0):
+        raise shim.urllib.error.URLError("down")
+
+    monkeypatch.setattr(shim.urllib.request, "urlopen", away)
+    assert shim.home("http://askdnd.test", "k" * 40, tmp_path, now=2000)["home"] == "wv"  # (askdnd away: the last answer)
+    assert shim.home("http://other.test", "k" * 40, tmp_path / "x", now=2000) == {"home": "askdnd"}  # (nothing kept: as before)
+
+
+def test_an_askdnd_from_before_step_7_is_askdnd(monkeypatch, tmp_path):
+    def old(req, timeout=0):
+        raise shim.urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(shim.urllib.request, "urlopen", old)
+    assert shim.home("http://askdnd.test", "k" * 40, tmp_path, now=1)["home"] == "askdnd"
+
+
+# ------------------------------------------------------------------ the commands, renamed
+
+
+def _parser():
+    """feedback.py's own parser, taken from its main() by stopping it right where it parses."""
+    import unittest.mock as m
+
+    from scripts import feedback as fb
+
+    got = {}
+
+    def keep(self, args=None, namespace=None):
+        got["p"] = self
+        raise SystemExit(0)
+
+    with m.patch.object(argparse.ArgumentParser, "parse_args", keep), pytest.raises(SystemExit):
+        fb.main()
+    return got["p"]
+
+
+def _parse(*argv):
+    a = _parser().parse_args(list(argv))
+    if a.cmd == "item":  # (as main() does)
+        a.next = a.step if a.next == "next" else None
+    return a
+
+
+def wv_args(*argv, areas=None):
+    a = _parse(*argv)
+    return shim.argv(a, lambda ident: int(ident) if str(ident).isdigit() else (areas or {})[ident])
+
+
+@pytest.mark.parametrize(("given", "want"), [
+    (["inbox"], ["inbox", "--listener", "main"]),
+    (["inbox", "--peek", "--listener", "area-12"], ["inbox", "--peek", "--listener", "area-12", "--area", "12"]),
+    (["wait", "--listener", "main"], ["wait", "--listener", "main", "--hours", "8", "--every", "30"]),
+    (["issue", "7", "tell", "Fixed: it fits", "--to", "brett"], ["issue", "7", "tell", "Fixed: it fits", "--to", "owner"]),
+    (["issue", "new", "Rest wraps", "--feature", "resources"], ["issue", "new", "Rest wraps", "--feature", "resources", "--to", "senders"]),
+    (["sort", "5", "--title", "Short", "--feature", "hp", "--tell", "Go: …"], ["sort", "5", "--title", "Short", "--feature", "hp", "--tell", "Go: …", "--to", "senders"]),
+    (["item", "2", "next", "Pick a design", "--whose", "brett"], ["item", "2", "--next", "Pick a design", "--whose", "owner"]),
+    (["roadmap", "14", "step", "Try it", "--whose", "brett"], ["roadmap", "14", "step", "Try it", "--whose", "owner"]),
+    (["roadmap", "new", "Idea", "--words", "his words"], ["roadmap", "new", "Idea", "--said", "his words", "--section", "next"]),
+    (["roadmap", "14", "add", "his words"], ["roadmap", "14", "add", "his words"]),
+    (["mini", "--area", "battle", "Seat 2 rolled"], ["run", "done", "3", "Seat 2 rolled"]),
+    (["incident", "battle", "It broke"], ["incident", "3", "It broke"]),
+    (["check", "4", "preflight", "pass"], ["check", "4", "preflight", "pass"]),
+    (["check", "new", "Fits", "--step", "Open it.", "--expect", "One line.", "--as-character", "9", "--tried"],
+     ["check", "new", "Fits", "--step", "Open it.", "--expect", "One line.", "--tried", "--context", "character=9"]),
+    (["review", "7", "done", "--json", "{}"], ["review", "7", "done", "--result", "{}"]),
+    (["chat", "file", "12", "item", "14"], ["chat", "file", "12", "item", "14"]),
+    (["chat", "said"], ["chat", "said"]),
+    (["gaps", "--hook"], ["gaps", "--hook"]),
+    (["freeze", "--check"], ["freeze", "--check"]),
+    (["page", "send", "docs/mockups/x/index.html"], ["page", "send", "docs/mockups/x/index.html"]),
+    (["usage", "report", "--five", "20", "--week", "40"], ["usage", "report", "--five", "20", "--week", "40", "--listener", "main"]),
+])
+def test_each_command_runs_as_its_wv_command(given, want):
+    assert wv_args(*given, areas={"battle": 3}) == want
+
+
+def test_sync_and_live_say_there_is_nothing_to_do():
+    assert "Nothing in play" in wv_args("sync", "list")
+    assert "Nothing to do" in wv_args("live")
+
+
+def test_a_hook_never_fails_without_the_tool(monkeypatch, tmp_path):
+    monkeypatch.setattr(shim, "tool", lambda root: None)
+    assert shim.run(_parse("chat", "said"), {"home": "wv"}, tmp_path, None, None) == 0
+    with pytest.raises(SystemExit):
+        shim.run(_parse("inbox"), {"home": "wv"}, tmp_path, None, None)
+
+
+def test_the_tool_runs_with_askdnds_slug_and_brett_s_key(monkeypatch, tmp_path):
+    (tmp_path / ".env").write_text('WV_KEY="wv_claude"\n')
+    monkeypatch.delenv("WV_KEY", raising=False)
+    monkeypatch.delenv("WV_URL", raising=False)
+    ran = []
+
+    class Done:
+        returncode = 0
+
+    monkeypatch.setattr(shim, "tool", lambda root: "/bin/wv")
+    monkeypatch.setattr(shim.subprocess, "run", lambda args, env, check: ran.append((args, env)) or Done())
+    assert shim.run(_parse("next"), {"home": "wv", "wv_url": "https://wv.test", "product": "askdnd"}, tmp_path, None, None) == 0
+    args, env = ran[0]
+    assert args == ["/bin/wv", "next"] and env["WV_PRODUCT"] == "askdnd" and env["WV_KEY"] == "wv_claude" and env["WV_URL"] == "https://wv.test"
+
+
+def test_lane_picks_from_workshop_vibes_rules_and_asks_for_the_live_run(monkeypatch, tmp_path, capsys):
+    from app.fft import lanes
+
+    ran = []
+
+    class W:
+        def run(self, args):
+            ran.append(args)
+            return 0
+
+        def json(self, args):
+            assert args == ["lanes"]
+            return {"rules": [{"key": "bridge", "name": "The bridge", "lane": "look", "kind": "files", "match": ["extension/**"], "run": True}]}
+
+    shim.set_lane(W(), lanes, 12, ["extension/askdnd-bridge/vtt-page.js"], lambda f: "")
+    assert ran[0][:3] == ["lane", "12", "look"] and ran[1][:3] == ["run", "wanted", "12"]
+    assert "live run is owed" in capsys.readouterr().out
+
+
+def test_feedback_py_unchanged_while_home_is_askdnd(monkeypatch):
+    """With WORKSHOP unset askdnd answers askdnd, and feedback.py runs its own command, never the tool."""
+    from scripts import feedback as fb
+
+    monkeypatch.setattr(fb, "_home", lambda base: {"home": "askdnd"})
+    monkeypatch.setattr(shim, "run", lambda *a: pytest.fail("the shim ran"))
+    called = []
+    monkeypatch.setattr(fb, "features", lambda a: called.append("features"))
+    monkeypatch.setattr(fb, "next_", lambda a: called.append("next"))
+    monkeypatch.setattr(sys, "argv", ["feedback.py", "next"])
+    fb.main()
+    assert called == ["next"]
+
+
+def test_feedback_py_hands_over_once_home_is_workshop_vibes(monkeypatch):
+    from scripts import feedback as fb
+
+    monkeypatch.setattr(fb, "_home", lambda base: {"home": "wv", "wv_url": "https://wv.test"})
+    monkeypatch.setattr(shim, "run", lambda a, where, root, b, p: 7 if a.cmd == "next" else 0)
+    monkeypatch.setattr(sys, "argv", ["feedback.py", "next"])
+    with pytest.raises(SystemExit) as e:
+        fb.main()
+    assert e.value.code == 7
+
+
+# ------------------------------------------------------------------ switching back
+
+
+def _export(tmp_path, tables=None, events=None, settings=None, gz=False) -> Path:
+    data = {"format": workshop_back.FORMAT, "version": 1, "tables": tables or {}, "events": events or [], "settings": settings or {}}
+    raw = json.dumps(data).encode()
+    f = tmp_path / ("export.json.gz" if gz else "export.json")
+    f.write_bytes(gzip.compress(raw) if gz else raw)
+    return f
+
+
+def test_the_export_is_read_in_one_place_and_refuses_another_shape(tmp_path):
+    assert workshop_back.read_export(_export(tmp_path, gz=True))["events"] == []
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"format": "something else"}))
+    with pytest.raises(SystemExit):
+        workshop_back.read_export(bad)
+
+
+def test_switching_back_places_rows_by_number_and_children_by_parent_and_version(db, tmp_path):
+    item = FftItem(title="The move", section="now")
+    db.add(item)
+    db.flush()
+    held = rules.send_note(db, user_id=None, first_name="Cole", role="player", kind="problem", text="Before", url="/", page="")
+    held.context = {"wv_outbox": True, "wv_number": 900}
+    db.flush()
+    at = {"$dt": "2026-12-04T09:30:00+00:00"}
+    tables = {
+        "fft_items": [{"id": item.id, "title": "The move, renamed", "section": "now"}],
+        "fft_issues": [{"id": 5000, "title": "Born in Workshop Vibes", "state": "to_fix", "feature": "feedback", "created_at": at}],
+        "fft_scopes": [{"item_id": item.id, "version": 1, "what": "Copy it", "created_at": at}],
+        "fft_notes": [{"id": 900, "first_name": "Cole", "role": "player", "kind": "problem", "text": "Before", "state": "filed",
+                       "filed_as": "issue", "issue_id": 5000, "context": {"askdnd_note": held.id}},
+                      {"id": held.id, "first_name": "Ann", "role": "player", "kind": "idea", "text": "Born there", "state": "waiting"}],
+        "fft_lines": [{"issue_id": 5000, "note_id": None, "who": "claude", "to": "senders", "text": "On it", "approved": True, "created_at": at},
+                      {"issue_id": {"$ref": "fft_issues", "match": {"title": "Nowhere"}}, "who": "claude", "text": "x", "created_at": at}],
+        "fft_nonsense": [{"id": 1}],
+    }
+    events = [{"actor": "claude", "kind": "issue_new", "thing": "issue", "thing_id": 5000, "data": {}, "at": at}]
+    report = workshop_back.apply(db, workshop_back.read_export(_export(tmp_path, tables, events, {"fft_freeze": {"on": False}, "secret": 1})))
+    db.expire_all()  # (it writes rows directly: read them again)
+    assert db.get(FftItem, item.id).title == "The move, renamed"
+    assert db.get(FftIssue, 5000).title == "Born in Workshop Vibes"
+    assert db.get(FftNote, held.id).state == "filed" and db.get(FftNote, held.id).issue_id == 5000  # (matched by askdnd_note)
+    born = db.scalar(text("SELECT id FROM fft_notes WHERE text = 'Born there'"))
+    assert born not in (held.id, None)  # (its number was askdnd's outbox note's: a new id)
+    assert db.query(FftScope).filter_by(item_id=item.id, version=1).one().what == "Copy it"
+    assert db.query(FftEvent).filter_by(kind="issue_new", thing_id=5000).count() == 1
+    said = "\n".join(report.lines())
+    assert "fft_nonsense" in said and "Nowhere" in said and "setting secret" in said
+    again = workshop_back.apply(db, workshop_back.read_export(_export(tmp_path, {"fft_scopes": tables["fft_scopes"]})))
+    assert again.counts["fft_scopes"]["updated"] == 1  # (the same row again: updated, never twice)
+    nxt = rules.new_issue(db, "claude", "After", feature="feedback")
+    assert nxt.id > 5000  # (the sequence moved past what came back)
