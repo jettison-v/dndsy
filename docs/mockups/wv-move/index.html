@@ -60,7 +60,7 @@ form.decide .saved.ok { color: var(--green); }
 <div class="wrap">
   <div class="top"><h1>askdnd moves into Workshop Vibes</h1>
     <div class="switch" role="group" aria-label="Light or dark"><button type="button" data-t="light" aria-pressed="true">Light</button><button type="button" data-t="dark" aria-pressed="false">Dark</button></div></div>
-  <p class="lede">Thursday morning, if tonight's rehearsal passes; otherwise Friday. askdnd's Workshop (For you, Feedback, Development, the Roadmap, Documents) is copied into Workshop Vibes, numbers kept (I12 stays I12), and one setting on askdnd switches everything that writes to it. askdnd's own copy stays whole, so going back is the same setting switched back, about two minutes. The players notice nothing.</p>
+  <p class="lede">Thursday morning, if tonight's rehearsal passes; otherwise Friday. askdnd's Workshop (For you, Feedback, Development, the Roadmap, Documents) is copied into Workshop Vibes, numbers kept (I12 stays I12), and one setting on askdnd switches everything that writes to it. askdnd's own copy stays whole, so going back is the same setting switched back, about two minutes. The players notice nothing: their notes, pictures, replies and questions work as today from the first morning (no gap until step 8, your call Dec 2).</p>
 
   <h2>The morning</h2>
   <div class="frame morning" aria-label="Thursday's steps">
@@ -83,7 +83,7 @@ form.decide .saved.ok { color: var(--green); }
     <p>The Mac Mini's nightly test reports as before; it moves to Workshop Vibes' runner kit later.</p>
   </div>
 
-  <h2>Seven choices</h2>
+  <h2>Five choices</h2>
   <p class="note">My pick is marked and already selected; change any you'd do differently, then Save. The build follows my picks until you say otherwise, and each is one setting.</p>
   <div id="qs"></div>
 
@@ -97,12 +97,6 @@ form.decide .saved.ok { color: var(--green); }
 {
   // [name, question, why, [[value, label, detail, mine?]...]]
   const Q = [
-    ["replies", "Replies to players, until the in-app package (step 8)", "A player's note still reaches Workshop Vibes at once. But a reply or a question back to them is written in Workshop Vibes, and askdnd's Notes you sent won't show it until step 8 (about a week or two).",
-      [["accept", "Accept the gap", "Few notes come from players; anything urgent is said at the table. Step 8 brings replies back.", true],
-       ["tell", "Accept, and tell the table", "Same, with a word at the next game night that replies are paused for a couple of weeks."]]],
-    ["pictures", "Pictures in notes", "Workshop Vibes has no file storage for notes yet. Pictures can stay in askdnd's storage, viewable from askdnd's read-only Feedback, until step 8.",
-      [["stay", "Stay in askdnd until step 8", "Nothing is lost; the note in Workshop Vibes says it has pictures and links to them.", true],
-       ["wait", "Wait: build picture storage first", "Moves the move back a day or two."]]],
     ["sentry", "Sentry errors and the weekly speed review", "Today these file issues into askdnd's Workshop by themselves.",
       [["forward", "Keep them: they file into Workshop Vibes", "They send what they find as notes through askdnd's key, the way a player's note goes.", true],
        ["pause", "Pause them until step 8", "Errors still reach Sentry; nothing files an issue for a week or two."]]],
@@ -116,9 +110,9 @@ form.decide .saved.ok { color: var(--green); }
     ["mine", "Your own notes from askdnd's table", "Notes you send from inside askdnd (as the DM or an admin):",
       [["trusted", "Go straight in, as yours", "They don't wait for an admin's yes; you are the admin.", true],
        ["wait", "Wait like everyone's", "You'd approve your own notes in Workshop Vibes."]]],
-    ["remove", "When askdnd's own Workshop is removed", "Until then it stays whole, read-only, and switching back works.",
-      [["three", "After three weeks and two game nights, with your OK", "Long enough to trust it; nothing is removed without your yes.", true],
-       ["later", "Not before step 8 is done", "Keeps the way back open longer."]]],
+    ["remove", "How long askdnd's old copy is kept", "Nothing runs on it after the move: it is only the undo, read-only, so switching back takes two minutes. Removing it is a one-way step, so it waits for your yes.",
+      [["three", "Until two game nights have gone well, then removed with your yes", "About three weeks; the cheapest insurance there is.", true],
+       ["week", "One week, then removed with your yes", "Sooner tidy; the undo is gone after that."]]],
   ];
   const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   document.getElementById("qs").innerHTML = Q.map(([n, q, why, opts], i) => `
