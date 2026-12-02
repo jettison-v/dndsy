@@ -86,3 +86,6 @@ reviews, his local try.
 - Phase 4 left for phase 6 (askdnd's side, not Workshop's): `hx-confirm` on the table, World entries, notes and pictures
   still uses the browser's box; Your notes' revealed composer keeps `.fb-fold`; `.quiet-warn`, `.all-clear` (the
   glossary, a suggestion's answer), `.btn.small.danger` (Concentration, the Spell Book) and `.stat.needs` are askdnd's.
+- Step 2 (the module rebuild): Needs you holds its decisions without boxing each question (phase 4 left a box per
+  question inside the Needs box, with boxed rows inside that: three deep); version 3 of docs/mockups/roadmap-module/ is
+  the target.
