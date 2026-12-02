@@ -63,7 +63,7 @@ form.decide .saved.ok { color: var(--green); }
 .font .cap input { accent-color: var(--blue); }
 .font .cap span { color: var(--muted); }
 .inners { display: flex; flex-wrap: wrap; gap: 12px; }
-.inner { border: 1px solid var(--line); border-radius: 4px; padding: 10px; display: grid; gap: 4px; justify-items: center; cursor: pointer; width: 132px; }
+.inner { border: 1px solid var(--line); border-radius: 4px; padding: 10px; display: grid; gap: 4px; justify-items: center; align-content: start; cursor: pointer; width: 132px; }
 .inner:has(input:checked) { border-color: var(--blue); box-shadow: inset 0 3px 0 var(--blue); }
 .inner svg { width: 72px; height: 72px; color: var(--ink); }
 .inner span { font-size: 12.5px; color: var(--muted); text-align: center; }
@@ -82,7 +82,7 @@ form.decide .saved.ok { color: var(--green); }
 
   <section class="study" aria-labelledby="h-study">
     <h2 id="h-study">02 Section mark: type study</h2>
-    <p class="note">Your comment: keep the shape, not the letters. The same section mark with the name set in eight typefaces (each loaded from Google Fonts here; the chosen one would be bundled with Workshop Vibes, as Plex is), and five ways to fill the circle. Pick one of each.</p>
+    <p class="note">Your comment: keep the shape, not the letters. The same section mark with the name set in eight typefaces (each loaded from Google Fonts here; the chosen one would be bundled with Workshop Vibes, as Plex is), and the W alone in five places in the circle (your comment: drop the V). Pick one of each.</p>
     <div class="fonts" id="fonts"></div>
     <h2 id="h-drawn" style="margin-top:14px">02 Section mark: Workshop typed, Vibes drawn</h2>
     <p class="note">Your next comment: a wordmark is drawn, not typed. Workshop stays as it is; Vibes is lettered by hand, the way an architect letters a drawing, and it's the word that gets to play. Four hands to choose from; the chosen one gets redrawn carefully as the final art.</p>
@@ -159,15 +159,18 @@ form.decide .saved.ok { color: var(--green); }
     </section>`).join("");
 
   // The section mark's type study (Brett, Dec 2: "I don't like the letters, but the shape is interesting")
-  const MARK = inner => `<g stroke="currentColor" stroke-width="2" fill="none"><circle cx="38" cy="45" r="22"/>${inner === "blank" ? "" : '<path d="M16 45h44"/>'}</g><path d="M60 45l10-6v12z" fill="currentColor"/>`;
+  const MARK = inner => `<g stroke="currentColor" stroke-width="2" fill="none"><circle cx="38" cy="45" r="22"/>${inner === "blank" || inner === "whole" ? "" : '<path d="M16 45h44"/>'}</g><path d="M60 45l10-6v12z" fill="currentColor"/>`;
+  // Inside the circle: just the W, in five places (Brett, Dec 2: "drop the V entirely"), or nothing
+  const W = (x, y, size, extra = "") => `<text x="${x}" y="${y}" text-anchor="middle" font-family="'IBM Plex Sans'" font-weight="600" font-size="${size}" fill="currentColor"${extra}>W</text>`;
   const INNER = {
-    wv: `<text x="38" y="38" text-anchor="middle" font-family="IBM Plex Mono" font-size="11" fill="currentColor">W</text><text x="38" y="60" text-anchor="middle" font-family="IBM Plex Mono" font-size="11" fill="currentColor">V</text>`,
-    numbers: `<text x="38" y="38" text-anchor="middle" font-family="IBM Plex Mono" font-size="10" fill="currentColor">01</text><text x="38" y="60" text-anchor="middle" font-family="IBM Plex Mono" font-size="10" fill="currentColor">A2</text>`,
-    dot: `<circle cx="38" cy="33" r="3.2" fill="currentColor"/>`,
-    half: `<path d="M16 45a22 22 0 0 1 44 0z" fill="currentColor"/>`,
+    above: W(38, 41, 15),
+    below: W(38, 61, 15),
+    on: W(38, 43.6, 19),
+    knock: `<path d="M16 45a22 22 0 0 1 44 0z" fill="currentColor"/>` + W(38, 41.5, 15, ' style="fill:var(--bg)"'),
+    whole: `<rect x="17" y="44" width="42" height="2" style="fill:var(--bg)"/>` + W(38, 54, 30),
     blank: ``,
   };
-  const INNER_SAID = { wv: "W over V (today)", numbers: "Sheet and detail, as on a drawing", dot: "One mark above the line", half: "Upper half filled (a true section marker)", blank: "Circle and arrow only" };
+  const INNER_SAID = { above: "W in the upper half", below: "W in the lower half", on: "A large W standing on the line", knock: "Upper half filled, the W cut out of it", whole: "One big W filling the circle, no line", blank: "Circle and arrow only" };
   const FONTS = [
     ["plex", "IBM Plex Sans", "'IBM Plex Sans'", 600, 26, "", "Today's: the system's own face"],
     ["plexserif", "IBM Plex Serif", "'IBM Plex Serif'", 600, 26, "", "The same family, with serifs: more 'made'"],
