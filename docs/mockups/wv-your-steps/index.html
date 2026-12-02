@@ -54,14 +54,14 @@ a { color: var(--blue); }
   </header>
 
   <div class="strip" aria-label="Where things stand">
-    <div class="cell"><b id="n-now">2</b><span>to do now</span></div>
+    <div class="cell"><b id="n-now">1</b><span>to do now</span></div>
     <div class="cell"><b>4</b><span>later, Claude says when</span></div>
-    <div class="cell"><b>4</b><span>already done</span></div>
+    <div class="cell"><b>5</b><span>already done</span></div>
   </div>
 
   <h2>Now</h2>
 
-  <section class="step now" id="google">
+  <section class="step now" id="google" hidden>
     <div class="head"><input type="checkbox" aria-label="Done: Google sign-in client"><div class="t"><b>1. A Google sign-in client</b><div>About 5 minutes · lets you sign in to Workshop Vibes</div></div><span class="tag t-now">Now</span></div>
     <div class="body"><ol>
       <li>Open <a href="https://console.cloud.google.com/apis/credentials">console.cloud.google.com/apis/credentials</a>. In the project picker at the top, choose <b>New project</b>, name it <b>Workshop Vibes</b>, press <b>Create</b>, and make sure it's selected.</li>
@@ -132,6 +132,7 @@ a { color: var(--blue); }
 
   <h2>Already done</h2>
   <ul class="done-list">
+    <li><span class="tag t-done">Done</span> The Google sign-in client, in Railway <span>Dec 2</span></li>
     <li><span class="tag t-done">Done</span> OK'd scope v10 on Roadmap item 14 <span>Dec 2</span></li>
     <li><span class="tag t-done">Done</span> The private repository, jettison-v/workshop-vibes <span>Dec 2</span></li>
     <li><span class="tag t-done">Done</span> The workshop-vibes Railway project <span>Dec 2</span></li>
@@ -148,7 +149,7 @@ a { color: var(--blue); }
   const boxes = [...document.querySelectorAll(".step .head input")];
   const paint = () => {
     boxes.forEach(b => b.closest(".step").classList.toggle("checked", b.checked));
-    const open = [...document.querySelectorAll(".step.now .head input")].filter(b => !b.checked).length;
+    const open = [...document.querySelectorAll(".step.now:not([hidden]) .head input")].filter(b => !b.checked).length;
     document.getElementById("n-now").textContent = String(open);
   };
   boxes.forEach(b => {

@@ -1205,3 +1205,10 @@ What was set up:
 - **What:** Workshop Vibes now has pages and Google sign-in. Railway has its signing secret (`WV_SECRET_KEY`, random, set straight from a command) and its address (`WV_BASE_URL`). Until a Google sign-in client exists, /sign-in says it isn't set up yet, and every page sends you there.
 - **Why:** people sign in with their Google account, and only someone invited to a company can join it.
 - **For the next project:** make the Google sign-in client early. It's a five-minute dashboard step, but nothing a person sees can be tried without it.
+
+## 2026-12-02 — Workshop Vibes: sign-in on, Brett's company made
+
+- **What:** Brett made the Google sign-in client and put its id and secret in Railway's Variables himself, so the secret never passed through chat. Claude then made the company ("Brett's team", slug `team`) and the `askdnd` product, which starts with askdnd's four jobs, on the live database. Claude also made an owner's invite for Brett's Google address: good for 7 days, used once.
+- **How:** `railway ssh --service workshop-vibes python -m wv.companies new …`, then `wv.products new …` and `wv.members invite …`. These run inside the live service with the database owner's rights. The app itself can never create companies or join people.
+- **Gotcha:** Google now asks for "branding" before it makes a client: the app name, the audience (External, unless you have a Google Workspace organization), a contact address, and test users while the app is in testing.
+- **For the next project:** keep secrets out of chat. The person pastes them straight into the host's variables, and Claude makes anything it can generate itself.
