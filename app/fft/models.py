@@ -244,6 +244,9 @@ class FftLine(_Stamped, Base):
     to: Mapped[str] = mapped_column(String(10), default="", server_default="")  # sender(s) (they see it), claude, "" (internal)
     text: Mapped[str] = mapped_column(Text)
     approved: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # (its way to and from Workshop Vibes, step 7: a sender's line held, sent or refused with why, and Does it work
+    # now?'s answer; a line written back, Workshop Vibes' name for it: {"on", "number", "place"}. Never their words)
+    context: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
 
 
 class FftPicture(_Stamped, Base):
