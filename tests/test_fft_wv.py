@@ -385,13 +385,16 @@ def test_the_dms_tool_corrections_go_as_a_note(admin, db, monkeypatch, stand_in)
 
 def test_badges_digest_and_documents_leave_the_workshop_to_workshop_vibes(admin, db, monkeypatch):
     from app import documents
+    from app.importer import import_bundle
+
+    import_bundle(db, {"campaign": {"slug": "main", "name": "The Lost Mine"}})
 
     _note(db)
     db.commit()
     at(monkeypatch, None)
-    assert "feedback" in admin.get("/manage/counts").json()
+    assert "feedback" in admin.get("/c/main/manage/counts").json()
     at(monkeypatch, "wv")
-    assert "feedback" not in admin.get("/manage/counts").json() and "for-you" not in admin.get("/manage/counts").json()
+    assert "feedback" not in admin.get("/c/main/manage/counts").json() and "for-you" not in admin.get("/c/main/manage/counts").json()
     assert "In Workshop Vibes" in admin.get("/manage/askdnd").text
     assert documents.sent_from(db) == {"docs": {}, "files": {}}
 
