@@ -74,7 +74,7 @@ form.decide .saved.ok { color: var(--green); }
 
   <section aria-labelledby="h-icons" style="display:grid;gap:8px">
     <h2 id="h-icons" style="margin:0;font-size:17px;font-weight:600">The icon, with a trace of the sketch</h2>
-    <p class="note">Round two, more aggressive (your note: the hatch read as a fish, and so does the arrow). First your idea as you meant it: the W above the line, the arrow under the line pointing up at its centre (two sizes); then my first reading of it, in three versions; then five other drawing conventions, each with a little pencil; today's for comparison. Each at app-icon, menu-bar and tab size (the tab without its W). Pick one: it shows in the mark above and the sizes below too.</p>
+    <p class="note">Round two, more aggressive (your note: the hatch read as a fish, and so does the arrow). First your idea with the arrow as a pencil (its tip on the line, two lines down for its body; plain and shaded); then the W above and the arrow under the line pointing up at its centre (two sizes); then my first reading of it, in three versions; then five other drawing conventions, each with a little pencil; today's for comparison. Each at app-icon, menu-bar and tab size (the tab without its W). Pick one: it shows in the mark above and the sizes below too.</p>
     <div class="icons" id="icons"></div>
   </section>
 
@@ -127,6 +127,8 @@ form.decide .saved.ok { color: var(--green); }
   // The icon, with a trace of the sketch (Brett, Dec 2: "draw all 4"): plain, section hatch, construction lines, a hand-drawn circle, a pencil arrow
   const ICONS = [  // (Brett, Dec 2: the arrow made it read as a fish; iterate harder; every concept is a real drawing convention)
     ["plain", "Today's (reads as a fish)"],
+    ["pencil", "The arrow becomes a pencil: its tip on the line, two lines down for its body"],
+    ["pencil-shaded", "The pencil, its sharpened wood shaded in pencil"],
     ["under", "The W above the line; the arrow under it, pointing up at the line's centre"],
     ["under-small", "The same, with a smaller arrow"],
     ["up-below", "Arrow inside, pointing up from the line; the W below"],
@@ -163,6 +165,16 @@ form.decide .saved.ok { color: var(--green); }
         + pencil(`M2 ${22 + +j(.5)}H98M2 ${78 + +j(.5)}H98`);
     } else if (style === "titleblock") {  // a title block: the W in a ruled square, its corners marked past the frame
       body = solid(`<rect x="16" y="16" width="68" height="68"/>`) + pencil(`M4 16H12M16 4V12M88 16H96M84 4V12M4 84H12M16 88V96M88 84H96M84 88V96`) + Wtxt(64, o.wsize * 1.35);
+    } else if (style === "pencil" || style === "pencil-shaded") {  // Brett (Dec 2): the arrow sketched, two lines down: a pencil drawing the line
+      const top = 50 + ring / 2, w = 9, h = 15, lead = 5, foot = 50 + Math.sqrt(36 * 36 - w * w) - ring / 2;
+      const cone = `M46 ${top}L${46 + w} ${top + h}H${46 - w}Z`;
+      const shade = style === "pencil-shaded"
+        ? `<defs><clipPath id="${uid}-cone"><path d="${cone}"/></clipPath></defs><g clip-path="url(#${uid}-cone)" stroke="currentColor" fill="none">${strokes(17, 46 - w, top, 46 + w, top + h, 1.9, .6, .85)}</g><path d="${cone}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="miter"/>`
+        : `<path d="${cone}" fill="none" stroke="currentColor" stroke-width="${ring * .55}" stroke-linejoin="miter"/>`;
+      body = solid(`<circle cx="46" cy="50" r="36"/><path d="M10 50H82"/>`) + shade
+        + `<path d="M46 ${top}l${w * lead / h} ${lead}h${-2 * w * lead / h}z" fill="currentColor"/>`
+        + `<path d="M${46 - w} ${top + h}V${foot}M${46 + w} ${top + h}V${foot}" stroke="currentColor" stroke-width="${ring * .55}" fill="none"/>`
+        + Wtxt(41, o.wsize * .9) + pencil(`M2 ${50 + +j(.5)}H10M82 ${50 + +j(.5)}H92M46 ${6 + +j()}V14`);
     } else if (style === "under" || style === "under-small") {  // Brett's idea, as he meant it (Dec 2): W above, the arrow below pointing up at the line
       const h = style === "under" ? 17 : 12, w = style === "under" ? 11 : 8;
       body = solid(`<circle cx="46" cy="50" r="36"/><path d="M10 50H82"/>`) + `<path d="M46 ${50 + ring / 2}l${w} ${h}h${-2 * w}z" fill="currentColor"/>` + Wtxt(41, o.wsize * .9) + pencil(`M2 ${50 + +j(.5)}H10M82 ${50 + +j(.5)}H92M46 ${6 + +j()}V14M46 86V${94 + +j()}`);
@@ -211,7 +223,7 @@ form.decide .saved.ok { color: var(--green); }
     document.getElementById("bar").innerHTML = mark("pn-bar", v);
     document.getElementById("tab").innerHTML = icon(v, false, v.icon, "tab") + "For you";  // (Brett: the W is lost at tab size)
     document.getElementById("app").innerHTML = icon(v, true, v.icon, "app");
-    document.getElementById("icons").innerHTML = ICONS.map(([k, n]) => `<label class="ic"><span class="row">${icon(v, true, k, k + "a")}${icon(v, true, k, k + "b")}${icon(v, false, k, k + "c")}</span><input type="radio" name="icon" value="${k}"${(v.icon || "plain") === k ? " checked" : ""}><span>${n}${k === "under" ? " · your idea" : ""}</span></label>`).join("");
+    document.getElementById("icons").innerHTML = ICONS.map(([k, n]) => `<label class="ic"><span class="row">${icon(v, true, k, k + "a")}${icon(v, true, k, k + "b")}${icon(v, false, k, k + "c")}</span><input type="radio" name="icon" value="${k}"${(v.icon || "plain") === k ? " checked" : ""}><span>${n}${k === "pencil" ? " · your idea, as a pencil" : k === "under" ? " · your idea" : ""}</span></label>`).join("");
     lay();
   };
   document.getElementById("dials").innerHTML = DIALS.map(([k, l, min, max, step, start, unit]) =>
