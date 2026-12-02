@@ -6,14 +6,14 @@ names only and never an email (T2); every text says who wrote it and comes quote
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import config, web
 from app.db import get_db
-from app.fft import host, keys, rules, sending, steps, taxonomy, views
+from app.fft import host, keys, rules, sending, steps, taxonomy, views, wv
 from app.fft.models import (
     FftArea,
     FftCheck,
@@ -30,8 +30,30 @@ from app.fft.models import (
     FftTry,
 )
 
-router = APIRouter(prefix="/api/fft")
 NO_STORE = {"Cache-Control": "no-store"}
+# While the Workshop has moved (host.home(), Roadmap item 14, step 7), what still answers here: where it lives, the pause
+# (asked of Workshop Vibes), the job reports (forwarded), GitHub's report (dropped: Workshop Vibes' GitHub App reports
+# there) and staging's relay (a note: saved here and forwarded)
+STILL_OPEN = {("GET", "/api/fft/home"), ("GET", "/api/fft/freeze"), ("POST", "/api/fft/github/pulls"), ("POST", "/api/fft/relay")}
+MOVED = "moved: askdnd's Workshop is in Workshop Vibes now (feedback.py uses its wv tool once home says so)."
+
+
+def still_here(request: Request, x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)) -> None:
+    """The API's one router dependency: while the Workshop has moved, 409 "moved" for everything but STILL_OPEN and the
+    job reports; while it's moving, reading still answers (nothing is written in Workshop Vibes yet). A key askdnd
+    doesn't know still finds no API (404), so the answer says nothing to a stranger."""
+    home = host.home()
+    path, method = request.url.path, request.method
+    if home == "askdnd" or (method, path) in STILL_OPEN or (method == "POST" and path.startswith("/api/fft/jobs/")):
+        return
+    if keys.actor_for(db, x_fft_key) is None:
+        raise HTTPException(404)
+    if home == "moving" and method in ("GET", "HEAD"):
+        return
+    raise HTTPException(409, MOVED)
+
+
+router = APIRouter(prefix="/api/fft", dependencies=[Depends(still_here)])
 
 
 def _ok(data) -> JSONResponse:
@@ -126,6 +148,19 @@ def check_view(db: Session, check: FftCheck) -> dict:
             "tries": [{"id": t.id, "version": t.version, "result": t.result, "cant": t.cant_kind, "why": t.why, "device": t.device,
                        "where": t.where, "at": t.created_at.isoformat() if t.created_at else ""}  # (what was said with a mark reaches Claude:
                       for t in db.scalars(select(FftTry).where(FftTry.check_id == check.id).order_by(FftTry.id.desc()).limit(3))]}  # "the check is wrong" with why, Nov 24)
+
+
+# ------------------------------------------------------------------ where the Workshop lives (step 7)
+
+
+@router.get("/home")
+def home(x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """Where askdnd's Workshop lives now (askdnd, moving or wv), and Workshop Vibes' address and product once it's there:
+    feedback.py asks it (cached 5 minutes) to know whether to run the wv tool instead. Any of askdnd's keys may ask."""
+    if keys.actor_for(db, x_fft_key) is None:
+        raise HTTPException(404)
+    where = host.home()
+    return _ok({"home": where, "wv_url": host.wv_url() if where == "wv" else "", "product": host.WV_PRODUCT if where == "wv" else ""})
 
 
 # ------------------------------------------------------------------ reading
@@ -585,6 +620,9 @@ def freeze(merged: str = "", db: Session = Depends(get_db)):
     Server tests ask it first: while it's on nothing new deploys to askdnd.ai, and a commit saying [table-fix] goes.
     Given main's commit time (`merged`), it also says whether that commit goes: one merged before the pause finishes
     going live (issue 110, Brett: "a pause is not a nuclear option"); never when the pause began."""
+    if host.home() == "wv":  # (Workshop Vibes' pause, signed; its last kept answer while it can't be reached: step 7)
+        got = wv.freeze(db, merged)
+        return _ok({"frozen": got["frozen"]} | ({"goes": got["goes"]} if merged else {}))
     out = {"frozen": rules.frozen(db)}
     if merged:
         out["goes"] = rules.freeze_lets(db, merged)
@@ -787,6 +825,15 @@ def job_ran(key: str, body=web.JsonBody, x_fft_key: str | None = Header(default=
     if not (actor.may("write") or key in keys.JOBS_OF.get(actor.name, ())):
         raise HTTPException(403, "This key can't report that job.")
     body = body if isinstance(body, dict) else {}
+    if host.home() == "wv":  # (the Mac Mini's and GitHub's reports go on to Workshop Vibes with their own keys; Claude's
+        if actor.name not in wv.JOB_KEYS:  # own go through its wv tool: step 7)
+            raise HTTPException(409, MOVED)
+        try:
+            return _ok({"job": key, "wv": wv.job(actor.name, key, body)})
+        except wv.Refused as e:
+            raise HTTPException(e.status if e.status in (400, 403, 404, 409, 422) else 400, f"Workshop Vibes refused it: {e.words}") from e
+        except wv.Unreachable as e:
+            raise HTTPException(502, f"Workshop Vibes didn't take it: {e}") from e
     try:
         work_page.report_job(db, actor.name, key, _str(body, "result", 10, need=True), _str(body, "words", 200))
     except rules.RuleError as e:
@@ -881,6 +928,8 @@ def github_pulls(body=web.JsonBody, x_fft_key: str | None = Header(default=None)
     "by_bot", "state", "tests", "merge_state", "auto_merge", "head", "updated" (an older reporter's)}], "snapshot": true
     when they're all the open ones}. GitHub's key may send only this and its jobs."""
     actor = keys.require(db, x_fft_key, "pulls")
+    if host.moved():  # (Workshop Vibes' GitHub App reports there: this one is taken and dropped, step 7)
+        return _ok({"seen": [], "live": [], "dropped": True})
     body = body if isinstance(body, dict) else {}
     rows = body.get("pulls")
     if not isinstance(rows, list) or len(rows) > 200 or not all(isinstance(r, dict) for r in rows):

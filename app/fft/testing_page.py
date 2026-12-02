@@ -49,7 +49,7 @@ from app.fft.models import (
 )
 from app.templating import templates
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(host.writable)])  # (read-only while the Workshop is in Workshop Vibes: step 7)
 BACK = "/manage/testing"
 WORK = "/manage/work"  # (Testing's Where it stands, Claude's and Done, since The Work Pages, Nov 20: app/fft/work_page.py)
 FOR_YOU = "/manage/for-you"  # (Brett, Nov 19: For you left Testing for a page of its own; the work flow's slice 2)

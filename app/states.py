@@ -37,6 +37,7 @@ STATES: dict[str, tuple[str, str]] = {
     "unsaved": ("Nothing saved yet", "ask"), "no books": ("Nothing taken yet", "quiet"), "mac ready": ("On your Mac", "passed"),
     "undone": ("Undone", "quiet"), "elsewhere": ("Elsewhere", "quiet"), "not reported": ("Not reported", "quiet"),
     "none waiting": ("None waiting", "passed"),
+    "workshop:moving": ("Moving", "quiet"), "workshop:moved": ("Moved", "quiet"),  # (askdnd's Workshop in Workshop Vibes: step 7)
     # what an entry is missing, or how it came (the session review, Imports, the Inbox)
     "no race": ("Race not known", "ask"), "rewritten": ("Rewritten here", "ready"), "new description": ("New description", "ask"),
     # a session's recap (Sessions, its review page, the Inbox)

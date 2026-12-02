@@ -20,11 +20,11 @@ from sqlalchemy.orm import Session
 
 from app import config, web
 from app.db import get_db
-from app.fft import rules, taxonomy, testing_page, views, work_page
+from app.fft import host, rules, taxonomy, testing_page, views, work_page
 from app.fft.models import FftAddition, FftArea, FftEvent, FftIssue, FftItem, FftQuestion, FftScope, FftStep
 from app.templating import templates
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(host.writable)])  # (read-only while the Workshop is in Workshop Vibes: step 7)
 ROADMAP = "/manage/roadmap"
 SECTION_SAID = {"now": "Now", "next": "Next", "later": "Later", "paused": "Paused", "shipped": "Shipped", "not_doing": "Not doing"}
 TABS = (("scope", "Scope"), ("mockups", "Mockups"), ("evidence", "Evidence"), ("build", "Build"), ("activity", "Activity"))  # (Brett's comments on The Roadmap Module, Dec 1)

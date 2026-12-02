@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app import files, web
 from app.db import get_db
-from app.fft import rules, taxonomy, testing_page, views
+from app.fft import host, rules, taxonomy, testing_page, views
 from app.fft.host import is_admin
 from app.fft.models import (
     FftArea,
@@ -42,7 +42,7 @@ from app.fft.models import (
 )
 from app.templating import templates
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(host.writable)])  # (read-only while the Workshop is in Workshop Vibes: step 7)
 BACK = "/manage/feedback"
 TABS = (("approve", "To approve"), ("open", "Open"), ("ready", "Ready to try"), ("closed", "Closed"), ("ideas", "Ideas"))
 OPEN_STATES = ("to_fix", "fixing", "asks", "merge_ok")
