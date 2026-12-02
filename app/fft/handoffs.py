@@ -86,12 +86,12 @@ def rows(db: Session, now: datetime | None = None) -> list[dict]:
     # (claude.ai can't wake Claude: Claude looks. Its clock counts from the last look or from when listening began
     # again, whichever is later: issue 178, a night without listening made it Missed the moment listening began)
     clock = max((t for t in (_setting_at(db, LOOKED), _setting_at(db, rules.LISTENING_SINCE)) if t), default=None)
-    # (its usual time is the listener's: every 10 minutes, once an hour from 11 PM to 7 AM, app/fft/quiet.py; Brett,
-    # Nov 28), and it's missed 5 minutes after that
-    late = quiet.next_look(clock) + LATE["claude.ai"] if clock else now - timedelta(seconds=1)
+    # (its usual time is the hourly sweep's since Roadmap item 50's scope v5 (Dec 1: once an hour, 7 AM to 11 PM): missed
+    # when no look has come for rules.READ_LATE, as a page in play is late; overnight its hourly look, as before)
+    late = quiet.next_look(clock, rules.READ_LATE) + LATE["claude.ai"] if clock else now - timedelta(seconds=1)
     if listening and now > late:
-        out.append(_row("look", "roadmap", clock or now, "Claude's look at claude.ai for your comments and picks",
-                        [("every 10 minutes while listening, once an hour from 11 PM to 7 AM", False)], "claude", now, late,
+        out.append(_row("look", "roadmap", clock or now, "The hourly look at claude.ai for your comments and picks",
+                        [("once an hour by the sweep, 7 AM to 11 PM; hourly overnight", False)], "claude", now, late,
                         wake="look"))
     for r in out:
         if r["whose"] and r["late"] and now > r["late"] and (r["whose"] != "claude" or listening):
