@@ -316,6 +316,9 @@ def tick(db: Session, n: int) -> None:
     if host.home() != "wv":
         return
     host.enqueue(db, REPLIES, {}, "wv:replies", label="Replies from Workshop Vibes", by="askdnd")
+    if (pending := db.get(ToolSetting, PENDING)) is not None:  # (a deploy that ran while moving)
+        deploy_live(db, pending.value)
+        db.delete(pending)
     db.commit()
     if n % (SWEEP_SECONDS // REPLIES_SECONDS) == 0:
         sweep(db)
@@ -588,6 +591,18 @@ host.job_kind(REPLIES, QUEUE, _replies_run, max_attempts=2, timeout=60, backoff=
 # ------------------------------------------------------------------ the deploy, the pause, jobs
 
 
+PENDING = "wv_deploy_pending"  # (a ToolSetting: the commit a deploy ran while moving, for Workshop Vibes once it's home)
+
+
+def deploy_later(db: Session, commit: str) -> None:
+    """A deploy while the Workshop is moving: its commit kept, and reported once home is wv (`tick`), never released
+    here (it would come after the backup the copy is made from, and be lost)."""
+    if commit:
+        row = db.get(ToolSetting, PENDING) or ToolSetting(key=PENDING)
+        row.value = commit[:40]
+        db.merge(row)
+
+
 def deploy_live(db: Session, commit: str) -> None:
     """After a deploy: the commit askdnd runs, as a job (tried again; once per commit), for Workshop Vibes to release
     what it carries."""
@@ -652,33 +667,77 @@ def signed_body(answer: dict, now: datetime | None = None) -> dict | None:
     return body
 
 
-_freeze_cache: dict = {}
-_freeze_lock = threading.Lock()
-FREEZE_SECONDS = 45  # (one question to Workshop Vibes per this many seconds, whoever asks askdnd)
+FREEZE_SECONDS = 45  # (Workshop Vibes' answer is asked for at most this often, whoever asks askdnd)
+OWN_GAP = 5  # (while paused, a commit's own question about whether it goes: at most this often)
+_last: dict = {"at": 0.0, "got": None}  # (Workshop Vibes' last answer, in this copy: {"from", "body"}; keyed on nothing)
+_fetching = threading.Lock()  # (one question to Workshop Vibes at a time; the rest use the last answer)
+_told: dict[str, float] = {}
+
+
+def report_hourly(what: str, e: Exception) -> None:
+    """`report`, at most once an hour for the same thing (the pause is asked all day)."""
+    if time.monotonic() - _told.get(what, -3600.0) >= 3600:
+        _told[what] = time.monotonic()
+        report(what, e)
+
+
+def problems() -> list[str]:
+    """What's missing for askdnd to work with Workshop Vibes, while home is wv (`GET /api/fft/home` and Backstage's
+    Overview say it, so the runbook's check catches it)."""
+    if host.home() != "wv":
+        return []
+    out = [f"{k} isn't set" for k in ("WV_URL", "WV_PRODUCT_KEY", "WV_GITHUB_KEY", "WV_RUNNER_KEY") if not os.getenv(k, "").strip()]
+    if not os.getenv("WV_DEPLOYS_PUBLIC_KEY", "").strip():
+        out.append("WV_DEPLOYS_PUBLIC_KEY isn't set: no pause answer can be checked, so deploys never pause")
+    return out
 
 
 def freeze(db: Session, merged: str = "") -> dict:
     """Whether deploys are paused, and whether main's commit (`merged`: when it reached main) goes, as Workshop Vibes'
-    signed answer says, checked here. Asked at most once per FREEZE_SECONDS (one question at a time); the last valid
-    answer is kept and stands in while Workshop Vibes can't be reached; an expired or invalid one is none, and with
-    none, not paused (Brett's pick). A refusal is an answer: reported, and nothing held. Signed answers not set up there
-    yet (503 not_set_up) read as paused, as its spec says. `from`: wv, kept, none, refused or not_set_up."""
+    signed answer says, checked here. Its answer is asked for at most once per FREEZE_SECONDS, one question at a time
+    (the others use the last answer, or wait for the first a moment), and whether a commit goes is worked out from it;
+    only while paused may a commit ask its own question (whether one merged before the pause still goes, issue 110), at
+    most once per OWN_GAP. The last valid answer is kept and stands in while Workshop Vibes can't be reached; an expired
+    or invalid one is none, and with none, not paused (Brett's pick). A refusal is an answer: reported, and nothing
+    held. Signed answers not set up there (503 not_set_up) read as paused, as its spec says. `from`: wv, kept, none,
+    refused or not_set_up."""
     merged = merged.strip()[:40]
     merged = merged if MERGED.fullmatch(merged) else ""  # (epoch seconds or a time with its offset, as the freeze job sends; else none)
-    with _freeze_lock:
-        hit = _freeze_cache.get(merged)
-        if hit and time.monotonic() - hit[0] < FREEZE_SECONDS:
-            return hit[1]
-        got = _freeze(db, merged)
-        _freeze_cache[merged] = (time.monotonic(), got)
-        return got
+    got, age = _last["got"], time.monotonic() - _last["at"]
+    body = (got or {}).get("body") or {}
+    own = bool(merged and body.get("frozen") and body.get("merged") != merged and age >= OWN_GAP)
+    if got is not None and age < FREEZE_SECONDS and not own:
+        return _answer(got, merged)
+    if not (_fetching.acquire(timeout=6) if got is None else _fetching.acquire(blocking=False)):
+        return _answer(_last["got"], merged)  # (another asks now: the last answer)
+    try:
+        if _last["got"] is not None and time.monotonic() - _last["at"] < FREEZE_SECONDS and not own and got is None:
+            return _answer(_last["got"], merged)  # (the first answer came while this one waited)
+        got = _fetch(db, merged if own else "")
+        _last.update(at=time.monotonic(), got=got)
+        return _answer(got, merged)
+    finally:
+        _fetching.release()
+
+
+def _answer(got: dict | None, merged: str) -> dict:
+    if got is None or got["from"] in ("none", "refused"):
+        return {"frozen": False, "goes": True, "from": (got or {}).get("from", "none")}
+    if got["from"] == "not_set_up":
+        return {"frozen": True, "goes": False, "from": "not_set_up"}
+    body = got["body"]
+    return {"frozen": body["frozen"], "goes": _goes(body, merged), "from": got["from"]}
 
 
 def _goes(body: dict, merged: str) -> bool:
     return body.get("goes") is True if merged and body.get("merged") == merged else not body["frozen"]
 
 
-def _freeze(db: Session, merged: str) -> dict:
+def _fetch(db: Session, merged: str) -> dict:
+    """Workshop Vibes' answer, checked: {"from", "body"} (the signed body, when there's a valid one)."""
+    if not os.getenv("WV_DEPLOYS_PUBLIC_KEY", "").strip():
+        report_hourly("WV_DEPLOYS_PUBLIC_KEY isn't set: deploys never pause", ValueError("no public key"))
+        return {"from": "none", "body": None}
     q = f"?{urllib.parse.urlencode({'merged': merged})}" if merged else ""
     try:
         status, got = request("GET", DEPLOYS + q, key="github", timeout=5)
@@ -689,23 +748,21 @@ def _freeze(db: Session, merged: str) -> dict:
         body = signed_body(got)
         if body is not None:
             _keep(db, got)
-            return {"frozen": body["frozen"], "goes": _goes(body, merged), "from": "wv"}
-        report("its Deploys answer didn't check (signature, company, product or time)", ValueError("invalid signed answer"))
+            return {"from": "wv", "body": body}
+        report_hourly("its Deploys answer didn't check (signature, company, product or time)", ValueError("invalid signed answer"))
     elif status == 503 and got.get("error") == "not_set_up":
-        report("signed Deploys answers aren't set up there", ValueError("not_set_up"))
-        return {"frozen": True, "goes": False, "from": "not_set_up"}
+        report_hourly("signed Deploys answers aren't set up there", ValueError("not_set_up"))
+        return {"from": "not_set_up", "body": None}
     elif 400 <= status < 500:
-        report(f"refused the pause question ({status})", Refused(status, _said(got)))
-        return {"frozen": False, "goes": True, "from": "refused"}
+        report_hourly(f"refused the pause question ({status})", Refused(status, _said(got)))
+        return {"from": "refused", "body": None}
     row = db.get(ToolSetting, KEPT)
     try:
         kept = json.loads(row.value) if row is not None and row.value else None
     except ValueError:
         kept = None
     body = signed_body(kept) if isinstance(kept, dict) else None
-    if body is None:
-        return {"frozen": False, "goes": True, "from": "none"}
-    return {"frozen": body["frozen"], "goes": _goes(body, merged), "from": "kept"}
+    return {"from": "kept", "body": body} if body is not None else {"from": "none", "body": None}
 
 
 def _keep(db: Session, got: dict) -> None:

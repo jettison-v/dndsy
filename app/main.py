@@ -175,6 +175,13 @@ def release_now() -> dict:
 
     if fft_host.home() == "wv":  # (the Workshop is in Workshop Vibes: the running commit goes there, which releases what it carries; step 7)
         return release_to_wv()
+    if fft_host.home() == "moving":  # (released there once it's home: a release here comes after the copy's backup, and is lost)
+        from app.fft import wv
+
+        with SessionLocal() as db:
+            wv.deploy_later(db, config.running_version())
+            db.commit()
+        return {"later": config.running_version()}
     try:
         with SessionLocal() as db:
             got = fft_rules.release_live(db, "askdnd", config.running_version())

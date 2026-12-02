@@ -163,7 +163,8 @@ def home(x_fft_key: str | None = Header(default=None), db: Session = Depends(get
     if keys.actor_for(db, x_fft_key) is None:
         raise HTTPException(404)
     where = host.home()
-    return _ok({"home": where, "wv_url": host.wv_url() if where == "wv" else "", "product": host.WV_PRODUCT if where == "wv" else ""})
+    return _ok({"home": where, "wv_url": host.wv_url() if where == "wv" else "", "product": host.WV_PRODUCT if where == "wv" else "",
+                "problems": wv.problems()})  # (what's missing for it to work there: the runbook checks it's empty)
 
 
 # ------------------------------------------------------------------ reading

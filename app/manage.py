@@ -371,6 +371,8 @@ def _moved_states(db: Session) -> dict:
 
     said = ("Moving to Workshop Vibes" if fft_host.home() == "moving" else "In Workshop Vibes", "")
     out = dict.fromkeys(("for-you", "feedback", "roadmap", "work", "product-areas"), said)
+    if trouble := wv.problems():  # (a variable missing: the pause can't be read, or nothing can be sent)
+        out["work"] = ("In Workshop Vibes · " + "; ".join(trouble), "trouble")
     if refused := wv.refused(db):  # (notes and lines Workshop Vibes refused: python -m app.fft.wv requeue sends them again)
         out["feedback"] = (f"In Workshop Vibes · {_plural(refused, 'note or line', 'notes or lines')} it refused", "trouble")
     return out
