@@ -1,5 +1,16 @@
 [
  {
+  "title": "Workshop Vibes Menu",
+  "kind": "design",
+  "status": "For your pick",
+  "state": "current",
+  "date": "Dec 2",
+  "what": "Roadmap item 14: Workshop Vibes' menu bar stops at 1,360 while its pages run to 2,200; four layouts (one capped width, one full width, two rows, a side menu) drawn on Development's Board at 2,000 and 1,512 wide, with where the page edge falls. Claude's pick: two rows, edge to edge.",
+  "line": "Pick how Workshop Vibes' menu sits over its pages",
+  "source": "docs/mockups/wv-menu/index.html",
+  "link": "https://claude.ai/artifact/CtR96fbLphz68tLfVzkXkn"
+ },
+ {
   "title": "askdnd's Move",
   "kind": "plan",
   "status": "For your picks",
