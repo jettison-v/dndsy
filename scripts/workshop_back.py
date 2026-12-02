@@ -209,13 +209,15 @@ def _picture(db, table, raw: dict, row: dict, report: Report) -> None:
     from app import files
     from app.fft.models import FftLine, FftPicture
 
-    if isinstance(raw.get("askdnd_id"), int) and _find(db, table, {"id": raw["askdnd_id"]}):
+    mine = raw.get("askdnd_id") if isinstance(raw.get("askdnd_id"), int) else (raw.get("wv") or {}).get("askdnd_picture")
+    if isinstance(mine, int) and _find(db, table, {"id": mine}):
         report.count("fft_pictures", "already there")
         return
     ref = (raw.get("refs") or {}).get("line_id")
     if row.get("line_id") is None and isinstance(ref, dict):
         name = _line_name(ref)
-        line = db.scalar(select(FftLine).where(FftLine.context["wv_key"].as_string() == name)) if name else None
+        line = db.get(FftLine, ref["askdnd_line"]) if isinstance(ref.get("askdnd_line"), int) else None
+        line = line or (db.scalar(select(FftLine).where(FftLine.context["wv_key"].as_string() == name)) if name else None)
         if line is None:
             report.miss("fft_pictures", f"a picture on a line askdnd doesn't have ({ref})")
             return
@@ -234,7 +236,8 @@ def _picture(db, table, raw: dict, row: dict, report: Report) -> None:
         report.miss("fft_pictures", f"a picture on note {row.get('note_id')} that can't be kept ({type(e).__name__}: {e})")
         return
     on = FftPicture.line_id == row["line_id"] if row.get("line_id") else FftPicture.note_id == row.get("note_id")
-    if db.scalar(select(FftPicture.id).where(on, FftPicture.key == row["key"])):
+    same = {row["key"], row["safe_key"]}  # (Workshop Vibes holds a forwarded picture's safe copy only: askdnd's has both)
+    if db.scalar(select(FftPicture.id).where(on, FftPicture.key.in_(same) | FftPicture.safe_key.in_(same))):
         report.count("fft_pictures", "already there")
         return
     row.pop("id", None)
@@ -314,6 +317,8 @@ def _line(db, table, raw: dict, row: dict, report: Report) -> None:
     row.pop("id", None)
     if found is not None:
         keep = {k: v for k, v in row.items() if not (k == "text" and found.who == "sender") and k != "context"}
+        if name and (found.context or {}).get("wv_key") != name:  # (askdnd's own line: its name there kept, so what points at it finds it)
+            keep["context"] = {**(found.context or {}), "wv_key": name}
         db.execute(update(table).where(table.c.id == found.id).values(**keep))
         report.count("fft_lines", "updated")
         return

@@ -409,3 +409,36 @@ def test_a_note_born_there_on_an_outbox_note_s_number_keeps_its_children(db, tmp
     db.expire_all()
     assert db.query(FftNote).filter(FftNote.text == "Ann's").count() == 1 and db.query(FftPicture).count() == 2
     assert db.query(FftLine).filter_by(note_id=ann.id).count() == 1
+
+
+def test_a_forwarded_note_s_and_line_s_pictures_are_already_here(db, tmp_path):
+    """Workshop Vibes holds only the safe copy of a picture askdnd forwarded: on the way back it's the same picture (by
+    either copy), on the note and on its sender's line (found by the line's askdnd id), never added again or unplaced."""
+    import base64
+
+    from app import files
+    from app.fft.models import FftLine, FftPicture
+
+    note = rules.send_note(db, user_id=None, first_name="Cole", role="player", kind="problem", text="Mine", url="/", page="")
+    note.context = {"wv_outbox": True, "wv_number": 412}
+    line = rules.add_line(db, "askdnd", "Here's another", note=note, who="sender")
+    full, safe = PNG + b"full", PNG + b"safe"
+    keys = [files.put(db, None, b, "image/png") for b in (full, safe, PNG + b"line-full", PNG + b"line-safe")]
+    db.add_all([FftPicture(note_id=note.id, kind="page", key=keys[0], safe_key=keys[1]),
+                FftPicture(line_id=line.id, kind="added", key=keys[2], safe_key=keys[3])])
+    db.flush()
+    enc = lambda b: {"$b64": base64.b64encode(b).decode()}
+    match = {"note_id": 412, "issue_id": None, "place": 1}
+    tables = {
+        "fft_lines": [{"note_id": 412, "issue_id": None, "who": "sender", "to": "claude", "text": "Here's another", "approved": True,
+                       "askdnd_id": None, "match": match, "wv": {"askdnd_line": line.id}}],
+        "fft_pictures": [{"note_id": 412, "line_id": None, "kind": "page", "askdnd_id": None, "match": {"note_id": 412, "n": 1},
+                          "wv": {"content_type": "image/png", "body": enc(safe), "safe_type": "image/png", "safe_body": enc(safe)}},
+                         {"note_id": None, "line_id": None, "kind": "added", "askdnd_id": None, "match": {"note_id": None, "n": 2},
+                          "refs": {"line_id": match}, "wv": {"content_type": "image/png", "body": enc(PNG + b"line-safe")}}],
+    }
+    report = workshop_back.apply(db, workshop_back.read_export(_export(tmp_path, tables)))
+    assert report.counts["fft_pictures"]["already there"] == 2 and "not placed" not in report.counts["fft_pictures"]
+    assert db.query(FftPicture).count() == 2
+    db.expire_all()
+    assert db.get(FftLine, line.id).text == "Here's another" and db.get(FftLine, line.id).context["wv_key"] == "note:412:1"
