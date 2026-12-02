@@ -55,7 +55,7 @@ form.decide .saved.ok { color: var(--green); }
 <div class="wrap">
   <div class="top"><h1>Workshop Vibes wordmark</h1>
     <div class="switch" role="group" aria-label="Light or dark"><button type="button" data-t="light" aria-pressed="true">Light</button><button type="button" data-t="dark" aria-pressed="false">Dark</button></div></div>
-  <p class="note">Your direction, on its own sheet for small adjustments: the section mark with a W, Workshop in black and Vibes in pencil, one size and one baseline. Move the dials to try a change live; Save keeps the settings (and anything you write) for me to apply. Comment on the mark itself for anything the dials don't cover.</p>
+  <p class="note">Your direction, on its own sheet for small adjustments (now starting from your saved settings, with a looser hand: one-direction shading, each stroke and construction line a little different; the tab icon without the W): the section mark with a W, Workshop in black and Vibes in pencil, one size and one baseline. Move the dials to try a change live; Save keeps the settings (and anything you write) for me to apply. Comment on the mark itself for anything the dials don't cover.</p>
 
   <div class="sheet" id="big"></div>
 
@@ -77,12 +77,14 @@ form.decide .saved.ok { color: var(--green); }
 <script>
 {
   // The dials: [key, label, min, max, step, start, unit]
-  const DIALS = [
-    ["pencil", "Vibes' pencil (grey)", 30, 95, 1, 62, "%"],
-    ["streaks", "Light streaks in the pencil", 0, 100, 1, 45, "%"],
-    ["guides", "Vibes' construction lines", 0, 100, 1, 55, "%"],
-    ["baseline", "Ruled baseline under the name", 0, 100, 1, 55, "%"],
-    ["gap", "Space between Workshop and Vibes", -4, 20, 1, 2, "px"],
+  const DIALS = [  // (starting from Brett's saved settings, Dec 2)
+    ["grey", "Vibes' grey under the shading", 10, 80, 1, 28, "%"],
+    ["dark", "Shading strokes, how dark", 10, 100, 1, 70, "%"],
+    ["density", "Shading strokes, how close", 1, 10, 1, 6, ""],
+    ["jitter", "Hand: how loose", 0, 100, 1, 55, "%"],
+    ["guides", "Vibes' construction lines", 0, 100, 1, 17, "%"],
+    ["baseline", "Ruled baseline under the name", 0, 100, 1, 29, "%"],
+    ["gap", "Space between Workshop and Vibes", -4, 20, 1, 14, "px"],
     ["weight", "Weight of the words", 500, 700, 100, 700, ""],
     ["tracking", "Letter spacing", -3, 2, .5, -1, "px"],
     ["wsize", "The W in the circle", 18, 40, 1, 30, "px"],
@@ -95,26 +97,41 @@ form.decide .saved.ok { color: var(--green); }
     const base = 100, size = 64, x0 = 150;
     const t = (cls, fill, extra = "") => `<text class="${cls}" x="0" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}" fill="${fill}"${extra}>Vibes</text>`;
     return `<svg viewBox="0 0 900 150" role="img" aria-label="Workshop Vibes: the section mark with a W, Workshop in black, Vibes in pencil on the same baseline" data-mark>`
-      + `<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(-35)"><rect width="5" height="5" style="fill:color-mix(in srgb, currentColor ${o.pencil}%, transparent)"/><line x1="1" y1="0" x2="1" y2="5" style="stroke:var(--bg)" stroke-width=".5" opacity="${o.streaks / 100 * 1.1}"/><line x1="3.3" y1="0" x2="3.3" y2="5" style="stroke:var(--bg)" stroke-width=".8" opacity="${o.streaks / 100 * .65}"/></pattern>`
-      + `<pattern id="${id}x" patternUnits="userSpaceOnUse" width="3.2" height="3.2" patternTransform="rotate(28)"><line x1="0" y1="0" x2="0" y2="3.2" stroke="currentColor" stroke-width=".45" opacity="${o.streaks / 100}"/></pattern></defs>`
+      + `<defs><clipPath id="${id}-clip"><text class="fvc" x="0" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}">Vibes</text></clipPath></defs>`
       + `<g stroke="currentColor" stroke-width="${o.ring}" fill="none"><circle cx="62" cy="${base - 25}" r="46"/><path d="M16 ${base - 25}H108"/></g><path d="M106 ${base - 25}l20 -12v24z" fill="currentColor"/>`
       + `<text x="62" y="${base - 30 - o.wsize * .28}" text-anchor="middle" font-family="'IBM Plex Sans'" font-weight="700" font-size="${o.wsize}" fill="currentColor">W</text>`
       + `<text class="fw" x="${x0}" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}" fill="currentColor">Workshop</text>`
-      + `<g>${t("fv", `url(#${id})`)}${t("fv2", `url(#${id}x)`)}${t("fv3", "none", ' stroke="currentColor" stroke-width=".7" opacity=".7"')}`
+      + `<g>${t("fv", `color-mix(in srgb, currentColor ${o.grey}%, transparent)`)}<g class="hatch" clip-path="url(#${id}-clip)" stroke="currentColor" fill="none"></g>${t("fv3", "none", ' stroke="currentColor" stroke-width=".7" opacity=".7"')}`
       + `<g class="vlines" stroke="currentColor" stroke-width=".7" opacity="${o.guides / 100}" fill="none"></g></g>`
       + `<path class="baseline" d="" stroke="currentColor" stroke-width="1" opacity="${o.baseline / 100}"/></svg>`;
   };
-  const icon = o => `<svg viewBox="0 0 100 100" role="img" aria-label="The section mark with a W"><g stroke="currentColor" stroke-width="${o.ring * 1.2}" fill="none"><circle cx="46" cy="50" r="36"/><path d="M10 50H82"/></g><path d="M80 50l16 -10v20z" fill="currentColor"/><text x="46" y="${44 - (o.wsize - 30) * .1}" text-anchor="middle" font-family="'IBM Plex Sans'" font-weight="700" font-size="${o.wsize * .9}" fill="currentColor">W</text></svg>`;
+  const icon = (o, withW = true) => `<svg viewBox="0 0 100 100" role="img" aria-label="The section mark with a W"><g stroke="currentColor" stroke-width="${o.ring * 1.2}" fill="none"><circle cx="46" cy="50" r="36"/><path d="M10 50H82"/></g><path d="M80 50l16 -10v20z" fill="currentColor"/>${withW ? `<text x="46" y="${44 - (o.wsize - 30) * .1}" text-anchor="middle" font-family="'IBM Plex Sans'" font-weight="700" font-size="${o.wsize * .9}" fill="currentColor">W</text>` : ""}</svg>`;
 
+  const rand = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const lay = () => document.querySelectorAll("svg[data-mark]").forEach(svg => {
     try {
+      const r = rand(20261202), j = v.jitter / 100;
       const fw = svg.querySelector(".fw"), b = fw.getBBox(), x = b.x + b.width + v.gap, base = +fw.getAttribute("y");
-      svg.querySelectorAll(".fv, .fv2, .fv3").forEach(t => t.setAttribute("x", x));
+      svg.querySelectorAll(".fv, .fv3, .fvc").forEach(t => t.setAttribute("x", x));
       const fv = svg.querySelector(".fv"), vb = fv.getBBox(), cap = base - 64 * .698, xh = base - 64 * .516;
-      let lines = `<path d="M${x - 14} ${cap}H${vb.x + vb.width + 16}M${x - 8} ${xh}H${vb.x + vb.width + 10}"/>`;
+      // the shading: one direction, each stroke its own spacing, weight, darkness and a little angle
+      const step = 4.2 - v.density * .32, ang = -35 * Math.PI / 180, dx = Math.cos(ang), dy = Math.sin(ang), span = vb.width + vb.height + 40;
+      let hatch = "";
+      for (let k = -vb.height; k < vb.width + vb.height; k += step * (1 + (r() - .5) * .9 * j)) {
+        const sx = vb.x + k, sy = vb.y + vb.height + 6, tilt = (r() - .5) * .12 * j;
+        const ex = sx - dx * span * (1 + tilt), ey = sy + dy * span;
+        hatch += `<path d="M${sx.toFixed(1)} ${sy.toFixed(1)}L${(sx + (ex - sx) * .5).toFixed(1)} ${(sy + (ey - sy) * .5).toFixed(1)}" stroke-width="${(.45 + r() * .9).toFixed(2)}" opacity="${((v.dark / 100) * (.45 + r() * .55)).toFixed(2)}"/>`;
+      }
+      svg.querySelector(".hatch").innerHTML = hatch;
+      // the construction lines: drawn by hand, each a little off and its own length
+      const w = (a) => ((r() - .5) * a * j).toFixed(2);
+      let lines = `<path d="M${x - 10 - r() * 10 * j} ${cap + +w(1.2)}L${vb.x + vb.width + 12 + r() * 10 * j} ${cap + +w(1.2)}"/><path d="M${x - 6 - r() * 8 * j} ${xh + +w(1.2)}L${vb.x + vb.width + 8 + r() * 8 * j} ${xh + +w(1.2)}"/>`;
       for (let i = 0; i < fv.getNumberOfChars(); i++) {
         const e = fv.getExtentOfChar(i);
-        lines += `<path d="M${e.x + 1} ${cap - 10}V${base + 12}M${e.x + e.width - 2} ${cap - 6}V${base + 9}"/>`;
+        [e.x + 1, e.x + e.width - 2].forEach((xx, n) => {
+          const top = cap - (n ? 6 : 10) - r() * 6 * j, bot = base + (n ? 9 : 12) + r() * 6 * j;
+          lines += `<path d="M${(xx + +w(1.4)).toFixed(1)} ${top.toFixed(1)}L${(xx + +w(1.4)).toFixed(1)} ${bot.toFixed(1)}" opacity="${(.6 + r() * .4).toFixed(2)}"/>`;
+        });
       }
       svg.querySelector(".vlines").innerHTML = lines;
       svg.querySelector(".baseline").setAttribute("d", `M${b.x - 6} ${base + 1.5}H${vb.x + vb.width + 22}`);
@@ -123,7 +140,7 @@ form.decide .saved.ok { color: var(--green); }
   const draw = () => {
     document.getElementById("big").innerHTML = mark("pn-big", v);
     document.getElementById("bar").innerHTML = mark("pn-bar", v);
-    document.getElementById("tab").innerHTML = icon(v) + "For you";
+    document.getElementById("tab").innerHTML = icon(v, false) + "For you";  // (Brett: the W is lost at tab size)
     document.getElementById("app").innerHTML = icon(v);
     lay();
   };
