@@ -68,15 +68,9 @@ form.decide .saved.ok { color: var(--green); }
 <div class="wrap">
   <div class="top"><h1>Workshop Vibes wordmark</h1>
     <div class="switch" role="group" aria-label="Light or dark"><button type="button" data-t="light" aria-pressed="true">Light</button><button type="button" data-t="dark" aria-pressed="false">Dark</button></div></div>
-  <p class="note">Your direction, on its own sheet for small adjustments (now starting from your saved settings, with a looser hand: one-direction shading, each stroke and construction line a little different; the tab icon without the W): the section mark with a W, Workshop in black and Vibes in pencil, one size and one baseline. Move the dials to try a change live; Save keeps the settings (and anything you write) for me to apply. Comment on the mark itself for anything the dials don't cover.</p>
+  <p class="note">Your direction, on its own sheet for small adjustments. The icon is decided: the pencil drawing the line, its sharpened cone solid, no W. Workshop in black and Vibes in pencil, one size and one baseline. Move the dials to try a change live; Save keeps the settings (and anything you write) for me to apply. Comment on the mark itself for anything the dials don't cover.</p>
 
   <div class="sheet" id="big"></div>
-
-  <section aria-labelledby="h-icons" style="display:grid;gap:8px">
-    <h2 id="h-icons" style="margin:0;font-size:17px;font-weight:600">The icon, with a trace of the sketch</h2>
-    <p class="note">Decided (Dec 2): the pencil with no W. Now which parts are filled solid, not shaded: six fills, each at app-icon, menu-bar and tab size. Pick one: it shows in the mark above and the sizes below too.</p>
-    <div class="icons" id="icons"></div>
-  </section>
 
   <div class="lower">
     <div class="dials" id="dials"></div>
@@ -106,10 +100,9 @@ form.decide .saved.ok { color: var(--green); }
     ["gap", "Space between Workshop and Vibes", -4, 20, 1, 2, "px"],
     ["weight", "Weight of the words", 500, 700, 100, 700, ""],
     ["tracking", "Letter spacing", -3, 2, .5, -1, "px"],
-    ["wsize", "The W in the circle", 18, 40, 1, 30, "px"],
     ["ring", "The circle's line", 2, 8, .5, 5, "px"],
   ];
-  const START = Object.fromEntries(DIALS.map(d => [d[0], d[5]]));
+  const START = { wsize: 30, ...Object.fromEntries(DIALS.map(d => [d[0], d[5]])) };
   let v = { ...START };
 
   const mark = (id, o) => {
@@ -117,7 +110,7 @@ form.decide .saved.ok { color: var(--green); }
     const t = (cls, fill, extra = "") => `<text class="${cls}" x="0" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}" fill="${fill}"${extra}>Vibes</text>`;
     return `<svg viewBox="0 0 900 150" role="img" aria-label="Workshop Vibes: the section mark with a W, Workshop in black, Vibes in pencil on the same baseline" data-mark>`
       + `<defs><clipPath id="${id}-clip"><text class="fvc" x="0" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}">Vibes</text></clipPath></defs>`
-      + `<g transform="translate(4 ${base - 25 - 61}) scale(1.22)">${icon(o, true, o.icon || "pencil-now", id + "-ic").replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "")}</g>`
+      + `<g transform="translate(4 ${base - 25 - 61}) scale(1.22)">${icon(o, true, "fill-cone", id + "-ic").replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "")}</g>`
       + `<text class="fw" x="${x0}" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}" fill="currentColor">Workshop</text>`
       + `<g>${t("fv", `color-mix(in srgb, currentColor ${o.grey}%, transparent)`)}<g class="hatch" clip-path="url(#${id}-clip)" stroke="currentColor" fill="none"></g>${t("fv3", "none", ' stroke="currentColor" stroke-width=".7" opacity=".7"')}`
       + `<g class="vlines" stroke="currentColor" stroke-width=".7" opacity="${o.guides / 100}" fill="none"></g></g>`
@@ -125,14 +118,7 @@ form.decide .saved.ok { color: var(--green); }
   };
   const rand = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   // The icon, with a trace of the sketch (Brett, Dec 2: "draw all 4"): plain, section hatch, construction lines, a hand-drawn circle, a pencil arrow
-  const ICONS = [  // (Brett, Dec 2: the pencil with no W is the icon; now which parts are filled solid, not shaded)
-    ["pencil-now", "Outline, only the lead solid (the pick)"],
-    ["fill-cone", "The sharpened cone solid"],
-    ["fill-body", "The body solid, the cone outlined"],
-    ["fill-all", "The whole pencil solid"],
-    ["fill-band", "Outline with a solid band near the end"],
-    ["fill-knock", "The lower half solid, the pencil cut out of it"],
-  ];
+  const ICONS = [["fill-cone", "The pencil, its sharpened cone solid (Brett's selection, Dec 2)"]];
   const strokes = (seed, x0, y0, x1, y1, step, j = .55, dark = .75) => {  // one-direction pencil strokes over a box
     const r = rand(seed); let out = "";
     for (let k = x0 - (y1 - y0); k < x1 + 4; k += step * (1 + (r() - .5) * .9 * j)) {
@@ -140,7 +126,7 @@ form.decide .saved.ok { color: var(--green); }
     }
     return out;
   };
-  const icon = (o, withW = true, style = v.icon || "pencil-now", uid = "i") => {
+  const icon = (o, withW = true, style = "fill-cone", uid = "i") => {
     const ring = o.ring * 1.2, r = rand(7), j = (n = 1) => ((r() - .5) * 1.6 * n).toFixed(1);
     const Wtxt = (y = 44 - (o.wsize - 30) * .1, size = o.wsize * .9) => withW ? `<text x="46" y="${y}" text-anchor="middle" font-family="'IBM Plex Sans'" font-weight="700" font-size="${size}" fill="currentColor">W</text>` : "";
     const pencil = d => `<path d="${d}" stroke="currentColor" stroke-width="1" opacity=".5" fill="none" stroke-linecap="round"/>`;
@@ -239,14 +225,12 @@ form.decide .saved.ok { color: var(--green); }
     document.getElementById("bar").innerHTML = mark("pn-bar", v);
     document.getElementById("tab").innerHTML = icon(v, false, v.icon, "tab") + "For you";  // (Brett: the W is lost at tab size)
     document.getElementById("app").innerHTML = icon(v, true, v.icon, "app");
-    document.getElementById("icons").innerHTML = ICONS.map(([k, n]) => `<label class="ic"><span class="row">${icon(v, true, k, k + "a")}${icon(v, true, k, k + "b")}${icon(v, false, k, k + "c")}</span><input type="radio" name="icon" value="${k}"${(v.icon || "pencil-now") === k ? " checked" : ""}><span>${n}</span></label>`).join("");
     lay();
   };
   document.getElementById("dials").innerHTML = DIALS.map(([k, l, min, max, step, start, unit]) =>
     `<label class="dial"><span>${l}</span><span class="track"><input type="range" name="${k}" min="${min}" max="${max}" step="${step}" value="${start}"><span class="tick" style="left:calc(8px + (100% - 16px) * ${(start - min) / (max - min)})" data-said="mine: ${start}${unit}" title="Claude's suggestion: ${start}${unit}"></span></span><output data-for="${k}">${start}${unit}</output></label>`).join("") + `<p class="ticknote"><b>▲</b> under each dial is my suggestion; how far your setting sits from it is your departure.</p>`;
   const show = () => DIALS.forEach(([k, , , , , , unit]) => { document.querySelector(`output[data-for="${k}"]`).textContent = v[k] + unit; document.querySelector(`input[name="${k}"]`).value = v[k]; });
-  document.getElementById("icons").addEventListener("change", e => { if (e.target.name === "icon") { v.icon = e.target.value; draw(); said("Not saved yet"); } });
-  document.getElementById("dials").addEventListener("input", e => { if (e.target.name) { v[e.target.name] = +e.target.value; show(); draw(); said("Not saved yet"); } });
+    document.getElementById("dials").addEventListener("input", e => { if (e.target.name) { v[e.target.name] = +e.target.value; show(); draw(); said("Not saved yet"); } });
   document.getElementById("reset").addEventListener("click", () => { v = { ...START }; show(); draw(); said("Back to Claude's suggestions: not saved yet"); });
   draw();
   addEventListener("load", lay);
@@ -258,7 +242,7 @@ form.decide .saved.ok { color: var(--green); }
   const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
   function said(text, ok) { out.textContent = text; out.classList.toggle("ok", !!ok); }
   const picks = () => [...DIALS.map(([k, l, , , , start, unit]) => ({ name: k, value: String(v[k]), label: v[k] === start ? "" : `${l}: ${v[k]}${unit}` })),
-    { name: "icon", value: v.icon || "pencil-now", label: "Icon: " + (ICONS.find(i => i[0] === (v.icon || "pencil-now")) || ICONS[0])[1] }];
+    { name: "icon", value: "fill-cone", label: "Icon: " + ICONS[0][1] }];
   const fill = (list, notes) => { (list || []).forEach(p => { if (p.name === "icon" && p.value) v.icon = p.value; else if (p.name in v && p.value !== "") v[p.name] = +p.value; }); form.querySelector("textarea").value = notes || ""; show(); draw(); };
   form.addEventListener("input", e => { if (e.target.tagName === "TEXTAREA") said("Not saved yet"); });
   addEventListener("message", e => {
