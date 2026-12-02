@@ -1,5 +1,16 @@
 [
  {
+  "title": "Workshop Vibes Data",
+  "kind": "design",
+  "status": "For your look: step 1's checkpoint",
+  "state": "waiting",
+  "date": "Dec 2",
+  "what": "Roadmap item 14, step 1: the choices about Workshop Vibes' data that are costly to change later (every record belongs to a company, the app can't skip the rule, numbers per product, two kinds of people), what each means for Brett, and how each was proved.",
+  "line": "How Workshop Vibes keeps its records",
+  "source": "docs/mockups/wv-data/index.html",
+  "link": "https://claude.ai/artifact/UVYs1igYDEvJDm5U2rm2cn"
+ },
+ {
   "title": "Workshop Vibes Architecture",
   "kind": "plan",
   "status": "For your read before the OK",

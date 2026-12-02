@@ -1191,3 +1191,11 @@ What was set up:
 - **Why:** Workshop Vibes becomes its own product hosted for several companies (Roadmap item 14), so its code, history and releases need a home of their own. It's private because it will hold other companies' work, unlike askdnd's public repository.
 - **How:** `gh repo create workshop-vibes --private --add-readme`. Branch protection, the test checks and the Railway project come with slice 1.
 - **For the next project:** start a product in its own repository from day one, and decide public or private before the first commit; moving history later is the expensive part.
+
+## 2026-12-02 — Workshop Vibes runs on Railway
+
+- **What:** the workshop-vibes Railway project has a Postgres database and the app's service, deploying `main` of the private repository. It answers at workshop-vibes-production.up.railway.app (a health check only; workshop-vibes.com comes later). `main` is protected: a pull request merges only once its tests pass.
+- **Why:** step 1 of Roadmap item 14, the foundation everything else sits on.
+- **How:** `railway add --database postgres`; the service's `DATABASE_URL` points at the database by reference (`${{Postgres.DATABASE_URL}}`); `WV_APP_DB_PASSWORD` is a random secret set straight from a command, never shown. The app logs in as its own restricted database user with that password, not as the database's owner. On each deploy, the start command first runs the migrations and gives that user its password, then starts the app.
+- **Gotcha:** a new Railway project ignores `railway.json` (Railway retired that format on Dec 1). The start command now lives in `railpack.json`, which Railway's builder reads, and Railway's new settings file (`.railway/railway.ts`) can come later.
+- **For the next project:** give the app its own database login from day one, with only the rights it needs. Keep the owner's login for migrations alone.

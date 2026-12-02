@@ -1,0 +1,73 @@
+<title>Workshop Vibes Data</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Roadmap item 14, step 1 (Dec 2): the data's shape, settled while Workshop Vibes holds only made-up data. Workshop's dark look. */
+:root { --bg: #15171a; --surface: #1f2226; --line: #34383e; --line-soft: #2a2e34; --text: #ebe7df; --strong: #fff; --muted: #a29d93; --faint: #8a857c;
+  --amber: #e8b34b; --amber-soft: rgba(232,179,75,.14); --blue: #7ea6e0; --blue-soft: rgba(126,166,224,.15); --green: #5bbf7f; --green-soft: rgba(91,191,127,.14);
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 var(--sans); }
+.wrap { max-width: 1100px; margin: 0 auto; padding-block: 24px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 26px; }
+.wrap > * { min-width: 0; }
+h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--strong); text-wrap: balance; }
+h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--strong); }
+.lede { margin: 4px 0 0; color: var(--muted); max-width: 80ch; }
+.tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.hard { background: var(--amber-soft); color: var(--amber); } .easy { background: var(--green-soft); color: var(--green); } .proved { background: var(--blue-soft); color: var(--blue); }
+.list { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 6px 18px; padding: 14px 16px; border-bottom: 1px solid var(--line-soft); }
+.row:last-child { border-bottom: 0; }
+.row b { color: var(--strong); display: block; margin-bottom: 2px; }
+.row p { margin: 0; } .lab { font-size: 13px; color: var(--muted); display: block; margin-bottom: 2px; }
+.head { font-size: 13px; color: var(--muted); padding-block: 10px; }
+@media (max-width: 760px) { .row { grid-template-columns: minmax(0, 1fr); } .head { display: none; } }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.box { border-top: 1px solid var(--line-soft); padding-top: 10px; } .box ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.foot { color: var(--muted); font-size: 13px; max-width: 85ch; margin: 0; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>How Workshop Vibes keeps its records</h1>
+    <p class="lede">Step 1 is built: the foundation every later step sits on. These are the choices about the data that would be costly to change once real records exist, so they're settled now, while Workshop Vibes holds only made-up data and could be rebuilt for nothing. Nothing in askdnd changed.</p>
+  </header>
+
+  <section aria-labelledby="h-set">
+    <h2 id="h-set">Settled now <span class="tag hard">costly to change later</span></h2>
+    <div class="list">
+      <div class="row head"><span>The choice</span><span>What it means for you</span><span>How we know it holds</span></div>
+      <div class="row"><div><b>Every record belongs to a company</b><p>And the database itself keeps them apart, not the app's good behaviour.</p></div>
+        <div><span class="lab">For you</span><p>A mistake in a page can't show one customer another's roadmap: the database refuses before the page ever gets the rows.</p></div>
+        <div><span class="lab">Checked</span><p>For every table, a row planted in one company can't be seen, changed, removed or copied by another <span class="tag proved">tested</span></p></div></div>
+      <div class="row"><div><b>The app can't skip the rule</b><p>It works with a restricted role that can't switch the rule off or change a table.</p></div>
+        <div><span class="lab">For you</span><p>Even a bug that forgets to say which company it's working for sees nothing at all, instead of everything. The app logs in with its own restricted login, so nothing it runs can reach the owner's rights.</p></div>
+        <div><span class="lab">Checked</span><p>We switched the safeguards off one at a time on purpose (eleven ways); the tests caught every one <span class="tag proved">tested</span></p></div></div>
+      <div class="row"><div><b>Numbers per product</b><p>askdnd's issue 314 stays issue 314; another product's issues start at 1.</p></div>
+        <div><span class="lab">For you</span><p>Every old link, branch name and decision line that names a number still points at the same thing after the move.</p></div>
+        <div><span class="lab">Checked</span><p>Numbers count per product, carry on from askdnd's, and never go back <span class="tag proved">tested</span></p></div></div>
+      <div class="row"><div><b>Two kinds of people</b><p>Your team signs in with Google; a product's own users (askdnd's players) are only a first name and the product's own id for them.</p></div>
+        <div><span class="lab">For you</span><p>No player's email ever reaches Workshop Vibes. A person in two companies is one person, and neither company can change who they are.</p></div>
+        <div><span class="lab">Checked</span><p>A company sees only its own members, and can't rewrite anyone's sign-in <span class="tag proved">tested</span></p></div></div>
+      <div class="row"><div><b>Nothing borrows another company's product</b><p>A record names its product and company together, and the database checks they match.</p></div>
+        <div><span class="lab">For you</span><p>A slip can't file one customer's note under another customer's product.</p></div>
+        <div><span class="lab">Checked</span><p>For every product table, naming another company's product is refused <span class="tag proved">tested</span></p></div></div>
+      <div class="row"><div><b>The record of changes can't be edited</b><p>Who approved what is written once and never changed or removed.</p></div>
+        <div><span class="lab">For you</span><p>The audit trail customers ask for holds by the database's rule. Arrives with Workshop's records in step 2.</p></div>
+        <div><span class="lab">Checked</span><p>A test comes with it in step 2</p></div></div>
+      <div class="row"><div><b>Removing a company removes everything of it</b><p>Every record and file of a company hangs off that company.</p></div>
+        <div><span class="lab">For you</span><p>When a customer leaves, deleting their data is one step, and an export is everything with their name on it.</p></div>
+        <div><span class="lab">Checked</span><p>Built into every table's link to its company</p></div></div>
+    </div>
+  </section>
+
+  <section class="two" aria-label="What else">
+    <div class="box"><h2>Easy to change later <span class="tag easy">any time</span></h2>
+      <ul><li>Adding tables, columns and settings</li><li>Names of things, the pages, the API's words</li><li>How Workshop's own pieces work (they move over in step 2 with their meaning kept)</li></ul></div>
+    <div class="box"><h2>What's next</h2>
+      <ul><li>Step 2 moves Workshop's own records in (its 34 tables, each mapped already) under the same rule</li><li>Before the first outside customer, the app gets a database login of its own with only these rights</li><li>askdnd still runs exactly as today; it moves at step 7, as a copy with a way back</li></ul></div>
+  </section>
+
+  <p class="foot">Reviewed twice before merging. My own review found a company could have changed the sign-in of a person who also belongs to another company. A fresh reviewer, given only the code, found two more serious ones: a company could have pulled in another company's member and read their email, and one database command could have handed a connection the owner's full rights. All fixed, each with a test, and eleven deliberately planted breaks were each caught. It's live at workshop-vibes-production.up.railway.app (only a health check so far; no data in it).</p>
+</div>
