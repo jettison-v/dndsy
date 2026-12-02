@@ -1199,3 +1199,9 @@ What was set up:
 - **How:** `railway add --database postgres`; the service's `DATABASE_URL` points at the database by reference (`${{Postgres.DATABASE_URL}}`); `WV_APP_DB_PASSWORD` is a random secret set straight from a command, never shown. The app logs in as its own restricted database user with that password, not as the database's owner. On each deploy, the start command first runs the migrations and gives that user its password, then starts the app.
 - **Gotcha:** a new Railway project ignores `railway.json` (Railway retired that format on Dec 1). The start command now lives in `railpack.json`, which Railway's builder reads, and Railway's new settings file (`.railway/railway.ts`) can come later.
 - **For the next project:** give the app its own database login from day one, with only the rights it needs. Keep the owner's login for migrations alone.
+
+## 2026-12-02 — Workshop Vibes: sign-in is wired, waiting for Google
+
+- **What:** Workshop Vibes now has pages and Google sign-in. Railway has its signing secret (`WV_SECRET_KEY`, random, set straight from a command) and its address (`WV_BASE_URL`). Until a Google sign-in client exists, /sign-in says it isn't set up yet, and every page sends you there.
+- **Why:** people sign in with their Google account, and only someone invited to a company can join it.
+- **For the next project:** make the Google sign-in client early. It's a five-minute dashboard step, but nothing a person sees can be tried without it.
