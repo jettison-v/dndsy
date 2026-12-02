@@ -193,7 +193,6 @@ def linked(*texts: str) -> list[dict]:
     return list(out.values())
 
 
-
 def safe(rel: str) -> bool:
     """A path under docs/, never outside it and never a hidden file."""
     if not rel or "\\" in rel or rel.startswith("/") or any(part.startswith(".") for part in Path(rel).parts):
