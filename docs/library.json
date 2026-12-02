@@ -1,5 +1,16 @@
 [
  {
+  "title": "Your Setup Steps",
+  "kind": "guide",
+  "status": "Kept current",
+  "state": "current",
+  "date": "Dec 2",
+  "what": "Roadmap item 14: every Workshop Vibes setup step that needs Brett, in order (the Google sign-in client, the GitHub App, then later the Claude token, Sentry, the domain and askdnd's move day), with exact clicks, values to copy, and what to tell Claude after each.",
+  "line": "Every step that needs you, with exact clicks",
+  "source": "docs/mockups/wv-your-steps/index.html",
+  "link": "https://claude.ai/artifact/M29zmuEefqpsxH7W8xhg1L"
+ },
+ {
   "title": "Workshop Vibes Data",
   "kind": "design",
   "status": "For your look: step 1's checkpoint",

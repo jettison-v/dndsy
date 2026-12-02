@@ -1,0 +1,172 @@
+<title>Your Setup Steps</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a checklist Brett follows with GitHub, Google and Railway open beside it
+   IDEA a setup runbook: each step a card with exact clicks, values to copy, and "tell Claude" at its end
+   PICTURE the step list itself, with a progress strip of what's done, now, and later
+   COLOUR Workshop's dark look: ground #15171a, ink #ebe7df, amber for now, green for done, blue for later
+   TYPE Inter throughout
+   LAYOUT laptop: progress strip, then step cards in one column at reading width; phone: the same, stacked */
+:root { --bg: #15171a; --surface: #1f2226; --surface-2: #272b30; --line: #34383e; --line-soft: #2a2e34; --text: #ebe7df; --strong: #fff; --muted: #a29d93;
+  --amber: #e8b34b; --amber-soft: rgba(232,179,75,.14); --green: #5bbf7f; --green-soft: rgba(91,191,127,.14); --blue: #7ea6e0; --blue-soft: rgba(126,166,224,.15);
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); }
+.wrap { max-width: 880px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 22px; }
+h1 { margin: 0; font-size: 26px; font-weight: 700; color: var(--strong); letter-spacing: -.01em; }
+h2 { margin: 6px 0 0; font-size: 16px; font-weight: 600; color: var(--strong); }
+.lede { margin: 6px 0 0; color: var(--muted); max-width: 70ch; }
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.cell { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.cell b { display: block; font-size: 22px; color: var(--strong); }
+.cell span { color: var(--muted); font-size: 13px; }
+.step { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.step.now { border-color: rgba(232,179,75,.55); }
+.head { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-bottom: 1px solid var(--line-soft); }
+.head input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--green); flex: none; }
+.head .t { flex: 1; }
+.head .t b { color: var(--strong); font-size: 16px; }
+.head .t div { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.tag { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; flex: none; }
+.t-now { background: var(--amber-soft); color: var(--amber); } .t-later { background: var(--blue-soft); color: var(--blue); } .t-done { background: var(--green-soft); color: var(--green); }
+.body { padding: 12px 16px 16px; }
+ol { margin: 0; padding-left: 22px; display: grid; gap: 9px; }
+ol li::marker { color: var(--muted); font-weight: 600; }
+.copy { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: 7px; padding: 3px 4px 3px 9px; font: 13px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--strong); vertical-align: middle; }
+.copy code { overflow-wrap: anywhere; }
+.copy button { font: 600 12px var(--sans); color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px; cursor: pointer; flex: none; }
+.copy button:hover { border-color: var(--muted); }
+.tell { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--amber-soft); color: var(--amber); font-size: 14px; }
+.note { color: var(--muted); font-size: 13px; margin-top: 10px; }
+a { color: var(--blue); }
+.done-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.done-list li { display: flex; gap: 10px; align-items: baseline; padding: 8px 12px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--surface); }
+.done-list li span { color: var(--muted); font-size: 13px; }
+.step.checked { opacity: .55; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Your setup steps for Workshop Vibes</h1>
+    <p class="lede">Everything that needs you, in order, with exactly where to click. Tick a step when it's done (your ticks stay in this browser). Secrets never go in chat: you paste them straight into Railway, and only tell Claude when a step is done.</p>
+  </header>
+
+  <div class="strip" aria-label="Where things stand">
+    <div class="cell"><b id="n-now">2</b><span>to do now</span></div>
+    <div class="cell"><b>4</b><span>later, Claude says when</span></div>
+    <div class="cell"><b>4</b><span>already done</span></div>
+  </div>
+
+  <h2>Now</h2>
+
+  <section class="step now" id="google">
+    <div class="head"><input type="checkbox" aria-label="Done: Google sign-in client"><div class="t"><b>1. A Google sign-in client</b><div>About 5 minutes · lets you sign in to Workshop Vibes</div></div><span class="tag t-now">Now</span></div>
+    <div class="body"><ol>
+      <li>Open <a href="https://console.cloud.google.com/apis/credentials">console.cloud.google.com/apis/credentials</a>. In the project picker at the top, choose <b>New project</b>, name it <b>Workshop Vibes</b>, press <b>Create</b>, and make sure it's selected.</li>
+      <li>If Google asks for the <b>OAuth consent screen</b> first: choose <b>External</b>, app name <b>Workshop Vibes</b>, your email as support and developer contact, then <b>Save</b> through to the end. Under <b>Audience</b> (or Test users) add your own Google address.</li>
+      <li>Back on Credentials: <b>Create credentials › OAuth client ID</b>, application type <b>Web application</b>, name <b>Workshop Vibes</b>.</li>
+      <li>Under <b>Authorized redirect URIs</b> press <b>Add URI</b> and paste: <span class="copy"><code>https://workshop-vibes-production.up.railway.app/sign-in/callback</code><button type="button" data-copy>Copy</button></span></li>
+      <li>Press <b>Create</b>. Google shows a <b>Client ID</b> and a <b>Client secret</b>: keep that window open.</li>
+      <li>Open <a href="https://railway.com/dashboard">railway.com/dashboard</a> › the <b>workshop-vibes</b> project › the <b>workshop-vibes</b> service › <b>Variables</b> › <b>New Variable</b>, and add two:
+        <ol>
+          <li><span class="copy"><code>WV_GOOGLE_CLIENT_ID</code><button type="button" data-copy>Copy</button></span> = the Client ID</li>
+          <li><span class="copy"><code>WV_GOOGLE_CLIENT_SECRET</code><button type="button" data-copy>Copy</button></span> = the Client secret</li>
+        </ol>
+        Press <b>Deploy</b> if Railway asks; it restarts Workshop Vibes with them.</li>
+    </ol>
+    <div class="tell">Then tell Claude "Google is set". Claude makes your company and the askdnd product, and sends you an invite link to sign in with.</div></div>
+  </section>
+
+  <section class="step now" id="github">
+    <div class="head"><input type="checkbox" aria-label="Done: the GitHub App"><div class="t"><b>2. The GitHub App</b><div>About 15 minutes · lets GitHub tell Workshop Vibes about pull requests and checks. Wait for Claude's go: it's being finished now</div></div><span class="tag t-now">Next</span></div>
+    <div class="body"><ol>
+      <li>Make the webhook secret: in Terminal run this and keep the line it prints (you'll paste it twice): <span class="copy"><code>python3 -c "import secrets; print(secrets.token_urlsafe(32))"</code><button type="button" data-copy>Copy</button></span></li>
+      <li>Open <a href="https://github.com/settings/apps/new">github.com/settings/apps/new</a> and fill in:
+        <ol>
+          <li><b>GitHub App name</b>: Workshop Vibes (if it's taken: Workshop Vibes Brett)</li>
+          <li><b>Homepage URL</b>: <span class="copy"><code>https://workshop-vibes-production.up.railway.app</code><button type="button" data-copy>Copy</button></span></li>
+          <li><b>Callback URL</b>: <span class="copy"><code>https://workshop-vibes-production.up.railway.app/github/setup</code><button type="button" data-copy>Copy</button></span>, then tick <b>Request user authorization (OAuth) during installation</b> and <b>Expire user authorization tokens</b>. Tick <b>Redirect on update</b>.</li>
+          <li><b>Webhook</b>: <b>Active</b> ticked; <b>Webhook URL</b>: <span class="copy"><code>https://workshop-vibes-production.up.railway.app/github/webhook</code><button type="button" data-copy>Copy</button></span>; <b>Secret</b>: the line from step 1.</li>
+          <li><b>Repository permissions</b>: <b>Checks</b> Read-only and <b>Pull requests</b> Read-only. Everything else, and every Account permission, stays No access.</li>
+          <li><b>Subscribe to events</b>: tick <b>Check run</b>, <b>Check suite</b>, <b>Pull request</b>.</li>
+          <li><b>Where can this GitHub App be installed?</b> <b>Only on this account</b>. Press <b>Create GitHub App</b>.</li>
+        </ol></li>
+      <li>On the page GitHub opens, press <b>Generate a new client secret</b> (it shows once), and lower down <b>Generate a private key</b> (a <code>.pem</code> file downloads).</li>
+      <li>In Railway › workshop-vibes service › <b>Variables</b>, add six:
+        <ol>
+          <li><code>WV_GITHUB_APP_ID</code> = the App ID (a number near the top)</li>
+          <li><code>WV_GITHUB_APP_SLUG</code> = the last part of the app's public link, github.com/apps/<b>this-part</b></li>
+          <li><code>WV_GITHUB_CLIENT_ID</code> = the Client ID</li>
+          <li><code>WV_GITHUB_CLIENT_SECRET</code> = the client secret</li>
+          <li><code>WV_GITHUB_WEBHOOK_SECRET</code> = the line from step 1</li>
+          <li><code>WV_GITHUB_PRIVATE_KEY</code> = the whole <code>.pem</code> file (open it in TextEdit, copy everything, paste). Then delete the file from Downloads.</li>
+        </ol></li>
+    </ol>
+    <div class="tell">Then tell Claude "GitHub app is set". Claude adds the two keys it makes itself, checks GitHub's test delivery answers, and walks you through linking askdnd's repository when askdnd moves in.</div></div>
+  </section>
+
+  <h2>Later (Claude tells you when)</h2>
+
+  <section class="step" id="token">
+    <div class="head"><input type="checkbox" aria-label="Done: Claude subscription token"><div class="t"><b>3. A Claude token for scheduled jobs</b><div>2 minutes · step 6 · nightly reviews and sweeps run on your subscription</div></div><span class="tag t-later">Later</span></div>
+    <div class="body"><ol><li>In Terminal run <span class="copy"><code>claude setup-token</code><button type="button" data-copy>Copy</button></span> and sign in with your Claude account when it asks.</li><li>Claude then runs a command that asks you to paste it, so it never goes in chat.</li></ol></div>
+  </section>
+
+  <section class="step" id="sentry">
+    <div class="head"><input type="checkbox" aria-label="Done: Sentry project"><div class="t"><b>4. A Sentry project</b><div>3 minutes · step 6 · catches errors and missed runs</div></div><span class="tag t-later">Later</span></div>
+    <div class="body"><ol><li>At <a href="https://sentry.io">sentry.io</a> › <b>Projects › Create Project</b>, platform <b>FastAPI</b>, name <b>workshop-vibes</b>. Or tell Claude it may make it through the Sentry connection.</li></ol></div>
+  </section>
+
+  <section class="step" id="domain">
+    <div class="head"><input type="checkbox" aria-label="Done: the domain"><div class="t"><b>5. Buy workshop-vibes.com</b><div>5 minutes · before askdnd moves in · about $10–15 a year</div></div><span class="tag t-later">Later</span></div>
+    <div class="body"><ol><li>In <a href="https://dash.cloudflare.com">dash.cloudflare.com</a> › <b>Domain Registration › Register Domains</b>, search <b>workshop-vibes.com</b>, then <b>Purchase</b>. Until then Workshop Vibes answers at its Railway address.</li></ol></div>
+  </section>
+
+  <section class="step" id="move">
+    <div class="head"><input type="checkbox" aria-label="Done: askdnd's move day"><div class="t"><b>6. Pick askdnd's move day</b><div>Step 7 · a weekday morning, at least two days from a game night · be around for about an hour</div></div><span class="tag t-later">Later</span></div>
+    <div class="body"><ol><li>When steps 1–6 are built, Claude asks you for a morning. askdnd moves as a copy with a way back: askdnd's own Workshop stays whole, and switching back is one setting.</li></ol></div>
+  </section>
+
+  <h2>Already done</h2>
+  <ul class="done-list">
+    <li><span class="tag t-done">Done</span> OK'd scope v10 on Roadmap item 14 <span>Dec 2</span></li>
+    <li><span class="tag t-done">Done</span> The private repository, jettison-v/workshop-vibes <span>Dec 2</span></li>
+    <li><span class="tag t-done">Done</span> The workshop-vibes Railway project <span>Dec 2</span></li>
+    <li><span class="tag t-done">Done</span> The two extra Railway projects deleted <span>Dec 2</span></li>
+  </ul>
+  <p class="note">Kept current by Claude on Roadmap item 14. A secret Claude can make itself (the signing secret, the database passwords, the pause's key) it sets on Railway directly, never shown to anyone.</p>
+</div>
+
+<script>
+{
+  const KEY = "wv-your-steps";
+  let ticked = {};
+  try { ticked = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { ticked = {}; }
+  const boxes = [...document.querySelectorAll(".step .head input")];
+  const paint = () => {
+    boxes.forEach(b => b.closest(".step").classList.toggle("checked", b.checked));
+    const open = [...document.querySelectorAll(".step.now .head input")].filter(b => !b.checked).length;
+    document.getElementById("n-now").textContent = String(open);
+  };
+  boxes.forEach(b => {
+    const id = b.closest(".step").id;
+    b.checked = !!ticked[id];
+    b.addEventListener("change", () => {
+      ticked[id] = b.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(ticked)); } catch (e) { /* (kept for this visit only) */ }
+      paint();
+    });
+  });
+  paint();
+  document.querySelectorAll("[data-copy]").forEach(btn => btn.addEventListener("click", () => {
+    const text = btn.parentElement.querySelector("code").textContent;
+    const done = () => { btn.textContent = "Copied"; setTimeout(() => { btn.textContent = "Copy"; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => {
+      const r = document.createRange(); r.selectNodeContents(btn.parentElement.querySelector("code"));
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    });
+  }));
+}
+</script>
