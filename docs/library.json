@@ -16,8 +16,8 @@
   "status": "Waiting for your pick",
   "state": "waiting",
   "date": "Dec 2",
-  "what": "Roadmap item 14: three clean colour and font directions for Workshop Vibes' own pages, each in the spirit of a brand known for engineering quality (IBM Carbon, GitHub Primer, Swiss design), in light and dark; the look of AI-made apps left out on purpose. Claude suggests E.",
-  "line": "Three looks for Workshop Vibes, light and dark, none of them AI-made",
+  "what": "Roadmap item 14: Workshop Vibes' look, round 2: IBM Plex Sans (E's type, Brett's pick), a quieter ink blue that works in light and dark, and three calmer treatments for status and groups (ruled, framed, layered), each shown light and dark side by side; the AI-app look left out. Claude suggests 1, ruled.",
+  "line": "Round 2: one typeface, a calmer blue, three treatments",
   "source": "docs/mockups/wv-look/index.html",
   "link": "https://claude.ai/artifact/2Du3ucfxXPsZphfdgHfNuT"
  },
