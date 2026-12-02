@@ -1,5 +1,16 @@
 [
  {
+  "title": "Workshop Vibes Settings",
+  "kind": "design",
+  "status": "Waiting for your picks",
+  "state": "waiting",
+  "date": "Dec 2",
+  "what": "Roadmap item 14: 75 settings in 9 groups, each marked Fixed, Configurable (per company, product or person) or Later, with its default, who changes it and why; Claude's suggestions preselected (44 fixed, 23 configurable, 8 later).",
+  "line": "What's fixed and what each company, product or person can set",
+  "source": "docs/mockups/wv-config/index.html",
+  "link": "https://claude.ai/artifact/KetEkLvNKn7TuNAprCyWPA"
+ },
+ {
   "title": "Workshop Vibes Pieces",
   "kind": "design",
   "status": "Picked: Claude's suggestions",
