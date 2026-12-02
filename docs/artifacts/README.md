@@ -14,6 +14,7 @@ where each opens from its copy here; `scripts/library.py` writes the roadmap's t
 
 | Page | Link on claude.ai | Here | What it was |
 |---|---|---|---|
+| Workshop's End State | [QiTNfjzNNgz6qrk94GKRXQ](https://claude.ai/artifact/QiTNfjzNNgz6qrk94GKRXQ) | `../mockups/workshop-end-state/index.html` | Brett, Dec 2 (Roadmap item 14): the split's end goals, eight questions and his additions |
 | askdnd Work Flow | [TbkPaPK9FbmrFT8hSFpx8g](https://claude.ai/artifact/TbkPaPK9FbmrFT8hSFpx8g) | `work-flow.html` | Brett, Nov 18: the macro workflow drawn to agree on before askdnd changes: triage, the Work list and Start, the dev plan, For you, testing rounds; a draft for his comments; replaced by the Work Flow Map |
 | askdnd Work Flow Map | [XXXctxQxhvzXx6mM3Ysmqq](https://claude.ai/artifact/XXXctxQxhvzXx6mM3Ysmqq) | `work-flow-map.html` | Brett, Nov 18: "even more clear how this would be implemented … all paths, but digestible": one map of every path, lit one at a time with what he sees and what is behind each step; the screens, the build slices, where it runs, six picks (page store `answers/verdict`) |
 | Work Flow, Sized to Grow | [R3m7fRvZ664fGwnuSSzHBn](https://claude.ai/artifact/R3m7fRvZ664fGwnuSSzHBn) | `work-flow-sized.html` | Brett, Nov 19: the six reviews of the Work Flow Map in one proposal, sized to askdnd now and able to grow with a future company: lanes, levels, every finding with Claude's take, nine picks (page store `answers/verdict`) |

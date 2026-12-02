@@ -1,5 +1,16 @@
 [
  {
+  "title": "Workshop's End State",
+  "kind": "design",
+  "status": "Your answers",
+  "state": "waiting",
+  "date": "Dec 2",
+  "what": "Roadmap item 14: the start of the split. What scope v6 already decides about Workshop, eight end-state questions (who it's for, what a project is and starts with, what lives where, how apps talk to it, where Claude works, cost, when the split is done) with Claude's suggestions, and an open box for what Brett adds.",
+  "line": "The split: Workshop's end state, for Brett's answers",
+  "source": "docs/mockups/workshop-end-state/index.html",
+  "link": "https://claude.ai/artifact/QiTNfjzNNgz6qrk94GKRXQ"
+ },
+ {
   "title": "Roadmap item 55, piece 1: the plan",
   "kind": "plan",
   "status": "Building",

@@ -1,0 +1,396 @@
+<title>Workshop's End State</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Roadmap item 14 (Brett, Dec 1: "I believe I need to give you more information on the end state to add to the scope";
+   "we should plan on starting the split - including the discussion of the end goals - tomorrow morning"). What scope v6
+   already decides, then the end goals as questions, then what follows his answers. Drawn in Workshop's own text roles
+   (docs/mockups/workshop-design-system/) with the tokens of docs/mockups/workshop-inventory/; choices as bordered rows
+   with their meaning beneath (pick 7A), Claude's suggestion marked in words (pick 16A). */
+:root {
+  --bg: #15171a; --surface: #1f2226; --surface-2: #272b30; --surface-3: #30353b; --line: #34383e; --line-soft: #2a2e34; --line-strong: #4a4f57;
+  --text: #ebe7df; --strong: #ffffff; --muted: #a29d93; --faint: #8a857c; --link: #f08a8a; --red-btn: #d64545;
+  --green: #5bbf7f; --green-soft: rgba(91,191,127,.14); --amber: #e8b34b; --amber-soft: rgba(232,179,75,.14);
+  --violet: #b9a3e3; --violet-soft: rgba(185,163,227,.14); --blue: #7ea6e0; --blue-soft: rgba(126,166,224,.15);
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 24px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 36px; }
+.wrap > * { min-width: 0; }
+h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--strong); }
+h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--strong); }
+p { margin: 0; }
+b { color: var(--strong); font-weight: 600; }
+.crumbs { color: var(--muted); font-size: 13px; margin-bottom: 4px; }
+.lede { margin: 6px 0 0; max-width: 78ch; }
+.say { margin: 0 0 12px; color: var(--muted); font-size: 13px; max-width: 80ch; }
+.nums { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 14px; }
+.nums div { display: grid; } .nums b { font-size: 20px; } .nums span { color: var(--muted); font-size: 13px; }
+.st { display: inline-flex; height: 22px; align-items: center; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.st.ok { background: var(--green-soft); color: var(--green); } .st.ask { background: var(--amber-soft); color: var(--amber); }
+.st.add { background: var(--violet-soft); color: var(--violet); } .st.q { background: var(--surface-3); color: var(--muted); }
+
+/* where we are */
+.decided { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; }
+.decided li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); align-items: start; }
+.decided li > span:last-child { min-width: 0; }
+.decided small { display: block; color: var(--muted); font-size: 13px; }
+.open-line { margin-top: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+
+/* questions */
+form.decide { display: grid; gap: 28px; }
+.quick { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 18px 0 0; display: grid; gap: 10px; min-width: 0; }
+legend { font-size: 15px; font-weight: 600; color: var(--strong); padding: 0; float: left; width: 100%; margin-bottom: 2px; }
+.ctx { clear: both; color: var(--muted); font-size: 13px; max-width: 80ch; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; clear: both; }
+label.opt { display: grid; gap: 3px; align-content: start; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; cursor: pointer; background: var(--surface); position: relative; }
+label.opt:has(input:checked) { border-color: var(--blue); background: var(--blue-soft); }
+label.opt:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
+label.opt input { position: absolute; opacity: 0; pointer-events: none; }
+.ol { font-size: 14px; color: var(--strong); font-weight: 500; }
+.om { color: var(--muted); font-size: 13px; }
+.mine { font-style: normal; font-size: 12px; color: var(--amber); margin-left: 6px; font-weight: 600; white-space: nowrap; }
+.why { margin: 0; font-size: 13px; color: var(--muted); max-width: 86ch; }
+.why b { color: var(--amber); font-weight: 600; }
+.mywhy { display: grid; gap: 4px; max-width: 760px; } .mywhy span { color: var(--muted); font-size: 13px; }
+textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.mywhy textarea { min-height: 44px; }
+.notes { display: grid; gap: 6px; border: 1px solid var(--amber); background: var(--amber-soft); border-radius: 12px; padding: 14px 16px; }
+.notes b { font-size: 15px; } .notes ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.notes textarea { min-height: 120px; }
+.sendline { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--red-btn); background: var(--red-btn); color: #fff; cursor: pointer; font: 600 13px var(--sans); }
+.btn.quiet { background: none; border-color: var(--line-strong); color: var(--text); font-weight: 500; }
+.btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.saved { font-size: 13px; color: var(--muted); } .saved.ok { color: var(--green); }
+
+/* what lives where */
+.places { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; clear: both; }
+.place { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.place h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--strong); }
+.place p { color: var(--muted); font-size: 12px; }
+.place ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.place li { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.place li .st { height: 18px; font-size: 11px; padding: 0 6px; }
+
+/* what travels */
+dl.facts { clear: both; display: grid; grid-template-columns: minmax(150px, max-content) minmax(0, 1fr); gap: 6px 18px; margin: 0; font-size: 13px; }
+dl.facts dt { color: var(--muted); } dl.facts dd { margin: 0; }
+
+/* after */
+ol.next { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; counter-reset: s; }
+ol.next li { counter-increment: s; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 4px; align-content: start; }
+ol.next li::before { content: counter(s); display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-3); color: var(--strong); font-size: 12px; font-weight: 600; }
+ol.next small { color: var(--muted); font-size: 13px; }
+ol.next .whose { font-size: 12px; color: var(--amber); }
+
+@media (max-width: 1000px) { .places, ol.next { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .decided, .places, ol.next { grid-template-columns: minmax(0, 1fr); }
+  dl.facts { grid-template-columns: minmax(0, 1fr); gap: 0; } dl.facts dd { margin-bottom: 8px; }
+  textarea { font-size: 16px; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="crumbs">Roadmap › 14 · The kit for your next project</div>
+    <h1>Workshop's end state</h1>
+    <p class="lede">The start of the split. Scope v6 already settles how Workshop leaves askdnd; what it doesn't yet say is what Workshop is <i>for</i> once it stands alone. Eight questions below, each with my suggestion and a box for your why, and one open box for what you said you still want to add. Your answers become scope v7.</p>
+    <div class="nums">
+      <div><b>9</b><span>already decided</span></div>
+      <div><b>8</b><span>questions for you</span></div>
+      <div><b>1</b><span>open box: your additions</span></div>
+    </div>
+  </header>
+
+  <section aria-labelledby="h-where">
+    <h2 id="h-where">Where we are</h2>
+    <p class="say">What scope v6 and your picks already decide. None of this is open again unless you say so.</p>
+    <ul class="decided">
+      <li><span class="st ok">Decided</span><span><b>Workshop is its own product</b><small>Its own app, repository, database and Railway service at workshop-vibes.com, designed as if it had always been separate (your Q66 answer, option 2).</small></span></li>
+      <li><span class="st ok">Decided</span><span><b>askdnd is a client of Workshop</b><small>Notes, pull requests, deploys and checks reach Workshop through its API with askdnd's own key. No shared tables or code; askdnd keeps no copy.</small></span></li>
+      <li><span class="st ok">Decided</span><span><b>Records by project from day one</b><small>Every record belongs to a project, so a second project is a new entry, never a migration. Who sees and changes what is set per project and per person.</small></span></li>
+      <li><span class="st ok">Decided</span><span><b>The in-app package</b><small>The pieces that must run inside each app, as one versioned package askdnd installs like any project, with a check that it runs the newest.</small></span></li>
+      <li><span class="st ok">Decided</span><span><b>The move, with nothing lost</b><small>askdnd's Workshop history (issues, notes, checks, the Roadmap, decisions, reviews) copied once, compared count by count, then removed from askdnd.</small></span></li>
+      <li><span class="st ok">Decided</span><span><b>Neutral words</b><small>Workshop says nothing about D&amp;D; each project names its own things (askdnd says game night). Issue 263.</small></span></li>
+      <li><span class="st ok">Decided</span><span><b>Workshop's design system goes with it</b><small>Built today: one way for each piece. Its colours will change; text, spacing and components won't.</small></span></li>
+      <li><span class="st ok">Decided</span><span><b>askdnd's own pages stay</b><small>Campaigns, Rule books, Tool corrections, Dice tuning, the D&amp;D Beyond bridge and Sync never move.</small></span></li>
+      <li><span class="st ok">Decided</span><span><b>The order</b><small>Workshop's design system (done), then the Roadmap module (item 55), then the split. An architecture page comes before any build.</small></span></li>
+    </ul>
+    <p class="open-line"><span class="st ask">Open</span>What Workshop is for once it stands alone: who uses it, what a project is, what lives where, and when the split counts as done.</p>
+  </section>
+
+  <section aria-labelledby="h-q">
+    <h2 id="h-q">The end state, in questions</h2>
+    <p class="say">Pick one row each and say why if you like. "Go with your suggestions" works too: the button fills them in, and you change any you disagree with.</p>
+    <form class="decide" aria-label="Your answers">
+      <div class="quick"><button class="btn quiet" type="button" data-act="suggested">Fill in Claude's suggestions</button><span>then change any you'd answer differently</span></div>
+
+      <fieldset data-q="who">
+        <legend>1 · Who is Workshop for?</legend>
+        <p class="ctx">Today only you and Claude work in it; players and the DM send notes from inside askdnd and never see Workshop.</p>
+        <div class="opts">
+          <label class="opt"><input type="radio" name="who" value="mine"><span class="ol">Only your projects</span><span class="om">You and Claude, nobody else. Simplest; no roles to manage.</span></label>
+          <label class="opt"><input type="radio" name="who" value="invite" data-suggested><span class="ol">You, plus people you invite <em class="mine">Claude suggests</em></span><span class="om">A co-owner or tester gets a seat on one project, and sees only that one.</span></label>
+          <label class="opt"><input type="radio" name="who" value="anyone"><span class="ol">Anyone, as a product</span><span class="om">Others sign up and run their own projects. Accounts, billing, support: a business.</span></label>
+        </div>
+        <p class="why"><b>Claude suggests inviting.</b> v6 already sets who may see what per project and per person, so a seat for someone else costs little. Selling it is a different product; records by project keep that door open without building it now.</p>
+        <label class="mywhy"><span>Your why</span><textarea name="why_who" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label>
+      </fieldset>
+
+      <fieldset data-q="project">
+        <legend>2 · What is a project?</legend>
+        <p class="ctx">askdnd is one. Workshop itself would be one too, so notes about Workshop from any project land in one place.</p>
+        <div class="opts">
+          <label class="opt"><input type="radio" name="project" value="plan-first" data-suggested><span class="ol">One app and its repository; it can start as plans <em class="mine">Claude suggests</em></span><span class="om">A new idea gets its Roadmap before any code exists; the repository joins when building starts.</span></label>
+          <label class="opt"><input type="radio" name="project" value="repo-first"><span class="ol">One app and its repository, made together</span><span class="om">No project without code. Planning happens elsewhere until then.</span></label>
+          <label class="opt"><input type="radio" name="project" value="many"><span class="ol">A project can hold several apps and repositories</span><span class="om">One project over, say, an app and a separate tool. More to build and to show.</span></label>
+        </div>
+        <p class="why"><b>Claude suggests starting as plans.</b> You said the next project is soon; planning it in Workshop before its repository exists is how askdnd's next sibling gets the same start askdnd never had. askdnd's extension already lives in its one repository, so one repository per project fits what we have.</p>
+        <label class="mywhy"><span>Your why</span><textarea name="why_project" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label>
+      </fieldset>
+
+      <fieldset data-q="brings">
+        <legend>3 · What does a new project start with?</legend>
+        <p class="ctx">Each project has its own Roadmap, Feedback, Product Areas, people, lane rules and Deploys switch. The question is where those start from.</p>
+        <div class="opts">
+          <label class="opt"><input type="radio" name="brings" value="template" data-suggested><span class="ol">A starter set, then its own <em class="mine">Claude suggests</em></span><span class="om">Lane rules, the review list, a Product Area outline and the design system are copied in, then each project changes its own.</span></label>
+          <label class="opt"><input type="radio" name="brings" value="blank"><span class="ol">Empty</span><span class="om">You and Claude set up each project's rules from nothing.</span></label>
+          <label class="opt"><input type="radio" name="brings" value="shared"><span class="ol">Shared by every project</span><span class="om">One set of lane rules and reviews for all; a change applies everywhere.</span></label>
+        </div>
+        <p class="why"><b>Claude suggests a starter set.</b> The next project works on day one without you writing its rules, and askdnd's game-night rules never leak into a project that has no game night.</p>
+        <label class="mywhy"><span>Your why</span><textarea name="why_brings" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label>
+      </fieldset>
+
+      <fieldset data-q="where">
+        <legend>4 · Which pieces live in Workshop, and which inside each app?</legend>
+        <p class="ctx">v6 placed most pieces. Some Backstage pieces it didn't place; they are marked with where I'd put them.</p>
+        <div class="places">
+          <div class="place"><h3>In Workshop</h3><p>Once, for every project</p>
+            <ul>
+              <li>Feedback, For you, checks and rounds</li>
+              <li>The Roadmap, Development, Handoffs</li>
+              <li>Claude's inbox, questions and decisions</li>
+              <li>Reviews, Tidy up, the claude.ai sweep</li>
+              <li>Lane rules and Deploys</li>
+              <li>Product Areas <span class="st add">adds</span></li>
+              <li>Documents (every page) <span class="st add">adds</span></li>
+              <li>Overview, the email digest <span class="st add">adds</span></li>
+              <li>What GitHub reports <span class="st add">adds</span></li>
+              <li>Claude's usage limits <span class="st add">adds</span></li>
+              <li>For you's pushes to your phone <span class="st add">moves here</span></li>
+            </ul></div>
+          <div class="place"><h3>In each app</h3><p>The package each app installs</p>
+            <ul>
+              <li>Sign-in and who may do what</li>
+              <li>View as, Search, Help and the tour</li>
+              <li>Backups and the restore drill</li>
+              <li>Version history</li>
+              <li>The design system page</li>
+              <li>Error reporting</li>
+              <li>Pushes for the app's own people</li>
+              <li>Send a note, Notes you sent <span class="st add">adds</span></li>
+              <li>Feature use, sent to Workshop <span class="st add">adds</span></li>
+              <li>The staging label <span class="st add">adds</span></li>
+            </ul></div>
+          <div class="place"><h3>Test kit <span class="st add">adds</span></h3><p>A second package, only for building, never live</p>
+            <ul>
+              <li>Layout checks, before-and-after pictures</li>
+              <li>Refusals and reading checks</li>
+              <li>The fire drill, mutation testing</li>
+              <li>The browser-test setup</li>
+            </ul></div>
+          <div class="place"><h3>Each project's own</h3><p>Never shared</p>
+            <ul>
+              <li>askdnd's pages (Campaigns, Rule books, the bridge…)</li>
+              <li>Its spending limit on Claude</li>
+              <li>Its live tests on the Mac Mini <span class="st add">Workshop schedules them</span></li>
+            </ul></div>
+        </div>
+        <div class="opts">
+          <label class="opt"><input type="radio" name="where" value="v6-plus" data-suggested><span class="ol">v6's list with the marked changes <em class="mine">Claude suggests</em></span><span class="om">Every Backstage piece has one home before the build starts.</span></label>
+          <label class="opt"><input type="radio" name="where" value="v6"><span class="ol">v6's list as it is</span><span class="om">The unplaced pieces stay in askdnd for now and move later, one by one.</span></label>
+          <label class="opt"><input type="radio" name="where" value="other"><span class="ol">Something different</span><span class="om">Say which piece goes where in your why.</span></label>
+        </div>
+        <p class="why"><b>Claude suggests the marked changes.</b> Moving later means moving twice; a piece left behind is a piece askdnd still carries for every future project. For you's pushes follow For you, since Workshop is what knows when something new reaches it.</p>
+        <label class="mywhy"><span>Your why</span><textarea name="why_where" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label>
+      </fieldset>
+
+      <fieldset data-q="talk">
+        <legend>5 · How an app talks to Workshop, and what happens when Workshop is down</legend>
+        <dl class="facts">
+          <dt>A note from the table</dt><dd>The app sends it with its own key, pictures included; Notes you sent reads its status back.</dd>
+          <dt>A pull request</dt><dd>GitHub reports straight to Workshop, as it reports to askdnd today.</dd>
+          <dt>A deploy</dt><dd>Workshop asks the app which version it runs, and marks what's live.</dd>
+          <dt>A check for you</dt><dd>Workshop holds it and opens the app's page to try; the step card shows inside the app.</dd>
+          <dt>Game night</dt><dd>Paused is set per project in Workshop; GitHub's freeze asks Workshop before a deploy.</dd>
+        </dl>
+        <p class="ctx">The question is the last part: the app always keeps working for players. What happens to Workshop's pieces inside it?</p>
+        <div class="opts">
+          <label class="opt"><input type="radio" name="talk" value="queue" data-suggested><span class="ol">Notes wait in the app and send later <em class="mine">Claude suggests</em></span><span class="om">Nobody notices the outage; a note sent meanwhile arrives when Workshop is back.</span></label>
+          <label class="opt"><input type="radio" name="talk" value="greyed"><span class="ol">Send a note says "try later"</span><span class="om">Simpler, but a player's note can be lost if they don't come back.</span></label>
+          <label class="opt"><input type="radio" name="talk" value="copy"><span class="ol">Each app keeps a full copy to read</span><span class="om">Works through any outage, but it's the second copy v6 ruled out.</span></label>
+        </div>
+        <p class="why"><b>Claude suggests notes waiting.</b> A note is someone's words at the table; it should never be lost, and holding a few until Workshop answers is small. It keeps v6's rule that apps hold no copy of Workshop's data.</p>
+        <label class="mywhy"><span>Your why</span><textarea name="why_talk" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label>
+      </fieldset>
+
+      <fieldset data-q="claude">
+        <legend>6 · Where Claude works</legend>
+        <p class="ctx">Today: one chat in askdnd's folder, plus scheduled jobs on your MacBook (the claude.ai sweep, reviews, Go over the day) and the nightly runs on the Mac Mini.</p>
+        <div class="opts">
+          <label class="opt"><input type="radio" name="claude" value="per-project" data-suggested><span class="ol">A session per project; jobs run once for all <em class="mine">Claude suggests</em></span><span class="om">Each chat works in its own project's folder and listens to that project. The sweep and reviews go through every project in one run.</span></label>
+          <label class="opt"><input type="radio" name="claude" value="one"><span class="ol">One session for everything</span><span class="om">One chat switches between projects' folders as the work needs.</span></label>
+          <label class="opt"><input type="radio" name="claude" value="all-per-project"><span class="ol">Sessions and jobs per project</span><span class="om">Each project has its own sweep and reviews. Simple to reason about, about double the cost.</span></label>
+        </div>
+        <p class="why"><b>Claude suggests a session per project.</b> One chat across two repositories mixes branches and pull requests; separate jobs per project would double the sweep, already the costliest thing Claude runs. Work on Workshop itself is its own session, in Workshop's folder.</p>
+        <label class="mywhy"><span>Your why</span><textarea name="why_claude" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label>
+      </fieldset>
+
+      <fieldset data-q="cost">
+        <legend>7 · Cost and hosting</legend>
+        <p class="ctx">The domain is about $10–15 a year either way. Workshop's nightly backup goes to the backup storage askdnd already pays for.</p>
+        <div class="opts">
+          <label class="opt"><input type="radio" name="cost" value="lean" data-suggested><span class="ol">Lean: one service and one database <em class="mine">Claude suggests</em></span><span class="om">About $5–15 a month. Changes are tried on your Mac first, as askdnd's are.</span></label>
+          <label class="opt"><input type="radio" name="cost" value="staging"><span class="ol">Plus a staging copy of Workshop</span><span class="om">Roughly double. A place to try Workshop changes in the cloud before they're live.</span></label>
+          <label class="opt"><input type="radio" name="cost" value="ceiling"><span class="ol">A monthly ceiling you set</span><span class="om">Write the number in your why; I design to it.</span></label>
+        </div>
+        <p class="why"><b>Claude suggests lean.</b> Only you and Claude use Workshop for now, so trying a change on your Mac covers it; a staging copy earns its cost once someone you invite depends on it.</p>
+        <label class="mywhy"><span>Your why</span><textarea name="why_cost" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label>
+      </fieldset>
+
+      <fieldset data-q="done">
+        <legend>8 · When is the split done?</legend>
+        <div class="opts">
+          <label class="opt"><input type="radio" name="done" value="sample" data-suggested><span class="ol">askdnd on Workshop, plus a sample project <em class="mine">Claude suggests</em></span><span class="om">Nothing lost, askdnd's Backstage holds only its own pages, and a small sample project goes from nothing to its first note in under an hour.</span></label>
+          <label class="opt"><input type="radio" name="done" value="askdnd"><span class="ol">askdnd on Workshop, nothing lost</span><span class="om">The second project is its own item later, as v6 says now.</span></label>
+          <label class="opt"><input type="radio" name="done" value="real"><span class="ol">When the real next project runs on it</span><span class="om">The split stays open until that project is set up.</span></label>
+        </div>
+        <p class="why"><b>Claude suggests a sample project.</b> It's the only proof that "built by project" really holds, without waiting for the real next project. It's a test, thrown away after, so v6's "a second project is its own item" still stands.</p>
+        <label class="mywhy"><span>Your why</span><textarea name="why_done" rows="2" placeholder="Optional: why you chose it, or what would change your mind"></textarea></label>
+      </fieldset>
+
+      <label class="notes"><b>What else should the end state include?</b>
+        <span class="say" style="margin:0">You said you have more to add. Anything goes; a few starting points:</span>
+        <ul>
+          <li>What the next project is, and when it starts</li>
+          <li>What you want to see across projects at a glance</li>
+          <li>Anything Workshop should do that askdnd's Backstage never did</li>
+          <li>What would make you say the split went badly</li>
+        </ul>
+        <textarea name="notes" placeholder="Your words"></textarea>
+      </label>
+      <div class="sendline"><button class="btn" type="submit">Save my answers</button><span class="saved" aria-live="polite"></span></div>
+    </form>
+  </section>
+
+  <section aria-labelledby="h-after">
+    <h2 id="h-after">What happens after your answers</h2>
+    <ol class="next">
+      <li><b>Scope v7</b><small>Your answers written into item 14's scope, each line saying which answer it came from.</small><span class="whose">Your OK: Scope looks right</span></li>
+      <li><b>The architecture page</b><small>The two products, what lives where, how they talk, how the history moves. One page, drawn.</small><span class="whose">You read it before any build</span></li>
+      <li><b>Your setup steps</b><small>Buy workshop-vibes.com in Cloudflare; OK Workshop's repository, Railway service and database. Each step with its link.</small><span class="whose">Yours</span></li>
+      <li><b>The build, in slices</b><small>Each slice its own pull request, tried before it merges; askdnd keeps working throughout, and the move comes last.</small><span class="whose">Claude's, with checks for you</span></li>
+    </ol>
+  </section>
+</div>
+
+<script>
+(() => {
+  // Your answers save where you are: inside askdnd, as your answer to this mockup's question; on claude.ai, in the page's own store.
+  const form = document.querySelector("form.decide");
+  const said = form.querySelector(".saved"), btn = form.querySelector("button[type=submit]");
+  const NAMES = ["who", "project", "brings", "where", "talk", "claude", "cost", "done"];
+  let db = null, inAskdnd = false;
+  const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  const show = (text, ok, state) => { said.textContent = text; said.classList.toggle("ok", !!ok); said.dataset.state = state || ""; };  // (state: what a test reads, never the words)
+  const picks = () => NAMES.map((n, i) => { const v = form.querySelector(`input[name=${n}]:checked`); const lab = v && v.closest("label").querySelector(".ol");
+    const why = (form.querySelector(`textarea[name=why_${n}]`) || {}).value || "";
+    return { name: n, value: v ? v.value : "", label: lab ? `${i + 1} ${lab.firstChild.textContent.trim()}` : "", why: why.trim() }; });
+  const whys = list => list.filter(p => p.why).map(p => `${p.label || p.name}: ${p.why}`).join("\n");  // (your reasons, with the answers they're for)
+  const fill = (list, notes) => { (list || []).forEach(p => { form.querySelectorAll(`input[name=${p.name}]`).forEach(i => { if (p.value) i.checked = i.value === p.value; });
+    const w = form.querySelector(`textarea[name=why_${p.name}]`); if (w && p.why != null) w.value = p.why; }); form.querySelector("textarea[name=notes]").value = notes || ""; };
+  form.querySelector("[data-act=suggested]").addEventListener("click", () => {
+    NAMES.forEach(n => { if (!form.querySelector(`input[name=${n}]:checked`)) { const s = form.querySelector(`input[name=${n}][data-suggested]`); if (s) s.checked = true; } });
+    show("Not saved yet");
+  });
+  form.addEventListener("input", () => show("Not saved yet"));
+  addEventListener("message", e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.askdnd !== "picks") return;
+    inAskdnd = true;
+    if (d.loaded) {
+      if (d.picks && d.picks.length) { fill(d.picks, d.notes); show("Saved in askdnd " + when(d.at) + " · these are your answers", true, "loaded"); }
+      else show(d.open ? "Nothing saved yet: Save my answers sends them to askdnd" : "Nothing saved yet", false, "none");
+    } else if (d.saved) { show("Saved in askdnd " + when(d.at) + " · Claude reads it now", true, "saved"); btn.disabled = false; }
+    else { show(d.said || "Couldn't save it. Try again."); btn.disabled = false; }
+  });
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const list = picks(), notes = form.querySelector("textarea[name=notes]").value.trim();
+    if (!list.some(p => p.value) && !notes) { show("Pick something, or write in the box, first."); return; }
+    if (inAskdnd) { btn.disabled = true; show("Saving…"); parent.postMessage({ askdnd: "picks-save", picks: list, notes: [whys(list), notes].filter(Boolean).join("\n\n") }, "*"); return; }
+    if (!db) { show("Open this page in askdnd or on claude.ai, signed in, to save."); return; }
+    btn.disabled = true;
+    const at = new Date().toISOString(), doc = { notes, at };
+    list.forEach(p => { doc[p.name] = p.value; doc["why_" + p.name] = p.why; });
+    try { await db.collection("answers").doc("verdict").set(doc); show("Saved on claude.ai " + when(at) + " · it reaches askdnd at Claude's next check-in", true); }
+    catch (err) { show("Couldn't save it. Try again."); }
+    btn.disabled = false;
+  });
+  if (parent !== window) parent.postMessage({ askdnd: "picks-load" }, "*");
+  (async () => {
+    try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
+    if (!db) { if (!inAskdnd && parent === window) show("Open this page in askdnd or on claude.ai, signed in, to save."); return; }
+    try {
+      const d = await db.collection("answers").doc("verdict").get();
+      if (!d.exists) { show("Nothing saved yet"); return; }
+      const a = d.data();
+      fill(NAMES.map(n => ({ name: n, value: a[n], why: a["why_" + n] || "" })), a.notes);
+      show("Saved " + when(a.at) + " · change anything and Save again", true);
+    } catch (err) { show("Nothing saved yet"); }
+  })();
+})();
+(async () => {
+  // Comments made in askdnd, shown on claude.ai too (item 39, 6 of 6: either place, merged): Claude hands them to this
+  // page's own store (collection "askdnd", doc "comments") when it checks in; each is pinned by the words it was made at.
+  let db = null;
+  try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
+  if (!db) return;
+  let d = null;
+  try { d = await db.collection("askdnd").doc("comments").get(); } catch (e) { return; }
+  const list = d && d.exists ? (d.data().comments || []).filter(c => c && c.words) : [];
+  if (!list.length) return;
+  const box = document.createElement("section");
+  box.setAttribute("aria-label", "Comments made in askdnd");
+  box.style.cssText = "display:grid;gap:8px;border:1px solid var(--line);border-radius:12px;padding:12px 16px;background:var(--surface)";
+  const h = document.createElement("h2");
+  h.textContent = "Comments made in askdnd";
+  box.append(h);
+  const pin = n => { const b = document.createElement("span"); b.textContent = String(n);
+    b.style.cssText = "display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--link);color:var(--bg);font:700 11px/1 var(--sans);margin-right:6px;vertical-align:1px"; return b; };
+  for (const c of list) {
+    const row = document.createElement("p");
+    row.style.cssText = "margin:0;font-size:13px";
+    row.append(pin(c.n), document.createTextNode(c.words));
+    if (c.near) { const w = document.createElement("span"); w.textContent = ` · near “${c.near}”`; w.style.color = "var(--muted)"; row.append(w); }
+    box.append(row);
+    const want = String(c.near || "").trim().slice(0, 60);
+    if (!want) continue;
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+      const el = t.parentElement;
+      if (!el || box.contains(t) || el.closest("script, style, template, title, noscript")) continue;  // (words a person sees)
+      if (t.nodeValue && t.nodeValue.includes(want) && el.getClientRects().length) { el.prepend(pin(c.n)); break; }
+    }
+  }
+  const form = document.querySelector("form.decide");
+  (form || document.body.lastElementChild).after(box);
+})();
+</script>
