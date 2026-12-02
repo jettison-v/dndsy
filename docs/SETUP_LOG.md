@@ -1184,3 +1184,10 @@ What was set up:
 - **Why:** the bill grew from $16.46 to an estimated $23.29 a month once the jobs worker and staging ran all month. Most of it (83%) is memory: services kept running, not people using askdnd or deploys.
 - **How:** `railway usage limit set --target workspace --soft 30`; `railway usage limit status` shows it; `railway usage` breaks the bill into CPU, memory, data out and volumes.
 - **For the next project:** set a soft limit on day one, and check which always-on services you really need (a staging copy can sleep when no one's trying something there).
+
+## 2026-12-02 — Workshop Vibes gets its own repository
+
+- **What:** a new private GitHub repository, `workshop-vibes`, under Brett's account, empty but for a README. Workshop Vibes is built there, not inside askdnd.
+- **Why:** Workshop Vibes becomes its own product hosted for several companies (Roadmap item 14), so its code, history and releases need a home of their own. It's private because it will hold other companies' work, unlike askdnd's public repository.
+- **How:** `gh repo create workshop-vibes --private --add-readme`. Branch protection, the test checks and the Railway project come with slice 1.
+- **For the next project:** start a product in its own repository from day one, and decide public or private before the first commit; moving history later is the expensive part.
