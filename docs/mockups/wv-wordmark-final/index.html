@@ -29,6 +29,12 @@ h1 { margin: 0; font-size: 24px; font-weight: 600; }
 .mono { font: 500 12px "IBM Plex Mono", monospace; color: var(--muted); }
 .sheet { border: 1px solid var(--line); border-radius: 4px; padding: 28px 24px; }
 .sheet svg { width: 100%; height: auto; display: block; color: var(--ink); }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+@media (max-width: 900px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+.pane { display: grid; gap: 10px; align-content: start; }
+.pane-h { font-size: 13px; font-weight: 600; color: var(--green); }
+.pane-h.you { color: var(--blue); }
+.dials { max-width: 760px; }
 .lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
 @media (max-width: 860px) { .lower { grid-template-columns: minmax(0, 1fr); } }
 .dials { display: grid; gap: 10px; align-content: start; }
@@ -68,18 +74,16 @@ form.decide .saved.ok { color: var(--green); }
 <div class="wrap">
   <div class="top"><h1>Workshop Vibes wordmark</h1>
     <div class="switch" role="group" aria-label="Light or dark"><button type="button" data-t="light" aria-pressed="true">Light</button><button type="button" data-t="dark" aria-pressed="false">Dark</button></div></div>
-  <p class="note">Your direction, on its own sheet for small adjustments. The icon is decided: the pencil drawing the line, its sharpened cone solid, no W. Workshop in black and Vibes in pencil, one size and one baseline. Move the dials to try a change live; Save keeps the settings (and anything you write) for me to apply. Comment on the mark itself for anything the dials don't cover.</p>
+  <p class="note">Your direction, on its own sheet for small adjustments. The icon is decided: the pencil drawing the line, its sharpened cone solid, no W. Workshop in black and Vibes in pencil, one size and one baseline. Mine on the left stays exactly as I set it; yours on the right follows the dials; Save keeps the settings (and anything you write) for me to apply. Comment on the mark itself for anything the dials don't cover.</p>
 
-  <div class="sheet" id="big"></div>
-
-  <div class="lower">
-    <div class="dials" id="dials"></div>
-    <div class="sizes">
-      <div class="size"><span class="mono">Menu bar</span><div class="bar" id="bar"></div></div>
-      <div class="size"><span class="mono">Browser tab</span><div><span class="tab" id="tab"></span></div></div>
-      <div class="size"><span class="mono">App icon</span><div class="app" id="app"></div></div>
-    </div>
+  <div class="pair">
+    <div class="pane"><span class="pane-h">Mine, fixed: Claude's suggestion (the ▲ on every dial)</span><div class="sheet" id="mine"></div>
+      <div class="sizes"><div class="size"><span class="mono">Menu bar</span><div class="bar" id="mine-bar"></div></div><div class="size"><span class="mono">Browser tab</span><div><span class="tab" id="mine-tab"></span></div></div><div class="size"><span class="mono">App icon</span><div class="app" id="mine-app"></div></div></div></div>
+    <div class="pane"><span class="pane-h you">Yours, live: follows the dials</span><div class="sheet" id="big"></div>
+      <div class="sizes"><div class="size"><span class="mono">Menu bar</span><div class="bar" id="bar"></div></div><div class="size"><span class="mono">Browser tab</span><div><span class="tab" id="tab"></span></div></div><div class="size"><span class="mono">App icon</span><div class="app" id="app"></div></div></div></div>
   </div>
+
+  <div class="dials" id="dials"></div>
 
   <form class="decide" aria-label="Your adjustments">
     <textarea name="notes" placeholder="Anything else to adjust (optional)" aria-label="Notes"></textarea>
@@ -108,7 +112,7 @@ form.decide .saved.ok { color: var(--green); }
   const mark = (id, o) => {
     const base = 100, size = 64, x0 = 150;
     const t = (cls, fill, extra = "") => `<text class="${cls}" x="0" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}" fill="${fill}"${extra}>Vibes</text>`;
-    return `<svg viewBox="0 0 900 150" role="img" aria-label="Workshop Vibes: the section mark with a W, Workshop in black, Vibes in pencil on the same baseline" data-mark>`
+    return `<svg data-o='${JSON.stringify(o)}' viewBox="0 0 900 150" role="img" aria-label="Workshop Vibes: the section mark with a W, Workshop in black, Vibes in pencil on the same baseline" data-mark>`
       + `<defs><clipPath id="${id}-clip"><text class="fvc" x="0" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}">Vibes</text></clipPath></defs>`
       + `<g transform="translate(4 ${base - 25 - 61}) scale(1.22)">${icon(o, true, "fill-cone", id + "-ic").replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "")}</g>`
       + `<text class="fw" x="${x0}" y="${base}" font-family="'IBM Plex Sans'" font-weight="${o.weight}" font-size="${size}" letter-spacing="${o.tracking}" fill="currentColor">Workshop</text>`
@@ -193,6 +197,7 @@ form.decide .saved.ok { color: var(--green); }
 
   const lay = () => document.querySelectorAll("svg[data-mark]").forEach(svg => {
     try {
+      const v = JSON.parse(svg.dataset.o || "{}");  // (this mark's own settings: mine fixed, or yours live)
       const r = rand(20261202), j = v.jitter / 100;
       const fw = svg.querySelector(".fw"), b = fw.getBBox(), x = b.x + b.width + v.gap, base = +fw.getAttribute("y");
       svg.querySelectorAll(".fv, .fv3, .fvc").forEach(t => t.setAttribute("x", x));
@@ -221,6 +226,10 @@ form.decide .saved.ok { color: var(--green); }
     } catch (e) { /* (not drawn yet) */ }
   });
   const draw = () => {
+    document.getElementById("mine").innerHTML = mark("pn-mine", START);
+    document.getElementById("mine-bar").innerHTML = mark("pn-mine-bar", START);
+    document.getElementById("mine-tab").innerHTML = icon(START, false, "fill-cone", "mtab") + "For you";
+    document.getElementById("mine-app").innerHTML = icon(START, true, "fill-cone", "mapp");
     document.getElementById("big").innerHTML = mark("pn-big", v);
     document.getElementById("bar").innerHTML = mark("pn-bar", v);
     document.getElementById("tab").innerHTML = icon(v, false, v.icon, "tab") + "For you";  // (Brett: the W is lost at tab size)
