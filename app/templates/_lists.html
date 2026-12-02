@@ -53,20 +53,27 @@
 </details>
 {%- endmacro %}
 
-{# One group of chips: OR within the group, AND across groups; a second click turns a chip off. #}
+{# One group of chips: OR within the group, AND across groups; a second click turns a chip off. A value is its words, or
+   (key, words) where rows carry a key (Feedback: a Product Area's key, its title on the chip), or (key, words, parent)
+   for a chip that hangs under one of group `g.under`'s (a Product Area's Features: shown only while it's on). #}
 {% macro chip_group(g) -%}
 <div class="ls-group" role="group" aria-label="{{ g.label }}"><span class="ls-label">{{ g.label }}</span>
-  <span class="ls-chips">{% for v in g["values"] %}<button type="button" class="ls-chip" data-ls-group="{{ g.key }}" data-ls-value="{{ v }}" aria-pressed="false">{{ v }} <span class="ls-n" data-ls-n></span></button>{% endfor %}</span>
+  <span class="ls-chips">{% for v in g["values"] %}{% if v is string %}<button type="button" class="ls-chip" data-ls-group="{{ g.key }}" data-ls-value="{{ v }}" aria-pressed="false">{{ v }} <span class="ls-n" data-ls-n></span></button>
+    {%- else %}<button type="button" class="ls-chip" data-ls-group="{{ g.key }}" data-ls-value="{{ v[0] }}" data-ls-label="{{ v[1] }}"{% if v | length > 2 %} data-ls-under="{{ g.under }}:{{ v[2] }}" hidden{% endif %} aria-pressed="false">{{ v[1] }} <span class="ls-n" data-ls-n></span></button>{% endif %}{% endfor %}</span>
 </div>
 {%- endmacro %}
 
-{# Search: it looks through everything and pauses the filters, and says so. #}
-{% macro search_box(placeholder) -%}
-<div class="ls-search">
+{# The one search box (Workshop's design system, Dec 1: one box, one 16px magnifier, everywhere a list or table is searched;
+   table_box's and the timeline's too). It looks through everything and pauses the filters, and says so (`paused`: off
+   where there are no filters to pause). `small`: narrower, in a table's title row and over a timeline. #}
+{% macro search_box(placeholder, label="", paused=True, small=False) -%}
+<div class="ls-search{{ ' small' if small }}">
   <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-  <input type="search" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}" data-ls-search>
+  <input type="search" placeholder="{{ placeholder }}" aria-label="{{ label or placeholder }}" data-ls-search>
 </div>
+{%- if paused %}
 <p class="ls-searching" data-ls-searching hidden>Searching everything: the filters are paused until you clear the search. <button type="button" class="btn link small" data-ls-clear-search>Clear search</button></p>
+{%- endif %}
 {%- endmacro %}
 
 {# Rows show your note on one line; this shows each note in full (remembered per list, app.js). On every list a player
@@ -115,6 +122,14 @@
    how many it holds. #}
 {% macro show_more(closed, opened="Fold them again") -%}
 <button type="button" class="ls-unfold" data-ls-unfold aria-expanded="false" hidden><span class="when-closed">▸ {{ closed }}</span><span class="when-open">▾ {{ opened }}</span> <span class="count" data-ls-unfold-n></span></button>
+{%- endmacro %}
+
+{# Show finished (Workshop's design system, Dec 1: the one way to tuck away what's done): a tick with its count, inside a
+   [data-list] whose finished rows carry data-ls-row data-ls-finished (drawn hidden); the list engine (app.js "Lists")
+   shows them while it's ticked, remembered per list. table_box draws it in its title row; resolved comments, done steps,
+   the review's Done and earlier versions use the same. `words`: what's tucked away, when "finished" isn't the word. #}
+{% macro show_finished(n, words="Show finished") -%}
+<label class="check tbx-fin" data-show-finished><input type="checkbox" data-ls-finished-toggle> {{ words }}{{ count_pill(n) }}</label>
 {%- endmacro %}
 
 {% macro count_pill(n, words="") -%}

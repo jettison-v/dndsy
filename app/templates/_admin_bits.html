@@ -58,7 +58,19 @@
 <p class="state-line">{{ state_word(key, word) }}<span>{{ sentence }}</span></p>
 {%- endmacro %}
 
-{# The action bar's ⋯: what's rarely needed. The caller puts its buttons inside. #}
-{% macro more_menu(label="More") -%}
-<details class="act-more"><summary aria-label="{{ label }}">⋯</summary><div class="act-menu" role="group" aria-label="{{ label }}">{{ caller() }}</div></details>
+{# The one menu (Workshop's design system, Dec 1): every ⋯ and every ▾ that opens a short list of things to do or choose.
+   The caller puts its buttons inside. `face`: what the closed menu shows, when it isn't ⋯ (a lane's pill ▾, Deploys and
+   Usage); `face_label`: what it says to a screen reader, when not `label`; `cls` keeps a menu's own layout (fft-lane,
+   fft-deploys, rm-move); `end` opens it toward the left (a page's or a bar's right end); `menu_cls` a wider list's own;
+   `attrs` its data-* markers (starting with a space). #}
+{% macro more_menu(label="More", face="", face_label="", cls="", end=False, menu_cls="", attrs="", tip="") -%}
+<details class="act-more{{ ' ' ~ cls if cls }}"{{ attrs | safe }}><summary aria-label="{{ face_label or label }}"{% if tip %} title="{{ tip }}"{% endif %}>{{ face or "⋯" }}</summary><div class="act-menu{{ ' end' if end }}{{ ' ' ~ menu_cls if menu_cls }}" role="group" aria-label="{{ label }}">{{ caller() }}</div></details>
+{%- endmacro %}
+
+{# The one popover (Workshop's design system, Dec 1): something opened beside what it's about, holding words or a short
+   form, closed again by a press anywhere else: an item's Details (the i beside its title) and Your review. `face`: what
+   opens it; `mark` draws the face as the round help mark (i), `button` as a button (`btn` and its classes); `end`
+   opens it toward the left. `attrs` its data-* markers (starting with a space). #}
+{% macro popover(label, face, mark=False, button="", end=False, attrs="", face_attrs="") -%}
+<details class="pop{{ ' pop-mark' if mark }}"{{ attrs | safe }}><summary{% if button %} class="{{ button }}"{% endif %} aria-label="{{ label }}"{{ face_attrs | safe }}>{{ face }}</summary><div class="pop-body{{ ' end' if end }}" role="group" aria-label="{{ label }}" data-pop-body>{{ caller() }}</div></details>
 {%- endmacro %}

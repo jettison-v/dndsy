@@ -13,7 +13,7 @@
 {% macro goal(v, folded=false) -%}
 {% if v and (v.before or v.now) %}
 {% set lines = facts([("Before", v.before), ("Now", v.now)]) %}
-{% if folded %}<details class="cc-goal" data-goal><summary>Goal</summary>{{ lines }}</details>
+{% if folded %}<details class="fold cc-goal" data-goal><summary>Goal</summary>{{ lines }}</details>
 {% else %}{% call rd_section("Goal", attrs=' data-goal') %}{{ lines }}{% endcall %}{% endif %}{# (the item window's section, issue 68) #}
 {% endif %}
 {%- endmacro %}

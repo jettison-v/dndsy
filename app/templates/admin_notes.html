@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_tables.html" import table_box %}
 {% block title %}Campaign doc · Sessions · askdnd{% endblock %}
 {% block content %}
 <main class="page manage-page">
@@ -14,22 +15,18 @@
   {% if not campaign %}
   <div class="flash warn">Import the campaign first: <a href="/manage/backups">Backups and imports</a>.</div>
   {% else %}
+  {% set sync_now %}{% if sources %}<form method="post" action="{{ cbase }}/manage/sessions/doc/sync" class="inline"><button type="submit" class="btn primary small" data-busy="Opening Google…">Sync now</button></form>{% endif %}{% endset %}
   <section class="section">
-    <div class="section-head"><h2 class="plabel">Synced doc</h2>
-      {% if sources %}<form method="post" action="{{ cbase }}/manage/sessions/doc/sync"><button type="submit" class="btn primary" data-busy="Opening Google…">Sync now</button></form>{% endif %}</div>
-    {% if sources %}
-    <div class="table-scroll"><table class="list">
+  {% call table_box("docs", "Synced doc", sources | length, "", [("Doc", ""), ("Synced", "dt-w5"), ("", "dt-w4")], "No docs yet. Add one below.", controls=sync_now, search=false) %}
       {% for s in sources %}{% set st = stats[s.id] %}
       <tr>
-        <td><b>{{ s.title or s.google_doc_id }}</b>
-          <div class="note">Campaign notes · visible to the table</div></td>
-        <td class="note">{% if st.latest %}Synced {{ s.last_synced_at | clock(date=True) }}<br>{{ "{:,}".format(st.words) }} words · {{ st.images }} images{% else %}Not synced yet{% endif %}</td>
-        <td class="end">{% if st.latest %}<a class="btn" href="{{ cbase }}/manage/sessions/doc/snapshots/{{ st.latest.id }}">View</a>{% endif %}
-          <form class="inline" method="post" action="{{ cbase }}/manage/sessions/doc/sources/{{ s.id }}/delete" data-confirm="Remove this doc? Its synced copies are deleted too."><button type="submit" class="btn link danger">Remove</button></form></td>
+        <td class="dt-title">{{ s.title or s.google_doc_id }}<span class="dt-why">Campaign notes · visible to the table</span></td>
+        <td class="dt-wrap note" data-label="Synced">{% if st.latest %}Synced {{ s.last_synced_at | clock(date=True) }}<br>{{ "{:,}".format(st.words) }} words · {{ st.images }} images{% else %}Not synced yet{% endif %}</td>
+        <td class="end"><span class="row tight">{% if st.latest %}<a class="btn small" href="{{ cbase }}/manage/sessions/doc/snapshots/{{ st.latest.id }}">View</a>{% endif %}
+          <form class="inline" method="post" action="{{ cbase }}/manage/sessions/doc/sources/{{ s.id }}/delete" data-confirm="Remove this doc? Its synced copies are deleted too."><button type="submit" class="btn link small danger">Remove</button></form></span></td>
       </tr>
       {% endfor %}
-    </table></div>
-    {% else %}<p class="note">No docs yet. Add one below.</p>{% endif %}
+  {% endcall %}
   </section>
   <section class="section">
     <h2 class="plabel">Add a doc</h2>
@@ -40,15 +37,13 @@
   </section>
   {% if retired %}
   <section class="section">
-    <h2 class="plabel">Old character docs</h2>
-    <p class="note">These no longer sync: player notes on each Character page replace them. Their last copy is kept until you remove it. Hidden from the DM.</p>
-    <div class="table-scroll"><table class="list">
+  {% call table_box("old-docs", "Old character docs", retired | length, "These no longer sync: player notes on each Character page replace them. Their last copy is kept until you remove it. Hidden from the DM.", [("Doc", ""), ("", "dt-w4")], search=false) %}
       {% for s in retired %}{% set st = stats[s.id] %}
-      <tr><td><b>{{ s.title or s.google_doc_id }}</b><div class="note">{{ s.character.name if s.character else "A character" }}'s notes</div></td>
-        <td class="end">{% if st.latest %}<a class="btn" href="{{ cbase }}/manage/sessions/doc/snapshots/{{ st.latest.id }}">View last copy</a>{% endif %}
-          <form class="inline" method="post" action="{{ cbase }}/manage/sessions/doc/sources/{{ s.id }}/delete" data-confirm="Remove this doc and its saved copies?"><button type="submit" class="btn link danger">Remove</button></form></td></tr>
+      <tr><td class="dt-title">{{ s.title or s.google_doc_id }}<span class="dt-why">{{ s.character.name if s.character else "A character" }}'s notes</span></td>
+        <td class="end"><span class="row tight">{% if st.latest %}<a class="btn small" href="{{ cbase }}/manage/sessions/doc/snapshots/{{ st.latest.id }}">View last copy</a>{% endif %}
+          <form class="inline" method="post" action="{{ cbase }}/manage/sessions/doc/sources/{{ s.id }}/delete" data-confirm="Remove this doc and its saved copies?"><button type="submit" class="btn link small danger">Remove</button></form></span></td></tr>
       {% endfor %}
-    </table></div>
+  {% endcall %}
   </section>
   {% endif %}
   {% endif %}

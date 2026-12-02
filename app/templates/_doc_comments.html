@@ -2,8 +2,8 @@
    `comments_rail`): the column beside the mockup, a numbered row per pin. Yours are held until Save my picks, which sends
    them with your answer; then they say so. Those made on claude.ai come in when Claude checks in (item 39, 6 of 6). Comment (in the window's head) turns the mockup into a pin board: app.js
    "comments on a mockup" and app/static/doc-layer.js. #}
-{% from "_lists.html" import count_pill %}
-<aside class="doc-comments" data-doc-comments="{{ doc }}" data-open="{{ 'yes' if open else 'no' }}" data-held="{{ held or 0 }}" data-pins="{{ pins | tojson | forceescape }}" aria-labelledby="doc-comments-h">
+{% from "_lists.html" import count_pill, show_finished %}
+<aside class="doc-comments" data-doc-comments="{{ doc }}" data-list="doc-comments-{{ doc }}" data-open="{{ 'yes' if open else 'no' }}" data-held="{{ held or 0 }}" data-pins="{{ pins | tojson | forceescape }}" aria-labelledby="doc-comments-h">
   <h2 class="plabel" id="doc-comments-h">Comments{{ count_pill(count if count is defined else comments | length) }}{% if version %} <span class="note">· version {{ version }}</span>{% endif %}</h2>
   {% if open %}<p class="note" data-comment-hint="{{ 'with-picks' if asked else 'direct' }}">Press Comment, then click any part of the mockup. {% if asked %}Your comments go to Claude with your picks, or before them with Send now.{% else %}Each goes to Claude as you add it.{% endif %}</p>
   <form class="composer doc-composer" data-comment-composer hidden>
@@ -22,8 +22,9 @@
   </article>
   {% endmacro %}
   {% for c in comments %}{{ one(c) }}{% endfor %}
-  {% for v, cs in earlier or [] %}{# (made on an earlier version: listed under it, not pinned to this one; Roadmap item 55, piece 3) #}
-  <details class="doc-earlier" data-earlier-version="{{ v }}"><summary class="note">{{ "Before version 1" if v == 0 else "On version " ~ v }} · {{ cs | length }}</summary>
-    {% for c in cs %}{{ one(c, pinned=False) }}{% endfor %}</details>
-  {% endfor %}
+  {% if earlier %}{# (made on an earlier version: listed under it, not pinned to this one, behind Show finished's tick; Roadmap item 55, piece 3) #}
+  {{ show_finished(earlier | map(attribute=1) | map("length") | sum, "Show earlier versions") }}
+  {% for v, cs in earlier %}<div data-earlier-version="{{ v }}" data-ls-row data-ls-finished hidden><h3 class="group-label">{{ "Before version 1" if v == 0 else "On version " ~ v }}{{ count_pill(cs | length) }}</h3>
+    {% for c in cs %}{{ one(c, pinned=False) }}{% endfor %}</div>
+  {% endfor %}{% endif %}
 </aside>

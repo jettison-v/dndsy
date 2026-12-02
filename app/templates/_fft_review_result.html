@@ -4,6 +4,7 @@
    numbers run by run. Words here are Claude's report, never anyone's writing. On the one window. #}
 {% from "_window.html" import window %}
 {% from "_admin_bits.html" import facts %}
+{% from "_tables.html" import table_box %}
 {% set n = run.result.numbers or {} %}
 {% set i = run.inputs %}
 {% set w_foot %}<button class="btn link peek-close" type="button">Close</button>{% endset %}
@@ -20,24 +21,24 @@
   {% if run.state == "done" %}
   <p data-result-numbers data-found="{{ n.found }}"><b>{{ n.found }} found</b> · {{ n.fixed }} fixed in the run · {{ n.picks }} pick{{ "s" if n.picks != 1 }} for you · {{ n.open }} still open</p>
   <p>{{ run.result.summary }}</p>
-  {% if run.result.findings %}<div class="table-scroll"><table class="dtable fft-table" data-result-findings>
-    <thead><tr><th>Finding</th><th class="dt-w4">Became</th></tr></thead>
-    <tbody>{% for f in run.result.findings %}<tr><td class="dt-wrap">{{ f.what }}</td>
-      <td>{% if f.ref and f.ref[:1] in ("i", "q", "c") and f.ref[1:].isdigit() %}<a class="link-plain" href="/manage/item/{{ f.ref }}" data-panel-url="/manage/item/{{ f.ref }}">{{ f.became or f.ref | upper }}</a>{% else %}{{ f.became }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if run.result.findings %}{% call table_box("findings", "Findings", run.result.findings | length, "", [("Finding", ""), ("Became", "dt-w4")], attrs=' data-result-findings' | safe, search=false) %}
+    {% for f in run.result.findings %}<tr><td class="dt-wrap">{{ f.what }}</td>
+      <td>{% if f.ref and f.ref[:1] in ("i", "q", "c") and f.ref[1:].isdigit() %}<a class="link-plain" href="/manage/item/{{ f.ref }}" data-panel-url="/manage/item/{{ f.ref }}">{{ f.became or f.ref | upper }}</a>{% else %}{{ f.became }}{% endif %}</td></tr>{% endfor %}
+  {% endcall %}{% endif %}
   {% if tidy %}{# (Tidy up's changes, each undoable, and what it proposes: Roadmap item 53, Brett's picks on docs/mockups/tidy-up/) #}
   {% set live = tidy.changes | rejectattr("undone") | list %}
-  <div class="table-scroll"><table class="dtable fft-table" data-tidy-changes>
-    <thead><tr><th>Changed</th><th>Why</th><th class="dt-w3">{% if live %}<form method="post" action="/manage/work/reviews/runs/{{ run.id }}/undo" class="inline" data-confirm="Undo all {{ live | length }}? Each goes back as it was."><button class="btn small" type="submit" data-do="tidy-undo-all">Undo all</button></form>{% endif %}</th></tr></thead>
-    <tbody>{% for c in tidy.changes %}<tr data-tidy-change="{{ c.id }}"><td>{{ state_word("undone" if c.undone else "tidy:" ~ c.act, c.said if c.undone else none) }} {% if c.ref[:1] in ("i", "q", "c") %}<a class="link-plain" href="/manage/item/{{ c.ref }}" data-panel-url="/manage/item/{{ c.ref }}">{{ c.ref | upper }}</a>{% else %}<b>{{ c.ref | upper }}</b>{% endif %}{% if c.into %} into {{ c.into | upper }}{% endif %}</td><td class="dt-wrap">{{ c.why }}</td>
-      <td>{% if c.undone %}<span class="note">Undone</span>{% else %}<form method="post" action="/manage/work/reviews/runs/{{ run.id }}/undo" class="inline"><input type="hidden" name="change" value="{{ c.id }}"><button class="btn small" type="submit" data-do="tidy-undo">Undo</button></form>{% endif %}</td></tr>
-    {% else %}<tr><td colspan="3" class="note">Nothing changed.</td></tr>{% endfor %}</tbody></table></div>
+  {% set undo_all %}{% if live %}<form method="post" action="/manage/work/reviews/runs/{{ run.id }}/undo" class="inline" data-confirm="Undo all {{ live | length }}? Each goes back as it was."><button class="btn small" type="submit" data-do="tidy-undo-all">Undo all</button></form>{% endif %}{% endset %}
+  {% call table_box("tidy", "What it changed", tidy.changes | length, "", [("Changed", ""), ("Why", ""), ("", "dt-w3")], "Nothing changed.", controls=undo_all, attrs=' data-tidy-changes' | safe, search=false) %}
+    {% for c in tidy.changes %}<tr data-tidy-change="{{ c.id }}"><td>{{ state_word("undone" if c.undone else "tidy:" ~ c.act, c.said if c.undone else none) }} {% if c.ref[:1] in ("i", "q", "c") %}<a class="link-plain" href="/manage/item/{{ c.ref }}" data-panel-url="/manage/item/{{ c.ref }}">{{ c.ref | upper }}</a>{% else %}<b>{{ c.ref | upper }}</b>{% endif %}{% if c.into %} into {{ c.into | upper }}{% endif %}</td><td class="dt-wrap">{{ c.why }}</td>
+      <td>{% if c.undone %}<span class="note">Undone</span>{% else %}<form method="post" action="/manage/work/reviews/runs/{{ run.id }}/undo" class="inline"><input type="hidden" name="change" value="{{ c.id }}"><button class="btn small" type="submit" data-do="tidy-undo">Undo</button></form>{% endif %}</td></tr>{% endfor %}
+  {% endcall %}
   {% if tidy.proposals %}<p class="note" data-tidy-proposals="{{ tidy.proposals | length }}">{{ tidy.proposals | length }} proposed for you: <a href="/manage/for-you">in For you</a></p>{% endif %}
   {% endif %}
   {% if run.result.covered %}<p class="note"><b>Covered:</b> {{ run.result.covered }}</p>{% endif %}
   {% if run.result.missed %}<p class="note"><b>What it didn't cover:</b> {{ run.result.missed }}</p>{% endif %}
-  {% if over_time | length > 1 %}<div class="table-scroll"><table class="dtable fft-table" data-result-over-time>
-    <thead><tr><th>Run</th><th class="num dt-w1">Found</th><th class="num dt-w1">Fixed</th><th class="num dt-w1">Still open</th></tr></thead>
-    <tbody>{% for o in over_time %}<tr{% if o.id == run.id %} class="sel"{% endif %}><td>{{ when(o.at) }}</td><td class="num">{{ o.found }}</td><td class="num">{{ o.fixed }}</td><td class="num">{{ o.open }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if over_time | length > 1 %}{% call table_box("over-time", "Run by run", over_time | length, "", [("Run", ""), ("Found", "num dt-w1"), ("Fixed", "num dt-w1"), ("Still open", "num dt-w1")], attrs=' data-result-over-time' | safe, search=false) %}
+    {% for o in over_time %}<tr{% if o.id == run.id %} aria-current="true"{% endif %}><td>{{ when(o.at) }}</td><td class="num">{{ o.found }}</td><td class="num">{{ o.fixed }}</td><td class="num">{{ o.open }}</td></tr>{% endfor %}
+  {% endcall %}
   <p class="note">Finding fewer each run is the point. Three runs in a row with nothing found brings it up in Look back at how we work, to run less often.</p>{% endif %}
   {% else %}<p>{{ state_word("run:" ~ run.state) }} {{ run.why or "It didn't finish." }}</p>{% endif %}
 {% endcall %}

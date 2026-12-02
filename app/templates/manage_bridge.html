@@ -2,6 +2,7 @@
 {% block title %}D&amp;D Beyond bridge · Backstage · askdnd{% endblock %}
 {% block content %}
 {% from "_admin_bits.html" import needs_line, facts %}
+{% from "_tables.html" import table_box %}
 {% from "_form_bits.html" import field %}
 {# Backstage › Global › D&D Beyond bridge (app/ddb_bridge.py): whether it's awake and why, and its timers. #}
 <main class="page manage-page">
@@ -30,7 +31,7 @@
   {%- if cap %}<small>{{ cap }}</small>{% endif %}
   {%- endmacro %}
   <section class="section" id="connections">
-    <h2 class="plabel">What each connection can change</h2>
+    <h2 class="plabel">The three connections</h2>
     <div class="br-states">
       <div class="br-state br-state-own"><h3><span class="br-dot br-dot-own" aria-hidden="true"></span>Own sheet <span class="note">green</span></h3>
         <p>The player's sheet is open in their Chrome with the bridge (a background tab counts). It always goes first.</p>
@@ -42,17 +43,17 @@
         <p>Neither is open: askdnd refuses a change and says how to reach the sheet. One already on its way waits (the wait timer below), then is listed to make by hand.</p>
         <p class="note">For example: the player's sheet is closed and the DM is on an iPad; or a test copy.</p></div>
     </div>
-    <div class="table-scroll"><table class="list stacked br-mx">
-      <thead><tr><th>Change</th><th><span class="br-dot br-dot-own" aria-hidden="true"></span>Own sheet</th><th><span class="br-dot br-dot-dm" aria-hidden="true"></span>Through the DM</th><th><span class="br-dot br-dot-none" aria-hidden="true"></span>Neither</th></tr></thead>
-      <tbody>
+  </section>
+  {% set c_own %}<span class="br-dot br-dot-own" aria-hidden="true"></span>Own sheet{% endset %}{% set c_dm %}<span class="br-dot br-dot-dm" aria-hidden="true"></span>Through the DM{% endset %}{% set c_none %}<span class="br-dot br-dot-none" aria-hidden="true"></span>Neither{% endset %}
+  <section class="section">
+  {% call table_box("connections", "What each connection can change", connections | length + 2, "", [("Change", ""), (c_own, "dt-q"), (c_dm, "dt-q"), (c_none, "dt-q")], search=false) %}
         {% for label, kinds, runs, dm in connections %}
-        <tr><td>{{ label }}</td><td data-label="Own sheet">{{ mark("yes") }}</td><td data-label="Through the DM">{{ mark(dm) }}</td><td data-label="Neither">{{ mark("no") }}</td></tr>
+        <tr><td class="dt-title">{{ label }}</td><td class="dt-wrap" data-label="Own sheet">{{ mark("yes") }}</td><td class="dt-wrap" data-label="Through the DM">{{ mark(dm) }}</td><td class="dt-wrap" data-label="Neither">{{ mark("no") }}</td></tr>
         {% endfor %}
-        <tr class="br-mx-other"><td>Rolls into D&amp;D Beyond's Game Log</td><td data-label="Own sheet">{{ mark("yes") }}</td><td data-label="Through the DM">{{ mark("no", "Table rolls only") }}</td><td data-label="Neither">{{ mark("no", "Table rolls only") }}</td></tr>
-        <tr><td>Hears changes made on D&amp;D Beyond</td><td data-label="Own sheet">{{ mark("yes", "as it saves") }}</td><td data-label="Through the DM">{{ mark("some", "within a minute") }}</td><td data-label="Neither">{{ mark("some", "when a page asks") }}</td></tr>
-      </tbody>
-    </table></div>
-    <p class="note">Wild Shape's form itself is askdnd's own, so it changes with neither; its use and Temporary Hit Points need the sheet. Through the DM, D&amp;D Beyond hears a change as it saves when the DM has that sheet open.</p>
+        <tr data-br-other><td class="dt-title">Rolls into D&amp;D Beyond's Game Log</td><td class="dt-wrap" data-label="Own sheet">{{ mark("yes") }}</td><td class="dt-wrap" data-label="Through the DM">{{ mark("no", "Table rolls only") }}</td><td class="dt-wrap" data-label="Neither">{{ mark("no", "Table rolls only") }}</td></tr>
+        <tr><td class="dt-title">Hears changes made on D&amp;D Beyond</td><td class="dt-wrap" data-label="Own sheet">{{ mark("yes", "as it saves") }}</td><td class="dt-wrap" data-label="Through the DM">{{ mark("some", "within a minute") }}</td><td class="dt-wrap" data-label="Neither">{{ mark("some", "when a page asks") }}</td></tr>
+  {% endcall %}
+  <p class="note">Wild Shape's form itself is askdnd's own, so it changes with neither; its use and Temporary Hit Points need the sheet. Through the DM, D&amp;D Beyond hears a change as it saves when the DM has that sheet open.</p>
   </section>
 
   <section class="section">

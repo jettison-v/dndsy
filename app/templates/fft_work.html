@@ -7,16 +7,15 @@
 {% from "_fft_bits.html" import hands_list %}
 {% from "_board.html" import board as work_board, card as board_card %}
 {% block title %}Development · Backstage · askdnd{% endblock %}
-{% block head %}{% if tab == "queue" %}<script src="{{ static('vendor/sortablejs-1.15.2/Sortable.min.js') }}" defer></script>{% endif %}{% endblock %}
+{% block head %}<script src="{{ static('vendor/sortablejs-1.15.2/Sortable.min.js') }}" defer></script>{# (every tab: Your order's drag works once it's switched to in place) #}{% endblock %}
 {% block content %}
 {# Backstage › Global › Work (app/fft/work_page.py; The Work Pages, Brett's picks Nov 20, docs/mockups/work-pages/): the
    plans in Brett's one order with the line Claude works down to, a row each (its lane, stage, fixes, checks, who it
    waits on); tabs Queue · Done · Checks · Scheduled · How we work. A plan's row opens its page; a check opens in the
    item window. #}
 {% macro lane_menu(r) %}{# (a plan's lane, chosen from the lane itself: Where it stands' menu, kept) #}
-<details class="act-more fft-lane" data-lane="{{ r.lane }}"><summary aria-label="Lane for {{ r.a.title }}" title="{{ r.a.lane_why or '' }}">{{ lane_tag(r.lane, (lane_said[r.lane] if r.lane else "Lane") ~ " ▾") }}</summary>
-  <div class="act-menu" role="group" aria-label="Lane for {{ r.a.title }}">{% for l in lanes %}{% if r.lane and lanes.index(l) < lanes.index(r.lane) %}<button type="button" data-lane-pick="{{ l }}" data-modal-url="/manage/work/{{ r.a.id }}/lane-down?to={{ l }}"{% if r.incident %} disabled{% endif %}>{{ lane_said[l] }}…</button>{# (down: a warning first, issue 199) #}
-    {%- else %}<form method="post" action="/manage/testing/areas/{{ r.a.id }}"><input type="hidden" name="do" value="lane"><input type="hidden" name="lane" value="{{ l }}"><input type="hidden" name="back" value="/manage/work?tab=queue"><button type="submit" data-lane-pick="{{ l }}"{% if l == r.lane %} aria-current="true"{% endif %}{% if r.incident and l != "careful" %} disabled{% endif %}>{{ lane_said[l] }}</button></form>{% endif %}{% endfor %}</div></details>
+{% call more_menu("Lane for " ~ r.a.title, face=lane_tag(r.lane, (lane_said[r.lane] if r.lane else "Lane") ~ " ▾"), cls="fft-lane", attrs=' data-lane="' ~ r.lane ~ '"', tip=r.a.lane_why or "") %}{% for l in lanes %}{% if r.lane and lanes.index(l) < lanes.index(r.lane) %}<button type="button" data-lane-pick="{{ l }}" data-modal-url="/manage/work/{{ r.a.id }}/lane-down?to={{ l }}"{% if r.incident %} disabled{% endif %}>{{ lane_said[l] }}…</button>{# (down: a warning first, issue 199) #}
+    {%- else %}<form method="post" action="/manage/testing/areas/{{ r.a.id }}"><input type="hidden" name="do" value="lane"><input type="hidden" name="lane" value="{{ l }}"><input type="hidden" name="back" value="/manage/work?tab=queue"><button type="submit" data-lane-pick="{{ l }}"{% if l == r.lane %} aria-current="true"{% endif %}{% if r.incident and l != "careful" %} disabled{% endif %}>{{ lane_said[l] }}</button></form>{% endif %}{% endfor %}{% endcall %}
 {% endmacro %}
 {% macro plan_more(r) %}
 {% call more_menu("More for " ~ r.a.title) %}
@@ -80,7 +79,7 @@
     <p class="note">Only what's waited more than 15 minutes while a Claude session listens. With none listening, it waits for the next one and nothing turns amber.</p>
   </section>{% endif %}
 
-  <nav class="tabbar" aria-label="Development">
+  <nav class="tabbar" aria-label="Development" data-in-place>
     {% for key, label in tabs %}<a href="?tab={{ key }}" class="{{ 'on' if key == tab }}" data-tab="{{ key }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}{% if key == "queue" %}{{ count_pill(q.above) }}{% endif %}</a>{% endfor %}
   </nav>
 

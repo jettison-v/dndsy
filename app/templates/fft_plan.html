@@ -16,7 +16,7 @@
   <p class="subtitle">One batch of work: its issues, the checks that try its fix, and what happened, from the record.</p>
   {{ plan_facts(row, col, lane_said, item, at, of) }}{# (one line, the Board's words: P3, Nov 24; facts under the title, never in the subtitle: Dec 1) #}
 
-  <nav class="tabbar" aria-label="{{ a.title }}">
+  <nav class="tabbar" aria-label="{{ a.title }}" data-in-place>
     {% for key, label in tabs %}<a href="?tab={{ key }}" class="{{ 'on' if key == tab }}" data-tab="{{ key }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}{% if key == "issues" %}{{ count_pill(open_n) }}{% elif key == "round" %}{{ count_pill(now_n) }}{% endif %}</a>{% endfor %}
   </nav>
 

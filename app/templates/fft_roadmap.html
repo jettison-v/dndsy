@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 
+{% from "_admin_bits.html" import more_menu %}
 {% from "_lists.html" import empty_state, count_pill, grip %}
 {% from "_tables.html" import table_box %}
 {% block title %}Roadmap · Backstage · askdnd{% endblock %}
@@ -24,8 +25,8 @@
       <td>{{ state_word("roadmap:" ~ r.stage, attrs=' data-stage-word="' ~ r.stage ~ '"') }}</td>
       <td data-waits>{% if done %}<span class="dt-id">—</span>{% elif whose == "brett" %}{{ state_word("turn:yours", "You" ~ (" · " ~ r.owed if r.owed > 1 else ""), ' data-whose="brett"') }}{% elif whose %}{{ state_word("turn:claude", "Claude", ' data-whose="claude"') }}{% else %}<span class="dt-id">—</span>{% endif %}</td>{# (who owns the next step: Brett, Dec 1) #}
       <td class="dt-wrap"{% if r.next[1] and not done %} title="{{ r.next[1] }}"{% endif %}>{% if r.next[1] and not done %}{{ r.next[1] }}{% else %}<span class="dt-id">—</span>{% endif %}{% if whose == "brett" and r.since and not done %}<span class="dt-why rm-since">since <time datetime="{{ r.since.isoformat() }}" data-clock="ago">{{ r.since | ago }}</time></span>{% endif %}{% if r.unsent %} <span class="note" data-unsent="{{ r.unsent }}">· {{ r.unsent }} draft{{ "s" if r.unsent != 1 }} unsent</span>{% endif %}</td>
-      <td>{% if not done %}<details class="act-more rm-move"><summary aria-label="Move {{ r.it.title }} to another section">⋯</summary>{# (one press moves it, issue 201; dragging does too) #}
-        <div class="act-menu end" role="group" aria-label="Move {{ r.it.title }}">{% for s in move_to if s != r.it.section %}<form method="post" action="/manage/roadmap/{{ r.it.id }}"><input type="hidden" name="do" value="move"><input type="hidden" name="section" value="{{ s }}"><input type="hidden" name="back" value="/manage/roadmap"><button type="submit" data-move-to="{{ s }}">{{ section_said[s] }}</button></form>{% endfor %}</div></details>{% endif %}</td>
+      <td>{% if not done %}{% call more_menu("Move " ~ r.it.title, face_label="Move " ~ r.it.title ~ " to another section", cls="rm-move", end=True) %}{# (one press moves it, issue 201; dragging does too) #}
+        {% for s in move_to if s != r.it.section %}<form method="post" action="/manage/roadmap/{{ r.it.id }}"><input type="hidden" name="do" value="move"><input type="hidden" name="section" value="{{ s }}"><input type="hidden" name="back" value="/manage/roadmap"><button type="submit" data-move-to="{{ s }}">{{ section_said[s] }}</button></form>{% endfor %}{% endcall %}{% endif %}</td>
     </tr>
   {% endmacro %}
   {% set waiting_chip %}{% if yours %}<button type="button" class="ls-chip" data-ls-group="whose" data-ls-value="Yours" aria-pressed="false" data-waiting-on-me>Waiting on me <span class="ls-n">{{ yours }}</span></button>{% endif %}{% endset %}{# (piece 3) #}

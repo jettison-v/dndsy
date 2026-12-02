@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% from "_form_bits.html" import field %}
-{% from "_admin_bits.html" import more_menu, facts, crumbs %}
+{% from "_admin_bits.html" import more_menu, popover, facts, crumbs %}
 {% from "_tables.html" import table_box %}
-{% from "_lists.html" import empty_state, count_pill %}
+{% from "_lists.html" import empty_state, count_pill, show_finished %}
 {% from "_fft_bits.html" import decision_form, review_buttons, timeline as timeline_box with context %}
 {% block title %}{{ it.title }} · Roadmap · Backstage · askdnd{% endblock %}
 {% block content %}
@@ -20,15 +20,14 @@
 <main class="page manage-page rm-item" data-fft-page="roadmap-item" data-item="{{ it.id }}">
   {% include "_manage_head.html" %}
   {{ crumbs([("Roadmap", "/manage/roadmap")], it.title) }}{# (a sub-page's breadcrumb above its title: the menu at the left may not always be in view; Brett's pick, Dec 1) #}
-  <div class="title-row"><h1><span class="dt-id" data-item-mark>{{ mark("r" ~ it.id) }}</span>{{ it.title }} {# (the ID set apart from the title; Brett, Dec 1) #}<details class="rm-info"><summary aria-label="Details" data-do="details">i</summary><div class="rm-info-pop">{{ info_facts() }}</div></details></h1>{# (its number, as everywhere else: issue 202) #}
+  <div class="title-row"><h1><span class="dt-id" data-item-mark>{{ mark("r" ~ it.id) }}</span>{{ it.title }} {# (the ID set apart from the title; Brett, Dec 1) #}{% call popover("Details", "i", mark=True, face_attrs=' data-do="details"') %}{{ info_facts() }}{% endcall %}</h1>{# (its number, as everywhere else: issue 202) #}
     {% if it.section not in ("shipped", "not_doing") %}
     {% if r.owed %}{{ state_word("turn:yours", ("Yours · " ~ r.owed) if r.owed > 1 else none, ' data-owed="' ~ r.owed ~ '"') }}{% elif r.next[0] == "claude" %}{{ state_word("turn:claude", attrs=' data-turn="claude"') }}{% endif %}{# (whose turn; its stage is in the facts line) #}
     {% if review %}{# His review (piece 2, his pick B on Q67, GitHub's Finish your review): a button with its count, opening
        a small panel: an optional comment on the whole scope, then the verdict that sends every draft with it. #}
     {% set n = review.comments + review.answers %}
-    <details class="rm-review" data-review-bar>
-      <summary class="btn title-action rm-review-btn" data-do="review-open">Your review {{ count_pill(n) }}</summary>
-      <div class="rm-review-panel" role="group" aria-labelledby="rm-review-h">
+    {% set review_face %}Your review {{ count_pill(n) }}{% endset %}
+    {% call popover("Your review", review_face, button="btn title-action rm-review-btn", end=True, attrs=" data-review-bar", face_attrs=' data-do="review-open"') %}
         <p class="rm-review-what"><b id="rm-review-h">Your review of R{{ it.id }}</b><span class="note" data-drafts="{{ n }}">{{ n }} draft{{ "s" if n != 1 }}{% if n %} ({% if review.comments %}{{ review.comments }} comment{{ "s" if review.comments != 1 }}{% endif %}{% if review.comments and review.answers %} and {% endif %}{% if review.answers %}{{ review.answers }} answer{{ "s" if review.answers != 1 }}{% endif %}){% endif %} · only you see them until you send</span></p>
         <form method="post" action="/manage/roadmap/{{ it.id }}" class="rm-review-form"><input type="hidden" name="do" value="review_send">{% if latest %}<input type="hidden" name="seen" value="{{ latest.version }}">{% endif %}
           {% if latest %}{% call field("A comment on the whole scope" ~ ("" if commented else " (Needs changes asks for one)")) %}<textarea name="words" rows="2" maxlength="8000"></textarea>{% endcall %}{% endif %}
@@ -37,8 +36,7 @@
             <button class="btn small{{ ' primary' if not (waits and latest) }}" type="submit" name="verdict" value="" data-do="review-send">Send{% if n %} {{ n }}{% endif %}</button></div>
         </form>
         <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline" data-confirm="Discard your review? Its {{ n }} draft{{ 's' if n != 1 }} go, unsent."><input type="hidden" name="do" value="review_discard"><button class="btn link small" type="submit" data-do="review-discard">Discard</button></form>
-      </div>
-    </details>{% endif %}
+    {% endcall %}{% endif %}
     <button class="btn title-action" type="button" data-modal-url="/manage/roadmap/{{ it.id }}/discuss" data-do="discuss">New chat about R{{ it.id }} ↗</button>{# (a fresh chat, said honestly: issue 309) #}
     {% call more_menu("More for " ~ it.title) %}
       {% for k in sections if k != it.section %}<form method="post" action="/manage/roadmap/{{ it.id }}"><input type="hidden" name="do" value="move"><input type="hidden" name="section" value="{{ k }}"><button type="submit" data-move="{{ k }}">Move to {{ section_said[k] }}</button></form>{% endfor %}
@@ -96,7 +94,7 @@
   {# A thread (piece 3): the comment that began it, its replies, Claude's answers folded to two lines, and Reply; a
      resolved one (every message answered in or later) hides until Show resolved. #}
   {% macro thread(a, can, quote=False) %}
-  <div class="rm-thread" data-thread="{{ a.id }}"{% if a.id in resolved %} data-resolved{% endif %}>
+  <div class="rm-thread" data-thread="{{ a.id }}"{% if a.id in resolved %} data-resolved data-ls-row data-ls-finished hidden{% endif %}>
     {% for m in [a] + replies.get(a.id, []) %}{{ draft(m) if m.held else said(m, quote=quote and loop.first) }}{% endfor %}
     {% if can and open and not a.held %}<button class="btn link small rm-reply" type="button" data-show="rm-r-{{ a.id }}" data-do="reply">Reply</button>
     <form method="post" action="/manage/roadmap/{{ it.id }}" class="composer fb-fold" id="rm-r-{{ a.id }}" hidden><input type="hidden" name="do" value="reply"><input type="hidden" name="addition" value="{{ a.id }}">
@@ -127,11 +125,11 @@
     </form>
   </div>
   {% endmacro %}
-  <div class="rm-scope{{ ' with-margin' if margin }}">{# (the scope as one document at reading width: its version above it, its lines' comments under them, the rest after it; Brett's pick 2A on round 3) #}
+  <div class="rm-scope{{ ' with-margin' if margin }}" data-list="rm-threads-{{ it.id }}">{# (the scope as one document at reading width: its version above it, its lines' comments under them, the rest after it; Brett's pick 2A on round 3) #}
     {% set n_resolved = adds | selectattr("id", "in", resolved) | list | length %}
     {% if shown %}<div class="rm-doc-bar"><span class="rm-vers">{% for s in scopes %}<a href="?tab=scope&amp;ver={{ s.version }}" class="{{ 'on' if s.version == shown.version }}" data-ver="{{ s.version }}">v{{ s.version }}</a>{% endfor %}</span>
       {% if shown.version != latest.version %}<span class="note" data-earlier>An earlier version: comments are on v{{ latest.version }}</span>{% elif shown.changed %}<span class="rm-changed" data-changed>What changed in v{{ shown.version }}: {{ shown.changed }}</span>{% endif %}
-      {% if n_resolved %}<label class="rm-show-resolved note"><input type="checkbox" data-show-resolved> Show resolved · {{ n_resolved }}</label>{% endif %}</div>{# (which version you read, and what changed in it: what matters while reviewing; Brett, Dec 1) #}
+      {% if n_resolved %}{{ show_finished(n_resolved, "Show resolved") }}{% endif %}</div>{# (which version you read, and what changed in it: what matters while reviewing; Brett, Dec 1) #}
     {% endif %}{# (your picks behind it: one line each on Mockups, all of them in the OK's window; The Roadmap Module, Dec 1) #}
     <section class="section rm-doc" data-scope{% if shown %} data-version="{{ shown.version }}"{% endif %}>
       {% if not shown and r.stage == "asked" %}
@@ -201,9 +199,9 @@
       {% set on_step = (plans | first).a.id if plans and first and first.whose != "brett" else none %}{% set rest = plans | rejectattr("a.id", "equalto", on_step) | list %}
       {% if rest %}<h3 class="group-label">{{ "Plans" if rest | length > 1 else "Its plan" }}</h3><ul class="plain rm-plans">{% for p in rest %}{# (every plan the next step doesn't already name: the review of #613) #}
         <li data-plan="{{ p.a.id }}"><a href="/manage/work/{{ p.a.id }}">{{ p.a.title }}</a><span class="note">{% if plan_pulls.get(p.a.id) %} · pull requests {{ plan_pulls.get(p.a.id) }}{% endif %}{% if p.checks %} · checks {{ p.passed }} of {{ p.checks }} passed{% endif %}</span></li>{% endfor %}</ul>{% endif %}
-      {% if finished %}<details class="rm-done-steps"><summary class="note">Done · {{ finished | length }}</summary><ol class="rm-steps">{% for s in finished %}
-        <li class="rm-step done" data-step="{{ s.id }}" data-whose="{{ s.whose }}"><span class="rm-box" aria-hidden="true">✓</span><span class="rm-step-text">{{ with_links(s.text) }}</span>
-          <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="untick"><input type="hidden" name="step" value="{{ s.id }}"><button type="submit" class="btn link small" data-do="step-undo">Not done</button></form></li>{% endfor %}</ol></details>{% endif %}{# (a step marked done by mistake comes back: the review of #613) #}
+      {% if finished %}<div class="rm-done-steps" data-list="rm-done-{{ it.id }}">{{ show_finished(finished | length) }}<ol class="rm-steps">{% for s in finished %}
+        <li class="rm-step done" data-step="{{ s.id }}" data-whose="{{ s.whose }}" data-ls-row data-ls-finished hidden><span class="rm-box" aria-hidden="true">✓</span><span class="rm-step-text">{{ with_links(s.text) }}</span>
+          <form method="post" action="/manage/roadmap/{{ it.id }}" class="inline"><input type="hidden" name="do" value="untick"><input type="hidden" name="step" value="{{ s.id }}"><button type="submit" class="btn link small" data-do="step-undo">Not done</button></form></li>{% endfor %}</ol></div>{% endif %}{# (a step marked done by mistake comes back: the review of #613) #}
       {% if not steps %}{{ empty_state("Steps come from the scope once you've said it looks right.") }}{% endif %}
     </section>
 

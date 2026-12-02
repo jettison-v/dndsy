@@ -77,3 +77,5 @@ reviews, his local try.
   Backups card); a notice's state word comes from the one state table too.
 - Phase 2's report: near-duplicate states to settle with the state table: Yours vs Waiting on you; Building blue on
   Labs, violet elsewhere; Ready green on Labs, violet as a Board column; Waiting blue on Sync, grey as a column.
+- Phase 3 left for phase 4: the hidden forms a menu reveals under a table (Development's Rename…, Merge into…, Move…; Deploys' Pause asks why; an issue's Rename…) and Same as…'s server search box (`input.search-input`, it asks the server as you type, so it isn't the list engine's search box).
+- Phase 3 left for phase 6: askdnd's own folds (`details.done` on World entries, `.faq`) and `table.list` (Show the Math, a level plan) stay askdnd's; the help tip grew from 16px to 18px as the one round mark with a popover's i.

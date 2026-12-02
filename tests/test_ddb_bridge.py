@@ -599,7 +599,7 @@ def test_the_bridge_page_says_what_each_connection_can_change(admin, sheet, db):
     runs = set(re.findall(r'"([a-z-]+)": [a-z_]+', open(os.path.join(here, "..", "scripts", "real_table.py")).read().split("RUNS = {")[1].split("}")[0]))
     assert {r for _, _, own, _ in ddb_bridge.CONNECTIONS for r in own} <= runs and "dm-backup" in runs
     page = admin.get("/manage/bridge").text
-    assert "What each connection can change" in page and page.count("<tr><td>") >= len(ddb_bridge.CONNECTIONS)
+    assert "What each connection can change" in page and page.count('<tr><td class="dt-title">') >= len(ddb_bridge.CONNECTIONS)
     assert "Rolls into D&amp;D Beyond's Game Log" in page and "Through the DM" in page and "Neither" in page
     # Health is Right now's first row with what to do, and each check asks first (Brett's pick BR1, Nov 25)
     now = page.split("data-bridge-now")[1].split("</dl>")[0]

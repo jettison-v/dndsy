@@ -1633,6 +1633,28 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   document.body.addEventListener('liveRefreshed', e => {
     if (showsAny(((e.detail && e.detail.ids) || []).map(String))) showInPlace(true);
   });
+  // Tabs that switch in place (Workshop's design system, Brett's pick 2A, Dec 1): a tab bar of links ([data-in-place]:
+  // Development, Feedback and its Open · Ready to try, a plan's page, a document's pages) keeps each tab's own address
+  // (?tab=…, so a link still opens it) but loads it as every new copy of a page comes, through showInPlace: no reload,
+  // what's open around it stays. Back and Forward walk the tabs the same way. A press with a modifier opens a new tab.
+  let tabAt = location.pathname + location.search;
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-in-place] a[href]');
+    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
+    const to = new URL(a.href, location.href);
+    if (to.origin !== location.origin || to.pathname !== location.pathname) return;
+    e.preventDefault();
+    if (to.search === location.search) return;
+    const bar = a.closest('[data-in-place]');
+    bar.querySelectorAll('a[href]').forEach(x => { const on = x === a; x.classList.toggle('on', on); if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+    history.pushState({ inPlace: true }, '', to.pathname + to.search + to.hash);
+    tabAt = to.pathname + to.search;
+    showInPlace(true);
+  });
+  window.addEventListener('popstate', () => {
+    const here = location.pathname + location.search;  // (a #fragment's own move changes no tab)
+    if (here !== tabAt && document.querySelector('main [data-in-place]')) { tabAt = here; showInPlace(true); }
+  });
   // ---------------------------------------------------------------- live connection
   // (VTT 0.3, app/realtime.py) One WebSocket per page to its campaign's table. askdnd says what changed ("rolls", or
   // "character" with its id) and the page asks for it the usual way; each message goes out as a document event
@@ -4338,6 +4360,15 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (!s || Date.now() - (s.at || 0) > DAY) s = { sel: {} };
     let force = {};
     try { force = JSON.parse(root.dataset.lsForce || '{}'); } catch (e) { force = {}; }
+    // (a filter the address asked for, a link to Feedback's Product Area: it is the filter, alone, and the address lets it
+    // go once it's on, so taking it off sticks; Workshop's design system, Dec 1, filters in place with links still working)
+    const fromAddress = (root.dataset.lsFromAddress || '').split(' ').filter(Boolean);
+    if (fromAddress.length) {
+      if (Object.keys(force).length) s.sel = {};
+      const u = new URL(location.href), had = fromAddress.some(k => u.searchParams.has(k));
+      fromAddress.forEach(k => u.searchParams.delete(k));
+      if (had) history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    }
     // (a remembered filter with no chip here, from another list or a choice that's gone, is dropped: nothing on screen
     // could say why the list is empty or take it off; the review of #610)
     const chips = new Set([...root.querySelectorAll('[data-ls-group][data-ls-value]')].map(c => c.dataset.lsGroup + '\u0000' + c.dataset.lsValue));
@@ -4374,22 +4405,23 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // A table's rows stay in the order drawn: a group row (tr.dt-group) shows only over rows that show, and with nothing
   // to show the table gives way to its line (Nothing open, or Nothing matches while searching): never headings over
   // nothing (issue 148)
-  function table(root, rows, q) {
+  function table(root, rows, q) {  // (q: searching or filtering, so an empty table says Nothing matches)
     // (a group row right above another is an outer heading, as For you's device over its areas: its rows run to the
     // next outer heading; the review of #550)
     const trs = [...root.querySelectorAll(':scope tbody > tr')], group = tr => tr && tr.matches('.dt-group');
     trs.forEach((tr, i) => {
       if (!group(tr)) return;
       const outer = group(trs[i + 1]);
-      let any = false;
+      let n = 0;
       for (let j = i + 1; j < trs.length; j++) {
         const t = trs[j];
         if (group(t) && (outer ? group(trs[j + 1]) : true)) break;
-        if (t.hasAttribute('data-ls-row') && !t.hidden) { any = true; break; }
+        if (t.hasAttribute('data-ls-row') && !t.hidden) n++;
       }
-      tr.hidden = !any;
+      tr.hidden = !n;
+      const c = !outer && tr.querySelector(':scope > td > .count'); if (c) { c.textContent = n; c.dataset.count = n; }  // (what shows under it, filtered or searched)
     });
-    const shown = rows.some(r => !r.hidden), frame = root.querySelector(':scope > .table-scroll');
+    const shown = rows.some(r => !r.hidden), frame = root.querySelector('.table-scroll');  // (its own, or the one table of a page's list around it)
     if (frame) frame.hidden = !shown;
     const none = root.querySelector('[data-ls-none]'); if (none) none.hidden = shown || !!q;
     const empty = root.querySelector('[data-ls-empty]'); if (empty) empty.hidden = shown || !q;
@@ -4399,6 +4431,12 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     // (a row a scope leaves out, such as another class's in Change spells' class tabs, isn't in the list at all)
     const all = [...root.querySelectorAll('[data-ls-row]')].filter(r => r.parentElement.closest('[data-list]') === root), rows = all.filter(r => !r.hasAttribute('data-ls-out'));  // (a table inside a page's list is its own: issue 174)
     all.forEach(r => { if (r.hasAttribute('data-ls-out')) r.hidden = true; });
+    root.querySelectorAll('[data-ls-under]').forEach(chip => {
+      const [ug, uv] = chip.dataset.lsUnder.split(':'), shown = (sel[ug] || []).includes(uv);
+      chip.hidden = !shown;
+      if (!shown && sel[chip.dataset.lsGroup]) sel[chip.dataset.lsGroup] = sel[chip.dataset.lsGroup].filter(v => v !== chip.dataset.lsValue);
+    });
+    root.querySelectorAll('.ls-group').forEach(grp => { const cs = grp.querySelectorAll('[data-ls-group]'); if (cs.length) grp.hidden = ![...cs].some(c => !c.hidden); });
     const on = Object.keys(sel).filter(g => (sel[g] || []).length);
     const passes = (f, skip) => on.every(g => g === skip || vals(f, g).some(v => sel[g].includes(v)));
     const inView = (r, v = st.view) => !v || (r.dataset.views || '').split(' ').includes(v);
@@ -4425,7 +4463,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     });
     root.querySelectorAll('[data-ls-group]').forEach(chip => {
       const g = chip.dataset.lsGroup, v = chip.dataset.lsValue, pressed = (sel[g] || []).includes(v);
-      const n = rows.filter(r => inView(r) && passes(fOf(r), g) && vals(fOf(r), g).includes(v)).length;
+      const n = rows.filter(r => inView(r) && passes(fOf(r), g) && vals(fOf(r), g).includes(v) && (st.fin || !r.hasAttribute('data-ls-finished'))).length;
       chip.setAttribute('aria-pressed', pressed ? 'true' : 'false');
       chip.classList.toggle('zero', !n && !pressed);
       const c = chip.querySelector('[data-ls-n]'); if (c) c.textContent = n;
@@ -4440,9 +4478,10 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       const body = above.querySelector('[data-ls-above-body]'), toggle = above.querySelector('[data-ls-above-toggle]');
       body.hidden = !st.above;
       toggle.setAttribute('aria-expanded', st.above ? 'true' : 'false');
-      const pills = st.above ? [] : picked.slice(0, 2).map(([g, v]) => {
-        const b = document.createElement('button');
-        b.type = 'button'; b.className = 'ls-pill'; b.dataset.lsRemove = g + '\u0000' + v; b.setAttribute('aria-label', 'Remove ' + v); b.title = v;
+      const said = (g, v) => { const c = [...root.querySelectorAll('[data-ls-group][data-ls-value]')].find(x => x.dataset.lsGroup === g && x.dataset.lsValue === v); return (c && c.dataset.lsLabel) || v; };
+      const pills = st.above ? [] : picked.slice(0, 2).map(([g, v0]) => {
+        const v = said(g, v0), b = document.createElement('button');
+        b.type = 'button'; b.className = 'ls-pill'; b.dataset.lsRemove = g + '\u0000' + v0; b.setAttribute('aria-label', 'Remove ' + v); b.title = v;
         const t = document.createElement('span'); t.textContent = v;
         const x = document.createElement('i'); x.textContent = '×'; x.setAttribute('aria-hidden', 'true');
         b.append(t, x);
@@ -4451,7 +4490,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (!st.above && picked.length > 2) {
         const more = document.createElement('button');
         more.type = 'button'; more.className = 'ls-pill more'; more.dataset.lsAboveToggle = ''; more.textContent = '+' + (picked.length - 2);
-        more.title = picked.slice(2).map(([, v]) => v).join(', ');
+        more.title = picked.slice(2).map(([g, v]) => said(g, v)).join(', ');
         pills.push(more);
       }
       above.querySelector('[data-ls-pills]').replaceChildren(...pills);
@@ -4462,9 +4501,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       moreOn.textContent = n ? '(' + n + ' on)' : '';
     }
     const fc = root.querySelector('[data-ls-fold-count]'); if (fc) { fc.textContent = picked.length; fc.hidden = !picked.length; }
-    if (root.hasAttribute('data-ls-table')) { table(root, rows, q); save(root); return; }  // (a table keeps the order it was drawn in)
+    if (root.hasAttribute('data-ls-table')) { table(root, rows, q || (picked.length ? 'filtered' : '')); save(root); return; }  // (a table keeps the order it was drawn in)
     // Sort, with group headings when sorted by level
-    const box = root.querySelector('[data-ls-rows]'), sort = st.sort || root.dataset.defaultSort || 'level';
+    const box = [...root.querySelectorAll('[data-ls-rows]')].find(b => b.closest('[data-list]') === root), sort = st.sort || root.dataset.defaultSort || 'level';  // (its own rows, never a list inside it)
     root.dispatchEvent(new CustomEvent('list:before-sort', { bubbles: true, detail: { rows } }));
     const name = r => r.dataset.name || '';
     // level (with headings), name, avg (highest first), default (the server's order), or any other key:
@@ -4482,7 +4521,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       : (by(sort)(b) - by(sort)(a)) || name(a).localeCompare(name(b)));
     // Move rows only when the order or the headings change, and keep the scroll position: moving every
     // row on each press (a bookmark) made the page jump to the top.
-    if (!box) return;  // (a list whose table has no rows yet draws only its empty line: AU1)
+    if (!box) { save(root); return; }  // (a list whose table has no rows yet draws only its empty line: AU1; one that only tucks away its finished rows, Show finished, moves none)
     const scroller = root.closest('.peek-body'), y = window.scrollY, sy = scroller ? scroller.scrollTop : 0;
     const heads = new Map([...box.querySelectorAll('.ls-grouphead')].map(h => [h.dataset.label, h]));
     const want = [], shownIn = {};

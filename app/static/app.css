@@ -867,8 +867,18 @@ details.tale-roll .session-body { display: flex; flex-direction: column; gap: va
 .stat > .btn.link { margin-top: var(--sp-1); padding: 0; }
 .feature-warn { color: var(--amber); }
 /* A help tip (_form_bits.html help_tip; issue 4, Nov 25): a small ? beside an ambiguous choice, its words on hover or focus */
-.help-tip { position: relative; display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 4px; border: 1px solid var(--line-strong); border-radius: 50%; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); cursor: help; vertical-align: 1px; }
-.help-tip:hover, .help-tip:focus-visible { color: var(--text); border-color: var(--text); }
+/* The one popover (_admin_bits.html popover(); Workshop's design system, Dec 1): opened beside what it's about, words or a
+   short form, closed by a press elsewhere (app.js "floats over the page"): a Roadmap item's Details (i), Your review. */
+.pop { position: relative; display: inline-block; }
+.pop > summary { list-style: none; cursor: pointer; }
+.pop > summary::-webkit-details-marker { display: none; }
+.pop-mark { vertical-align: 0.2em; }
+.pop-body { position: absolute; z-index: 6; top: calc(100% + 6px); left: 0; width: min(400px, calc(100vw - 2 * var(--sp-4))); display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--lift); font: 400 var(--fs-sm)/1.45 var(--sans); color: var(--text); text-align: left; letter-spacing: 0; }
+.pop-body.end { left: auto; right: 0; }
+@media (max-width: 640px) { .pop-body { position: fixed; top: calc(var(--stick-top, 62px) + var(--sp-2)); left: max(var(--sp-4), env(safe-area-inset-left, 0px)); right: max(var(--sp-4), env(safe-area-inset-right, 0px)); width: auto; } }  /* (a phone: the window's width, whichever side its button wrapped to) */
+/* The one help mark: a round ? (help_tip, its words on hover) or i (a popover's face) */
+.help-tip, .pop-mark > summary { position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 4px; border: 1px solid var(--line-strong); border-radius: 50%; font: 700 var(--fs-xs)/1 var(--sans); color: var(--muted); cursor: help; vertical-align: 1px; }
+.help-tip:hover, .help-tip:focus-visible, .pop-mark > summary:hover, .pop-mark[open] > summary { color: var(--text); border-color: var(--text); }
 .help-tip:hover::after, .help-tip:focus-visible::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); z-index: 30; width: max-content; max-width: 260px; padding: var(--sp-2) var(--sp-3); background: var(--surface-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); color: var(--text); font-size: var(--fs-xs); font-weight: 400; line-height: 1.4; white-space: normal; text-align: left; box-shadow: var(--lift); }
 .hb-row > .stepper { justify-self: start; width: max-content; }  /* (as wide as its buttons, never the whole row: issue 1) */
 /* A row that opens its window (Items, History, Feature use…): one look, the design system's row hover (the end-of-day
@@ -1166,6 +1176,12 @@ details.opt > summary b:hover { text-decoration: underline; text-decoration-colo
 .seat-add .seat-panel { border: 1px solid var(--line); border-radius: var(--r-md); margin-top: var(--sp-2); }
 details.fold { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
 details.fold > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); }
+/* The one fold marker on Backstage (Workshop's design system, Brett's pick 4A, Dec 1: "adds no visual complexity, but you
+   are still able to access the rich information"): ▸ before the words, ▾ once open; show_more's list form draws the same. */
+body[data-backstage] details.fold > summary { list-style: none; }
+body[data-backstage] details.fold > summary::-webkit-details-marker { display: none; }
+body[data-backstage] details.fold > summary::before { content: "▸"; display: inline-block; width: 1.1em; flex: none; color: var(--muted); }
+body[data-backstage] details.fold[open] > summary::before { content: "▾"; }
 .vitals { display: flex; gap: 8px; flex-wrap: wrap; }
 .vital { background: var(--surface-2); border-radius: var(--r-md); padding: 6px 12px; min-width: 80px; }
 .vital small { display: block; color: var(--muted); font-size: var(--fs-xs); } .vital b { font-size: var(--fs-lg); }
@@ -1825,7 +1841,7 @@ label.rm-opt { position: relative; }
 .rm-stat b { font-size: var(--fs-lg); color: var(--text-strong); }
 .rm-hfilters { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .rm-hrow { display: grid; grid-template-columns: 9em 8em minmax(0, 1fr); gap: var(--sp-3); align-items: baseline; padding: var(--sp-1) 0; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sm); }
-.rm-done-steps summary { cursor: pointer; margin-top: var(--sp-2); }
+.rm-done-steps { margin-top: var(--sp-2); }
 @media (max-width: 900px) {
   .rm-two { grid-template-columns: minmax(0, 1fr); }
   .rm-hrow { grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -1864,10 +1880,6 @@ label.rm-opt { position: relative; }
 /* An ID (r55, i12, check 76), one look in a title and in a table (Workshop's design system, Dec 1): small, muted, its digits even */
 .dt-id { font-size: var(--fs-sm); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted); }
 h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  /* (set apart from the title: Brett, Dec 1) */
-.rm-info { display: inline-block; position: relative; vertical-align: 0.2em; }
-.rm-info > summary { list-style: none; cursor: pointer; width: 22px; height: 22px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); font: 500 var(--fs-xs)/1 var(--sans); }
-.rm-info > summary::-webkit-details-marker { display: none; }
-.rm-info-pop { position: absolute; left: 0; top: calc(100% + 6px); z-index: 6; width: min(340px, calc(100vw - 2 * var(--sp-4))); display: grid; gap: var(--sp-1); padding: var(--sp-3); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--lift); font: 400 var(--fs-sm)/1.45 var(--sans); color: var(--muted); }
 .rm-decided-a { color: var(--text); }
 .rm-act-top { margin-bottom: var(--sp-4); }
 .rm-newtag { margin-left: var(--sp-1); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
@@ -1881,9 +1893,8 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
 .rm-said-ans { color: var(--muted); font-size: var(--fs-sm); }
 .rm-rows { display: grid; }
 .rm-rows > .rm-thread { margin: 0; padding: var(--sp-2) var(--sp-1); border-left: 0; border-bottom: 1px solid var(--line-soft); }
-.rm-scope [data-resolved] { display: none; }  /* (open threads by default; Show resolved shows the rest: piece 3) */
-.rm-scope:has([data-show-resolved]:checked) [data-resolved] { display: grid; opacity: .75; }
-.rm-show-resolved { display: inline-flex; gap: var(--sp-1); align-items: center; margin-left: auto; cursor: pointer; }
+.rm-thread[data-ls-finished] { opacity: .75; }  /* (open threads by default; Show resolved shows the rest: piece 3, on the one Show finished) */
+.rm-doc-bar > [data-show-finished] { margin-left: auto; }
 .rm-thread .rm-said + .rm-said { padding-left: var(--sp-3); }  /* (a reply under the comment that began it) */
 .rm-reply { position: absolute; top: 0; right: 0; padding: 0; visibility: hidden; }  /* (Reply on hover at the row's right, taking no line of its own: Dec 1) */
 .rm-unanswered { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--violet); vertical-align: 1px; }
@@ -1904,7 +1915,6 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
 .doc-versions { display: inline-flex; gap: var(--sp-1); flex-wrap: wrap; }  /* (a mockup's versions: piece 3) */
 .doc-versions a { padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); text-decoration: none; font-size: var(--fs-xs); }
 .doc-versions a.on { color: var(--text-strong); border-color: var(--blue); }
-.doc-earlier summary { cursor: pointer; margin-top: var(--sp-2); }
 .rm-changed { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
 .rm-changed.panel { padding: var(--sp-2) var(--sp-3); }
 .rm-adds { display: grid; gap: var(--sp-2); }
@@ -1928,13 +1938,9 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
 .rm-draft { display: grid; gap: var(--sp-1); margin: var(--sp-1) 0 0 var(--sp-3); padding: var(--sp-1) 0 var(--sp-1) var(--sp-3); border-left: 2px solid var(--amber); }
 .rm-draft > p { margin: 0; }
 .rm-draft-words { white-space: pre-wrap; }
-.rm-review { position: relative; }  /* (his review: a button at the top with its panel, his pick B on Q67) */
-.rm-review > summary { list-style: none; cursor: pointer; border-color: var(--amber); }
-.rm-review > summary::-webkit-details-marker { display: none; }
-.rm-review-panel { position: absolute; z-index: 6; top: calc(100% + 6px); right: 0; width: min(420px, calc(100vw - 2 * var(--sp-4))); display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--lift); }
+.rm-review-btn { border-color: var(--amber); }  /* (his review: a button at the top with its popover, his pick B on Q67) */
 .rm-review-what { margin: 0; display: grid; gap: 2px; }
 .rm-review-form { display: grid; gap: var(--sp-2); margin: 0; }
-@media (max-width: 640px) { .rm-review-panel { position: fixed; top: calc(var(--stick-top, 62px) + var(--sp-2)); left: max(var(--sp-4), env(safe-area-inset-left, 0px)); right: max(var(--sp-4), env(safe-area-inset-right, 0px)); width: auto; } }  /* (a phone: the window's width, whichever side the button wrapped to) */
 .rm-on { color: var(--muted); font-size: var(--fs-sm); border-left: 2px solid var(--amber); padding-left: var(--sp-2); }
 .rm-discuss { display: grid; gap: var(--sp-3); }
 .rm-discuss p { margin: 0; }
@@ -1972,8 +1978,8 @@ button.rm-box { cursor: pointer; }
 .tbx-empty { padding: 0 var(--sp-3); }  /* (the shared empty line inside a table's box) */
 /* A table's own search and Show finished, in its title row (issue 174, Brett's picks F1 A, F2 A): a small search box, the
    tick beside it; a finished row (data-ls-finished) shows faded, at the end under its Finished group row */
-.tbx-search { height: var(--control-h-sm); width: 13rem; max-width: 100%; padding: 0 var(--sp-2); }
 .tbx-fin { white-space: nowrap; }
+[data-show-finished] { justify-self: start; }  /* (Show finished heading a list of its own: its tick, not the column's width) */
 .tbx-none { padding: var(--sp-2) var(--sp-3); margin: 0; }
 .dtable tr[data-ls-finished] td { color: var(--muted); }
 .dtable tr[data-ls-finished] td.dt-title { color: var(--muted); font-weight: 400; }
@@ -2016,8 +2022,8 @@ button.rm-box { cursor: pointer; }
   body[data-backstage] .tbx-head { flex-wrap: wrap; }
   body[data-backstage] .tbx-head > .tbx-what { flex: 1 0 100%; order: 1; }  /* (what the table is, under its title: not a narrow column beside it) */
   body[data-backstage] .tbx-head > .tbx-ctl { flex: 1 0 100%; order: 2; }
-  body[data-backstage] .tbx-head > .tbx-ctl > :is(.tbx-search, .ls-search) { flex: 1 1 12rem; width: auto; max-width: none; }  /* (on a phone the search takes its row, its hint whole) */
-  body[data-backstage] .tbx-head > .tbx-ctl:has(> :is(.tbx-search, .ls-search)) { flex: 1 0 100%; }
+  body[data-backstage] .tbx-head > .tbx-ctl > .ls-search { flex: 1 1 12rem; width: auto; max-width: none; }  /* (on a phone the search takes its row, its hint whole) */
+  body[data-backstage] .tbx-head > .tbx-ctl:has(> .ls-search) { flex: 1 0 100%; }
   body[data-backstage] .tbx .table-scroll > .dtable { display: block; min-width: 0; table-layout: auto; }
   body[data-backstage] .tbx .dtable :is(thead, tbody) { display: block; }
   body[data-backstage] .tbx .dtable thead { display: none; }
@@ -2059,7 +2065,7 @@ button.rm-box { cursor: pointer; }
   body:has(main.manage-page) .dtable .dt-w4 { width: 200px; }
   body:has(main.manage-page) .dtable .dt-w5 { width: 250px; }
   body:has(main.manage-page) :is(.table-scroll > .dtable.dt-wide, .tbx:is([data-table="queue"], [data-table="checks"], [data-table="roadmap"]) .table-scroll > .dtable) { min-width: 1000px; }
-  body:has(main.manage-page) .tbx-search { width: 16rem; }
+  body:has(main.manage-page) .ls-search.small { width: 16rem; }
   body:has(main.manage-page) .ls-toolbar > .ls-search { flex-basis: 19rem; }
 }
 /* Backstage › Global › Overview: a card per admin page */
@@ -2880,6 +2886,7 @@ body:has(.peek.open:not(.modal) .peek-foot) .cards { bottom: calc(14px + env(saf
    each table, whatever the screen width (container queries, 2026-10-26) */
 .ls-search { display: flex; align-items: center; gap: var(--sp-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); height: var(--control-h); padding: 0 var(--sp-3); color: var(--muted); }
 .ls-search:focus-within { border-color: var(--blue); }
+.ls-search.small { width: 13rem; max-width: 100%; }  /* (one height, every control's: narrower in a table's title row and over a timeline) */
 .ls-search input { flex: 1; min-width: 0; min-height: 0; padding: 0; background: none; border: 0; color: var(--text); font: inherit; font-size: var(--fs-sm); outline: none; }
 .ls-searching { margin: 0; padding: 6px 10px; border-radius: var(--r-md); background: var(--amber-soft); color: var(--text); font-size: var(--fs-sm); }
 .ls-is-searching .ls-filters { opacity: .45; pointer-events: none; }
@@ -3330,8 +3337,6 @@ button.head-add { background: none; border: 0; padding: 0; font-family: inherit;
 .ds-space div, .ds-corners div { display: flex; flex-direction: column; gap: var(--sp-1); }
 .ds-space span { background: var(--red); display: block; }
 .ds-corners span { width: 64px; height: 40px; background: var(--surface-2); border: 1px solid var(--line-strong); display: block; }
-.ds-sizes { overflow-x: auto; }
-.ds-sizes td { vertical-align: middle; font-size: var(--fs-sm); }
 
 
 /* Icon labels (app.js): what an icon button does, on hover, focus or a long press */
@@ -3687,7 +3692,7 @@ table.list td.end, table.list th.end { text-align: right; white-space: nowrap; }
 .section-pair > .section { margin: 0; }
 @media (max-width: 900px) { .section-pair { grid-template-columns: 1fr; } }
 /* Folds ("+ Add a character"): the same gaps inside every one */
-.manage-page details.fold[open] > :not(summary) { margin-top: var(--sp-3); }
+.manage-page details.fold:not(.rd-sec, .otl-open, .cc-goal, .backlog)[open] > :not(summary) { margin-top: var(--sp-3); }  /* (a fold that's part of something keeps that thing's own spacing) */
 .records + details.fold, .records + .note, .records + p, .records + form { margin-top: var(--sp-3); }
 /* Inline edit (macros in _manage.html): text with Edit, or the field with Save and Cancel */
 .inline-edit-form { display: flex; gap: var(--sp-2); align-items: center; }
@@ -3846,12 +3851,9 @@ button.br-st { border: 0; font-family: inherit; cursor: pointer; }  /* the bridg
 .br-state-own { border-top-color: var(--green); } .br-state-dm { border-top-color: var(--amber); } .br-state-none { border-top-color: var(--red); }
 .br-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .br-dot-own { background: var(--green); } .br-dot-dm { background: var(--amber); } .br-dot-none { background: var(--red); }
-.br-mx th { white-space: nowrap; }
-.br-mx th:not(:first-child), .br-mx td:not(:first-child) { text-align: center; width: 22%; }
-.br-mx td { padding-top: 10px; padding-bottom: 10px; vertical-align: middle; }
-.br-mx td:first-child { color: var(--text-strong); }
-.br-mx td small { display: block; color: var(--muted); font-size: var(--fs-xs); }
-.br-mx-other td { border-top: 2px solid var(--line-strong); }
+.tbx[data-table="connections"] :is(th, td):not(:first-child) { text-align: center; }  /* (the bridge's matrix: a mark under each connection) */
+.tbx[data-table="connections"] td small { display: block; color: var(--muted); font-size: var(--fs-xs); }
+.tbx[data-table="connections"] tr[data-br-other] td { border-top: 2px solid var(--line-strong); }
 .br-mk { display: inline-grid; width: 22px; height: 22px; }
 .br-mk svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .br-mk-yes { color: var(--green); } .br-mk-some { color: var(--amber); } .br-mk-no { color: var(--faint); }
@@ -4814,9 +4816,9 @@ body:has(.dice-throw.on) .roll-win:not(:hover) { opacity: .45; }
 .cc-exp { background: var(--surface-2); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); color: var(--muted); }
 .cc-exp b { display: block; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .1em; margin-bottom: 2px; }
 /* A check's goal (Clearer checks, Roadmap item 6): Before and Now, two short lines; on the card a tap away */
-.cc-goal { display: grid; gap: var(--sp-1); }
-details.cc-goal > summary { cursor: pointer; color: var(--blue); font-size: var(--fs-sm); width: fit-content; }
-details.cc-goal[open] > summary { margin-bottom: var(--sp-1); }
+details.fold.cc-goal { display: grid; gap: var(--sp-1); margin: 0; padding: 0; border: 0; }
+details.fold.cc-goal > summary { width: fit-content; }
+details.fold.cc-goal[open] > summary { margin-bottom: var(--sp-1); }
 .cc-acts { flex-wrap: wrap; gap: var(--sp-2); }
 .cc-acts .cc-stop { display: contents; }
 .cc-pill { background: var(--surface); border: 1px solid var(--blue); border-radius: var(--r-pill); padding: var(--sp-1) var(--sp-3); color: var(--text); font: inherit; font-size: var(--fs-sm); box-shadow: var(--lift); cursor: pointer; }
@@ -4918,12 +4920,9 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
 .rd-sec:is([data-tone="ready"], [data-tone="working"]) { border-left-color: var(--blue); }
 .rd-sec[data-tone="failed"] { border-left-color: var(--red); }
 .rd-sec[data-tone="passed"] { border-left-color: var(--green); }
-.rd-sec-fold > .rd-sec-h { cursor: pointer; list-style: none; border-bottom: 0; }
-.rd-sec-fold > .rd-sec-h::-webkit-details-marker { display: none; }
-.rd-sec-fold[open] > .rd-sec-h { border-bottom: 1px solid var(--line-soft); }
-.rd-sec-show { margin-left: auto; }
-.rd-sec-show::after { content: " ▾"; }
-.rd-sec-fold[open] .rd-sec-show::after { content: " ▴"; }
+details.rd-sec.fold { margin-top: 0; padding-top: 0; border-top: 1px solid var(--line-soft); }  /* (a reader's part that folds, History: the card, its fold marker before its label) */
+details.rd-sec.fold > .rd-sec-h { border-bottom: 0; }
+details.rd-sec.fold[open] > .rd-sec-h { border-bottom: 1px solid var(--line-soft); }
 .fft-trial { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); align-items: center; }
 .fft-trial-sub { grid-column: 2 / -1; }
 .bub.is-new { box-shadow: inset 3px 0 0 var(--red); }  /* (said since you last looked, with its New tag: issue 32) */
@@ -5052,16 +5051,12 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
    list), the groups opening as a menu under the button so the list starts under the row. A Product Area's Features hang
    under its chips on a blue line (a chip's own chips). */
 .fft-filter-row { margin: var(--sp-2) 0; gap: var(--sp-2); }
-.fft-filter > summary.ls-above-btn { display: inline-flex; min-width: 0; color: var(--text); }
-.fft-filter[open] > summary.ls-above-btn { background: var(--selected-bg); border-color: var(--blue); }
-.fft-filter[open] > summary .ls-above-chev { transform: rotate(180deg); }
-.fft-filter-menu { width: 420px; max-width: calc(100vw - 2 * var(--sp-4)); max-height: min(70vh, 560px); overflow-y: auto; gap: var(--sp-3); padding: var(--sp-3); }
-.fft-filter-menu .ls-chip { text-decoration: none; color: var(--text); }
-.fft-filter-feats { display: grid; gap: 6px; margin-top: var(--sp-1); padding-left: var(--sp-3); border-left: 2px solid var(--blue); }
-.fft-filter-row > .ls-pill { text-decoration: none; }
+.fft-filter-row > .ls-pill { text-decoration: none; }  /* (a build's own issues: a scope, its pill a link) */
+.fft-filter-row > .ls-above { flex: 1 1 auto; }  /* (the list engine's Filters beside Open · Ready to try; its chips open under it) */
 /* Sessions' not-drafted-yet row (Brett's pick SS1, Nov 25): one row, opened to see each */
-details.backlog > summary { cursor: pointer; }
-details.backlog[open] > ul { margin: var(--sp-2) 0; }
+details.fold.backlog { margin: 0; padding: 0; border: 0; }
+details.fold.backlog > summary { color: inherit; font-size: inherit; }
+details.fold.backlog[open] > ul { margin: var(--sp-2) 0; }
 /* The Design system's search and mode switch (Brett's pick DS1, Nov 25) */
 .ds-find { flex: 0 0 200px; }
 .ds-find .ls-search input { min-height: var(--control-h-sm); }
@@ -5124,10 +5119,8 @@ main.dm-guide [role=tabpanel] > .section { max-width: calc(75ch + 2 * var(--sp-5
 .rm-mock-picks { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* (one line; the whole answer opens with the mockup) */
 .dtable .rm-since { display: block; color: var(--muted); font-size: var(--fs-xs); }  /* (when the next step became yours, under it) */
 .otl .ls-grouphead { padding: var(--sp-3) 0 var(--sp-1); font-weight: 700; color: var(--faint); }  /* (its days: drawn by the list, only over lines that show) */
-.otl-open > summary { list-style: none; cursor: pointer; }
-.otl-open > summary::-webkit-details-marker { display: none; }
-.otl-open > summary::after { content: " ▸"; color: var(--faint); }
-.otl-open[open] > summary::after { content: " ▾"; }
+details.fold.otl-open { margin: 0; padding: 0; border: 0; }  /* (a timeline's line that opens: the one fold marker, no rule of its own) */
+details.fold.otl-open > summary { color: inherit; font-size: inherit; }
 .otl-quote { color: var(--muted); }
 .otl-open[open] .otl-quote { display: none; }  /* (open, the words show whole below) */
 .otl-detail { display: grid; gap: var(--sp-2); justify-items: start; margin: var(--sp-2) 0 var(--sp-1); padding: var(--sp-2) var(--sp-3); border-left: 2px solid var(--line); }

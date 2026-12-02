@@ -1,7 +1,7 @@
 {# Found, Fixed, Tried's shared pieces (app/fft; Backstage › Global › Design system › Admin): a note as evidence, a line of
    conversation, an issue's history. Imported `with context` (they read `me_id`). #}
 
-{% from "_lists.html" import count_pill, empty_state %}
+{% from "_lists.html" import count_pill, empty_state, search_box %}
 
 {# A note as evidence (screens 10, 13): who sent it and when, from which page, its words, then its safe pictures in a part
    of their own. `unjoin`: the issue's change address, for a note joined to it by mistake. #}
@@ -35,7 +35,7 @@
 
 {# An issue's history, a folded section (screen 13; Brett's pick A): every change, newest first. #}
 {% macro history(events, rows, key="") -%}
-{% if events %}<details class="rd-sec rd-sec-fold fft-history" data-history data-sec="history"><summary class="rd-sec-h"><h3 class="group-label">History</h3>{{ count_pill(events | length) }}<span class="rd-sec-show note">Show</span></summary>
+{% if events %}<details class="rd-sec fold fft-history" data-history data-sec="history"><summary class="rd-sec-h"><h3 class="group-label">History</h3>{{ count_pill(events | length) }}</summary>
   <div class="rd-sec-in">{{ timeline(rows, key="issue-tl-" ~ key) }}</div></details>{% endif %}
 {%- endmacro %}
 
@@ -129,13 +129,13 @@
 {% macro timeline(rows, kinds=(("said", "Said"), ("build", "Build"), ("change", "Changes")), key="timeline") -%}
 {%- set present = [] %}{% for k, label in kinds if rows | selectattr("kind", "equalto", k) | list %}{% set _ = present.append((k, label)) %}{% endfor %}
 <section class="otl" data-timeline data-list="{{ key }}" data-default-sort="default">
-  {% if rows | length > 8 or present | length > 1 %}<div class="row tight otl-tools">{% if rows | length > 8 %}<span class="ls-search"><input type="search" placeholder="Search" aria-label="Search the timeline" data-ls-search></span>{% endif %}
+  {% if rows | length > 8 or present | length > 1 %}<div class="row tight otl-tools">{% if rows | length > 8 %}{{ search_box("Search", label="Search the timeline", paused=False, small=True) }}{% endif %}
     {% if present | length > 1 %}<span class="rm-hfilters" role="group" aria-label="Show only">{% for k, label in present %}<button type="button" class="ls-chip" data-ls-group="kind" data-ls-value="{{ k }}" aria-pressed="false">{{ label }}</button>{% endfor %}</span>{% endif %}</div>{% endif %}
   <div data-ls-rows>{% for r in rows %}{# (its days are the list's own group headings, drawn only over lines that show) #}
     <div class="otl-ev" data-ls-row data-group-label="{{ r.day }}" data-sort-default="{{ loop.index }}" data-event="{{ r.event }}" data-f='{{ {"kind": r.kind} | tojson }}' data-name="{{ ([r.who, r.words, r.struck or "", r.said or ""] + (r.folded or [])) | join(" ") | lower }}">
       <span class="otl-mark {{ 'you' if r.mine else 'claude' }}" title="{{ r.who }}" aria-label="{{ r.who }}">{{ (r.who or "?")[:1] }}</span>
       {% set line_words %}{% if r.struck %}<s>{{ r.words }}</s> · {{ r.struck }}{% else %}{{ r.words }}{% endif %}{% if r.said %} <span class="otl-quote">“{{ r.said | truncate(120) }}”</span>{% endif %}{% if r.more %} <span class="note">and {{ r.more }} more</span>{% endif %}{% endset %}
-      <span class="otl-words">{% if r.said or r.href or r.inside %}<details class="otl-open"><summary>{{ line_words }}</summary>{# (a line opens to what it's about: Brett, Dec 1, "drill down to the details") #}
+      <span class="otl-words">{% if r.said or r.href or r.inside %}<details class="fold otl-open"><summary>{{ line_words }}</summary>{# (a line opens to what it's about: Brett, Dec 1, "drill down to the details") #}
         <div class="otl-detail">{% if r.said %}<p class="otl-said">{{ r.said }}</p>{% endif %}
           {% if r.inside %}<ul class="plain otl-inside">{% for x in r.inside %}<li>{{ x.words }}{% if x.href %} · <a href="{{ x.href }}"{% if x.href.startswith('https://') %} target="_blank" rel="noopener noreferrer"{% elif x.href.startswith('/manage/item/') %} data-panel-url="{{ x.href }}"{% endif %}>Open</a>{% endif %}</li>{% endfor %}</ul>{% endif %}
           {% if r.href %}<a href="{{ r.href }}" data-open-thing{% if r.href.startswith('https://') %} target="_blank" rel="noopener noreferrer"{% elif r.href.startswith('/manage/item/') %} data-panel-url="{{ r.href }}"{% endif %}>{{ "Open on GitHub ↗" if r.href.startswith('https://') else "Open" }}</a>{% endif %}</div></details>

@@ -14,6 +14,7 @@ from app.fft import roadmap_page, rules, testing_page
 from app.fft.models import FftAddition, FftEvent, FftIdea, FftItem, FftNote
 from app.importer import import_bundle
 from app.main import app
+from tests import menu
 from tests.table_setup import BUNDLE
 
 CLAUDE = "c" * 40
@@ -494,8 +495,9 @@ def test_an_issue_says_where_it_came_from(db, admin, api):
     db.flush()
     assert (review.source, plain.source, rules.source_of(before)) == ("review", "claude", "speed")
     assert api.post("/api/fft/issues", headers=H, json={"title": "Nowhere", "source": "gossip"}).status_code == 400
-    page = admin.get("/manage/feedback?tab=open&chip=review").text
-    assert f'data-row="i{review.id}"' in page and f'data-row="i{plain.id}"' not in page
+    page = admin.get("/manage/feedback?tab=open&chip=review").text  # (filtered in place: each row says where it came from)
+    assert menu.forced(page) == {"found": ["review"]}
+    assert menu.row_filters(page, f"i{review.id}")["found"] == ["review"] and menu.row_filters(page, f"i{plain.id}")["found"] == ["claude"]
     assert "from a review" in admin.get(f"/manage/item/i{review.id}").text
 
 
@@ -717,14 +719,14 @@ def test_comments_are_threads_open_until_every_message_is_answered(db, admin, ap
     assert got["Or one list?"]["reply_to"] == root.id  # (Claude reads it in its thread)
     page = admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
     line = page[page.index('data-line="in:0"'):page.index('data-line="in:1"')]
-    assert f'data-thread="{root.id}"' in line and "Or one list?" in line and "data-resolved" not in line and "data-show-resolved" not in page
+    assert f'data-thread="{root.id}"' in line and "Or one list?" in line and "data-resolved" not in line and "data-show-finished" not in page.split('data-list="rm-threads-', 1)[1].split("data-scope", 1)[0]
     rules.answer_addition(db, "claude", root, "in", "Sections, in v2.", scope_version=2)
     db.commit()
     assert f'data-thread="{root.id}" data-resolved' not in admin.get(f"/manage/roadmap/{it.id}?tab=scope").text  # (its reply still waits)
     rules.answer_addition(db, "claude", reply, "later", "One list later.", scope_version=2)
     db.commit()
     page = admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
-    assert f'data-thread="{root.id}" data-resolved' in page and "data-show-resolved" in page
+    assert f'data-thread="{root.id}" data-resolved data-ls-row data-ls-finished hidden' in page and "data-show-finished" in page.split('data-list="rm-threads-', 1)[1].split("data-scope", 1)[0]  # (Show resolved: the one Show finished)
     admin.post(f"/manage/roadmap/{it.id}", data={"do": "reply", "addition": reply.id, "words": "Fine.", "mode": "review"})  # (a reply to a reply joins the same thread)
     db.expire_all()
     fine = db.scalar(select(FftAddition).where(FftAddition.words == "Fine."))

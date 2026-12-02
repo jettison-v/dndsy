@@ -267,7 +267,7 @@ def test_a_review_on_a_roadmap_item_keeps_drafts_until_its_bar_sends_them(people
             assert page.locator(f'[data-decision-form="{decision}"] [data-draft-answer]').count() == 1
             assert page.locator(f'[data-decision-form="{decision}"] .rm-pick:checked').count() == 1  # (shown picked)
         page.locator('[data-do="review-open"]').click()
-        panel = page.locator(".rm-review-panel").bounding_box()
+        panel = page.locator("[data-review-bar] [data-pop-body]").bounding_box()
         assert panel["x"] >= 0 and panel["x"] + panel["width"] <= width + 1, f"Your review's panel runs off the window at {width}"
         assert page.locator('[data-do="review-send"]').is_visible()
         page.keyboard.press("Escape")

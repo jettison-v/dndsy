@@ -643,7 +643,7 @@ def test_a_check_reads_goal_first_and_a_round_keeps_to_one_need(admin, db):
     assert 'data-need="laptop"' in page and 'data-need="people"' in page and "Now: It fits on one line." in page
     admin.post("/manage/testing/round", data={"need": "laptop"})
     card = admin.get("/manage/testing/card?at=/party").text
-    assert f'data-check-card="{solo.id}"' in card and '<details class="cc-goal" data-goal>' in card
+    assert f'data-check-card="{solo.id}"' in card and '<details class="fold cc-goal" data-goal>' in card
     admin.post(f"/manage/testing/checks/{solo.id}/try", data={"result": "passed", "seen": "to_try"})
     assert f'data-check-card="{duo.id}"' not in admin.get("/manage/testing/card?at=/party").text  # (the laptop round is done: never the two-person check)
     admin.post("/manage/testing/round/end")

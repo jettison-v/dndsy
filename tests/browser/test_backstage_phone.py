@@ -195,7 +195,7 @@ def test_dm_tools_is_backstage_on_a_phone_and_a_tables_search_fills_its_row(peop
     assert _shown(page, ".backstage-nav")
     for path in ("/c/main/dm", "/manage/accounts"):
         page = admin.open(path)
-        widths = page.evaluate("[...document.querySelectorAll('.tbx-head .ls-search, .tbx-head .tbx-search')].filter(e => e.checkVisibility())"
+        widths = page.evaluate("[...document.querySelectorAll('.tbx-head .ls-search')].filter(e => e.checkVisibility())"
                                ".map(e => e.getBoundingClientRect().width)")
         assert widths and all(w > 375 * 0.8 for w in widths), (path, widths)  # (each its row, not 13rem)
     assert not dm.errors and not admin.errors, (dm.errors, admin.errors)

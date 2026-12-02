@@ -113,6 +113,7 @@ def rows(db: Session, tab: str, chip: str = "", area: int = 0) -> list[dict]:
     if chip in FOUND_BY:  # (Who found it, by where it came from: R10's slice 5; its own source in the query, before the
         q = q.where(FftIssue.source.in_((chip, "")))  # limit; one made before sources were kept is worked out below)
     kept = 0
+    on_checks = set(db.scalars(select(FftTryIssue.issue_id))) if tab != "approve" else set()  # (Found on a check's chip, in place)
     for i in db.scalars(q if chip in FOUND_BY else q.limit(300)):  # (Who found it: the 300 are counted after the guess for
         notes = notes_of_issue(db, i)                               # issues made before sources were kept; the review of Nov 27)
         if chip in FOUND_BY and rules.source_of(i, bool(notes)) != chip:
@@ -132,8 +133,11 @@ def rows(db: Session, tab: str, chip: str = "", area: int = 0) -> list[dict]:
             bits.append(", ".join(who))
         else:  # (where it came from, when no one's note did: R10's slice 5)
             bits.append(rules.SOURCE_FROM[rules.source_of(i, bool(notes))])
+        source = rules.source_of(i, bool(notes))
+        found = (["players"] if i.from_player else []) + (["checks"] if i.origin_try_id or i.id in on_checks else []) + ([source] if source in FOUND_BY else [])
         out.append({"key": f"i{i.id}", "title": i.title, "word": word, "state": key, "sub": " · ".join(bits), "kind": i.kind,
-                    "pa": f.area if f else "", "feature": f.key if f else ""})
+                    "pa": f.area if f else "", "feature": f.key if f else "",
+                    "f": {"kind": i.kind, "found": found, "pa": f.area if f else "", "feature": f.key if f else ""}})  # (its filter values: the chips filter in place)
     if tab == "open" and not chip and not area:  # (a question sent for Claude to answer, waiting: Claude's; issue 27)
         for n in db.scalars(select(FftNote).where(FftNote.state == "filed", FftNote.filed_as == "question").order_by(FftNote.id)):
             word, key = views.turn_pill("claude")
@@ -264,24 +268,52 @@ def page(request: Request, tab: str = "", open: str = "", chip: str = "", area: 
     tab = tab if tab in dict(TABS) else ("approve" if n["approve"] else "open")
     chip = chip if chip in ("players", "checks", *FOUND_BY, *rules.ISSUE_KINDS) else ""
     keyed = db.get(FftArea, area) if area else None
+    from_address = "chip pa feature"  # (what the list engine takes from the address, then lets go of)
     if keyed is not None and keyed.key:  # (a Product Area's batch, as Where it stands links it: its chip)
-        pa, area = keyed.key, 0
-    listed = rows(db, tab, chip, area)
-    grouped = by_area(listed, pa, feature) if tab in ("open", "ready", "closed") else None
+        pa, area, from_address = keyed.key, 0, from_address + " area"
+    # Every row, its filter values on it: the chips filter in place, the list engine's (Workshop's design system, Brett's
+    # pick 6A, Dec 1); a link's ?chip=, ?pa=, ?feature= start it filtered (data-ls-force), as one from Product areas does
+    listed = rows(db, tab, "", area)
+    grouped = by_area(listed, "", "") if tab in ("open", "ready", "closed") else None
     if grouped:
         listed = grouped["rows"]
     finished = []
     if tab in ("open", "ready"):  # (closed issues and declined notes: the same table's finished rows, behind Show finished;
-        done = rows(db, "closed", chip, area)  # issue 174, Brett's pick F1 A: they were the Closed tab, a link under the table)
-        done_g = by_area(done, pa, feature)
-        finished = done_g["rows"] if done_g else done
+        finished = by_area(rows(db, "closed", "", area), "", "")["rows"]  # issue 174, Brett's pick F1 A: they were the Closed tab)
+    force: dict[str, list[str]] = {}
+    if chip:
+        force["kind" if chip in rules.ISSUE_KINDS else "found"] = [chip]
+    picked = taxonomy.area(pa)
+    if picked:
+        force["pa"] = [picked.key]
+        if any(f.key == feature for f in picked.features):
+            force["feature"] = [feature]
     pick = open if open[:1] in ("n", "i", "d") and open[1:].isdigit() else ""  # (an old link to one item: it opens in the item window)
     return templates.TemplateResponse(request, "fft_feedback.html", {
-        "finished": finished, "closed_from": from_key("closed", chip, area, pa, feature),
-        "tab": tab, "tabs": TABS, "counts": n, "rows": listed, "pick": pick, "chip": chip, "area": area, "area_said": keyed.title if area and keyed is not None else "", "pa": pa, "feature": feature,
-        "grouped": grouped, "taxonomy": taxonomy.areas(), "from_": from_key(tab, chip, area, pa, feature),
+        "finished": finished, "closed_from": from_key("closed", "", area, "", ""),
+        "tab": tab, "tabs": TABS, "counts": n, "rows": listed, "pick": pick, "area": area, "area_said": keyed.title if area and keyed is not None else "",
+        "grouped": grouped, "filters": filter_groups(listed + finished) if grouped else [], "force": force, "from_address": from_address, "from_": from_key(tab, "", area, "", ""),
         "status": testing_page.status(db),  # (the bar every Our work page has: issue 109)
         "toast": request.session.pop("toast", None)})
+
+
+KINDS_SAID = (("fix", "Fixes"), ("improvement", "Improvements"))
+FOUND_SAID = (("players", "From players"), ("checks", "Found on a check"), ("sentry", "Sentry"), ("speed", "The speed numbers"),
+              ("live_test", "The nightly live test"), ("iphone", "The iPhone check"), ("review", "A review"), ("claude", "Claude"))  # (R10's slice 5)
+
+
+def filter_groups(listed: list[dict]) -> list[dict]:
+    """Feedback's filters, for the list engine's filters_above: kind, who found it, Product Area, and the picked area's
+    Features under it (Brett's comment on docs/mockups/product-taxonomy/), each a (key, words) its rows carry in data-f;
+    only the areas and Features some row has."""
+    has_pa = {r.get("pa") for r in listed}
+    has_feat = {r.get("feature") for r in listed}
+    areas = [a for a in taxonomy.areas() if a.key in has_pa]
+    groups = [{"key": "kind", "label": "Kind", "values": list(KINDS_SAID)},
+              {"key": "found", "label": "Who found it", "values": list(FOUND_SAID)},
+              {"key": "pa", "label": "Product Area", "values": [(a.key, a.title) for a in areas]},
+              {"key": "feature", "label": "Features", "under": "pa", "values": [(f.key, f.title, a.key) for a in areas for f in a.features if f.key in has_feat]}]
+    return [g for g in groups if g["values"]]
 
 
 def listed_keys(db: Session, tab: str, chip: str = "", area: int = 0, pa: str = "", feature: str = "") -> list[str]:

@@ -459,3 +459,56 @@ def test_a_corner_card_stays_in_the_corner_over_the_side_panel_above_its_foot(pe
     else:
         assert card["y"] + card["height"] > high - 40  # (no foot: the corner itself)
     assert not admin.errors, admin.errors
+
+
+def test_filters_work_in_place_and_tabs_switch_in_place(people, server, browser_db):
+    """Workshop's design system (Brett's picks 6A and 2A, Dec 1): Feedback's filters are the list engine's, in place (a
+    Product Area's chip hides the rest, its Features open under it, a pill takes it off), and its tabs and Open · Ready to
+    try switch in place with ?tab= in the address: no reload, and Back walks them."""
+    engine = create_engine(browser_db[0])
+    with engine.begin() as conn:
+        hp = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Temp HP box is cramped', 'hp', 1) RETURNING id")).scalar()
+        dice = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Dice land off the tray', 'dice', 1) RETURNING id")).scalar()
+    engine.dispose()
+    admin = people("admin")
+    page = admin.open("/manage/feedback?tab=open")
+    page.evaluate("window.__stayed = true")
+    page.locator("[data-ls-above-toggle]").click()
+    assert not page.locator('[data-ls-group="feature"][data-ls-value="hp"]').is_visible()  # (a Feature waits for its area)
+    page.locator('[data-ls-group="pa"][data-ls-value="battle"]').click()
+    page.locator('[data-ls-group="feature"][data-ls-value="hp"]').wait_for()
+    assert page.locator(f'tr[data-row="i{hp}"]').is_visible() and not page.locator(f'tr[data-row="i{dice}"]').is_visible()
+    page.locator("[data-ls-above-toggle]").click()  # (closed: what's on shows as a pill, in its words)
+    pill = page.locator("[data-ls-pills] .ls-pill").first
+    assert pill.get_attribute("data-ls-remove").endswith("battle") and pill.get_attribute("title") != "battle"
+    pill.click()
+    page.locator(f'tr[data-row="i{dice}"]').wait_for()
+    page.locator('[data-filter-row] [data-tab="ready"]').click()
+    page.wait_for_url("**tab=ready")
+    page.locator('[data-filter-row] [data-tab="ready"][aria-current="true"]').wait_for()
+    assert page.evaluate("window.__stayed === true")  # (no reload)
+    page.go_back()
+    page.wait_for_url("**tab=open")
+    page.locator(f'tr[data-row="i{hp}"]').wait_for()
+    assert page.evaluate("window.__stayed === true")
+    page.locator('nav.tabbar [data-tab="approve"]').click()
+    page.wait_for_url("**tab=approve")
+    page.locator("[data-filter-row]").wait_for(state="detached")  # (To sort's own copy, drawn in place)
+    assert page.evaluate("window.__stayed === true") and page.locator('nav.tabbar [data-tab="approve"][aria-current="page"]').count() == 1
+
+
+def test_a_link_to_a_product_area_starts_filtered_and_lets_the_address_go(people, server, browser_db):
+    """A link from Product areas (?pa=…&feature=…) opens Feedback filtered to it, the list engine's own filter; the address
+    then lets it go, so taking the pill off sticks."""
+    engine = create_engine(browser_db[0])
+    with engine.begin() as conn:
+        hp = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Temp HP box is cramped', 'hp', 1) RETURNING id")).scalar()
+        dice = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Dice land off the tray', 'dice', 1) RETURNING id")).scalar()
+    engine.dispose()
+    admin = people("admin")
+    page = admin.open("/manage/feedback?tab=open&pa=battle&feature=hp")
+    page.locator(f'tr[data-row="i{hp}"]').wait_for()
+    assert not page.locator(f'tr[data-row="i{dice}"]').is_visible() and "pa=" not in page.url and "tab=open" in page.url
+    page.reload()
+    page.locator(f'tr[data-row="i{hp}"]').wait_for()
+    assert not page.locator(f'tr[data-row="i{dice}"]').is_visible()  # (remembered, as every list's filters)

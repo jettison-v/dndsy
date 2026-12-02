@@ -14,6 +14,7 @@ from app import access, config
 from app.fft import rules, sending
 from app.fft.models import FftIdea, FftIssue, FftLine, FftNote, FftPicture
 from app.importer import import_bundle
+from tests import menu
 from tests.roles import set_role
 from tests.table_setup import BUNDLE
 
@@ -424,8 +425,9 @@ def test_found_on_a_check_lists_what_a_checks_try_turned_up(admin, db):
     db.flush()
     db.add(FftTryIssue(try_id=t.id, issue_id=found.id))
     db.flush()
-    page = admin.get("/manage/feedback?tab=open&chip=checks").text
-    assert "Found on a check" in page and f'data-row="i{found.id}"' in page and f'data-row="i{written_for.id}"' not in page
+    page = admin.get("/manage/feedback?tab=open&chip=checks").text  # (the chip filters in place: each row says what it matches)
+    assert "Found on a check" in page and menu.forced(page) == {"found": ["checks"]}
+    assert "checks" in menu.row_filters(page, f"i{found.id}")["found"] and "checks" not in menu.row_filters(page, f"i{written_for.id}")["found"]
     assert db.get(FftCheck, c.id)  # (still there: it just isn't what the chip lists)
 
 

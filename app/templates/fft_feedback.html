@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_admin_bits.html" import kind_tag %}
 {% from "_tables.html" import table_box %}
-{% from "_lists.html" import empty_state, count_pill %}
+{% from "_lists.html" import empty_state, count_pill, filters_above %}
 {% block title %}Feedback · Backstage · askdnd{% endblock %}
 {% block content %}
 {# Backstage › Global › Feedback (app/fft/feedback_page.py; screens 10–14 of docs/mockups/found-fixed-tried/): the record
@@ -14,59 +14,31 @@
 
   {# To sort · Issues · Ideas (The Work Pages, Nov 20): an issue's states are views of Issues, not tabs of their own #}
   {% set issues_on = tab in ("open", "ready", "closed") %}
-  <nav class="tabbar" aria-label="Feedback">
+  <nav class="tabbar" aria-label="Feedback" data-in-place>
     <a href="?tab=approve" class="{{ 'on' if tab == 'approve' }}" data-tab="approve"{% if tab == 'approve' %} aria-current="page"{% endif %}>To sort{{ count_pill(counts["approve"]) }}</a>
     <a href="?tab=open" class="{{ 'on' if issues_on }}" data-tab="issues"{% if issues_on %} aria-current="page"{% endif %}>Issues{{ count_pill(counts["open"]) }}</a>
   </nav>
   {% set g = grouped %}
-  {% macro here_with(tab_=tab, chip_=chip, area_=area, pa_=(g.pa.key if g and g.pa else ""), feat_=(g.feature if g else "")) %}?tab={{ tab_ }}{% if chip_ %}&amp;chip={{ chip_ }}{% endif %}{% if area_ %}&amp;area={{ area_ }}{% endif %}{% if pa_ %}&amp;pa={{ pa_ }}{% endif %}{% if feat_ %}&amp;feature={{ feat_ }}{% endif %}{% endmacro %}
   {% if issues_on %}
   {# Feedback's filters on one row (Brett's pick P1 A on docs/mockups/our-work-audit/, Nov 24): Open · Ready to try as the
-     two-way switch, then the design system's Filters ▾ (filters_above's button, its chip groups and its pills) as links,
-     since this list is filtered by the server: kind, who found it and Product Area (the picked one's Features hang under
-     it, Brett's comment on docs/mockups/product-taxonomy/) open under it as a menu, so the list starts under the row; what's
-     on shows beside it as pills with their ×, and Clear. #}
-  {% set kinds = (("fix", "Fixes"), ("improvement", "Improvements")) %}
-  {% set sources = (("players", "From players"), ("checks", "Found on a check"), ("sentry", "Sentry"), ("speed", "The speed numbers"), ("live_test", "The nightly live test"), ("iphone", "The iPhone check"), ("review", "A review"), ("claude", "Claude")) %}{# (where an issue came from: R10's slice 5) #}
-  {% set on_n = (1 if chip else 0) + (1 if area else 0) + (1 if g and g.pa else 0) + (1 if g and g.feature else 0) %}
-  <div class="ls-above-row fft-filter-row" data-filter-row>
-    {% if tab != "closed" %}<span class="seg" role="group" aria-label="Show issues" data-views>
-      {% for key, label in (("open", "Open"), ("ready", "Ready to try")) %}<a href="{{ here_with(tab_=key) }}" data-tab="{{ key }}"{% if key == tab %} aria-current="true"{% endif %}>{{ label }}{{ count_pill(counts[key]) }}</a>{% endfor %}
+     two-way switch (its tabs, switching in place), then the list engine's Filters ▾ (Workshop's design system, Brett's
+     pick 6A, Dec 1: filters in place, as every list's): kind, who found it and Product Area, the picked area's Features
+     under it (Brett's comment on docs/mockups/product-taxonomy/); what's on shows beside it as pills with their ×, and
+     Clear. A link's ?chip=, ?pa= or ?feature= starts it filtered; a build's own issues (?area=) are a scope, its pill a link. #}
+  <div data-list="feedback-issues" data-ls-table data-ls-from-address="{{ from_address }}"{% if force %} data-ls-force='{{ force | tojson }}'{% endif %}>{# (the filters and the table one list: closed below the table) #}
+  <div class="row fft-filter-row" data-filter-row>
+    {% if tab != "closed" %}<span class="seg" role="group" aria-label="Show issues" data-views data-in-place>
+      {% for key, label in (("open", "Open"), ("ready", "Ready to try")) %}<a href="?tab={{ key }}{% if area %}&amp;area={{ area }}{% endif %}" data-tab="{{ key }}"{% if key == tab %} aria-current="true"{% endif %}>{{ label }}{{ count_pill(counts[key]) }}</a>{% endfor %}
     </span>{% endif %}
-    {% if g %}
-    <details class="act-more fft-filter" data-filter-menu>
-      <summary class="ls-above-btn" aria-label="Filters">Filters {% if on_n %}<span class="ls-above-n">{{ on_n }}</span> {% endif %}<span class="ls-above-chev" aria-hidden="true"></span></summary>
-      <div class="act-menu fft-filter-menu" role="group" aria-label="Filters">
-        {% for label, opts in (("Kind", kinds), ("Who found it", sources)) %}
-        <div class="ls-group" role="group" aria-label="{{ label }}"><span class="ls-label">{{ label }}</span>
-          <span class="ls-chips">{% for k, said in opts %}<a class="ls-chip" href="{{ here_with(chip_=("" if k == chip else k)) }}" data-chip="{{ k }}" aria-pressed="{{ 'true' if k == chip else 'false' }}">{{ said }}</a>{% endfor %}</span>
-        </div>
-        {% endfor %}
-        {% if g.chips %}
-        <div class="ls-group" role="group" aria-label="Product Area" data-pa-chips><span class="ls-label">Product Area</span>
-          <span class="ls-chips">{% for c in g.chips %}{% set on = g.pa and g.pa.key == c.a.key %}<a class="ls-chip" href="{{ here_with(pa_=("" if on else c.a.key), feat_="") }}" data-pa="{{ c.a.key }}" aria-pressed="{{ 'true' if on else 'false' }}">{{ c.a.title }}{{ count_pill(c.n) }}</a>{% endfor %}</span>
-          {% if g.pa and g.feats %}<div class="fft-filter-feats" role="group" aria-label="{{ g.pa.title }}'s features" data-feat-tray="{{ g.pa.key }}"><span class="ls-label">{{ g.pa.title }}'s features</span>
-            <span class="ls-chips">{% for x in g.feats %}<a class="ls-chip" href="{{ here_with(feat_=("" if g.feature == x.f.key else x.f.key)) }}" data-feature="{{ x.f.key }}" aria-pressed="{{ 'true' if g.feature == x.f.key else 'false' }}">{{ x.f.title }}{{ count_pill(x.n) }}</a>{% endfor %}</span>
-          </div>{% endif %}
-        </div>
-        {% endif %}
-      </div>
-    </details>
-    {% set chip_said = dict(kinds + sources) %}
-    {% if chip %}<a class="ls-pill" href="{{ here_with(chip_="") }}" data-filter-on="chip" aria-label="Remove {{ chip_said[chip] }}"><span>{{ chip_said[chip] }}</span><i aria-hidden="true">×</i></a>{% endif %}
-    {% if area %}<a class="ls-pill" href="{{ here_with(area_=0) }}" data-filter-on="area" aria-label="Remove {{ area_said or "this build" }}"><span>{{ area_said or "This build" }}</span><i aria-hidden="true">×</i></a>{% endif %}{# (a build's own issues, as its Where it stands links them) #}
-    {% if g.pa %}<a class="ls-pill" href="{{ here_with(pa_="", feat_="") }}" data-filter-on="pa" aria-label="Remove {{ g.pa.title }}"><span>{{ g.pa.title }}</span><i aria-hidden="true">×</i></a>{% endif %}
-    {% for x in g.feats if x.f.key == g.feature %}<a class="ls-pill" href="{{ here_with(feat_="") }}" data-filter-on="feature" aria-label="Remove {{ x.f.title }}"><span>{{ x.f.title }}</span><i aria-hidden="true">×</i></a>{% endfor %}
-    {% if on_n %}<a class="btn link small ls-clear" href="{{ here_with(chip_="", area_=0, pa_="", feat_="") }}" data-filter-clear>Clear</a>{% endif %}
-    {% endif %}
+    {% if area %}<a class="ls-pill" href="?tab={{ tab }}" data-filter-on="area" aria-label="Remove {{ area_said or "this build" }}"><span>{{ area_said or "This build" }}</span><i aria-hidden="true">×</i></a>{% endif %}{# (a build's own issues, as its Where it stands links them) #}
+    {{ filters_above(filters) }}
   </div>
   {% endif %}
-
   {# A table, one row an item (Backstage mode; The Work Pages, Nov 20), on the one table piece (issue 148); a row opens
      its item in the item window at the right (app/fft/item_page.py), ↑ ↓ for the next; on Open and Ready to try, what's
      closed is its finished rows, behind Show finished (issue 174) #}
   {% macro row(r, from_, done=False) %}
-  <tr data-panel-url="/manage/item/{{ r.key }}?from={{ from_ | urlencode }}" tabindex="0" data-row="{{ r.key }}"{% if r.key == pick %} aria-current="true"{% endif %}{% if done %} data-ls-finished{% endif %}>
+  <tr data-panel-url="/manage/item/{{ r.key }}?from={{ from_ | urlencode }}" tabindex="0" data-row="{{ r.key }}"{% if r.key == pick %} aria-current="true"{% endif %}{% if done %} data-ls-finished hidden{% endif %} data-f='{{ (r.f or {}) | tojson }}'>
     <td class="num"><span class="dt-id">{{ mark(r.key) }}</span></td>
     <td class="dt-title"><span class="ts-title">{{ r.title }}</span>{% if r.sub %}<span class="dt-why nt-sum">{{ r.sub }}</span>{% endif %}</td>
     {% if issues_on %}<td>{% if r.kind %}{{ kind_tag(r.kind) }}{% endif %}</td>{% endif %}
@@ -76,7 +48,7 @@
   {% set fb_cols = [("No.", "num dt-w1"), ({"approve": "Note", "ideas": "Idea"}.get(tab, "Issue") ~ ", and where it stands", "")] + ([("Kind", "dt-w3")] if issues_on else []) + [("Whose", "dt-w3")] %}
   {% set fb_attrs %} data-fft-list="{{ tab }}"{% if pick %} data-open-item="/manage/item/{{ pick }}?from={{ from_ | urlencode }}"{% endif %}{% endset %}
   {% call table_box("feedback", {"approve": "To approve", "open": "Open", "ready": "Ready to try", "closed": "Closed", "ideas": "Ideas"}[tab], rows | length, "", fb_cols,
-                    {"approve": "Nothing waits for your approval.", "open": "Nothing open. Press \\ on any page to send a note.", "ready": "Nothing ready to try.", "closed": "Nothing closed yet.", "ideas": "No ideas yet."}[tab], attrs=fb_attrs, finished=finished | length) %}
+                    {"approve": "Nothing waits for your approval.", "open": "Nothing open. Press \\ on any page to send a note.", "ready": "Nothing ready to try.", "closed": "Nothing closed yet.", "ideas": "No ideas yet."}[tab], attrs=fb_attrs, finished=finished | length, own_list=not issues_on) %}
     {% if g %}{% for grp in g.groups %}
       <tr class="dt-group" data-group="{{ grp.key }}"><td colspan="{{ 4 if issues_on else 3 }}">{{ grp.title }}{{ count_pill(grp.rows | length) }}</td></tr>
       {% for r in grp.rows %}{{ row(r, from_) }}{% endfor %}
@@ -84,5 +56,6 @@
     {% if finished %}<tr class="dt-group" data-finished-head><td colspan="{{ 4 if issues_on else 3 }}">Finished{{ count_pill(finished | length) }}</td></tr>{% endif %}
     {% for r in finished %}{{ row(r, closed_from, done=True) }}{% endfor %}
   {% endcall %}
+  {% if issues_on %}</div>{% endif %}
 </main>
 {% endblock %}
