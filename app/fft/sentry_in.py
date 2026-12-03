@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app import config
-from app.fft import rules
+from app.fft import host, rules, wv
 from app.fft.host import ToolSetting
 
 log = logging.getLogger(__name__)
@@ -33,7 +33,10 @@ def _token() -> str:
 
 
 def enabled() -> bool:
-    return bool(_token() and os.getenv("SENTRY_ORG") and os.getenv("SENTRY_PROJECT")) and not config.STAGING
+    from app.fft import host
+
+    return (bool(_token() and os.getenv("SENTRY_ORG") and os.getenv("SENTRY_PROJECT")) and not config.STAGING
+            and host.home() != "moving")  # (paused while the Workshop moves; in Workshop Vibes, filed there as notes: step 7)
 
 
 def _fetch() -> list[dict]:
@@ -56,7 +59,8 @@ def _state(db: Session) -> dict:
 
 
 def run(db: Session, now: datetime | None = None, force: bool = False) -> list[int]:
-    """One look, if a day has passed since the last: each new Sentry error filed as an issue. Returns the issues made."""
+    """One look, if a day has passed since the last: each new Sentry error filed as an issue. Returns the issues made
+    (while the Workshop is in Workshop Vibes: each sent there as a note, and the notes made)."""
     from app.fft import work_page
 
     now = now or rules.now()
@@ -77,9 +81,14 @@ def run(db: Session, now: datetime | None = None, force: bool = False) -> list[i
         if not sid or sid in seen:
             continue
         title = " ".join(str(s.get("title") or "An error").split())
+        said = (f"From Sentry: {s.get('count', '?')} times, {s.get('userCount', 0)} people, first {str(s.get('firstSeen', ''))[:16]} UTC"
+                f"{' · ' + str(s.get('culprit')) if s.get('culprit') else ''} · {s.get('permalink', '')}")
+        if host.home() == "wv":  # (a note to Workshop Vibes, through the product key: an admin files it there; step 7)
+            made.append(wv.app_note(db, "sentry", f"Error: {title}\n\n{said}", page="Sentry").id)
+            seen.append(sid)
+            continue
         i = rules.new_issue(db, "askdnd", f"Error: {title}"[:120], feature="errors", kind="fix", source="sentry")
-        rules.add_line(db, "askdnd", f"From Sentry: {s.get('count', '?')} times, {s.get('userCount', 0)} people, first {str(s.get('firstSeen', ''))[:16]} UTC"
-                       f"{' · ' + str(s.get('culprit')) if s.get('culprit') else ''} · {s.get('permalink', '')}", issue=i, to="claude")
+        rules.add_line(db, "askdnd", said, issue=i, to="claude")
         seen.append(sid)
         made.append(i.id)
     state.update({"ran_at": now.isoformat(), "seen": seen[-SEEN_KEEP:]})

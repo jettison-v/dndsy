@@ -1,0 +1,815 @@
+"""Workshop Vibes, from askdnd's side (Roadmap item 14, step 7: askdnd's Workshop moves to Workshop Vibes behind one
+setting, WORKSHOP, read only by host.py `home`; Workshop Vibes' docs/move-askdnd.md and docs/api.md). While home is
+"wv", askdnd keeps what only it can make and forwards it:
+
+- **notes**: a note anyone sends is still saved here (the outbox) and forwarded, with the safe copy of each picture, to
+  `POST /v1/products/askdnd/notes` with the product key (WV_PRODUCT_KEY), as a person's id and first name only, never an
+  email (T2), with `context.askdnd_note` (Workshop Vibes de-duplicates on it). Its number there is kept in the note's
+  context (`wv_number`). A note sent while home is "moving" is held (`wv_outbox`) and goes once home is "wv". Each is a
+  background job (app/jobs.py, kind `wv_note`), and a sweep every 5 minutes queues any not yet forwarded;
+- **a sender's lines**: their own line on their note (an answer to a question, more words, Does it work now?) goes to
+  `POST …/notes/<n>/lines` with its askdnd id (de-duplicated there), each line keeping its own state in its context;
+- **replies**: each minute askdnd asks what changed on its notes (`GET …/notes?since=`) and writes it back onto them
+  (where each stands, the issue it became, the lines meant for its sender, keyed by Workshop Vibes' name for each);
+- **the deploy**: the commit askdnd runs, a job after each deploy (`deploy_live`);
+- **the pause**: Workshop Vibes' signed Deploys answer, checked here (`freeze`); the last valid one stands in while
+  Workshop Vibes can't be reached; with none, not paused (Brett's pick);
+- **jobs**: the Mac Mini's and GitHub's job reports, forwarded with their own keys (WV_RUNNER_KEY, WV_GITHUB_KEY);
+- **askdnd's own findings**: the Sentry look and the weekly speed review send notes, as askdnd, through the outbox.
+
+A refusal (a 4xx Workshop Vibes means) is kept on its note or line with why, reported to Sentry and counted on
+Backstage's Overview, and `python -m app.fft.wv requeue` sends them again; 401, 403, 408, 409, 425 and 429 are tried
+again like no answer. Keys and address are Railway variables (WV_URL, WV_PRODUCT_KEY, WV_GITHUB_KEY, WV_RUNNER_KEY,
+WV_DEPLOYS_PUBLIC_KEY, WV_COMPANY); askdnd-worker needs them too when it runs the jobs. Nothing here reads WORKSHOP."""
+
+import base64
+import json
+import logging
+import os
+import re
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import config
+from app.fft import host
+from app.fft.host import ToolSetting
+from app.fft.models import FftIdea, FftIssue, FftLine, FftNote, FftPicture
+
+log = logging.getLogger(__name__)
+
+QUEUE = "wv"
+KIND, LINE, REPLIES, DEPLOY_JOB = "wv_note", "wv_line", "wv_replies", "wv_deploy"  # (its background jobs)
+OUTBOX, NUMBER, REFUSED = "wv_outbox", "wv_number", "wv_refused"  # (in a note's context: held, its number there, why it refused)
+HELD, SENT, WORKS, KEY = "wv_held", "wv_sent", "wv_works", "wv_key"  # (in a line's context; KEY: a line written back's name there)
+TRYING = "wv_trying"  # (in a note's context: {"issue", "steps", "expect"}, what its sender tries when the fix is theirs)
+KEPT = "wv_deploys"  # (a ToolSetting: the last valid signed Deploys answer, {"signed", "signature", "kept_at"})
+SINCE = "wv_replies_since"  # (a ToolSetting: the cursor Workshop Vibes last gave)
+SWEEP_SECONDS, REPLIES_SECONDS = 300, 60
+LOCK = 72_042_050
+NOTES = f"/v1/products/{host.WV_PRODUCT}/notes"
+DEPLOY = f"/v1/products/{host.WV_PRODUCT}/deploy"  # (a product key's `deploy` scope: the commit only)
+DEPLOYS = f"/v1/products/{host.WV_PRODUCT}/deploys"
+KEYS = {"product": "WV_PRODUCT_KEY", "github": "WV_GITHUB_KEY", "runner": "WV_RUNNER_KEY"}
+PATH = re.compile(rf"/v1/products/{host.WV_PRODUCT}/(?:notes(?:/\d+/lines)?|deploys?|jobs/[a-z][a-z0-9_]{{0,39}})(?:\?[A-Za-z0-9_.%+=:-]*)?")
+MERGED = re.compile(r"\d{1,12}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})")  # (when main's commit reached main)
+JOB = re.compile(r"[a-z][a-z0-9_]{0,39}")
+# A sender's line, refused for good: 409, the note was declined or there's no fix of theirs to confirm; 403, not its
+# sender (not_sender). Never sent again by the sweep: kept on the line with why, and the next replies say how it stands
+LINE_FINAL = frozenset({403, 409})
+RETRYABLE = frozenset({401, 403, 408, 409, 425, 429})  # (a key not set up yet, busy, too soon: tried again, as no answer)
+MAX_HTML = 500_000  # (Workshop Vibes keeps the page as drawn up to this; a longer one goes without it)
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+
+
+class Unreachable(Exception):
+    """Workshop Vibes didn't answer (or answered 5xx, or one of RETRYABLE), or isn't set up here: try again later."""
+
+
+class Refused(Exception):
+    """Workshop Vibes refused it (a 4xx not in RETRYABLE): kept with why, never tried again by itself."""
+
+    def __init__(self, status: int, words: str):
+        super().__init__(f"{status}: {words}")
+        self.status, self.words = status, words
+
+
+SEND = None  # (tests replace it: (method, url, body, key) -> (status, answer); raise Unreachable for no answer)
+
+
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """A key goes to WV_URL and nowhere else: a redirect is never followed."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _base() -> str:
+    got = host.wv_url()
+    parts = urllib.parse.urlsplit(got)
+    if not parts.hostname or not (parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1"))):
+        raise Unreachable("WV_URL isn't set (https, or http to this machine)")
+    return got
+
+
+def request(method: str, path: str, body: dict | None = None, *, key: str = "product", timeout: float = 20) -> tuple[int, dict]:
+    """One request to Workshop Vibes with one of askdnd's keys (`key`: product, github or runner): (its status, its
+    answer). Unreachable only when nothing answered (or nothing is set up)."""
+    raw = os.getenv(KEYS[key], "").strip()
+    if not raw:
+        raise Unreachable(f"{KEYS[key]} isn't set")
+    if not PATH.fullmatch(path):  # (only askdnd's own addresses there, built from fixed words and numbers)
+        raise ValueError(f"not a Workshop Vibes address askdnd asks: {path[:80]!r}")
+    url = _base() + path  # (WV_URL's host is the only one ever asked)
+    if SEND is not None:
+        status, got = SEND(method, url, body, raw)
+    else:
+        req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Authorization": f"Bearer {raw}", "Content-Type": "application/json",
+                                              "Accept": "application/json", "User-Agent": "askdnd-server"})
+        try:
+            with urllib.request.build_opener(_NoRedirects).open(req, timeout=timeout) as r:
+                status, got = r.status, json.loads(r.read(2_000_000) or b"{}")
+        except urllib.error.HTTPError as e:
+            try:
+                got = json.loads(e.read(20_000) or b"{}")
+            except ValueError:
+                got = {}
+            status = e.code
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+            raise Unreachable(str(getattr(e, "reason", e))[:200]) from None
+    return status, got if isinstance(got, dict) else {}
+
+
+def _said(got: dict) -> str:
+    return str(got.get("message") or got.get("detail") or got.get("error") or "")[:300]
+
+
+def call(method: str, path: str, body: dict | None = None, *, key: str = "product", timeout: float = 20,
+         final: frozenset = frozenset()) -> dict:
+    """`request`, its answer when it's a 2xx; Unreachable for no answer, a 5xx or one of RETRYABLE (but those `final`
+    says are this route's answer); else Refused."""
+    status, got = request(method, path, body, key=key, timeout=timeout)
+    if status >= 500 or (status in RETRYABLE and status not in final):
+        raise Unreachable(f"Workshop Vibes answered {status}" + (f": {_said(got)}" if _said(got) else ""))
+    if status >= 400:
+        raise Refused(status, _said(got))
+    return got
+
+
+def report(what: str, e: Exception) -> None:
+    """A refusal or a bad answer, said in the log and to Sentry (never anyone's words: what it was and the status)."""
+    log.warning("Workshop Vibes: %s: %s", what, e)
+    from app import errors
+
+    if errors.on():
+        import sentry_sdk
+
+        sentry_sdk.capture_message(f"Workshop Vibes: {what}", level="warning")
+
+
+# ------------------------------------------------------------------ notes: the outbox
+
+
+def hold(db: Session, note: FftNote) -> None:
+    """A note sent while the Workshop has moved (rules.send_note): held in the outbox, and queued to go at once when
+    home is "wv" (while "moving", the sweep sends it once home is "wv")."""
+    note.context = {**(note.context or {}), OUTBOX: True}
+    if host.home() == "wv":
+        queue(db, note.id)
+
+
+def queue(db: Session, note_id: int) -> None:
+    host.enqueue(db, KIND, {"note": note_id}, f"wv:note:{note_id}", label=f"Note {note_id} to Workshop Vibes", by="askdnd")
+
+
+def person(note: FftNote) -> dict:
+    """Who sent it, as Workshop Vibes keeps a product's people: askdnd's id for them and a first name, never an email
+    (T2). The owner's id is how Workshop Vibes knows their notes as theirs (trusted). A note askdnd sends itself is
+    `app:<what>`; one from staging is staging's own (`staging:<id>`, a person apart from askdnd.ai's), and one with no
+    account (relayed, whose sender askdnd can't prove) a person of its own (`…:note-<id>`), never merged by name."""
+    first = (note.first_name or "Someone").split(" ")[0]
+    first = "Someone" if "@" in first else first
+    ctx = note.context or {}
+    if ctx.get("app"):
+        return {"external_id": f"app:{ctx['app']}"[:60], "first_name": first}
+    where = "staging" if note.staging or config.STAGING else ""
+    if note.user_id:
+        return {"external_id": f"{where}:{note.user_id}" if where else str(note.user_id), "first_name": first}
+    return {"external_id": f"{where or 'askdnd'}:note-{note.id}", "first_name": first}
+
+
+def _no_email(v):
+    if isinstance(v, dict):
+        return {k: _no_email(x) for k, x in v.items() if "email" not in k}
+    if isinstance(v, list):
+        return [_no_email(x) for x in v]
+    return EMAIL.sub("[email]", v) if isinstance(v, str) else v
+
+
+def _bytes(key: str | None) -> dict | None:
+    """A stored picture as Workshop Vibes takes one ({"type", "data": its base64}; askdnd's own file storage: S3 under
+    v2/files/), or None when it's gone."""
+    from app import files
+
+    data = files.read(key) if key else None
+    kind = TYPES.get("." + (key or "").rsplit(".", 1)[-1].lower())
+    return {"type": kind, "data": base64.b64encode(data).decode()} if data and kind else None
+
+
+def picture(pic: FftPicture) -> dict | None:
+    """One picture as Workshop Vibes takes it with a note or a line (its docs/api.md › Notes): {"type", "data", "kind"},
+    and "safe" only when something was covered (its character notes, T5): then the picture is the safe copy and says
+    so, and the full one stays in askdnd, its sender's alone; nobody in Workshop Vibes sees it. Nothing covered: the one
+    copy as itself. None when storage no longer has it."""
+    covered = bool(pic.safe_key) and pic.safe_key != pic.key
+    one = _bytes(pic.safe_key if covered else pic.key)
+    if one is None:
+        return None
+    return {**one, "kind": pic.kind if pic.kind in ("page", "added") else "page"} | ({"safe": dict(one)} if covered else {})
+
+
+def _pictures(db: Session, **where) -> list[dict]:
+    col = FftPicture.note_id if "note_id" in where else FftPicture.line_id
+    rows = db.scalars(select(FftPicture).where(col == next(iter(where.values()))).order_by(FftPicture.id))
+    return [p for p in (picture(x) for x in rows) if p]
+
+
+def payload(db: Session, note: FftNote) -> dict:
+    """What Workshop Vibes is sent for a note: its words as its sender wrote them, the page, its context with askdnd's
+    number for it (`askdnd_note`, what Workshop Vibes de-duplicates on), the safe copy of its pictures, the page as drawn
+    (its private parts already emptied, T5), and no email anywhere but what its sender typed themselves (T2)."""
+    pics = _pictures(db, note_id=note.id)
+    ctx = {k: v for k, v in (note.context or {}).items() if k not in (OUTBOX, NUMBER, REFUSED, TRYING)}
+    ctx = _no_email(ctx) | {"askdnd_note": note.id, "pictures": len(pics)}
+    html = note.html or ""
+    if len(html) > MAX_HTML:
+        html, ctx = "", ctx | {"page_left_out": "The page as drawn was too long to send; it's on askdnd's note."}
+    out = {"person": person(note), "kind": note.kind, "text": note.text, "url": _no_email(note.url or ""), "page": _no_email(note.page or ""),
+           "role": note.role or "member", "context": ctx, "html": _no_email(html), "pictures": pics}
+    return out | ({"environment": "staging"} if note.staging or config.STAGING else {})
+
+
+def forward(db: Session, note: FftNote) -> int | None:
+    """Send one note to Workshop Vibes (once: a note with its number is never sent again). Its number there, or None
+    when it refused it (kept on the note with why, and reported). Raises Unreachable."""
+    ctx = dict(note.context or {})
+    if ctx.get(NUMBER):
+        return ctx[NUMBER]
+    try:
+        got = call("POST", NOTES, payload(db, note))
+    except Refused as e:
+        note.context = ctx | {REFUSED: f"{e.status} {e.words}"[:300]}
+        report(f"refused note {note.id}", e)
+        return None
+    note.context = ctx | {NUMBER: got.get("number")}
+    return got.get("number")
+
+
+def _run(db: Session, job: dict) -> dict:
+    """The `wv_note` job: forward one note, if home is still "wv" and it's still in the outbox."""
+    note = db.get(FftNote, int(job.get("note") or 0))
+    if note is None or host.home() != "wv" or not (note.context or {}).get(OUTBOX):
+        return {"skipped": True}
+    try:
+        n = forward(db, note)
+    except Unreachable as e:
+        raise host.job_expected(f"Workshop Vibes didn't take it: {e}") from None
+    db.commit()
+    return {"number": n} if n is not None else {"refused": (note.context or {}).get(REFUSED, "")}
+
+
+host.job_kind(KIND, QUEUE, _run, max_attempts=3, timeout=60, backoff=(30, 120))
+
+
+def outbox(db: Session) -> list[int]:
+    """The notes held and not yet forwarded (nor refused), oldest first."""
+    return list(db.scalars(select(FftNote.id).where(FftNote.context.has_key(OUTBOX), ~FftNote.context.has_key(NUMBER),
+                                                    ~FftNote.context.has_key(REFUSED)).order_by(FftNote.id)))
+
+
+def sweep(db: Session) -> int:
+    """Queue every note in the outbox and every sender's line not yet forwarded (one already waiting or being sent
+    isn't queued twice): how many notes."""
+    if host.home() != "wv":
+        return 0
+    ids = outbox(db)
+    for nid in ids:
+        queue(db, nid)
+    for lid in lines_out(db):
+        queue_line(db, lid)
+    db.commit()
+    return len(ids)
+
+
+def refused(db: Session) -> int:
+    """How many notes and lines Workshop Vibes refused and nobody has sent again (Backstage › Overview counts them)."""
+    from sqlalchemy import func
+
+    return (db.scalar(select(func.count()).select_from(FftNote).where(FftNote.context.has_key(REFUSED))) or 0) + \
+        (db.scalar(select(func.count()).select_from(FftLine).where(FftLine.context.has_key(REFUSED))) or 0)
+
+
+def requeue(db: Session) -> int:
+    """Send again what Workshop Vibes refused (once what it said is put right): each loses its `wv_refused` and goes in
+    the next sweep, now. How many."""
+    n = 0
+    for note in db.scalars(select(FftNote).where(FftNote.context.has_key(REFUSED))):
+        note.context = {k: v for k, v in note.context.items() if k != REFUSED}
+        n += 1
+    for line in db.scalars(select(FftLine).where(FftLine.context.has_key(REFUSED))):
+        line.context = {k: v for k, v in line.context.items() if k != REFUSED}
+        n += 1
+    db.flush()
+    sweep(db)
+    db.commit()
+    return n
+
+
+def enabled() -> bool:
+    return host.home() == "wv"
+
+
+def tick(db: Session, n: int) -> None:
+    """Each minute: ask Workshop Vibes what changed on askdnd's notes (a job); every fifth, sweep the outbox."""
+    if host.home() != "wv":
+        return
+    host.enqueue(db, REPLIES, {}, "wv:replies", label="Replies from Workshop Vibes", by="askdnd")
+    if (pending := db.get(ToolSetting, PENDING)) is not None:  # (a deploy that ran while moving)
+        deploy_live(db, pending.value)
+        db.delete(pending)
+    db.commit()
+    if n % (SWEEP_SECONDS // REPLIES_SECONDS) == 0:
+        sweep(db)
+
+
+_ticks = {"n": 0}
+
+
+def tick_once() -> None:
+    from app import single
+
+    _ticks["n"] += 1
+    single.alone(LOCK, lambda db: tick(db, _ticks["n"]), None)
+
+
+async def loop() -> None:
+    """Started with the app (app/main.py) while home is "wv": replies asked for every minute, the outbox swept every 5."""
+    from app import single
+
+    await single.every(REPLIES_SECONDS, tick_once, "Workshop Vibes' replies and the outbox")
+
+
+def app_note(db: Session, app: str, text: str, page: str = "", kind: str = "problem") -> FftNote:
+    """askdnd's own finding (the Sentry look, the speed review) as a note to Workshop Vibes, where an admin files it."""
+    from app.fft import rules
+
+    name = {"sentry": "Sentry", "speed": "askdnd"}.get(app, "askdnd")
+    return rules.send_note(db, user_id=None, first_name=name, role="member", kind=kind, text=text, page=page, context={"app": app})
+
+
+# ------------------------------------------------------------------ a sender's lines, forward
+
+
+def hold_line(db: Session, line: FftLine, works: bool | None = None) -> None:
+    """A sender's own line on their note, written while the Workshop has moved (an answer to a question, more words,
+    Does it work now?): held on the line itself, and sent once its note is in Workshop Vibes."""
+    line.context = {**(line.context or {}), HELD: True} | ({WORKS: works} if works is not None else {})
+    db.flush()
+    if host.home() == "wv":
+        queue_line(db, line.id)
+
+
+def queue_line(db: Session, line_id: int) -> None:
+    host.enqueue(db, LINE, {"line": line_id}, f"wv:line:{line_id}", label=f"Line {line_id} to Workshop Vibes", by="askdnd")
+
+
+def _unsent():
+    return FftLine.context.has_key(HELD) & ~FftLine.context.has_key(SENT) & ~FftLine.context.has_key(REFUSED)
+
+
+def lines_out(db: Session) -> list[int]:
+    """A sender's lines held and not yet forwarded (nor refused), oldest first."""
+    return list(db.scalars(select(FftLine.id).where(_unsent()).order_by(FftLine.id)))
+
+
+def has_unsent(db: Session, note_id: int) -> bool:
+    """Whether a note has a line of its sender's still on its way (a reply mustn't undo what they just said)."""
+    return db.scalar(select(FftLine.id).where(FftLine.note_id == note_id, _unsent()).limit(1)) is not None
+
+
+def number_of(note: FftNote) -> int | None:
+    """A note's number in Workshop Vibes: the one it gave a forwarded note; a note from before the move was copied
+    under askdnd's own id; one still in the outbox has none yet."""
+    ctx = note.context or {}
+    return ctx.get(NUMBER) or (None if ctx.get(OUTBOX) else note.id)
+
+
+def _line_run(db: Session, job: dict) -> dict:
+    """The `wv_line` job: one sender's line onto its note in Workshop Vibes (once its note has a number there), with
+    its askdnd id, which Workshop Vibes de-duplicates on."""
+    line = db.get(FftLine, int(job.get("line") or 0))
+    note = db.get(FftNote, line.note_id) if line is not None and line.note_id else None
+    ctx = dict(line.context or {}) if line is not None else {}
+    if note is None or host.home() != "wv" or ctx.get(SENT) or ctx.get(REFUSED):
+        return {"skipped": True}
+    number = number_of(note)
+    if not number:
+        return {"waits": "its note isn't in Workshop Vibes yet"}  # (the sweep queues it again once it is)
+    body = {"person": person(note), "text": line.text, "pictures": _pictures(db, line_id=line.id), "askdnd_line": line.id}
+    if ctx.get(WORKS) is not None:
+        body["works"] = ctx[WORKS]
+    try:
+        call("POST", f"{NOTES}/{int(number)}/lines", body, final=LINE_FINAL)
+    except Unreachable as e:
+        raise host.job_expected(f"Workshop Vibes didn't take it: {e}") from None
+    except Refused as e:
+        line.context = ctx | {REFUSED: f"{e.status} {e.words}"[:300]}
+        report(f"refused line {line.id}", e)
+        db.commit()
+        return {"refused": line.context[REFUSED]}
+    line.context = ctx | {SENT: True}
+    db.commit()
+    return {"note": number}
+
+
+host.job_kind(LINE, QUEUE, _line_run, max_attempts=3, timeout=60, backoff=(30, 120))
+
+
+# ------------------------------------------------------------------ what Workshop Vibes did, back onto askdnd's notes
+
+WHO = {"claude": "claude", "admin": "admin", "owner": "admin", "app": "askdnd", "sender": "sender"}
+NOTE_STATES = ("waiting", "filed", "declined")
+FILED_AS = ("", "issue", "idea", "question", "answered")
+ISSUE_STATES = ("to_fix", "fixing", "asks", "merge_ok", "ready", "closed")
+IDEA_STATES = ("new", "roadmap", "shipped", "declined")
+CLOSE_REASONS = ("", "works", "wont", "same", "cant_repro", "withdrawn")
+
+
+class Bad(ValueError):
+    """A change askdnd can't hold as it came: skipped and reported, never failing the rest."""
+
+
+def read_changes(answer: dict) -> tuple[list[dict], str]:
+    """Workshop Vibes' answer to `GET …/notes?since=` with the product key (its docs/api.md: {"cursor", "notes": [what
+    each sender reads of their note]}) as (changes, the next cursor): the one function that knows its shape. Each
+    change: {"number", "askdnd_note", "person", "state", "filed_as", "issue": {"number", "state", "close_reason",
+    "close_words", "confirm", "trying"} or None, "idea": {"state", "reason"} or None, "lines": [{"on", "number",
+    "place", "who", "text"}]}: only what its sender may read (R2, T1)."""
+    out = []
+    for n in answer.get("notes") or []:
+        if not isinstance(n, dict) or not isinstance(n.get("number"), int):
+            continue
+        issues = [i for i in n.get("issues") or [] if isinstance(i, dict) and isinstance(i.get("number"), int)]
+        issue = issues[0] if issues else None  # (the one it was filed as; its parts follow)
+        trying = issue.get("trying") if issue and isinstance(issue.get("trying"), dict) else {}
+        lines = [{"on": "issue" if x.get("on") == "issue" else "note", "number": x.get("number"), "place": x.get("place"),
+                  "who": WHO.get(x.get("who") or "", "askdnd"), "text": x["text"]}
+                 for x in n.get("lines") or [] if isinstance(x, dict) and isinstance(x.get("text"), str) and x["text"].strip()]
+        out.append({"number": n["number"], "askdnd_note": n.get("askdnd_note") if isinstance(n.get("askdnd_note"), int) else None,
+                    "person": n.get("person") if isinstance(n.get("person"), str) else None,
+                    "state": n.get("state"), "filed_as": n.get("filed_as") or "", "lines": lines,
+                    "idea": n.get("idea") if isinstance(n.get("idea"), dict) else None,
+                    "issue": {"number": issue["number"], "state": issue.get("state"), "close_reason": issue.get("close_reason") or "",
+                              "close_words": issue.get("close_words") or "", "confirm": bool(issue.get("yours")),
+                              "trying": {"steps": [x for x in trying.get("steps") or [] if isinstance(x, str)],
+                                         "expect": trying.get("expect") if isinstance(trying.get("expect"), str) else ""}} if issue else None})
+    cursor = answer.get("cursor")
+    return out, str(cursor) if isinstance(cursor, int | str) and str(cursor) else ""
+
+
+def _check(c: dict) -> None:
+    """Every value as askdnd's columns and states hold them, or Bad."""
+    if c["state"] not in NOTE_STATES:
+        raise Bad(f"note state {c['state']!r}")
+    if c["filed_as"] not in FILED_AS:
+        raise Bad(f"filed as {c['filed_as']!r}")
+    i = c["issue"]
+    if i and (i["state"] not in ISSUE_STATES or i["close_reason"] not in CLOSE_REASONS):
+        raise Bad(f"issue {i['number']} state {i['state']!r}, closed {i['close_reason']!r}")
+    if c["idea"] and c["idea"].get("state") not in IDEA_STATES:
+        raise Bad(f"idea state {c['idea'].get('state')!r}")
+    for x in c["lines"]:
+        if not isinstance(x["number"], int) or not isinstance(x["place"], int):
+            raise Bad("a line without its conversation's number and its place")
+
+
+def _note_of(db: Session, c: dict) -> FftNote | None:
+    note = db.get(FftNote, c["askdnd_note"]) if c["askdnd_note"] else None
+    if note is None:
+        note = db.scalar(select(FftNote).where(FftNote.context[NUMBER].as_integer() == c["number"]))
+    if note is None and (same := db.get(FftNote, c["number"])) is not None and number_of(same) == c["number"]:
+        note = same  # (a note from before the move: copied under its own id)
+    return note
+
+
+def _mirror_issue(db: Session, note: FftNote, got: dict) -> FftIssue:
+    """The issue Workshop Vibes filed the note as, kept here under its number (askdnd's ids carry on there), so Notes
+    you sent says where it stands and Does it work now? asks its sender, as before."""
+    issue = db.get(FftIssue, got["number"])
+    if issue is None:  # (its title is the team's, never shown its sender: R2; the note's first words stand in)
+        issue = FftIssue(id=got["number"], title=(note.text or "An issue")[:120], from_player=note.role != "admin", source="note")
+        db.add(issue)
+        db.flush()
+    issue.state = got["state"]
+    if got["confirm"] and issue.state == "ready" and note.user_id:
+        if issue.confirm_by != note.user_id:
+            issue.confirm_by, issue.confirm_since = note.user_id, datetime.now(UTC)
+    elif issue.state != "ready":
+        issue.confirm_by = issue.confirm_since = None
+    issue.close_reason = got["close_reason"]
+    issue.close_words = got["close_words"]
+    return issue
+
+
+def _apply_one(db: Session, c: dict, note: FftNote, got: dict) -> None:
+    pending = has_unsent(db, note.id)  # (their answer is on its way: what it changes isn't undone by an older reply)
+    if not pending:
+        note.state = c["state"]
+        note.filed_as = c["filed_as"] or note.filed_as
+        if c["issue"]:
+            note.issue_id = _mirror_issue(db, note, c["issue"]).id
+        if c["idea"] and note.idea_id and (idea := db.get(FftIdea, note.idea_id)) is not None:
+            idea.state, idea.reason = c["idea"]["state"], c["idea"].get("reason") or idea.reason
+        ctx = {k: v for k, v in (note.context or {}).items() if k != TRYING}
+        if c["issue"] and c["issue"]["confirm"]:  # (theirs to confirm: what to try, as Workshop Vibes' check says)
+            ctx[TRYING] = {"issue": c["issue"]["number"], **c["issue"]["trying"]}
+        note.context = ctx
+    else:
+        got["pending"] += 1
+    for x in c["lines"]:  # (all meant for its sender: on the note, or to every sender on its issue)
+        if x["who"] == "sender":
+            continue  # (their own words: askdnd's already, never overwritten)
+        name = f"{x['on']}:{x['number']}:{x['place']}"  # (Workshop Vibes' name for it: its conversation and place, never changing)
+        if db.scalar(select(FftLine.id).where(FftLine.context[KEY].as_string() == name)):
+            continue  # (already brought back; the same words again are a new line, at a new place)
+        on = {"issue_id": x["number"]} if x["on"] == "issue" and db.get(FftIssue, x["number"]) else {"note_id": note.id}
+        db.add(FftLine(**on, who=x["who"], to="sender", text=x["text"], approved=True, context={KEY: name}))
+        db.flush()
+        got["lines"] += 1
+    if (note.context or {}).get(OUTBOX) and (note.context or {}).get(NUMBER) != c["number"]:
+        note.context = {**note.context, NUMBER: c["number"]}
+
+
+def apply_changes(db: Session, changes: list[dict]) -> dict:
+    """Each change onto its askdnd note: where it stands, the issue it became, and the lines meant for its sender. A
+    change that doesn't fit (a value askdnd can't hold, another person's note) is skipped and reported, the rest go on.
+    Counts."""
+    from sqlalchemy import text as sql
+
+    got = {"notes": 0, "lines": 0, "unknown": 0, "skipped": 0, "pending": 0}
+    for c in changes:
+        note = _note_of(db, c)
+        if note is None:
+            got["unknown"] += 1  # (a note born in Workshop Vibes: its sender reads it there)
+            continue
+        try:
+            _check(c)
+            if c["person"] is not None and c["person"] != person(note)["external_id"]:
+                raise Bad(f"its person isn't note {note.id}'s sender")
+            with db.begin_nested():
+                _apply_one(db, c, note, got)
+        except Bad as e:
+            got["skipped"] += 1
+            report(f"a reply for note {note.id} skipped", e)
+            continue
+        got["notes"] += 1
+    db.flush()
+    db.execute(sql("SELECT setval(pg_get_serial_sequence('fft_issues', 'id'), GREATEST(COALESCE((SELECT max(id) FROM fft_issues), 0), 1))"))
+    return got
+
+
+def _replies_run(db: Session, job: dict) -> dict:
+    """The `wv_replies` job: what changed on askdnd's notes since the last ask, written back."""
+    if host.home() != "wv":
+        return {"skipped": True}
+    row = db.get(ToolSetting, SINCE)
+    since = row.value.strip() if row is not None and row.value else ""
+    since = since if MERGED.fullmatch(since) else ""  # (an event's number or a time, as Workshop Vibes gives it)
+    try:
+        answer = call("GET", NOTES + (f"?{urllib.parse.urlencode({'since': since})}" if since else ""))  # (none yet: from the start,
+        # written back the same way, so what's already here is left as it is)
+    except Unreachable as e:
+        raise host.job_expected(f"Workshop Vibes didn't answer: {e}") from None
+    except Refused as e:
+        report("refused the replies' question", e)
+        return {"refused": str(e)}
+    changes, nxt = read_changes(answer)
+    got = apply_changes(db, changes)
+    if nxt:
+        row = row or ToolSetting(key=SINCE)
+        row.value = nxt
+        db.merge(row)
+    db.commit()
+    return got
+
+
+host.job_kind(REPLIES, QUEUE, _replies_run, max_attempts=2, timeout=60, backoff=(30,))
+
+
+# ------------------------------------------------------------------ the deploy, the pause, jobs
+
+
+PENDING = "wv_deploy_pending"  # (a ToolSetting: the commit a deploy ran while moving, for Workshop Vibes once it's home)
+
+
+def deploy_later(db: Session, commit: str) -> None:
+    """A deploy while the Workshop is moving: its commit kept, and reported once home is wv (`tick`), never released
+    here (it would come after the backup the copy is made from, and be lost)."""
+    if commit:
+        row = db.get(ToolSetting, PENDING) or ToolSetting(key=PENDING)
+        row.value = commit[:40]
+        db.merge(row)
+
+
+def deploy_live(db: Session, commit: str) -> None:
+    """After a deploy: the commit askdnd runs, as a job (tried again; once per commit), for Workshop Vibes to release
+    what it carries."""
+    if commit:
+        host.enqueue(db, DEPLOY_JOB, {"commit": commit[:40]}, f"wv:deploy:{commit[:40]}", label="The deploy to Workshop Vibes", by="askdnd")
+
+
+def _deploy_run(db: Session, job: dict) -> dict:
+    commit = str(job.get("commit") or "")[:40]
+    if not commit or host.home() != "wv":
+        return {"skipped": True}
+    try:
+        return call("POST", DEPLOY, {"commit": commit})  # (a product key says the commit alone: no pull requests, no rollback)
+    except Unreachable as e:
+        raise host.job_expected(f"Workshop Vibes didn't take the deploy: {e}") from None
+    except Refused as e:
+        report(f"refused the deploy {commit[:12]}", e)
+        return {"refused": str(e)}
+
+
+host.job_kind(DEPLOY_JOB, QUEUE, _deploy_run, max_attempts=5, timeout=60, backoff=(30, 120, 300, 900))
+
+
+def _unb64(text: str) -> bytes:
+    text = (text or "").strip()
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _when(text) -> datetime:
+    t = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    if t.tzinfo is None:
+        raise ValueError("a time without its offset")
+    return t
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def signed_body(answer: dict, now: datetime | None = None) -> dict | None:
+    """What a signed Deploys answer says, read from its signed bytes only, when its signature checks against
+    WV_DEPLOYS_PUBLIC_KEY, it's this company's (WV_COMPANY) and askdnd's, and it hasn't expired; else None."""
+    public = os.getenv("WV_DEPLOYS_PUBLIC_KEY", "").strip()
+    if not public:
+        return None
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+        raw = _unb64(answer["signed"])
+        Ed25519PublicKey.from_public_bytes(_unb64(public)).verify(_unb64(answer["signature"]), raw)
+        body = json.loads(raw)
+        issued, expires = _when(body["issued_at"]), _when(body["expires_at"])
+    except Exception:  # (a bad signature, a shape it doesn't know: no answer)
+        return None
+    now = now or _now()
+    if not isinstance(body, dict) or body.get("v") != 1 or not isinstance(body.get("frozen"), bool):
+        return None
+    if body.get("company") != os.getenv("WV_COMPANY", "team").strip() or body.get("product") != host.WV_PRODUCT:
+        return None
+    if now >= expires or issued > now + timedelta(minutes=5) or expires - issued > timedelta(hours=1):
+        return None
+    return body
+
+
+FREEZE_SECONDS = 45  # (Workshop Vibes' answer is asked for at most this often, whoever asks askdnd)
+OWN_GAP = 5  # (while paused, a commit's own question about whether it goes: at most this often)
+_last: dict = {"at": 0.0, "got": None}  # (Workshop Vibes' last answer, in this copy: {"from", "body"}; keyed on nothing)
+_fetching = threading.Lock()  # (one question to Workshop Vibes at a time; the rest use the last answer)
+_told: dict[str, float] = {}
+
+
+def report_hourly(what: str, e: Exception) -> None:
+    """`report`, at most once an hour for the same thing (the pause is asked all day)."""
+    if time.monotonic() - _told.get(what, -3600.0) >= 3600:
+        _told[what] = time.monotonic()
+        report(what, e)
+
+
+def problems() -> list[str]:
+    """What's missing for askdnd to work with Workshop Vibes, while home is wv (`GET /api/fft/home` and Backstage's
+    Overview say it, so the runbook's check catches it)."""
+    if host.home() != "wv":
+        return []
+    out = [f"{k} isn't set" for k in ("WV_URL", "WV_PRODUCT_KEY", "WV_GITHUB_KEY", "WV_RUNNER_KEY") if not os.getenv(k, "").strip()]
+    if not os.getenv("WV_DEPLOYS_PUBLIC_KEY", "").strip():
+        out.append("WV_DEPLOYS_PUBLIC_KEY isn't set: no pause answer can be checked, so deploys never pause")
+    return out
+
+
+def freeze(db: Session, merged: str = "") -> dict:
+    """Whether deploys are paused, and whether main's commit (`merged`: when it reached main) goes, as Workshop Vibes'
+    signed answer says, checked here. Its answer is asked for at most once per FREEZE_SECONDS, one question at a time
+    (the others use the last answer, or wait for the first a moment), and whether a commit goes is worked out from it;
+    only while paused may a commit ask its own question (whether one merged before the pause still goes, issue 110), at
+    most once per OWN_GAP. The last valid answer is kept and stands in while Workshop Vibes can't be reached; an expired
+    or invalid one is none, and with none, not paused (Brett's pick). A refusal is an answer: reported, and nothing
+    held. Signed answers not set up there (503 not_set_up) read as paused, as its spec says. `from`: wv, kept, none,
+    refused or not_set_up."""
+    merged = merged.strip()[:40]
+    merged = merged if MERGED.fullmatch(merged) else ""  # (epoch seconds or a time with its offset, as the freeze job sends; else none)
+    got, age = _last["got"], time.monotonic() - _last["at"]
+    body = (got or {}).get("body") or {}
+    own = bool(merged and body.get("frozen") and body.get("merged") != merged and age >= OWN_GAP)
+    if got is not None and age < FREEZE_SECONDS and not own:
+        return _answer(got, merged)
+    if not (_fetching.acquire(timeout=6) if got is None else _fetching.acquire(blocking=False)):
+        return _answer(_last["got"], merged)  # (another asks now: the last answer)
+    try:
+        if _last["got"] is not None and time.monotonic() - _last["at"] < FREEZE_SECONDS and not own and got is None:
+            return _answer(_last["got"], merged)  # (the first answer came while this one waited)
+        got = _fetch(db, merged if own else "")
+        _last.update(at=time.monotonic(), got=got)
+        return _answer(got, merged)
+    finally:
+        _fetching.release()
+
+
+def _answer(got: dict | None, merged: str) -> dict:
+    if got is None or got["from"] in ("none", "refused"):
+        return {"frozen": False, "goes": True, "from": (got or {}).get("from", "none")}
+    if got["from"] == "not_set_up":
+        return {"frozen": True, "goes": False, "from": "not_set_up"}
+    body = got["body"]
+    return {"frozen": body["frozen"], "goes": _goes(body, merged), "from": got["from"]}
+
+
+def _goes(body: dict, merged: str) -> bool:
+    return body.get("goes") is True if merged and body.get("merged") == merged else not body["frozen"]
+
+
+def _fetch(db: Session, merged: str) -> dict:
+    """Workshop Vibes' answer, checked: {"from", "body"} (the signed body, when there's a valid one)."""
+    if not os.getenv("WV_DEPLOYS_PUBLIC_KEY", "").strip():
+        report_hourly("WV_DEPLOYS_PUBLIC_KEY isn't set: deploys never pause", ValueError("no public key"))
+        return {"from": "none", "body": None}
+    q = f"?{urllib.parse.urlencode({'merged': merged})}" if merged else ""
+    try:
+        status, got = request("GET", DEPLOYS + q, key="github", timeout=5)
+    except Unreachable as e:
+        log.warning("Workshop Vibes couldn't be asked whether deploys are paused: %s", e)
+        status, got = 0, {}
+    if status == 200:
+        body = signed_body(got)
+        if body is not None:
+            _keep(db, got)
+            return {"from": "wv", "body": body}
+        report_hourly("its Deploys answer didn't check (signature, company, product or time)", ValueError("invalid signed answer"))
+    elif status == 503 and got.get("error") == "not_set_up":
+        report_hourly("signed Deploys answers aren't set up there", ValueError("not_set_up"))
+        return {"from": "not_set_up", "body": None}
+    elif 400 <= status < 500:
+        report_hourly(f"refused the pause question ({status})", Refused(status, _said(got)))
+        return {"from": "refused", "body": None}
+    row = db.get(ToolSetting, KEPT)
+    try:
+        kept = json.loads(row.value) if row is not None and row.value else None
+    except ValueError:
+        kept = None
+    body = signed_body(kept) if isinstance(kept, dict) else None
+    return {"from": "kept", "body": body} if body is not None else {"from": "none", "body": None}
+
+
+def _keep(db: Session, got: dict) -> None:
+    """The newest valid answer, kept only when it's another one (no write for every ask)."""
+    row = db.get(ToolSetting, KEPT)
+    try:
+        old = json.loads(row.value) if row is not None and row.value else {}
+    except ValueError:
+        old = {}
+    if old.get("signed") == got["signed"] and old.get("signature") == got["signature"]:
+        return
+    row = row or ToolSetting(key=KEPT)
+    row.value = json.dumps({"signed": got["signed"], "signature": got["signature"], "kept_at": datetime.now(UTC).isoformat()})
+    db.merge(row)
+    db.commit()
+
+
+JOB_KEYS = {"mini": "runner", "github": "github"}  # (whose key forwards whose job reports)
+
+
+def job(actor: str, key: str, body: dict) -> dict:
+    """A scheduled job's run, reported by the Mac Mini or GitHub, forwarded with their own key in Workshop Vibes."""
+    if not JOB.fullmatch(key or ""):
+        raise Refused(422, "not a job's key")
+    return call("POST", f"/v1/products/{host.WV_PRODUCT}/jobs/{key}",
+                {"result": str(body.get("result") or "")[:10], "words": str(body.get("words") or "")[:200]}, key=JOB_KEYS[actor])
+
+
+def main(argv: list[str] | None = None) -> int:  # pragma: no cover  (run on askdnd's server: railway ssh)
+    """`python -m app.fft.wv requeue`: send again what Workshop Vibes refused, once what it said is put right."""
+    args = sys.argv[1:] if argv is None else argv
+    if args != ["requeue"]:
+        sys.stderr.write("usage: python -m app.fft.wv requeue\n")
+        return 2
+    from app.db import SessionLocal
+
+    with SessionLocal() as db:
+        print(f"{requeue(db)} refused note(s) and line(s) queued again.")
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

@@ -8,6 +8,10 @@ the page helpers, config, the live connection, file storage, errors, timing, the
 directly. tests/test_fft_boundary.py keeps it so. No table moves: the tool's tables stay in askdnd's database.
 """
 
+import os
+import re
+
+from fastapi import HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -31,6 +35,95 @@ def table_use(db: Session, days: int = 28) -> dict[str, int]:
 ADMIN = _access.ADMIN
 
 
+# ------------------------------------------------------------------ where the Workshop lives (Roadmap item 14, step 7)
+
+HOMES = ("askdnd", "moving", "wv")
+
+
+def home() -> str:
+    """Where askdnd's Workshop lives, from the one setting WORKSHOP (a Railway variable; only this reads it): "askdnd"
+    (unset: nothing changes), "moving" (its pages read-only and Claude's writes refused, while Workshop Vibes is loaded),
+    or "wv" (Workshop Vibes holds it; askdnd forwards notes, its deploys and its jobs there). Anything else is askdnd."""
+    got = os.getenv("WORKSHOP", "").strip().lower()
+    return got if got in HOMES else "askdnd"
+
+
+def moved() -> bool:
+    """The Workshop isn't askdnd's to change now (moving or wv)."""
+    return home() != "askdnd"
+
+
+MOVED_WORDS = "Workshop moved to Workshop Vibes: make this change there."
+
+
+def writable(request: Request) -> None:
+    """The Workshop pages' one router dependency: while the Workshop has moved, every press answers 409 (its pages stay
+    readable, with the Moved band and a link to the same page in Workshop Vibes)."""
+    if request.method not in ("GET", "HEAD", "OPTIONS") and moved():
+        raise HTTPException(409, MOVED_WORDS)
+
+
+def wv_url() -> str:
+    """Workshop Vibes' address (WV_URL), without a trailing slash; "" when it isn't set."""
+    return os.getenv("WV_URL", "").strip().rstrip("/")
+
+
+WV_PRODUCT = "askdnd"  # (askdnd's slug in Workshop Vibes)
+_CAMPAIGN = re.compile(r"^/c/[^/]+(?=/)")
+# askdnd's Workshop pages and the same page in Workshop Vibes: (a pattern on the address, its page there)
+_WV_PAGES = ((re.compile(r"^/manage/(?:for-you|testing)(?:/|$)"), "/for-you"),
+             (re.compile(r"^/manage/(?:feedback|product-areas)(?:/|$)"), "/p/{p}/feedback"),
+             (re.compile(r"^/manage/work/(\d+)(?:/|$)"), "/p/{p}/development/plans/{0}"),
+             (re.compile(r"^/manage/work(?:/|$)"), "/p/{p}/development"),
+             (re.compile(r"^/manage/roadmap/(\d+)(?:/|$)"), "/p/{p}/roadmap/{0}"),
+             (re.compile(r"^/manage/roadmap(?:/|$)"), "/p/{p}/roadmap"),
+             (re.compile(r"^/manage/item/([a-z]\d+)$"), "/p/{p}/item/{0}"))
+
+
+def wv_page(path: str) -> str | None:
+    """The same page in Workshop Vibes for one of askdnd's Workshop pages (its address), or None for any other page."""
+    path = _CAMPAIGN.sub("", path or "")
+    for pattern, there in _WV_PAGES:
+        m = pattern.match(path)
+        if m:
+            return wv_url() + there.format(*m.groups(), p=WV_PRODUCT)
+    return None
+
+
+def moved_band(request) -> dict | None:
+    """What a Workshop page's Moved band says ({"href"}), or None: nothing has moved, or it isn't a Workshop page."""
+    if not moved():
+        return None
+    href = wv_page(request.url.path)
+    return {"href": href, "home": home()} if href is not None else None
+
+
+# ------------------------------------------------------------------ the host's background jobs (app/jobs.py)
+
+def job_kind(name: str, queue: str, run, **kw):
+    """Register a kind of background job (app/jobs.py `Kind`): the web app and the worker load the same."""
+    from datetime import timedelta
+
+    from app import jobs
+
+    kw = {k: timedelta(seconds=v) if k in ("timeout", "keep_done") and isinstance(v, int | float) else v for k, v in kw.items()}
+    return jobs.register(jobs.Kind(name, queue, run, **kw))
+
+
+def job_expected(words: str) -> Exception:
+    """A failure a job expects at times (another service not answering): kept on the job as its words alone."""
+    from app import jobs
+
+    return jobs.Expected(words)
+
+
+def enqueue(db: Session, kind: str, payload: dict, dedup_key: str, label: str = "", by: str = "") -> int:
+    """A background job, in the caller's transaction; one with the same dedup_key already waiting or running is kept."""
+    from app import jobs
+
+    return jobs.enqueue(db, kind, payload, dedup_key, label=label, by=by)[0]
+
+
 # ------------------------------------------------------------------ people and sign-in
 
 def signed_in(request) -> dict | None:
@@ -49,6 +142,11 @@ def is_admin(user: dict | None) -> bool:
 def level(email: str | None):
     """Their access level (ADMIN for an admin), None for no account."""
     return _access.level(email)
+
+
+def is_owner(email: str | None) -> bool:
+    """askdnd's owner (ADMIN_EMAILS, set on Railway): in Workshop Vibes, their own notes go straight in (trusted)."""
+    return _access.is_owner(email)
 
 
 def role(email: str | None) -> str | None:

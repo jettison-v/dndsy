@@ -23,7 +23,8 @@
   <p class="subtitle">Fixes to how askdnd reads D&amp;D Beyond, made from a character's side panel (the Admin box, or an underlined rule term's pop-up). Each one patches askdnd for every character until askdnd's own code is fixed; then it moves to <b>Built into askdnd</b> and can be removed. A DM's rulings for one table are <a href="{{ cbase }}/manage/house-rules">House rules</a> instead. Only admins can see this page.</p>
 
   <div class="tbx-stack">
-    {% if open %}<div>{% if sent %}<p class="note" data-sent>Sent to Claude {{ sent.at | ago }}: <a href="/manage/feedback?open=i{{ sent.issue }}" data-panel-url="/manage/item/i{{ sent.issue }}">in Feedback</a>, to be built into askdnd with a test each.</p>
+    {% if open %}<div>{% if sent and not sent.issue %}<p class="note" data-sent>Sent to Workshop Vibes {{ sent.at | ago }}, where an admin files them, to be built into askdnd with a test each.</p>{# (askdnd's Workshop in Workshop Vibes: step 7) #}
+      {% elif sent %}<p class="note" data-sent>Sent to Claude {{ sent.at | ago }}: <a href="/manage/feedback?open=i{{ sent.issue }}" data-panel-url="/manage/item/i{{ sent.issue }}">in Feedback</a>, to be built into askdnd with a test each.</p>
       {% else %}<form method="post" action="/manage/tool-corrections/send"><button class="btn small" type="submit" data-item="send-corrections">Send these to Claude</button></form>
       <p class="note">Files them in Feedback, to be built into askdnd with a test each; then they move down here on their own. A few words on why help.</p>{% endif %}</div>{% endif %}
     {% call table_box("needs-fix", "Needs a fix in askdnd", open | length, cols=[("Correction", ""), ("Why", ""), ("", "end dt-w2")],

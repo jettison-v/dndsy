@@ -218,8 +218,11 @@ def run_day(db: Session, now: datetime | None = None) -> list[tuple[str, str]]:
             e["checked"] = {**(e.get("checked") or {}), cid: today}
             user.emails = e
             looked += 1
-    sent += _fixes_day(db, now, today)
-    if looked:  # (once a day, at its look; a send that keeps failing shows as Late. The day's look, on Development › Scheduled: the jobs audit, Brett's pick 5, Nov 21)
+    from app.fft import host as fft_host
+
+    if not fft_host.moved():  # (fixes to try and the job's line are the Workshop's: in Workshop Vibes once moved, step 7)
+        sent += _fixes_day(db, now, today)
+    if looked and not fft_host.moved():  # (once a day, at its look; a send that keeps failing shows as Late. The day's look, on Development › Scheduled: the jobs audit, Brett's pick 5, Nov 21)
         from app.fft import work_page
 
         work_page.report_job(db, "askdnd", "digest", "failed" if missed else "ok",

@@ -26,7 +26,7 @@ from app import access, files, picks, view_as, web
 from app.auth import current_user
 from app.db import get_db
 from app.extraction import session_label
-from app.fft import rules, sending
+from app.fft import rules, sending, wv
 from app.fft import views as fft_views
 from app.fft.models import FftCheck, FftCheckIssue, FftCheckVersion, FftIssue, FftLine, FftNote, FftPicture, FftQuestion
 from app.models import Entity, Fact, GameSession, GlossaryTerm, Status, Suggestion
@@ -153,6 +153,9 @@ def fft_note(db: Session, note: FftNote, me_id: int | None) -> dict:
                        .join(FftCheck, FftCheck.id == FftCheckVersion.check_id)
                        .where(FftCheckIssue.issue_id == issue.id, FftCheck.version == FftCheckVersion.version, FftCheck.retired.is_(False))).scalars().first()
         trying = {"issue": issue.id, "steps": v.steps if v else [], "expect": v.expect if v else ""}
+        told = (note.context or {}).get(wv.TRYING)  # (in Workshop Vibes, its check is there: its steps came with the reply, step 7)
+        if not trying["steps"] and isinstance(told, dict) and told.get("issue") == issue.id:
+            trying |= {"steps": told.get("steps") or [], "expect": told.get("expect") or ""}
     return {"key": f"f{note.id}", "id": note.id, "title": title_of(note.text), "text": note.text, "at": note.created_at,
             "where": note.page, "href": fft_views.local_href(note.url), "says": says,
             "open": says["open"], "new": note.seen != (mark := fft_views.marker(db, note, me_id)), "new_reply": _line_of(mark) > _line_of(note.seen), "lines": lines,

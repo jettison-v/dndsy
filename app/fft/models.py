@@ -244,6 +244,12 @@ class FftLine(_Stamped, Base):
     to: Mapped[str] = mapped_column(String(10), default="", server_default="")  # sender(s) (they see it), claude, "" (internal)
     text: Mapped[str] = mapped_column(Text)
     approved: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # (its way to and from Workshop Vibes, step 7: a sender's line held, sent or refused with why, and Does it work
+    # now?'s answer; a line written back, Workshop Vibes' name for it: {"on", "number", "place"}. Never their words)
+    # (deferred, the server's default never sent or read back with an insert: askdnd's old migrations still write and
+    # read lines with this model before the column exists, tests/test_models.py's carry-over)
+    context: Mapped[dict] = mapped_column(JSONB, server_default="{}", deferred=True)
+    __mapper_args__ = {"eager_defaults": False}  # noqa: RUF012 (SQLAlchemy's own mapping)
 
 
 class FftPicture(_Stamped, Base):

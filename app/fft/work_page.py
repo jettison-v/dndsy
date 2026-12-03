@@ -28,7 +28,7 @@ from app.fft.host import ToolSetting
 from app.fft.models import FftArea, FftCheck, FftEvent, FftIssue, FftItem, FftPull, FftQuestion, FftReviewRun
 from app.templating import templates
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(host.writable)])  # (read-only while the Workshop is in Workshop Vibes: step 7)
 WORK = "/manage/work"
 REPO = "jettison-v/dndsy"  # (where an Upkeep card's pull request opens)
 # ("queue" is Your order: the Queue, kept with one job, Brett's order of importance, lanes and holds; Nov 24)

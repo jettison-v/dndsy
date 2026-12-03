@@ -11,10 +11,10 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.fft import feedback_page, roadmap_page, taxonomy, testing_page, views, work_page
+from app.fft import feedback_page, host, roadmap_page, taxonomy, testing_page, views, work_page
 from app.templating import templates
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(host.writable)])  # (read-only while the Workshop is in Workshop Vibes: step 7)
 KINDS = {"c": "Check", "q": "Question", "l": "On your Mac", "n": "Note", "i": "Issue", "d": "Idea", "r": "Roadmap item", "a": "Plan"}
 
 

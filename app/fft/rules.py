@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import event, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.fft import taxonomy
+from app.fft import host, taxonomy
 from app.fft.models import (
     FftAddition,
     FftArea,
@@ -124,7 +124,11 @@ def send_note(db: Session, *, user_id: int | None, first_name: str, role: str, k
     db.add(note)
     db.flush()
     _event(db, f"user:{user_id}" if user_id else "askdnd", "note_sent", "note", note.id, note_kind=kind, role=role, staging=staging)
-    if role == "admin" and not staging:
+    if host.moved():  # (the Workshop is in Workshop Vibes: askdnd keeps it as the outbox, and it waits for an admin there; step 7)
+        from app.fft import wv
+
+        wv.hold(db, note)
+    elif role == "admin" and not staging:
         _file_own(db, note, f"user:{user_id}")
     return note
 
@@ -313,6 +317,10 @@ def add_line(db: Session, actor: str, text: str, *, note: FftNote | None = None,
     db.add(line)
     db.flush()
     _event(db, actor, "line_added", "note" if note else "issue", (note or issue).id, line=line.id, to=to, approved=approved)
+    if note is not None and who == "sender" and host.moved():  # (its sender's own words go on to Workshop Vibes: step 7)
+        from app.fft import wv
+
+        wv.hold_line(db, line)
     return line
 
 
@@ -897,6 +905,17 @@ def player_confirms(db: Session, actor: str, issue: FftIssue, works: bool, words
     """Does it work now? Yes closes it; still broken sends it back to Claude, the words waiting for approval (T1)."""
     if issue.state != "ready" or issue.confirm_by != user_id:
         raise RuleError("stale", "It isn't yours to confirm now.")
+    if host.moved():  # (in Workshop Vibes: their answer goes there as a line of theirs, and the issue moves there; step 7)
+        from app.fft import wv
+
+        note = db.scalar(select(FftNote).where(on_issue(issue.id), FftNote.user_id == user_id))
+        if note is not None:
+            said = "It works now." if works else ("Still broken. " + words).strip()
+            wv.hold_line(db, add_line(db, actor, said, note=note, to="claude", who="sender", user_id=user_id), works=works)
+        issue.state, issue.confirm_by, issue.confirm_since = ("closed" if works else "to_fix"), None, None  # (theirs no longer:
+        if works:  # replies leave it be until their answer is there: wv.has_unsent)
+            issue.close_reason = "works"
+        return
     if works:
         issue.close_reason = "works"
         _set_issue(db, actor, issue, "closed", "issue_confirmed", by="player")
