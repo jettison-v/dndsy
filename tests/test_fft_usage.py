@@ -198,7 +198,6 @@ def test_no_game_night_keeps_nothing_back_and_the_usual_night_follows_the_table(
     assert not rules.usage_limits(db)["game_day_said"]
 
 
-
 def test_extra_usage_turned_off_counts_as_nothing(api, db):
     """Brett, Dec 2: "Count only when on". Spent earlier in the month, then turned off: nothing more can be spent, so it
     never stops work; turned on, the same spend over his limit does."""

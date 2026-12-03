@@ -905,7 +905,7 @@ def usage(a) -> None:
     print(f"Brett's limits: stop at {lim['week']}% of the week; keep {lim['keep']}% for game night ({day}); extra usage up to ${lim['extra']:.2f};"
           f" the 5-hour window nearly full: {lim['window']}")
     print(f"Last reading {last['at'][:16].replace('T', ' ')} UTC: the week {last['week']}%, the 5-hour window {last['five_hour']}%,"
-          f" extra ${last['extra_spent']:.2f}: {last['verdict'].upper()}, {last['why']}" if last else "No reading yet.")
+          f" extra usage counted ${last['extra_spent']:.2f} ($0 while it's off): {last['verdict'].upper()}, {last['why']}" if last else "No reading yet.")
     print(("New work may start." if st["lets_start"] else "New work may not start: ") + ("" if st["lets_start"] else st["said"]))
     for item, share in sorted(st["shares"].items(), key=lambda kv: -kv[1])[:10]:
         print(f"  item {item}: {share}% of a week so far")
