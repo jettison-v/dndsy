@@ -191,6 +191,23 @@ def test_in_workshop_vibes_with_no_address_the_page_stays_with_its_band(admin, m
     monkeypatch.delenv("WV_URL", raising=False)
     r = admin.get("/manage/work", follow_redirects=False)
     assert r.status_code == 200 and 'data-state="workshop:moved"' in r.text
+    assert 'data-do="open-in-wv"' not in r.text and "/p/askdnd/" not in r.text  # (no link to askdnd's own /p/…)
+    assert host.wv_page("/manage/work") is None
+
+
+def test_a_round_left_open_when_the_workshop_moved_shows_no_check_card(monkeypatch):
+    """A test round open in someone's session when the Workshop moved would put the frozen check card on every page
+    (base.html asks `fft_round`): once moved, no page asks for it."""
+    from types import SimpleNamespace
+
+    from app.fft import testing_page
+
+    holding = SimpleNamespace(session={testing_page.ROUND: {"id": 1, "checks": [1], "i": 0}})
+    shown = testing_page.templates.env.globals["fft_round"]
+    at(monkeypatch, None)
+    assert shown(holding) is True and shown(SimpleNamespace(session={})) is False
+    at(monkeypatch, "wv")
+    assert shown(holding) is False
 
 
 def test_signed_out_a_workshop_page_goes_to_workshop_vibes_which_asks_for_sign_in(api, monkeypatch):

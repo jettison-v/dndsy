@@ -1353,7 +1353,7 @@ def card_prefs(request: Request) -> dict:
     return {"folded": raw.startswith("folded."), "corner": corner if corner in ("tl", "tr", "bl", "br") else "bl"}
 
 
-templates.env.globals["fft_round"] = lambda request: bool(request.session.get(ROUND))
+templates.env.globals["fft_round"] = lambda request: bool(request.session.get(ROUND)) and not host.moved()  # (a round left open when the Workshop moved: its checks are Workshop Vibes' now)
 
 
 # ------------------------------------------------------------------ pushes to a phone (Roadmap item 49, step 6)

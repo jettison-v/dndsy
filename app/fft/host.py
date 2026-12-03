@@ -66,7 +66,7 @@ def writable(request: Request) -> None:
         if moved():
             raise HTTPException(409, MOVED_WORDS)
         return
-    there = wv_page(request.url.path) if home() == "wv" and wv_url() and _A_PAGE.match(_CAMPAIGN.sub("", request.url.path)) else None
+    there = wv_page(request.url.path) if home() == "wv" and _A_PAGE.match(_CAMPAIGN.sub("", request.url.path)) else None
     if there:
         if "/documents/" in there and request.query_params.get("page"):  # (a document's own page: the same word there)
             there += "?" + urllib.parse.urlencode({"page": request.query_params["page"]})
@@ -102,6 +102,8 @@ _A_PAGE = re.compile(r"^/manage/(?:for-you|testing|feedback|product-areas|work(?
 
 def wv_page(path: str) -> str | None:
     """The same page in Workshop Vibes for one of askdnd's Workshop pages (its address), or None for any other page."""
+    if not wv_url():  # (nowhere to send anyone: never a link to askdnd's own /p/…)
+        return None
     path = _CAMPAIGN.sub("", path or "")
     for pattern, there in _WV_PAGES:
         m = pattern.match(path)
@@ -114,8 +116,10 @@ def moved_band(request) -> dict | None:
     """What a Workshop page's Moved band says ({"href"}), or None: nothing has moved, or it isn't a Workshop page."""
     if not moved():
         return None
-    href = wv_page(request.url.path)
-    return {"href": href, "home": home()} if href is not None else None
+    path = _CAMPAIGN.sub("", request.url.path)
+    if not any(pattern.match(path) for pattern, _ in _WV_PAGES):
+        return None
+    return {"href": wv_page(path), "home": home()}
 
 
 # ------------------------------------------------------------------ the host's background jobs (app/jobs.py)
