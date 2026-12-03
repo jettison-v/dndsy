@@ -2,7 +2,6 @@
    its half's colour (red: This campaign; blue: Global, askdnd as a whole, the same in every campaign) with the way to the
    other half, then its pages in a list down the left, in small sections; on narrower screens the same list opens from
    a "jump to" control. Needs you and Inbox get their counts from /manage/counts (app.js "Manage counts"). #}
-{% from "_admin_bits.html" import needs_line %}
 {% set on = manage_pages | selectattr("here") | first %}{% set grp = on.group if on else ("campaign" if in_campaign else "askdnd") %}
 {% set camp = here.name if here else "This campaign" %}
 {% set mine = manage_pages | selectattr("group", "equalto", grp) | selectattr("listed") | list %}
@@ -19,6 +18,3 @@
   <summary><b>{{ on.label if on else "Backstage" }}</b><span>All pages ▾</span></summary>
   <nav class="manage-jump-list" aria-label="{{ (camp + ' · Backstage') if grp == 'campaign' else 'Global' }}">{{ manage_list() }}</nav>
 </details>
-{% set moved = workshop_moved(request) %}{% if moved %}{# (askdnd's Workshop in Workshop Vibes: its pages read-only, a link to the same page there; Roadmap item 14, step 7, app/fft/host.py `moved_band`) #}
-{% call needs_line("workshop:" ~ ("moving" if moved.home == "moving" else "moved"), "This page is read-only: askdnd's Workshop " ~ ("is being copied to Workshop Vibes." if moved.home == "moving" else "is in Workshop Vibes now."), "moved") %}{% if moved.href and moved.home == "wv" %}<a class="btn small" href="{{ moved.href }}" data-do="open-in-wv" target="_blank" rel="noopener">Open it in Workshop Vibes ↗</a>{% endif %}{% endcall %}
-{% endif %}

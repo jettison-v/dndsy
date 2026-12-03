@@ -4,11 +4,11 @@ advisory lock is held, and no two loops share a lock number (one would silently 
 from sqlalchemy import func, select
 
 from app import digest, single, speed, unwatched
-from app.fft import nudge, push, sentry_in
+from app.fft import sentry_in, wv
 
 
 def test_every_loop_has_its_own_lock():
-    locks = [digest.LOCK, unwatched.LOCK, nudge.LOCK, sentry_in.LOCK, speed.LOCK, push.LOCK]
+    locks = [digest.LOCK, unwatched.LOCK, sentry_in.LOCK, speed.LOCK, wv.LOCK]
     assert len(set(locks)) == len(locks)
 
 
@@ -16,19 +16,19 @@ def test_a_look_runs_only_where_its_lock_is_held(db):
     from app.db import engine
 
     with engine.connect() as other:
-        assert other.execute(select(func.pg_try_advisory_lock(nudge.LOCK))).scalar()
+        assert other.execute(select(func.pg_try_advisory_lock(sentry_in.LOCK))).scalar()
         other.commit()
         try:
-            assert single.alone(nudge.LOCK, lambda db: "ran", "elsewhere") == "elsewhere"
+            assert single.alone(sentry_in.LOCK, lambda db: "ran", "elsewhere") == "elsewhere"
         finally:
-            other.execute(select(func.pg_advisory_unlock(nudge.LOCK)))
+            other.execute(select(func.pg_advisory_unlock(sentry_in.LOCK)))
             other.commit()
-    assert single.alone(nudge.LOCK, lambda db: "ran", "elsewhere") == "ran"
+    assert single.alone(sentry_in.LOCK, lambda db: "ran", "elsewhere") == "ran"
 
 
 def test_one_way_to_send_an_email(monkeypatch):
-    """app/mail.py: the digest and nobody's-listening send the same way; an email a person can stop carries the one-click
-    unsubscribe headers, one that can't carries none."""
+    """app/mail.py: every email is sent the same way; one a person can stop carries the one-click unsubscribe headers,
+    one that can't carries none."""
     import json
 
     from app import mail
@@ -49,4 +49,4 @@ def test_one_way_to_send_an_email(monkeypatch):
     assert mail.send("someone@example.com", base | {"stop": "https://askdnd.test/stop/1"})
     assert mail.send("someone@example.com", base)
     assert sent[0]["headers"]["List-Unsubscribe"] == "<https://askdnd.test/stop/1>" and "headers" not in sent[1]
-    assert digest.SEND is mail.send and nudge.SEND is mail.send
+    assert digest.SEND is mail.send

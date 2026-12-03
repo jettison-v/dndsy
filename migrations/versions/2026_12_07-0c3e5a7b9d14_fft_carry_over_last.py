@@ -14,7 +14,6 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.orm import Session
 
 revision: str = "0c3e5a7b9d14"
 down_revision: str | Sequence[str] | None = "9a4d6b1e3f72"
@@ -23,13 +22,18 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    if not sa.inspect(op.get_bind()).has_table("feedback"):
+    # The carry-over itself (app/fft/carry.py) left askdnd with the Workshop (Roadmap item 64, Dec 3: askdnd's Workshop is
+    # Workshop Vibes'; the code is in git history before it). It ran on askdnd.ai long ago, and every database made since
+    # has the old tables empty (a backup loads into one after its migrations), when it carried nothing. So this only
+    # checks: a database that still holds old work never carried is refused, never passed over in silence.
+    bind = op.get_bind()
+    if not sa.inspect(bind).has_table("feedback"):
         return  # (a database made after the old tables went: nothing to carry)
-    from app.fft.carry import carry_over
-
-    db = Session(bind=op.get_bind())
-    carry_over(db)
-    db.flush()
+    if bind.execute(sa.text("SELECT 1 FROM fft_events WHERE kind = 'carried_over' LIMIT 1")).first():
+        return  # (carried already)
+    if any(bind.execute(sa.text(f"SELECT 1 FROM {t} LIMIT 1")).first() for t in ("areas", "feedback", "checks")):  # noqa: S608  (fixed names)
+        raise RuntimeError("This database holds old Feedback and Testing never carried into the Workshop: run this migration "
+                           "from a commit before Roadmap item 64 (it still has app/fft/carry.py), then upgrade.")
 
 
 def downgrade() -> None:

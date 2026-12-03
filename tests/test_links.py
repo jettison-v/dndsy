@@ -26,6 +26,20 @@ SKIP = ("/static/", "/logout", "/auth/", "/dev/", "/view-as", "mailto:", "javasc
 NOT_PAGES = ("/c/main/manage/sessions/doc/images/",)  # pictures, not pages
 
 
+def moved(path: str) -> bool:
+    """One of the Workshop's old pages, which only forwards to the same page in Workshop Vibes (app/fft/host.py)."""
+    import os
+
+    from app.fft import host
+
+    was = os.environ.get("WV_URL")
+    os.environ["WV_URL"] = "https://wv.test"
+    try:
+        return host.wv_page(path.split("?")[0]) is not None and not path.startswith("/manage/documents")
+    finally:
+        os.environ.pop("WV_URL") if was is None else os.environ.__setitem__("WV_URL", was)
+
+
 def client(monkeypatch, db, email):
     monkeypatch.setattr(config, "ALLOWED_EMAILS", parse_allowlist("admin@example.com,dm@example.com,player@example.com"))
     monkeypatch.setattr(config, "ADMIN_EMAILS", parse_allowlist("admin@example.com"))
@@ -81,7 +95,7 @@ def crawl(c, start=("/",), limit=400) -> dict[str, str]:
             if link.startswith(SKIP) or "{{" in link or link.startswith(NOT_PAGES):
                 continue
             full = urljoin(path, link).split("#")[0]
-            if not full.startswith("/") or full.startswith(NOT_PAGES):
+            if not full.startswith("/") or full.startswith(NOT_PAGES) or moved(full):
                 continue
             queue.append(full + ("#hx" if kind != "href" else ""))
     return problems

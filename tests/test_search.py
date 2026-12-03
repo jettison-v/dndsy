@@ -60,14 +60,23 @@ def test_hidden_entries_are_as_if_they_did_not_exist(no_network, player, dm, db)
     assert dm_sees["The Veiled Duke"].endswith("hidden") and not dm_sees["Stern Wood"].endswith("hidden")
 
 
-def test_every_place_a_result_goes_opens(no_network, player, admin, db):
+def test_every_place_a_result_goes_opens(no_network, player, admin, db, monkeypatch):
+    """Every result opens its page; the Workshop's (For you, Feedback, Development, the Roadmap) open the same page in
+    Workshop Vibes (app/fft/host.py)."""
+    from app.fft import host
+
+    monkeypatch.setenv("WV_URL", "https://wv.test")
     cole, _ = _entries(db)
     owned_by(db, cole, "player@example.com")
     for client in (player, admin):
         for r in _rows(client):
             for url in filter(None, (r.get("go"), r.get("panel"))):
                 got = client.get(url, follow_redirects=False)
-                assert got.status_code == 200, (r["n"], url, got.status_code)
+                there = host.wv_page(url.split("?")[0])
+                if there:
+                    assert got.status_code == 303 and got.headers["location"].startswith(there), (r["n"], url, got.status_code)
+                else:
+                    assert got.status_code == 200, (r["n"], url, got.status_code)
 
 
 def test_signed_out_finds_nothing(db):

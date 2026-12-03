@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "_board.html" import board as work_board %}
 {% from "_tables.html" import table_box %}
 {% from "_char.html" import pips, pin_icon, bookmark_icon, bell, ri, spends, ntile, adv, purse %}
 {% from "_lists.html" import search_box, chip_group, view_switch, empty_state, no_match, filter_head, filters_above, grip, show_more, progress_line %}
@@ -13,7 +12,6 @@
 {% from "_cond_icons.html" import cond_icon %}
 {% from "_math.html" import math_num %}
 {% from "_admin_bits.html" import lane_tag, state_line, more_menu, popover, rd_section, kind_tag, needs_line, facts, crumbs %}
-{% from "_fft_bits.html" import timeline, report, decision_form with context %}
 {% from "_design_bits.html" import ds %}
 {% block title %}askdnd's design system · Backstage · askdnd{% endblock %}
 {# askdnd's half of the living component page (Workshop's design system, phase 6, Dec 1): every piece only askdnd's own

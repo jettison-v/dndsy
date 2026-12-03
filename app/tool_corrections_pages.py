@@ -14,10 +14,9 @@ from app import characters as chars
 from app import rules_terms as terms
 from app.admin import _guard
 from app.db import get_db
-from app.fft import host as fft_host
 from app.fft import rules as fft
 from app.fft import views as fft_views
-from app.fft.models import FftIssue, FftNote
+from app.fft.models import FftNote
 from app.models import Character, ToolCorrection
 from app.templating import templates
 
@@ -185,20 +184,12 @@ def _where(pairs: list[tuple[int, dict]], ref: str) -> tuple[int | None, dict | 
 
 
 def _sent(db: Session, waiting: list[ToolCorrection]) -> dict | None:
-    """The last time they were sent to Claude, while its issue is open and nothing has changed since: the page says so
-    in place of the button (TC2)."""
-    if fft_host.moved():  # (in Workshop Vibes: sent as a note, which an admin files there; step 7)
-        note = db.scalars(select(FftNote).where(FftNote.url == SENT_FROM, FftNote.context.has_key("wv_outbox")).order_by(FftNote.id.desc()).limit(1)).first()
-        if note is None or not waiting or any(o.updated_at > note.created_at for o in waiting):
-            return None
-        return {"at": note.created_at, "issue": None}
-    note = db.scalars(select(FftNote).where(FftNote.url == SENT_FROM, FftNote.issue_id.is_not(None)).order_by(FftNote.id.desc()).limit(1)).first()
-    if note is None or not waiting:
+    """The last time they were sent to Workshop Vibes, while nothing has changed since: the page says so in place of
+    the button (TC2)."""
+    note = db.scalars(select(FftNote).where(FftNote.url == SENT_FROM, FftNote.context.has_key("wv_outbox")).order_by(FftNote.id.desc()).limit(1)).first()
+    if note is None or not waiting or any(o.updated_at > note.created_at for o in waiting):
         return None
-    issue = db.get(FftIssue, note.issue_id)
-    if issue is None or issue.state == "closed" or any(o.updated_at > note.created_at for o in waiting):
-        return None
-    return {"at": note.created_at, "issue": issue.id}
+    return {"at": note.created_at}
 
 
 SENT_FROM = "/manage/tool-corrections"
@@ -207,7 +198,7 @@ SENT_FROM = "/manage/tool-corrections"
 @router.post("/send")
 def send_to_claude(request: Request, db: Session = Depends(get_db)):
     """Send these to Claude (Brett's pick TC2 on docs/mockups/backstage-round-3/, Nov 25): the corrections askdnd still
-    gets wrong, filed in Feedback as one issue under Corrections, to be built into askdnd with a test each."""
+    gets wrong, as one note to Workshop Vibes, where an admin files it, to be built into askdnd with a test each."""
     user, denied = _guard(request)
     if denied:
         return denied
@@ -217,7 +208,7 @@ def send_to_claude(request: Request, db: Session = Depends(get_db)):
     if not waiting:
         request.session["toast"] = "Nothing waits: askdnd gets them all right"
         return RedirectResponse(SENT_FROM, status_code=303)
-    if _sent(db, waiting):  # (a second press, or a second tab: already in Feedback, nothing changed since)
+    if _sent(db, waiting):  # (a second press, or a second tab: already sent, nothing changed since)
         request.session["toast"] = "Already sent to Claude"
         return RedirectResponse(SENT_FROM, status_code=303)
     names = _names(waiting, pairs)
@@ -227,13 +218,9 @@ def send_to_claude(request: Request, db: Session = Depends(get_db)):
     me = fft_views.person(db, user)
     note = fft.send_note(db, user_id=me["id"], first_name=me["first_name"], role=me["role"], kind="problem", text=text,
                          url=SENT_FROM, page="Tool corrections")
-    issue = db.get(FftIssue, note.issue_id) if note.issue_id else None
-    if issue is not None:
-        fft.retitle(db, f"user:{me['id']}", issue, f"Build in {len(waiting)} tool correction{'s' if len(waiting) != 1 else ''}")
-        fft.set_feature(db, f"user:{me['id']}", issue, "corrections")
     note.seen = note.told = fft_views.marker(db, note, me["id"])
     db.commit()
-    request.session["toast"] = "Sent to Workshop Vibes, where an admin files it" if fft_host.moved() else "Sent to Claude, in Feedback"
+    request.session["toast"] = "Sent to Workshop Vibes, where an admin files it"
     return RedirectResponse(SENT_FROM, status_code=303)
 
 

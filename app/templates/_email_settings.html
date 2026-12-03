@@ -1,5 +1,5 @@
 {# Your picture › Email (app/digest.py), for everyone (issue 136): the Inbox digest, one switch per campaign you could
-   get it for, and A fix to try. A switch posts and this list is drawn again (`only_rows`). #}
+   get it for. A switch posts and this list is drawn again (`only_rows`). #}
 {% from "_window.html" import window %}
 {% set w_rows %}<div class="email-settings">
   {% for c, role, on in rows %}
@@ -9,11 +9,6 @@
             hx-post="/email/inbox" hx-vals='{{ {"campaign": c.id, "on": "" if on else "1"} | tojson }}' hx-target="closest .email-settings" hx-swap="outerHTML"></button>
   </div>
   {% endfor %}
-  <div class="email-row" data-email="fixes">
-    <span><b>A fix to try</b> <small class="note">when something you said was broken is fixed: one email that day, counts and a link</small></span>
-    <button class="switch" type="button" role="switch" aria-checked="{{ 'true' if fixes else 'false' }}" aria-label="Email when a fix waits for you"
-            hx-post="/email/fixes" hx-vals='{{ {"on": "" if fixes else "1"} | tojson }}' hx-target="closest .email-settings" hx-swap="outerHTML"></button>
-  </div>
 </div>
 {% endset %}
 {% if only_rows %}{{ w_rows }}{% else %}

@@ -40,7 +40,7 @@ def test_money_dates_and_session_names_are_written_one_way():
 
 def test_every_admin_page_says_it_is_for_admins(admin, db):
     two_campaigns(db)
-    for path in ("/manage/askdnd", "/manage/feedback", "/manage/documents", "/manage/usage", "/manage/features", "/manage/dice"):
+    for path in ("/manage/askdnd", "/manage/documents", "/manage/usage", "/manage/features", "/manage/dice"):
         page = admin.get(path).text
         subtitle = page[page.index('<p class="subtitle">'):page.index("</p>", page.index('<p class="subtitle">'))]
         assert "Only admins can see this page." in subtitle, path

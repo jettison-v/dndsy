@@ -1,8 +1,8 @@
-"""askdnd's Workshop moves to Workshop Vibes behind one setting (Roadmap item 14, step 7; app/fft/host.py `home`,
-app/fft/wv.py). WORKSHOP unset is askdnd: nothing changes (the rest of the suite runs that way). `moving`: the Workshop's
-pages are read-only with a Moved band, Claude's writes answer 409, notes are held. `wv`: notes are saved here and
-forwarded, the pause is Workshop Vibes', the deploy and the Mac Mini's and GitHub's job reports go there. A stand-in
-Workshop Vibes answers (tests never reach the internet)."""
+"""askdnd's Workshop lives in Workshop Vibes (Roadmap item 14, step 7; item 64: the only home; app/fft/host.py,
+app/fft/wv.py): the old Workshop pages open the same page there; notes are saved here and forwarded, replies come back,
+the pause is Workshop Vibes', the deploy and the Mac Mini's and GitHub's job reports go there. Nothing is forwarded
+while WV_URL isn't set (the rest of the suite runs that way). A stand-in Workshop Vibes answers (tests never reach the
+internet)."""
 
 import json
 from datetime import timedelta
@@ -79,13 +79,6 @@ def signer(monkeypatch):
     return sign
 
 
-def at(monkeypatch, where: str | None):
-    if where is None:
-        monkeypatch.delenv("WORKSHOP", raising=False)
-    else:
-        monkeypatch.setenv("WORKSHOP", where)
-
-
 @pytest.fixture
 def api(db, monkeypatch):
     monkeypatch.setattr(config, "FEEDBACK_KEY", CLAUDE)
@@ -110,24 +103,24 @@ def _note(db, **kw) -> FftNote:
                                    "url": "/characters/1", "page": "Cole · Battle", "context": {"page": "Cole · Battle"}} | kw))
 
 
+def _old_note(db, **kw) -> FftNote:
+    """A note from before the move: copied into Workshop Vibes under its own number, never in the outbox."""
+    n = _note(db, **kw)
+    n.context = {k: v for k, v in n.context.items() if k != wv.OUTBOX}
+    db.flush()
+    return n
+
+
 # ------------------------------------------------------------------ the setting
 
 
-def test_the_setting_is_askdnd_unless_it_says_otherwise(monkeypatch):
-    for v, want in ((None, "askdnd"), ("", "askdnd"), ("wv", "wv"), (" Moving ", "moving"), ("elsewhere", "askdnd")):
-        at(monkeypatch, v)
-        assert host.home() == want
-    at(monkeypatch, None)
-    assert not host.moved()
-
-
-def test_only_host_reads_the_setting():
-    """The one setting is read in one place (host.py `home`); everything else asks it."""
+def test_nothing_reads_the_old_setting():
+    """WORKSHOP's other choices are gone (Roadmap item 64): Workshop Vibes is the only home, and nothing reads it."""
     from pathlib import Path
 
     root = Path(__file__).resolve().parent.parent
-    readers = [p.relative_to(root).as_posix() for p in (root / "app").rglob("*.py") if '"WORKSHOP"' in p.read_text()]
-    assert readers == ["app/fft/host.py"]
+    assert [p.name for p in (root / "app").rglob("*.py") if '"WORKSHOP"' in p.read_text()] == []
+    assert not hasattr(host, "home") and not hasattr(host, "moved")
 
 
 def test_each_workshop_page_has_its_page_in_workshop_vibes(monkeypatch):
@@ -145,27 +138,12 @@ def test_each_workshop_page_has_its_page_in_workshop_vibes(monkeypatch):
     assert host.wv_page("/manage/accounts") is None and host.wv_page("/manage/workspace") is None
 
 
-# ------------------------------------------------------------------ moving: read-only, held
+# ------------------------------------------------------------------ held while there is nowhere to send it
 
 
-def test_moving_makes_the_workshop_pages_read_only_with_the_band(admin, db, monkeypatch):
-    at(monkeypatch, None)
-    assert 'data-needs="moved"' not in admin.get("/manage/feedback").text
-    at(monkeypatch, "moving")
-    page = admin.get("/manage/feedback").text
-    assert 'data-needs="moved"' in page and 'data-state="workshop:moving"' in page
-    for path in ("/manage/for-you", "/manage/work", "/manage/roadmap", "/manage/product-areas"):
-        assert 'data-needs="moved"' in admin.get(path).text, path
-    assert 'data-needs="moved"' not in admin.get("/manage/accounts").text  # (only the Workshop's pages)
-    r = admin.post("/manage/roadmap", data={"do": "new", "title": "Moved?"})
-    assert r.status_code == 409 and "Workshop Vibes" in r.text
-    assert admin.post("/manage/for-you/mode", data={"mode": "frozen"}).status_code == 409
-
-
-def test_in_workshop_vibes_each_workshop_page_opens_there(admin, monkeypatch):
-    """Once the Workshop is in Workshop Vibes, askdnd's frozen copy isn't shown: each of its pages, Documents too, sends
-    the admin to the same page there (Brett, Dec 3: the old pages confused him)."""
-    at(monkeypatch, "wv")
+def test_in_workshop_vibes_each_workshop_page_opens_there(admin, db, monkeypatch):
+    """askdnd's old Workshop pages are gone: each address, Documents too, sends the admin to the same page in Workshop
+    Vibes (Brett, Dec 3: the old pages confused him), under a campaign's address too."""
     monkeypatch.setenv("WV_URL", WV)
     for path, there in (("/manage/for-you", "/for-you"), ("/manage/feedback", "/p/askdnd/feedback"),
                         ("/manage/product-areas", "/p/askdnd/feedback"), ("/manage/work", "/p/askdnd/development"),
@@ -180,75 +158,55 @@ def test_in_workshop_vibes_each_workshop_page_opens_there(admin, monkeypatch):
     r = admin.get("/manage/feedback", headers={"HX-Request": "true"}, follow_redirects=False)  # (a part fetched in place)
     assert r.status_code == 204 and r.headers["hx-redirect"] == WV + "/p/askdnd/feedback"
     assert admin.get("/manage/accounts", follow_redirects=False).status_code == 200  # (only the Workshop's pages)
-    for piece in ("/manage/for-you/count", "/manage/testing/card?at=/", "/manage/feedback/pictures/1", "/manage/for-you/usage"):
-        r = admin.get(piece, headers={"HX-Request": "true"}, follow_redirects=False)  # (what other pages fetch stays here)
-        assert r.status_code not in (204, 303) and "hx-redirect" not in r.headers and "location" not in r.headers, (piece, r.status_code)
+    from app.importer import import_bundle
+
+    import_bundle(db, {"campaign": {"slug": "main", "name": "The Lost Mine"}})
+    db.flush()
+    r = admin.get("/c/main/manage/work/12", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == WV + "/p/askdnd/development/plans/12"
+    for piece in ("/manage/for-you/count", "/manage/testing/card?at=/", "/manage/feedback/pictures/1", "/manage/for-you/usage", "/manage/item/zz"):
+        r = admin.get(piece, headers={"HX-Request": "true"}, follow_redirects=False)  # (what other pages fetched is gone, never forwarded)
+        assert r.status_code == 404 and "hx-redirect" not in r.headers and "location" not in r.headers, (piece, r.status_code)
+    assert admin.post("/manage/roadmap", data={"do": "new", "title": "x"}).status_code == 405  # (nothing to change here)
 
 
-def test_in_workshop_vibes_with_no_address_the_page_stays_with_its_band(admin, monkeypatch):
-    """With WV_URL missing there's nowhere to send anyone: the frozen page shows, saying where the Workshop is."""
-    at(monkeypatch, "wv")
+def test_with_no_address_an_old_workshop_page_is_not_found(admin, monkeypatch):
+    """With WV_URL missing there's nowhere to send anyone (your own computer, the tests): the old pages are Not found,
+    saying why, never a link to askdnd's own /p/…; Documents still opens the repo's copies."""
     monkeypatch.delenv("WV_URL", raising=False)
     r = admin.get("/manage/work", follow_redirects=False)
-    assert r.status_code == 200 and 'data-state="workshop:moved"' in r.text
-    assert 'data-do="open-in-wv"' not in r.text and "/p/askdnd/" not in r.text  # (no link to askdnd's own /p/…)
+    assert r.status_code == 404 and "WV_URL" in r.text and "/p/askdnd/" not in r.text
     assert host.wv_page("/manage/work") is None
-
-
-def test_a_round_left_open_when_the_workshop_moved_shows_no_check_card(monkeypatch):
-    """A test round open in someone's session when the Workshop moved would put the frozen check card on every page
-    (base.html asks `fft_round`): once moved, no page asks for it."""
-    from types import SimpleNamespace
-
-    from app.fft import testing_page
-
-    holding = SimpleNamespace(session={testing_page.ROUND: {"id": 1, "checks": [1], "i": 0}})
-    shown = testing_page.templates.env.globals["fft_round"]
-    at(monkeypatch, None)
-    assert shown(holding) is True and shown(SimpleNamespace(session={})) is False
-    at(monkeypatch, "wv")
-    assert shown(holding) is False
+    assert admin.get("/manage/documents", follow_redirects=False).status_code == 200
 
 
 def test_signed_out_a_workshop_page_goes_to_workshop_vibes_which_asks_for_sign_in(api, monkeypatch):
     """Signed out, a Workshop page sends the person on to Workshop Vibes, which asks them to sign in itself: askdnd
     says nothing but the page's address there."""
-    at(monkeypatch, "wv")
     monkeypatch.setenv("WV_URL", WV)
     r = api.get("/manage/roadmap", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == WV + "/p/askdnd/roadmap"
 
 
-def test_moving_answers_claudes_reads_and_refuses_its_writes(api, db, monkeypatch):
-    at(monkeypatch, "moving")
-    assert api.get("/api/fft/issues", headers=_as(CLAUDE)).status_code == 200
-    r = api.post("/api/fft/issues", headers=_as(CLAUDE), json={"title": "x", "feature": "feedback"})
-    assert r.status_code == 409 and r.json()["detail"].startswith("moved")
-    assert api.post("/api/fft/issues", headers=_as("x" * 40), json={"title": "x"}).status_code == 404  # (a stranger learns nothing)
-    assert api.post("/api/fft/jobs/nightly", headers=_as(MINI), json={"result": "ok", "words": "fine"}).status_code == 200  # (kept here)
-    got = api.post("/api/fft/github/pulls", headers=_as(api.github), json={"pulls": [{"number": 9, "title": "x"}]})
-    assert got.status_code == 200 and got.json()["dropped"] is True
-    assert db.execute(text("SELECT count(*) FROM fft_pulls")).scalar() == 0
-
-
-def test_a_note_sent_while_moving_is_held_and_never_filed_here(db, monkeypatch, stand_in):
-    at(monkeypatch, "moving")
+def test_a_note_sent_with_no_address_is_held_and_never_filed_here(db, monkeypatch, stand_in):
+    monkeypatch.delenv("WV_URL")
     mine = _note(db, role="admin", first_name="Brett")
     assert mine.state == "waiting" and mine.issue_id is None  # (an admin's own waits too: decision 6)
-    assert mine.context[wv.OUTBOX] is True and not stand_in.calls  # (held: nothing goes while moving)
+    assert mine.context[wv.OUTBOX] is True and not stand_in.calls  # (held: nowhere to send it)
     assert db.execute(text("SELECT count(*) FROM jobs WHERE kind = 'wv_note'")).scalar() == 0
-    assert wv.sweep(db) == 0
-    at(monkeypatch, "wv")
-    assert wv.sweep(db) == 1  # (once home is Workshop Vibes, the held note goes)
+    assert not wv.enabled() and wv.sweep(db) == 0
+    monkeypatch.setenv("WV_URL", WV)
+    assert wv.enabled() and wv.sweep(db) == 1  # (once there's an address, the held note goes)
+    monkeypatch.setattr(config, "STAGING", True)
+    assert not wv.enabled()  # (staging never sends there itself: its notes go through askdnd.ai's relay)
 
 
 # ------------------------------------------------------------------ wv: notes forwarded
 
 
-def test_in_workshop_vibes_claudes_api_has_moved_but_for_its_exceptions(api, db, monkeypatch, stand_in):
-    at(monkeypatch, "wv")
-    assert api.get("/api/fft/inbox", headers=_as(CLAUDE)).status_code == 409
-    assert api.post("/api/fft/chat", headers=_as(CLAUDE), json={"words": "hi"}).status_code == 409
+def test_claudes_api_is_in_workshop_vibes_but_for_its_exceptions(api, db, monkeypatch, stand_in):
+    assert api.get("/api/fft/inbox", headers=_as(CLAUDE)).status_code == 404
+    assert api.post("/api/fft/chat", headers=_as(CLAUDE), json={"words": "hi"}).status_code == 404
     home = api.get("/api/fft/home", headers=_as(CLAUDE)).json()
     assert home == {"home": "wv", "wv_url": WV, "product": "askdnd", "problems": [
         "WV_DEPLOYS_PUBLIC_KEY isn't set: no pause answer can be checked, so deploys never pause"]}
@@ -256,16 +214,7 @@ def test_in_workshop_vibes_claudes_api_has_moved_but_for_its_exceptions(api, db,
     assert api.post("/api/fft/jobs/nightly", headers=_as(CLAUDE), json={"result": "ok"}).status_code == 409  # (Claude's own: through wv)
 
 
-def test_unset_says_askdnd_and_nothing_else_changes(api, db, monkeypatch):
-    at(monkeypatch, None)
-    assert api.get("/api/fft/home", headers=_as(CLAUDE)).json() == {"home": "askdnd", "wv_url": "", "product": "", "problems": []}
-    assert api.get("/api/fft/inbox", headers=_as(CLAUDE)).status_code == 200
-    n = _note(db, role="admin", first_name="Brett")
-    assert n.state == "filed" and n.issue_id and wv.OUTBOX not in n.context
-
-
 def test_a_note_is_saved_here_and_forwarded_with_workshop_vibes_number(db, monkeypatch, stand_in):
-    at(monkeypatch, "wv")
     n = _note(db)
     db.commit()
     job = db.execute(text("SELECT payload FROM jobs WHERE kind = 'wv_note' AND dedup_key = :k"), {"k": f"wv:note:{n.id}"}).scalar()
@@ -282,7 +231,6 @@ def test_a_note_is_saved_here_and_forwarded_with_workshop_vibes_number(db, monke
 
 
 def test_workshop_vibes_down_keeps_the_note_and_the_sweep_sends_it_later(db, monkeypatch, stand_in):
-    at(monkeypatch, "wv")
     n = _note(db)
     db.commit()
     stand_in.down = True
@@ -298,7 +246,6 @@ def test_workshop_vibes_down_keeps_the_note_and_the_sweep_sends_it_later(db, mon
 
 
 def test_a_note_workshop_vibes_refuses_is_kept_with_why_reported_counted_and_requeued(db, monkeypatch, stand_in):
-    at(monkeypatch, "wv")
     reported = []
     monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
     stand_in.answers["/v1/products/askdnd/notes"] = (422, {"message": "environment: none by that name"})
@@ -316,7 +263,6 @@ def test_a_note_workshop_vibes_refuses_is_kept_with_why_reported_counted_and_req
 def test_a_refusal_that_may_pass_later_is_tried_again(db, monkeypatch, stand_in):
     """401, 403, 408, 409, 425 and 429 (a key not set up yet, busy, too soon) are no answer: the job tries again, the
     note stays in the outbox, nothing is marked refused."""
-    at(monkeypatch, "wv")
     n = _note(db)
     db.commit()
     for status in (401, 403, 409, 429):
@@ -332,7 +278,6 @@ def test_sending_from_a_page_saves_it_and_queues_it(admin, player, db, monkeypat
     from app import access
     from tests.roles import set_role
 
-    at(monkeypatch, "wv")
     body = {"text": "Rest wraps", "kind": "problem", "url": "/party", "html": "<main></main>", "context": {"page": "Party"}, "pictures": []}
     r = admin.post("/feedback", json=body)
     assert r.status_code == 200 and r.json()["said"] == "Sent: it goes straight to Claude."  # (the owner's own)
@@ -346,24 +291,7 @@ def test_sending_from_a_page_saves_it_and_queues_it(admin, player, db, monkeypat
     assert wv.outbox(db) == [n.id, r.json()["id"]]
 
 
-def test_staging_sends_straight_to_workshop_vibes_never_through_the_relay(admin, db, monkeypatch, stand_in):
-    """A standing rule (the audit, Nov 17; T6): staging's notes always wait for an admin. With its Workshop in Workshop
-    Vibes, staging sends there itself, with its own key, as environment staging; never through askdnd.ai's relay."""
-    from app.fft import sending
-
-    at(monkeypatch, "wv")
-    monkeypatch.setattr(config, "STAGING", True)
-    relayed = []
-    monkeypatch.setattr(sending, "SEND", lambda *a: relayed.append(a) or {"id": 1})
-    r = admin.post("/feedback", json={"text": "From staging", "kind": "problem", "url": "/party", "context": {}, "pictures": []})
-    n = db.get(FftNote, r.json()["id"])
-    assert not relayed and n.staging and n.state == "waiting"
-    wv._run(db, {"note": n.id})
-    assert stand_in.sent("/notes")[0]["environment"] == "staging"
-
-
 def test_the_relay_still_takes_a_note_and_forwards_it(api, db, monkeypatch, stand_in):
-    at(monkeypatch, "wv")
     monkeypatch.setenv("FFT_RELAY_KEY", "r" * 40)
     r = api.post("/api/fft/relay", headers=_as("r" * 40), json={"first_name": "Cole", "role": "player", "kind": "problem", "text": "Hi"})
     assert r.status_code == 200 and r.json()["waits"] is True
@@ -376,7 +304,6 @@ def test_no_email_ever_goes_to_workshop_vibes(db, monkeypatch, stand_in):
     from app.fft import views
     from app.models import User
 
-    at(monkeypatch, "wv")
     u = User(email="cole.player@example.com", name="Cole Player")
     db.add(u)
     db.flush()
@@ -399,7 +326,6 @@ def test_no_email_ever_goes_to_workshop_vibes(db, monkeypatch, stand_in):
 
 def test_the_pause_is_workshop_vibes_signed_answer_kept_and_not_paused_with_none(api, db, monkeypatch, stand_in, signer):
     """Brett's pick: the last signed answer while Workshop Vibes can't be reached; with none, not paused."""
-    at(monkeypatch, "wv")
     stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=False))
     assert api.get("/api/fft/freeze").json() == {"frozen": True}
     assert stand_in.calls[-1][3] == "wv_github"  # (askdnd asks with its GitHub key)
@@ -418,7 +344,6 @@ def test_a_bad_or_expired_answer_is_none_and_a_refusal_holds_nothing(db, monkeyp
 
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-    at(monkeypatch, "wv")
     reported = []
     monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
     for bad in (signer(frozen=True, other=Ed25519PrivateKey.generate()),  # (another key's signature)
@@ -441,7 +366,6 @@ def test_a_bad_or_expired_answer_is_none_and_a_refusal_holds_nothing(db, monkeyp
 
 
 def test_the_mac_minis_and_githubs_jobs_go_on_with_their_own_keys(api, db, monkeypatch, stand_in):
-    at(monkeypatch, "wv")
     r = api.post("/api/fft/jobs/nightly", headers=_as(MINI), json={"result": "failed", "words": "Seat 2 stuck"})
     assert r.status_code == 200
     method, url, body, key = stand_in.calls[-1]
@@ -457,11 +381,10 @@ def test_the_mac_minis_and_githubs_jobs_go_on_with_their_own_keys(api, db, monke
 def test_the_deploy_posts_its_commit_to_workshop_vibes_as_a_job(db, monkeypatch, stand_in):
     from app import main
 
-    at(monkeypatch, "wv")
     monkeypatch.setattr(config, "running_version", lambda: "abc123")
     monkeypatch.setattr(main, "SessionLocal", lambda: _Same(db))
-    main.release_now()
-    main.release_now()  # (once per commit)
+    main.release_to_wv()
+    main.release_to_wv()  # (once per commit)
     job = db.execute(text("SELECT payload FROM jobs WHERE kind = 'wv_deploy'")).scalars().all()
     assert job == [{"commit": "abc123"}]
     stand_in.down = True
@@ -492,7 +415,6 @@ def test_sentry_and_the_speed_review_send_notes_rather_than_issues(db, monkeypat
     from app import speed
     from app.fft import sentry_in
 
-    at(monkeypatch, "wv")
     monkeypatch.setattr(sentry_in, "FETCH", lambda: [{"id": "9", "title": "KeyError", "count": 3, "permalink": "https://s/9"}])
     made = sentry_in.run(db)
     n = db.get(FftNote, made[0])
@@ -500,11 +422,9 @@ def test_sentry_and_the_speed_review_send_notes_rather_than_issues(db, monkeypat
     monkeypatch.setattr(speed, "week", lambda db: [{"method": "GET", "route": "/party", "p90_ms": 1500, "avg_ms": 400, "count": 90}])
     got = speed.review(db)
     note = db.get(FftNote, got["notes"][0])
-    assert note.context["app"] == "speed" and "/party" in note.text and got["issues"] == []
+    assert note.context["app"] == "speed" and "/party" in note.text and "issues" not in got
     wv._run(db, {"note": note.id})
     assert stand_in.sent("/notes")[-1]["person"] == {"external_id": "app:speed", "first_name": "askdnd"}
-    at(monkeypatch, "moving")
-    assert not sentry_in.enabled()
 
 
 def test_the_dms_tool_corrections_go_as_a_note(admin, db, monkeypatch, stand_in):
@@ -512,7 +432,6 @@ def test_the_dms_tool_corrections_go_as_a_note(admin, db, monkeypatch, stand_in)
     Vibes, and the page says it went, until a correction changes."""
     from app.models import ToolCorrection
 
-    at(monkeypatch, "wv")
     db.add(ToolCorrection(ref="spell:Healing Word", field="cost", value="Action", reason="A bonus action on the sheet"))
     db.flush()
     monkeypatch.setattr("app.tool_corrections_pages._split", lambda db, overrides, sheets: {"open": overrides})
@@ -524,26 +443,21 @@ def test_the_dms_tool_corrections_go_as_a_note(admin, db, monkeypatch, stand_in)
 
 
 def test_badges_digest_and_documents_leave_the_workshop_to_workshop_vibes(admin, db, monkeypatch):
-    from app import documents
     from app.importer import import_bundle
 
     import_bundle(db, {"campaign": {"slug": "main", "name": "The Lost Mine"}})
 
     _note(db)
     db.commit()
-    at(monkeypatch, None)
-    assert "feedback" in admin.get("/c/main/manage/counts").json()
-    at(monkeypatch, "wv")
     assert "feedback" not in admin.get("/c/main/manage/counts").json() and "for-you" not in admin.get("/c/main/manage/counts").json()
     assert "In Workshop Vibes" in admin.get("/manage/askdnd").text
-    assert documents.sent_from(db) == {"docs": {}, "files": {}}
 
 
-def test_the_sweep_is_quiet_unless_home_is_workshop_vibes(db, monkeypatch, stand_in):
-    at(monkeypatch, "moving")
+def test_the_sweep_is_quiet_unless_wv_url_is_set(db, monkeypatch, stand_in):
+    monkeypatch.delenv("WV_URL")
     _note(db)
     assert not wv.enabled() and wv.sweep(db) == 0
-    at(monkeypatch, "wv")
+    monkeypatch.setenv("WV_URL", WV)
     assert wv.enabled()
     db.execute(text("UPDATE fft_notes SET created_at = created_at - interval '1 day'"))
     assert rules.now() - timedelta(days=2) < rules.now()  # (no clock: the sweep takes every held note, whenever sent)
@@ -571,7 +485,6 @@ def _picture(db, note_id=None, line_id=None, safe=True):
 def test_a_forwarded_note_carries_its_pictures(db, monkeypatch, stand_in):
     import base64
 
-    at(monkeypatch, "wv")
     n = _note(db)
     _picture(db, note_id=n.id)
     db.commit()
@@ -613,7 +526,6 @@ def test_a_reply_round_trip(db, monkeypatch, stand_in):
     from app.fft.models import FftLine
     from app.models import User
 
-    at(monkeypatch, "wv")
     u = User(email="cole@example.com", name="Cole Player")
     db.add(u)
     db.flush()
@@ -635,7 +547,7 @@ def test_a_reply_round_trip(db, monkeypatch, stand_in):
     assert wv._replies_run(db, {})["lines"] == 0  # (the same lines again: nothing twice)
     assert stand_in.calls[-1][1].endswith("?since=41")
     # the player answers on Notes you sent: it goes forward onto the note in Workshop Vibes
-    line = rules.add_line(db, f"user:{u.id}", "The gold ones", note=n, who="sender", user_id=u.id, approved=True)
+    line = rules.add_line(db, f"user:{u.id}", "The gold ones", note=n, user_id=u.id, approved=True)
     db.commit()
     assert wv.lines_out(db) == [line.id]
     wv._line_run(db, {"line": line.id})
@@ -672,10 +584,8 @@ def test_a_reply_round_trip(db, monkeypatch, stand_in):
 
 
 def test_replies_about_a_note_from_before_the_move_find_it_by_its_own_number(db, monkeypatch, stand_in):
-    at(monkeypatch, None)
-    old = _note(db)
+    old = _old_note(db)
     db.commit()
-    at(monkeypatch, "wv")
     stand_in.answers["/v1/products/askdnd/notes"] = (200, {"cursor": 3, "notes": [{"number": old.id, "askdnd_note": None, "state": "declined",
         "lines": [{"on": "note", "number": old.id, "place": 1, "who": "admin", "text": "We won't change that."}]},
         {"number": 99999, "askdnd_note": None, "state": "filed", "lines": []}]})
@@ -685,10 +595,8 @@ def test_replies_about_a_note_from_before_the_move_find_it_by_its_own_number(db,
 
 
 def test_a_reply_that_doesnt_fit_is_skipped_and_reported_and_the_rest_go_on(db, monkeypatch, stand_in):
-    at(monkeypatch, None)
-    a, b, c = _note(db, user_id=None), _note(db, user_id=None), _note(db, user_id=None)
+    a, b, c = _old_note(db, user_id=None), _old_note(db, user_id=None), _old_note(db, user_id=None)
     db.commit()
-    at(monkeypatch, "wv")
     reported = []
     monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
     stand_in.answers["/v1/products/askdnd/notes"] = (200, {"cursor": 9, "notes": [
@@ -703,21 +611,18 @@ def test_a_reply_that_doesnt_fit_is_skipped_and_reported_and_the_rest_go_on(db, 
 
 
 def test_a_line_waits_until_its_note_is_in_workshop_vibes(db, monkeypatch, stand_in):
-    at(monkeypatch, "wv")
     stand_in.down = True
     n = _note(db, user_id=None)
-    line = rules.add_line(db, "askdnd", "More words", note=n, who="sender")
+    line = rules.add_line(db, "askdnd", "More words", note=n)
     db.commit()
     assert wv._line_run(db, {"line": line.id}) == {"waits": "its note isn't in Workshop Vibes yet"}
     assert wv.lines_out(db) == [line.id]
 
 
 def test_a_refused_line_is_never_marked_sent_and_keeps_why(db, monkeypatch, stand_in):
-    at(monkeypatch, None)
-    n = _note(db, user_id=None)
+    n = _old_note(db, user_id=None)
     db.commit()
-    at(monkeypatch, "wv")
-    line = rules.add_line(db, "askdnd", "More words", note=n, who="sender")
+    line = rules.add_line(db, "askdnd", "More words", note=n)
     db.commit()
     stand_in.answers[f"/v1/products/askdnd/notes/{n.id}/lines"] = (422, {"message": "text: needed"})
     assert "422" in wv._line_run(db, {"line": line.id})["refused"]
@@ -725,7 +630,6 @@ def test_a_refused_line_is_never_marked_sent_and_keeps_why(db, monkeypatch, stan
 
 
 def test_a_staging_sender_is_a_person_of_their_own(db, monkeypatch):
-    at(monkeypatch, "wv")
     monkeypatch.setattr(config, "STAGING", True)
     n = _note(db, user_id=None, first_name="Cole")
     m = _note(db, user_id=None, first_name="Cole")
@@ -739,63 +643,29 @@ def test_a_staging_sender_is_a_person_of_their_own(db, monkeypatch):
 
 
 def test_url_and_page_carry_no_email(db, monkeypatch, stand_in):
-    at(monkeypatch, "wv")
     n = _note(db, url="/x?who=cole@example.com", page="Cole cole@example.com")
     assert "@" not in wv.payload(db, n)["url"] and "@" not in wv.payload(db, n)["page"]
 
 
-def test_replies_are_asked_only_in_workshop_vibes(db, monkeypatch, stand_in):
-    at(monkeypatch, "moving")
-    assert wv._replies_run(db, {}) == {"skipped": True}
+def test_replies_are_asked_only_while_wv_url_is_set(db, monkeypatch, stand_in):
+    monkeypatch.delenv("WV_URL")
     wv.tick(db, 1)
     assert db.execute(text("SELECT count(*) FROM jobs WHERE kind = 'wv_replies'")).scalar() == 0
-    at(monkeypatch, "wv")
+    monkeypatch.setenv("WV_URL", WV)
     wv.tick(db, 1)
     assert db.execute(text("SELECT count(*) FROM jobs WHERE kind = 'wv_replies'")).scalar() == 1
-
-
-@pytest.mark.parametrize("where", ["moving", "wv"])
-def test_every_press_on_the_workshop_pages_answers_409_once_moved(admin, db, monkeypatch, where):
-    """Every route that changes something on the Workshop's five page routers (feedback, For you and its checks,
-    Development, the Roadmap, the item window) answers 409 while the Workshop has moved, and the database is as it was."""
-    from app.fft import feedback_page, item_page, roadmap_page, testing_page, work_page
-
-    at(monkeypatch, where)
-    paths = sorted({(m, r.path) for mod in (feedback_page, testing_page, work_page, roadmap_page, item_page)
-                    for r in mod.router.routes for m in getattr(r, "methods", ()) if m not in ("GET", "HEAD")})
-    assert len(paths) > 30
-    before = db.execute(text("SELECT count(*) FROM fft_events")).scalar()
-    for method, path in paths:
-        url = path.replace("{key}", "i1")
-        for part in ("note_id", "issue_id", "idea_id", "line_id", "area_id", "item_id", "check_id", "try_id", "question_id", "comment_id", "run_id"):
-            url = url.replace("{" + part + ":int}", "1").replace("{" + part + "}", "1")
-        r = admin.request(method, url, data={"do": "x"})
-        assert r.status_code == 409, (method, path, r.status_code)
-    assert db.execute(text("SELECT count(*) FROM fft_events")).scalar() == before
-
-
-def test_while_moving_brett_s_words_in_chat_are_still_saved(api, db, monkeypatch):
-    at(monkeypatch, "moving")
-    r = api.post("/api/fft/chat", headers=_as(CLAUDE), json={"words": "Keep going", "session": "s1"})
-    assert r.status_code == 200 and r.json()["id"]
-    assert api.post(f"/api/fft/chat/{r.json()['id']}", headers=_as(CLAUDE), json={"as": "chat"}).status_code == 409
-    assert api.get("/api/fft/inbox", headers=_as(CLAUDE)).status_code == 200  # (read marks keep working)
-    at(monkeypatch, "wv")
-    assert api.post("/api/fft/chat", headers=_as(CLAUDE), json={"words": "x"}).status_code == 409
 
 
 def test_the_owner_s_own_note_says_it_goes_straight_in(db, monkeypatch):
     from app.fft import views
 
-    at(monkeypatch, "wv")
-    assert views.send_line(db, True, sent=True, owner=True) == "Sent: it goes straight to Claude."
-    assert views.send_line(db, True, sent=True) == "Sent: an admin reads it first, then Claude."
+    assert views.send_line(sent=True, owner=True) == "Sent: it goes straight to Claude."
+    assert views.send_line(sent=True) == "Sent: an admin reads it first, then Claude."
 
 
 def test_nothing_but_askdnd_s_own_addresses_there_is_ever_asked(db, monkeypatch, stand_in, signer):
     """The pause is asked by anyone, signed out: what they send never reaches Workshop Vibes but as a time, and every
     address askdnd asks there is one of its own, at WV_URL's host alone."""
-    at(monkeypatch, "wv")
     import time
 
     stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=False))
@@ -817,7 +687,6 @@ def test_nothing_but_askdnd_s_own_addresses_there_is_ever_asked(db, monkeypatch,
 def test_a_missing_key_is_said_where_the_runbook_looks(api, db, monkeypatch, stand_in):
     """Without WV_DEPLOYS_PUBLIC_KEY no pause answer can be checked, so deploys never pause (Brett's pick stands): `GET
     home` says so, Backstage's Overview says so, and Sentry hears it once an hour."""
-    at(monkeypatch, "wv")
     monkeypatch.delenv("WV_DEPLOYS_PUBLIC_KEY", raising=False)
     reported = []
     monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
@@ -827,45 +696,27 @@ def test_a_missing_key_is_said_where_the_runbook_looks(api, db, monkeypatch, sta
     wv._last.update(at=0.0, got=None)
     wv.freeze(db)
     assert len(reported) == 1  # (once an hour)
-    at(monkeypatch, None)
+    monkeypatch.setenv("WV_DEPLOYS_PUBLIC_KEY", "k")
     assert api.get("/api/fft/home", headers=_as(CLAUDE)).json()["problems"] == []
+    monkeypatch.delenv("WV_URL")
+    monkeypatch.setattr(config, "STAGING", True)
+    assert wv.problems() == []  # (staging never talks to Workshop Vibes: nothing missing there)
 
 
 def test_overview_says_what_is_missing(admin, db, monkeypatch):
-    at(monkeypatch, "wv")
     monkeypatch.delenv("WV_DEPLOYS_PUBLIC_KEY", raising=False)
     assert "WV_DEPLOYS_PUBLIC_KEY" in admin.get("/manage/askdnd").text
-
-
-def test_a_deploy_while_moving_waits_for_workshop_vibes(db, monkeypatch, stand_in):
-    from app import main
-
-    at(monkeypatch, "moving")
-    monkeypatch.setattr(config, "running_version", lambda: "def456")
-    monkeypatch.setattr(main, "SessionLocal", lambda: _Same(db))
-    released = []
-    monkeypatch.setattr("app.fft.rules.release_live", lambda *a, **k: released.append(a) or {"live": []})
-    main.release_now()
-    assert not released and not stand_in.calls  # (never released here: it would come after the copy's backup)
-    assert db.execute(text("SELECT count(*) FROM jobs WHERE kind = 'wv_deploy'")).scalar() == 0
-    at(monkeypatch, "wv")
-    wv.tick(db, 1)
-    assert db.execute(text("SELECT payload FROM jobs WHERE kind = 'wv_deploy'")).scalars().all() == [{"commit": "def456"}]
-    wv.tick(db, 2)
-    assert db.execute(text("SELECT count(*) FROM jobs WHERE kind = 'wv_deploy'")).scalar() == 1  # (once)
 
 
 @pytest.mark.parametrize("status", [409, 403])
 def test_a_line_workshop_vibes_refuses_for_good_is_never_sent_again(db, monkeypatch, stand_in, status):
     """On a sender's line, 409 (the note was declined, or no fix of theirs to confirm) and 403 (not its sender) are
     Workshop Vibes' answer, not a busy moment: kept on the line with why and counted, never swept again. 429 still waits."""
-    at(monkeypatch, None)
-    n = _note(db, user_id=None)
+    n = _old_note(db, user_id=None)
     db.commit()
-    at(monkeypatch, "wv")
     reported = []
     monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
-    line = rules.add_line(db, "askdnd", "It works now.", note=n, who="sender")
+    line = rules.add_line(db, "askdnd", "It works now.", note=n)
     db.commit()
     stand_in.answers[f"/v1/products/askdnd/notes/{n.id}/lines"] = (429, {"message": "slow down"})
     with pytest.raises(jobs.Expected):

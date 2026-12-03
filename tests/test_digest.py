@@ -95,11 +95,8 @@ def test_your_account_email_switches_it(db, campaign, dm, player):
     db.expire_all()
     assert db.scalar(select(User).where(User.email == "dm@example.com")).emails["inbox"][str(c.id)] is False
     assert player.post("/email/inbox", data={"campaign": c.id, "on": "1"}).status_code == 403
-    mine = player.get("/email").text  # (Email for everyone, issue 136: no digest of theirs, but A fix to try's switch)
-    assert c.name not in mine and 'data-email="fixes"' in mine and 'aria-checked="true"' in mine
-    assert player.post("/email/fixes", data={"on": ""}).status_code == 200  # (set before they've sent a note)
-    db.expire_all()
-    assert db.scalar(select(User).where(User.email == "player@example.com")).emails["fixes"] is False
+    mine = player.get("/email").text  # (Email for everyone, issue 136: no digest of theirs)
+    assert mine and c.name not in mine and 'data-email="fixes"' not in mine
 
 
 def test_no_email_without_a_key_or_on_staging(monkeypatch):
@@ -110,48 +107,14 @@ def test_no_email_without_a_key_or_on_staging(monkeypatch):
     assert not digest.enabled()
 
 
-def test_a_fix_to_try_emails_its_sender_once_a_day_counts_only(db, sent, campaign, player):
-    """Brett's 6C and his note (Nov 16: players get the digest email for it, on by default at his table): a fix to a note
-    someone sent, live and waiting for their Does it work now?, sends them one email that day (counts and a link, never
-    what the note said); the one-click stop turns it off; Email digest has its switch."""
+def test_an_old_fix_emails_stop_link_still_answers(db, campaign, player):
+    """askdnd sends no fix-to-try email since the Workshop went to Workshop Vibes; a link from an old one still answers,
+    changing nothing."""
     from fastapi.testclient import TestClient
 
-    from app.fft import rules
     from app.main import app
 
     pat = db.scalar(select(User).where(User.email == "player@example.com"))
-    note = rules.send_note(db, user_id=pat.id, first_name="Pat", role="player", kind="problem", text="A secret about the rolls panel.", url="/party")
-    issue = rules.file_issue(db, "user:1", note)
-    rules.start_fixing(db, "claude", issue)
-    rules.fix_live(db, "askdnd", issue, "abc")
-    issue.confirm_since = _at(12)  # (live, and waiting for them, since noon)
-    db.commit()
-    first = digest.run_day(db, _at(18))
-    assert ("player@example.com", "fixes") in first
-    mail = next(m for to, m in sent if to == "player@example.com")
-    assert mail["subject"] == "askdnd: 1 fix to try" and "/your-notes?tab=askdnd" in mail["text"] and "A secret" not in mail["html"] + mail["text"]
-    assert ("player@example.com", "fixes") not in digest.run_day(db, _at(21))  # (once a day)
-    assert ("player@example.com", "fixes") not in digest.run_day(db, _at(18, day=10))  # (nothing new since)
-
-    assert 'data-email="fixes"' in player.get("/email").text  # (a switch, for someone who sends notes)
-    page = TestClient(app).get(mail["stop"][len(config.PROD_URL):])
+    page = TestClient(app).get("/email/stop?t=" + digest._stopper().dumps([pat.id, 0]))
     assert page.status_code == 200 and "No more fix emails" in page.text
-    db.expire_all()
-    assert db.scalar(select(User).where(User.email == "player@example.com")).emails["fixes"] is False
-    assert player.post("/email/fixes", data={"on": "1"}).status_code == 200
-    db.expire_all()
-    assert digest.wants_fixes(db.scalar(select(User).where(User.email == "player@example.com")))
-
-
-def test_the_digest_reports_its_day_on_scheduled(db, sent, dm, campaign):
-    """The jobs audit (Brett's pick 5, Nov 21): the Inbox digest's daily look reports on Development › Scheduled, once a
-    day, with how many went out."""
-    from app.fft import work_page
-
-    c, dm = campaign
-    _suggest(db, c, at=_at(15) - timedelta(hours=2))
-    digest.run_day(db, _at(18))
-    row = next(j for j in work_page.jobs(db) if j["key"] == "digest")
-    assert row["result"] == "ok" and row["words"] == "1 sent"
-    digest.run_day(db, _at(21))  # (already looked at today: no second report)
-    assert len(work_page.job_runs(db, row)) == 1
+    assert TestClient(app).get("/email/stop?t=" + digest._stopper().dumps([10**9, 0])).status_code == 400

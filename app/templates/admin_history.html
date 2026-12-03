@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_lists.html" import search_box %}
-{% from "_fft_bits.html" import timeline with context %}
+{% from "_timeline.html" import timeline with context %}
 {% block title %}{{ "History" if in_campaign else "askdnd history" }} · Backstage · askdnd{% endblock %}
 {% block content %}
 {# Backstage › History, the campaign's and askdnd's (app/history_pages.py). Brett's picks on docs/mockups/backstage-round-3/

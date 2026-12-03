@@ -1,0 +1,34 @@
+{# The one timeline, imported `with context` (it reads the state table's `state_word`). #}
+{% from "_lists.html" import empty_state, search_box, no_match, show_more %}
+
+{# The one timeline (Brett's pick B on docs/mockups/timeline/, Dec 1; Design system › Timeline): a line with a mark for who
+   acted (a person amber, Claude and askdnd violet), the time at the right, grouped by day, what the same one did in the same
+   minute folded into one line. Search past 8 lines and filters when it holds more than one kind ("where helpful"), on the
+   list machinery. Everything that keeps a history draws it here (Brett's pick 14A, Dec 1): askdnd's History and a
+   campaign's, a sync piece's steps. `rows`: dicts with at, mine, who, words, kind, day, event (web.timeline_row), and
+   maybe more, struck, said, href, inside, `state` (a key of the state table, its
+   pill before the words), `sub` (a quieter line after them), `later` (kept back behind `later`'s Show older), `attrs`, and
+   `opens`: the line opens to what the call block draws for it (`{% call(r) timeline(…) %}`: History's before and after,
+   with Restore). `tools`: the page's own controls in its tools row (History's chips and search: `search=False`). #}
+{% macro timeline(rows, kinds=(("said", "Said"), ("build", "Build"), ("change", "Changes")), key="timeline", tools="", search=none, later=none, empty="Nothing has happened yet.", attrs="") -%}
+{%- set present = [] %}{% for k, label in kinds if rows | selectattr("kind", "equalto", k) | list %}{% set _ = present.append((k, label)) %}{% endfor %}
+{%- set searching = (rows | length > 8) if search is none else search %}
+<section class="otl" data-timeline data-list="{{ key }}" data-default-sort="default"{{ attrs | safe }}>
+  {% if tools or searching or present | length > 1 %}<div class="row tight otl-tools">{{ tools }}{% if searching %}{{ search_box("Search", label="Search the timeline", paused=False, small=True) }}{% endif %}
+    {% if present | length > 1 %}<span class="rm-hfilters" role="group" aria-label="Show only">{% for k, label in present %}<button type="button" class="ls-chip" data-ls-group="kind" data-ls-value="{{ k }}" aria-pressed="false">{{ label }}</button>{% endfor %}</span>{% endif %}</div>{% endif %}
+  <div data-ls-rows>{% for r in rows %}{# (its days are the list's own group headings, drawn only over lines that show) #}
+    <div class="otl-ev" data-ls-row{% if r.later %} data-ls-later{% endif %} data-group-label="{{ r.day }}" data-sort-default="{{ loop.index }}" data-event="{{ r.event }}" data-f='{{ {"kind": r.kind} | tojson }}' data-name="{{ ([r.who, r.words, r.sub or "", r.struck or "", r.said or ""] + (r.folded or [])) | join(" ") | lower }}"{{ (r.attrs or "") | safe }}>
+      <span class="otl-mark {{ 'you' if r.mine else 'claude' }}" title="{{ r.who }}" aria-label="{{ r.who }}">{{ (r.who or "?")[:1] }}</span>
+      {% set line_words %}{% if r.state %}{{ state_word(r.state) }} {% endif %}{% if r.struck %}<s>{{ r.words }}</s> · {{ r.struck }}{% else %}{{ r.words }}{% endif %}{% if r.sub %} <span class="note">· {{ r.sub }}</span>{% endif %}{% if r.said %} <span class="otl-quote">“{{ r.said | truncate(120) }}”</span>{% endif %}{% if r.more %} <span class="note">and {{ r.more }} more</span>{% endif %}{% endset %}
+      <span class="otl-words">{% if r.said or r.href or r.inside or (r.opens and caller) %}<details class="fold otl-open"><summary>{{ line_words }}</summary>{# (a line opens to what it's about: Brett, Dec 1, "drill down to the details") #}
+        <div class="otl-detail">{% if r.said %}<p class="otl-said">{{ r.said }}</p>{% endif %}
+          {% if r.inside %}<ul class="plain otl-inside">{% for x in r.inside %}<li>{{ x.words }}{% if x.href %} · <a href="{{ x.href }}"{% if x.href.startswith('https://') %} target="_blank" rel="noopener noreferrer"{% endif %}>Open</a>{% endif %}</li>{% endfor %}</ul>{% endif %}
+          {% if r.opens and caller %}{{ caller(r) }}{% endif %}
+          {% if r.href %}<a href="{{ r.href }}" data-open-thing{% if r.href.startswith('https://') %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ "Open on GitHub ↗" if r.href.startswith('https://') else "Open" }}</a>{% endif %}</div></details>
+      {%- else %}{{ line_words }}{% endif %}</span>
+      <time class="otl-when" datetime="{{ r.at.isoformat() }}">{{ r.at | clock }}</time></div>
+  {% else %}{{ empty_state(empty) }}{% endfor %}</div>
+  {% if searching or tools %}{{ no_match() }}{% endif %}
+  {% if later %}{{ show_more(later[0], later[1]) }}{% endif %}
+</section>
+{%- endmacro %}
