@@ -296,7 +296,14 @@ def file_url(page: str) -> str:
     return f"/manage/documents/f/{_signer().dumps(folder)}/{page}"
 
 
-@router.get("/manage/documents")
+def _workshop(request: Request) -> None:
+    """Documents is the Workshop's: once it's in Workshop Vibes, its pages open there (app/fft/host.py `writable`)."""
+    from app.fft import host
+
+    host.writable(request)
+
+
+@router.get("/manage/documents", dependencies=[Depends(_workshop)])
 def library_page(request: Request):
     """Every document, in its group, newest first within it, on the shared list pieces: Waiting on you · Current · All
     (starting on what waits on you, else Current), the search box (title, state, status and what it is), a row opening
@@ -311,7 +318,7 @@ def library_page(request: Request):
         "notes": {name: about for _, name, about in KINDS}})
 
 
-@router.get("/manage/documents/{did}")
+@router.get("/manage/documents/{did}", dependencies=[Depends(_workshop)])
 def document_page(request: Request, did: str, page: str = "", part: int = 0, decision: int = 0, v: int = 0, db=Depends(get_db)):
     """One document: a plan in the page, anything else in the sealed frame, a design's boards as tabs. `part=1`: the
     page alone in a window nearly as big as the screen (For you's Open mockup, Brett, Nov 17: "a large modal")."""

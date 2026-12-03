@@ -57,10 +57,19 @@ MOVED_WORDS = "Workshop moved to Workshop Vibes: make this change there."
 
 
 def writable(request: Request) -> None:
-    """The Workshop pages' one router dependency: while the Workshop has moved, every press answers 409 (its pages stay
-    readable, with the Moved band and a link to the same page in Workshop Vibes)."""
-    if request.method not in ("GET", "HEAD", "OPTIONS") and moved():
-        raise HTTPException(409, MOVED_WORDS)
+    """The Workshop pages' one router dependency. While the Workshop has moved, every press answers 409; once it's in
+    Workshop Vibes (and WV_URL is set) opening one of its pages goes to the same page there, since the copy kept here
+    is frozen and only the way back (Brett, Dec 3: the old pages confused him). While it moves, the pages stay
+    readable here with the Moved band."""
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        if moved():
+            raise HTTPException(409, MOVED_WORDS)
+        return
+    there = wv_page(request.url.path) if home() == "wv" and wv_url() else None
+    if there:
+        if request.headers.get("HX-Request"):  # (a part of a page fetched in place: HTMX opens the whole page there)
+            raise HTTPException(204, headers={"HX-Redirect": there})
+        raise HTTPException(303, headers={"Location": there})
 
 
 def wv_url() -> str:
@@ -77,7 +86,9 @@ _WV_PAGES = ((re.compile(r"^/manage/(?:for-you|testing)(?:/|$)"), "/for-you"),
              (re.compile(r"^/manage/work(?:/|$)"), "/p/{p}/development"),
              (re.compile(r"^/manage/roadmap/(\d+)(?:/|$)"), "/p/{p}/roadmap/{0}"),
              (re.compile(r"^/manage/roadmap(?:/|$)"), "/p/{p}/roadmap"),
-             (re.compile(r"^/manage/item/([a-z]\d+)$"), "/p/{p}/item/{0}"))
+             (re.compile(r"^/manage/item/([a-z]\d+)$"), "/p/{p}/item/{0}"),
+             (re.compile(r"^/manage/documents/([a-z0-9-]+)$"), "/p/{p}/documents/{0}"),  # (the same key: app/documents.py `doc_id`)
+             (re.compile(r"^/manage/documents/?$"), "/p/{p}/documents"))
 
 
 def wv_page(path: str) -> str | None:
