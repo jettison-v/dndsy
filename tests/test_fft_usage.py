@@ -197,3 +197,13 @@ def test_no_game_night_keeps_nothing_back_and_the_usual_night_follows_the_table(
     rules.set_usage_limits(db, "user:1", 95, 15, None, 0, "pause")
     assert not rules.usage_limits(db)["game_day_said"]
 
+
+
+def test_extra_usage_turned_off_counts_as_nothing(api, db):
+    """Brett, Dec 2: "Count only when on". Spent earlier in the month, then turned off: nothing more can be spent, so it
+    never stops work; turned on, the same spend over his limit does."""
+    off = api.post("/api/fft/usage", headers={"X-Fft-Key": CLAUDE}, json={"five_hour": 3, "week": 13, "extra_spent": 7.14, "extra_on": False}).json()
+    assert off["verdict"] == "go"
+    assert rules.last_usage(db).extra_spent == 0.0
+    on = api.post("/api/fft/usage", headers={"X-Fft-Key": CLAUDE}, json={"five_hour": 3, "week": 13, "extra_spent": 7.14}).json()
+    assert on["verdict"] == "stop" and "$7.14" in on["why"]
