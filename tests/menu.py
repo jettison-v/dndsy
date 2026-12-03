@@ -111,3 +111,30 @@ def tone(html: str) -> str:
 
 def topbar(html: str) -> str:
     return html.split('class="topbar"')[1].split("</header>")[0]
+
+
+def row_filters(html: str, row: str) -> dict:
+    """A list row's filter values (its data-f, what the list engine's chips match), by the row's data-row key."""
+    import html as _html
+    import json
+    import re
+
+    m = re.search(r'data-row="' + re.escape(row) + r'"[^>]*?data-f=\'([^\']*)\'', html)
+    return json.loads(_html.unescape(m.group(1))) if m else {}
+
+
+def chips(html: str, group: str) -> list[str]:
+    """The values of a list's chips in one filter group (data-ls-group), in order."""
+    import re
+
+    return re.findall(r'data-ls-group="' + re.escape(group) + r'" data-ls-value="([^"]*)"', html)
+
+
+def forced(html: str) -> dict:
+    """The filter a list starts with (data-ls-force: a link's ?chip=, ?pa=, ?feature=)."""
+    import html as _html
+    import json
+    import re
+
+    m = re.search(r"data-ls-force='([^']*)'", html)
+    return json.loads(_html.unescape(m.group(1))) if m else {}

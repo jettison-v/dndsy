@@ -233,7 +233,8 @@ def test_the_quiet_hours_look_at_claude_ai_once_an_hour():
 
 def test_your_picks_show_beside_the_scope_you_ok(api, admin, db):
     """Brett, Nov 24: "I cannot even see my answers during the final approval": a Roadmap item that points to a mockup
-    shows your latest picks on it, in its window from For you and on its page's scope, saying where you saved them."""
+    shows your latest picks on it, in its window from For you (where you OK the scope), saying where you saved them, and in
+    a line on its page's Mockups tab (The Roadmap Module, Dec 1)."""
     it = rules.new_item(db, "claude", "Our Work", section="now")
     db.flush()
     rules.set_item(db, "claude", it, why_from=f"From your picks on {DOC}")
@@ -243,8 +244,9 @@ def test_your_picks_show_beside_the_scope_you_ok(api, admin, db):
     _in(api, picks=PICKS | {"notes": "Looks right."})
     window = admin.get(f"/manage/item/r{it.id}").text
     assert f'data-page-answer="{q.id}"' in window and "1 A" in window and "on claude.ai" in window and "Looks right." in window
-    page = admin.get(f"/manage/roadmap/{it.id}?tab=scope").text
-    assert f'data-page-answer="{q.id}"' in page
+    page = admin.get(f"/manage/roadmap/{it.id}?tab=mockups").text
+    row = page[page.index(f'data-page-answer="{q.id}"'):]
+    assert "Your picks: 1 A" in row[:row.index("</div>")]
 
 
 def test_a_question_with_a_mockup_says_its_picks_are_the_answer(admin, db):

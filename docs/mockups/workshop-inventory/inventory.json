@@ -1,0 +1,1441 @@
+[
+ {
+  "category": "Page head",
+  "piece": "Title row (page name, its one action, what the page is for)",
+  "shared_by": "both",
+  "the_one_way": ".title-row > h1 · .title-action · .subtitle (design system: Page head)",
+  "uses": "All 30 Backstage pages (title-row 30/30, subtitle 29/30); .title-action on 11 pages",
+  "variants": [
+   {
+    "what": "Breadcrumb as its own line above the title: div.crumbs (13px muted)",
+    "count": 3,
+    "example": "admin_review.html:6"
+   },
+   {
+    "what": "Breadcrumb inside the h1: a.crumb 'Development ›' (600 weight)",
+    "count": 1,
+    "example": "fft_plan.html:13"
+   },
+   {
+    "what": "No breadcrumb by decision (Roadmap item: 'the menu at the left says where you are', Dec 1)",
+    "count": 1,
+    "example": "fft_roadmap_item.html:24"
+   },
+   {
+    "what": "ID set apart in the title (span.rm-idtag, 0.6em faint) plus an 'i' details popover and a state word inside the h1",
+    "count": 1,
+    "example": "fft_roadmap_item.html:24"
+   },
+   {
+    "what": "Subtitle used as a meta line (.subtitle.note: kind · item · plan N of M) instead of what the page is for",
+    "count": 1,
+    "example": "fft_plan.html:15"
+   },
+   {
+    "what": ".title-action on a span.row holding two actions (Table, Sessions) / on an <a> / on a <summary> (Your review)",
+    "count": 4,
+    "example": "manage_table.html:8"
+   }
+  ],
+  "verdict": "Fold 2 breadcrumb styles into one (or none); settle where an item page's ID, state and details go",
+  "question": "Do sub-pages (a plan, a session's review, a snapshot) show a breadcrumb?",
+  "options": [
+   "No breadcrumb anywhere: the side menu says where you are (the Roadmap item's Dec 1 rule)",
+   "One breadcrumb line above the title (.crumbs) on every sub-page",
+   "Breadcrumb inside the title (.crumb), as Development's plan page"
+  ]
+ },
+ {
+  "category": "Navigation",
+  "piece": "Side menu (Global nav / section list)",
+  "shared_by": "backstage",
+  "the_one_way": "_manage_head.html (.manage-band, .manage-side with .manage-sec headings, .manage-jump below 1240px, .mcount counts)",
+  "uses": "Included by all 30 Backstage pages",
+  "variants": [],
+  "verdict": "One way already",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Navigation",
+  "piece": "Tabs / tab bar",
+  "shared_by": "both",
+  "the_one_way": ".tabbar (one look: inset red underline on the chosen tab, count_pill blue on it)",
+  "uses": "10 tab bars in 10 files",
+  "variants": [
+   {
+    "what": "Tabs as links that reload the page: nav.tabbar > a[aria-current] ?tab=",
+    "count": 6,
+    "example": "fft_work.html:83"
+   },
+   {
+    "what": "Tabs that switch in place: div.tabbar[role=tablist] > button[role=tab][aria-selected]",
+    "count": 4,
+    "example": "manage_settings.html:12"
+   },
+   {
+    "what": "Numbered wizard steps on the tab bar (.tabbar.review-steps, step-n/step-name)",
+    "count": 2,
+    "example": "_review_body.html:55"
+   },
+   {
+    "what": "Sub-tabs drawn as a two-way switch of links under the tabs (span.seg > a, Open · Ready to try)",
+    "count": 1,
+    "example": "fft_feedback.html:33"
+   },
+   {
+    "what": "Picture chips as a tablist (role=tablist on .fb-pic-chips)",
+    "count": 1,
+    "example": "_feedback_window.html:16"
+   }
+  ],
+  "verdict": "One look already; fold the two mechanics into one (and decide whether a second level of tabs is a tab bar or a switch)",
+  "question": "Should every tab bar reload the page with ?tab= (each tab its own address) or switch in place?",
+  "options": [
+   "Links with ?tab= everywhere (each tab its own address; Feedback, Development do this)",
+   "Switch in place, remembering ?tab= (Settings, Roadmap item do this)"
+  ]
+ },
+ {
+  "category": "Status bar",
+  "piece": "Status bar (Claude listening, Usage pill, Deploys pill, round, Claude's hands)",
+  "shared_by": "backstage",
+  "the_one_way": "_fft_status.html (.fft-banner.fft-status)",
+  "uses": "For you, Feedback, Roadmap, Development (4 pages); not on Global pages",
+  "variants": [
+   {
+    "what": "Its two pills are hand-built .state-word.fft-deploys-pill (13px, 4px 12px, outline by tone), not the state_word macro (12px, 3px 8px, filled)",
+    "count": 2,
+    "example": "_fft_status.html:23"
+   },
+   {
+    "what": "Its menus reuse act-more/act-menu by hand instead of more_menu",
+    "count": 2,
+    "example": "_fft_status.html:21"
+   }
+  ],
+  "verdict": "One way already (a single include); its pills are a deliberate size up, document them as the status pill",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Sections",
+  "piece": "Section box (a part of a page or window)",
+  "shared_by": "both",
+  "the_one_way": ".section > h2 (+ .hint) on pages; rd_section() inside windows",
+  "uses": ".section 41 in 16 files (manage_*, admin_*); rd_section 32 in 7 files (item window, job, book panel, review)",
+  "variants": [
+   {
+    "what": ".panel (surface, r-md in Backstage, no border, no header band)",
+    "count": 8,
+    "example": "_fft_change.html:15"
+   },
+   {
+    "what": "rd_section card: surface-2, 1px border, header band with label and count, optional state edge",
+    "count": 32,
+    "example": "_fft_item_body.html (18 calls)"
+   },
+   {
+    "what": "Unboxed headed groups on the Roadmap item (.rm-sect, .rm-why, .rm-result, .rm-doc, .rm-scope with .plabel headings)",
+    "count": 9,
+    "example": "fft_roadmap_item.html:243"
+   },
+   {
+    "what": ".ov-section (Overview's sections, heading + card grid)",
+    "count": 1,
+    "example": "manage_askdnd.html:17"
+   },
+   {
+    "what": ".dev-group (Development's phone glance)",
+    "count": 2,
+    "example": "fft_work.html:92"
+   },
+   {
+    "what": "details.section (a fold that is a section card)",
+    "count": 2,
+    "example": "admin_session_new.html:24"
+   }
+  ],
+  "verdict": "Fold into two: one page section and one window section (rd_section); drop .panel as a section and the Roadmap item's own groups",
+  "question": "On a page, is each part a card (as Settings, Usage) or a plain headed group on the page background (as the Roadmap item)?",
+  "options": [
+   "Cards (.section) everywhere",
+   "Plain headed groups everywhere, cards only for things you open",
+   "Cards on Global pages, plain groups on item pages"
+  ]
+ },
+ {
+  "category": "Sections",
+  "piece": "Section heading and small group label",
+  "shared_by": "both",
+  "the_one_way": ".section h2 (section heading) and h3.divider (group label) per the design system",
+  "uses": "~38 bare h2 in .section; 28 table titles; 15 .plabel; 2 h3.divider",
+  "variants": [
+   {
+    "what": ".section > h2: 15px / 600 / text",
+    "count": 38,
+    "example": "manage_bridge.html:13"
+   },
+   {
+    "what": ".tbx-name (table title): 14px / 700 / text-strong",
+    "count": 28,
+    "example": "_tables.html:16"
+   },
+   {
+    "what": ".plabel: no base CSS rule at all, so h2.plabel is 15px/600 and h3.plabel 14px/600 (12px muted inside a window)",
+    "count": 15,
+    "example": "fft_roadmap_item.html:243"
+   },
+   {
+    "what": ".rd-sec-label: 12px / 600 / muted (uppercase removed by Backstage mode)",
+    "count": 2,
+    "example": "_admin_bits.html:26"
+   },
+   {
+    "what": "h3.divider: 12px muted with a fading rule line",
+    "count": 2,
+    "example": "admin_import.html:55"
+   },
+   {
+    "what": ".ov-section-h: 13px / 600 / muted",
+    "count": 1,
+    "example": "manage_askdnd.html:18"
+   },
+   {
+    "what": ".doc-comments-h: 14px / 600 / text-strong",
+    "count": 1,
+    "example": "_doc_comments.html:6"
+   },
+   {
+    "what": ".rm-needs-h: 14px / amber",
+    "count": 1,
+    "example": "fft_roadmap_item.html:56"
+   },
+   {
+    "what": ".fft-group-name: 12px / muted",
+    "count": 2,
+    "example": "fft_testing.html:47"
+   },
+   {
+    "what": ".section-head wrapper (h2 + count + action; red .num step numbers on the review)",
+    "count": 10,
+    "example": "_review_body.html:61"
+   },
+   {
+    "what": "Table group row tr.dt-group: 12px, 800, amber, UPPERCASE (Backstage mode's 'no gold capitals' misses it: the td rule wins)",
+    "count": 9,
+    "example": "fft_feedback.html:81"
+   },
+   {
+    "what": ".records-head: condensed font, uppercase, 700",
+    "count": 3,
+    "example": "manage_settings.html:47"
+   },
+   {
+    "what": ".nt-h (an item's title in its window): 15px",
+    "count": 10,
+    "example": "_fft_item_body.html:14"
+   }
+  ],
+  "verdict": "Fold ~12 looks into 3: page section heading, window/table title, small group label",
+  "question": "One size for every section and table title (15px like .section h2, or 14px bold like table titles)?",
+  "options": [
+   "15px / 600 (the section heading)",
+   "14px / 700 (the table title)"
+  ]
+ },
+ {
+  "category": "Sections",
+  "piece": "Fold (something opened now and then)",
+  "shared_by": "both",
+  "the_one_way": "details.fold (design system: Fold)",
+  "uses": "details.fold 9 in 6 files",
+  "variants": [
+   {
+    "what": "details.fold: native triangle, border-top line, 13px muted summary",
+    "count": 9,
+    "example": "manage_accounts.html:38"
+   },
+   {
+    "what": "details.done: ▸ that rotates, 500 weight, border-top",
+    "count": 2,
+    "example": "_review_body.html:115"
+   },
+   {
+    "what": "rd-sec-fold (History): card header with 'Show ▾ / ▴' at its right",
+    "count": 1,
+    "example": "_fft_bits.html:38"
+   },
+   {
+    "what": "Bare details with a .note summary 'Done · N' / 'On version N · N' / backlog",
+    "count": 3,
+    "example": "fft_roadmap_item.html:205"
+   },
+   {
+    "what": "cc-goal 'Goal ▸' on the round's card",
+    "count": 1,
+    "example": "_check_steps.html:16"
+   },
+   {
+    "what": "show_more (.ls-unfold, '▸ … / ▾ Fold them again' + count)",
+    "count": 4,
+    "example": "admin_history.html:44"
+   },
+   {
+    "what": "Timeline line opener (.otl-open ▸)",
+    "count": 1,
+    "example": "_fft_bits.html:137"
+   }
+  ],
+  "verdict": "Fold 5 markers into one fold piece (one marker, one gap); keep show_more as its list-specific form",
+  "question": "Which marker does a fold use?",
+  "options": [
+   "▸ that turns ▾ before the words (details.done, show_more)",
+   "'Show ▾' at the right of a header (History)",
+   "The browser's own triangle (details.fold today)"
+  ]
+ },
+ {
+  "category": "Tables",
+  "piece": "Table",
+  "shared_by": "both",
+  "the_one_way": "table_box() (_tables.html: .tbx > .tbx-head + .dtable) — 'Titled table'",
+  "uses": "28 calls in 15 Backstage files (+6 on DM pages: dm_tools, house_rules, tool_corrections)",
+  "variants": [
+   {
+    "what": "Bare .dtable.fft-table without the box (no title row, search, empty state)",
+    "count": 4,
+    "example": "_fft_review_result.html:26"
+   },
+   {
+    "what": "table.list (older Record table: muted 13px heads, 14px cell padding, no frame)",
+    "count": 3,
+    "example": "admin_notes.html:21"
+   },
+   {
+    "what": "table.list.stacked.br-mx (bridge's change matrix)",
+    "count": 1,
+    "example": "manage_bridge.html:47"
+   },
+   {
+    "what": "table.access-chart",
+    "count": 1,
+    "example": "manage_table.html:102"
+   },
+   {
+    "what": "ul.records > li.record (a list with columns via subgrid, no frame, condensed-caps head; design system 'Records')",
+    "count": 14,
+    "example": "admin_usage.html:34"
+   },
+   {
+    "what": ".fft-table class: applied everywhere, has no CSS",
+    "count": 5,
+    "example": "_tables.html:22"
+   }
+  ],
+  "verdict": "Fold table.list and bare .dtable into table_box; the design system documents four table pieces (Table, Titled table, Records, Record table)",
+  "question": "Are Records (rows of a bold name, notes and buttons, used on Needs you, Campaigns, Places, Settings, Table, Usage) kept as a second piece, or drawn as table_box rows?",
+  "options": [
+   "Fold Records into table_box (one table everywhere)",
+   "Keep Records for short lists of things with buttons; table_box for everything with columns"
+  ]
+ },
+ {
+  "category": "Tables",
+  "piece": "Table groups and Show finished",
+  "shared_by": "backstage",
+  "the_one_way": "table_box(finished=n) + tr.dt-group[data-finished-head] + Show finished checkbox",
+  "uses": "Group rows in 9 places (Feedback, Roadmap, Development ×3, plan ×2)",
+  "variants": [
+   {
+    "what": "Show finished checkbox in the table's title row (.check.tbx-fin)",
+    "count": 6,
+    "example": "_tables.html:21"
+   },
+   {
+    "what": "'Show resolved · N' checkbox (.rm-show-resolved) for scope comments",
+    "count": 1,
+    "example": "fft_roadmap_item.html:135"
+   },
+   {
+    "what": "Finished tucked in a fold: details.rm-done-steps 'Done · N'",
+    "count": 1,
+    "example": "fft_roadmap_item.html:205"
+   },
+   {
+    "what": "Done drawer details.done 'Done (n)' on the session review",
+    "count": 2,
+    "example": "_review_body.html:115"
+   },
+   {
+    "what": "Earlier versions in details.doc-earlier",
+    "count": 1,
+    "example": "_doc_comments.html:24"
+   },
+   {
+    "what": "Group label counts as text 'Label · N' while the table's title uses count_pill",
+    "count": 9,
+    "example": "fft_roadmap.html:39"
+   }
+  ],
+  "verdict": "Fold the finished/resolved/done toggles into one (Show finished)",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Tables",
+  "piece": "Drag handle",
+  "shared_by": "both",
+  "the_one_way": "grip() (_lists.html .grip), in td.wk-grip",
+  "uses": "5 calls (Development, Roadmap, round's card)",
+  "variants": [],
+  "verdict": "One way already",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Tables",
+  "piece": "Row ⋯ menu and dropdown menus",
+  "shared_by": "backstage",
+  "the_one_way": "more_menu() (details.act-more > summary ⋯ + .act-menu)",
+  "uses": "7 calls in 6 files",
+  "variants": [
+   {
+    "what": "Hand-built details.act-more with its own summary (lane pill ▾, Filters ▾, Deploys/Usage pills, Move)",
+    "count": 5,
+    "example": "fft_work.html:17"
+   },
+   {
+    "what": "Its own popover: .rm-info-pop (Details 'i')",
+    "count": 1,
+    "example": "fft_roadmap_item.html:24"
+   },
+   {
+    "what": "Its own popover: .rm-review-panel (Your review)",
+    "count": 1,
+    "example": "fft_roadmap_item.html:32"
+   },
+   {
+    "what": "Menu items that reveal a hidden form under the table (Rename…, Merge into…, Move…) instead of a window",
+    "count": 3,
+    "example": "fft_work.html:25"
+   }
+  ],
+  "verdict": "Menu: one look already (shared .act-menu); fold the two hand-made popovers into one popover piece",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Lists and filters",
+  "piece": "Filters, chips, view switch",
+  "shared_by": "both",
+  "the_one_way": "_lists.html: filters_above / filter_column + chip_group + view_switch + search_box (the list engine)",
+  "uses": "view_switch 5, search_box 3, filters_above 0 in Backstage",
+  "variants": [
+   {
+    "what": "Feedback's filter row built by hand server-side: Filters ▾ menu (act-more) of ls-group/ls-chip links + removable ls-pill links",
+    "count": 1,
+    "example": "fft_feedback.html:32"
+   },
+   {
+    "what": "A lone 'Waiting on me' ls-chip on the Roadmap",
+    "count": 1,
+    "example": "fft_roadmap.html:31"
+   },
+   {
+    "what": ".ls-toolbar holding view_switch + search_box",
+    "count": 3,
+    "example": "manage_documents.html:17"
+   },
+   {
+    "what": "view_switch passed into table_box controls",
+    "count": 2,
+    "example": "admin_usage.html:43"
+   }
+  ],
+  "verdict": "Fold Feedback's hand-built row into filters_above (it copies its look with links)",
+  "question": "Do Backstage filters reload the page (links, as Feedback) or filter in place (the list engine)?",
+  "options": [
+   "Filter in place, as the list engine",
+   "Links that reload, keeping the filter in the address"
+  ]
+ },
+ {
+  "category": "Lists and filters",
+  "piece": "Two-way switch",
+  "shared_by": "both",
+  "the_one_way": ".seg (one look: blue rounded piece in a track)",
+  "uses": "view_switch 5, choice 1, admin_features 3, Feedback 1",
+  "variants": [
+   {
+    "what": ".seg > button[aria-pressed] (view_switch, choice)",
+    "count": 6,
+    "example": "_lists.html:82"
+   },
+   {
+    "what": ".seg > a[aria-current] (server links)",
+    "count": 4,
+    "example": "admin_features.html:15"
+   },
+   {
+    "what": ".seg > label > input:checked + span (player side)",
+    "count": 1,
+    "example": "app.css:3911"
+   }
+  ],
+  "verdict": "One way already (one look, three markups)",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Lists and filters",
+  "piece": "In-page search box",
+  "shared_by": "both",
+  "the_one_way": "search_box() (div.ls-search, 16px magnifier, 'Searching everything' line)",
+  "uses": "3 pages (askdnd history, Documents, Sync)",
+  "variants": [
+   {
+    "what": "table_box's own search: span.ls-search.tbx-search, 14px magnifier",
+    "count": 28,
+    "example": "_tables.html:20"
+   },
+   {
+    "what": "Timeline search: span.ls-search with no magnifier",
+    "count": 1,
+    "example": "_fft_bits.html:131"
+   },
+   {
+    "what": "input.search-input searching the server as you type (Same as…)",
+    "count": 1,
+    "example": "_fft_same.html:18"
+   }
+  ],
+  "verdict": "Fold 4 into one search box (one icon size)",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Buttons and links",
+  "piece": "Buttons",
+  "shared_by": "both",
+  "the_one_way": ".btn: Primary, Secondary, Quiet (.link), Danger (.link.danger) × regular/.small",
+  "uses": "~360 buttons: btn small 71, btn link small 53, btn primary 50, btn 38, btn link 36, btn primary small 33",
+  "variants": [
+   {
+    "what": ".btn.small.danger: a grey secondary button that turns red only on hover (no solid danger style exists)",
+    "count": 2,
+    "example": "_fft_item_body.html:103"
+   },
+   {
+    "what": "Danger spelled 5 ways (link danger, link small danger, link danger small/push/end, summary.btn.link.small.danger)",
+    "count": 10,
+    "example": "manage_table.html:33"
+   },
+   {
+    "what": "Classes with no CSS: btn small quiet, btn small ts-pass",
+    "count": 4,
+    "example": "_fft_card.html:37"
+   },
+   {
+    "what": ".btn-plain (resets a button for .fft-opt rows)",
+    "count": 2,
+    "example": "fft_testing.html:81"
+   },
+   {
+    "what": "Hidden-until-hover buttons: .rm-cbtn (Comment), .rm-reply (Reply)",
+    "count": 2,
+    "example": "fft_roadmap_item.html:88"
+   },
+   {
+    "what": "Design system's .act-set (the marks as a small set): CSS only, used nowhere but the design page",
+    "count": 0,
+    "example": "app.css:4722"
+   }
+  ],
+  "verdict": "Fold .btn.small.danger into .link.danger; drop no-CSS classes and act-set",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Buttons and links",
+  "piece": "Links",
+  "shared_by": "both",
+  "the_one_way": "a (red, --link); .link-plain for a name that opens something; a.btn.link for quiet",
+  "uses": "86 plain links, 13 .link-plain, 23 '↗' external marks",
+  "variants": [
+   {
+    "what": ".link-plain (text-strong, underline on hover)",
+    "count": 13,
+    "example": "_book_panel.html:24"
+   },
+   {
+    "what": "a.note (small muted link)",
+    "count": 1,
+    "example": "_fft_bits.html:49"
+   },
+   {
+    "what": "a.crumb (muted 600)",
+    "count": 1,
+    "example": "fft_plan.html:13"
+   }
+  ],
+  "verdict": "One way already (three documented kinds)",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Forms",
+  "piece": "Field (a name and its box)",
+  "shared_by": "both",
+  "the_one_way": "field() (_form_bits.html: .fld, name beside the box, help and error under it)",
+  "uses": "57 calls in 16 Backstage files (63 on askdnd's side)",
+  "variants": [
+   {
+    "what": "label.field: name above the box, muted, 4px gap (the old form field)",
+    "count": 25,
+    "example": "manage_settings.html:19"
+   },
+   {
+    "what": ".seat-field / .seat-name .field (Table's seats)",
+    "count": 3,
+    "example": "manage_table.html:47"
+   },
+   {
+    "what": "Composer textareas with only an aria-label, no name",
+    "count": 8,
+    "example": "fft_roadmap_item.html:177"
+   }
+  ],
+  "verdict": "Fold label.field (25, in _review_body, admin_session_new, manage_settings, manage_table, _doc_comments, _feedback_window) into field()",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Forms",
+  "piece": "One of a few (choice controls)",
+  "shared_by": "both",
+  "the_one_way": "pick_chips() / pick_any() (label.chip radios/checkboxes) inside forms; .fft-options > .fft-opt rows in windows",
+  "uses": "pick_chips 6, pick_any 3, .fft-options 6 files",
+  "variants": [
+   {
+    "what": ".fft-options > label.fft-opt: bordered row, radio, bold name · detail, note at right ('Choices in a window')",
+    "count": 6,
+    "example": "_fft_cant.html:10"
+   },
+   {
+    "what": "decision_form's .rm-opt pills (name + small detail, 'Claude suggests')",
+    "count": 3,
+    "example": "_fft_bits.html:112"
+   },
+   {
+    "what": "Hand-built label.chip checkboxes (not pick_any)",
+    "count": 1,
+    "example": "_fft_review_run.html:50"
+   },
+   {
+    "what": ".rw-choices > .rw-choice list (award nominees)",
+    "count": 1,
+    "example": "_review_body.html:371"
+   },
+   {
+    "what": "button.chip[role=radio][aria-checked] (Send a note's 'What is it?')",
+    "count": 1,
+    "example": "_feedback_window.html:14"
+   },
+   {
+    "what": ".composer-to chips (who a reply goes to)",
+    "count": 3,
+    "example": "_fft_item_body.html:168"
+   },
+   {
+    "what": ".fft-opt.btn-plain submit buttons (answer on a phone)",
+    "count": 2,
+    "example": "fft_testing.html:81"
+   }
+  ],
+  "verdict": "Fold 7 into two: chips for short words, one row list for choices with a line of meaning",
+  "question": "A choice with a line of what it means: a bordered row (.fft-opt) or a pill (.rm-opt)?",
+  "options": [
+   "Bordered rows (.fft-opt), as Can't try…, Close…, a question in For you",
+   "Pills (.rm-opt), as a Roadmap decision"
+  ]
+ },
+ {
+  "category": "Forms",
+  "piece": "Switches and save-as-you-go settings",
+  "shared_by": "both",
+  "the_one_way": "switch() + set_row() (_settings.html), choice() for two or three",
+  "uses": "switch 8, set_row 5, choice 1 (Settings, Accounts, Places)",
+  "variants": [
+   {
+    "what": "select[data-autosave] that saves as you pick",
+    "count": 3,
+    "example": "manage_table.html:48"
+   },
+   {
+    "what": "Checkbox 'On' saved with the page's Save bar (Dice tuning)",
+    "count": 1,
+    "example": "manage_dice.html:26"
+   },
+   {
+    "what": "Checkbox inside a form saved by its button (as the design system says)",
+    "count": 11,
+    "example": "_fft_lane_rule.html:19"
+   }
+  ],
+  "verdict": "One way already",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Forms",
+  "piece": "Inline edit / a form revealed in place",
+  "shared_by": "both",
+  "the_one_way": "Design system: inline_edit() (_manage.html); and 'every form in a window'",
+  "uses": "inline_edit: 0 Backstage uses (1 DM page)",
+  "variants": [
+   {
+    "what": "data-show + a hidden form.composer.fb-fold revealed in place (Answer, Decline, Rename…, Merge…, Reply, Edit draft, Needs changes)",
+    "count": 13,
+    "example": "fft_work.html:31"
+   },
+   {
+    "what": "data-show reveals in all",
+    "count": 28,
+    "example": "_fft_bits.html:116"
+   },
+   {
+    "what": "Forms in a window (data-modal-url)",
+    "count": 50,
+    "example": "admin_usage.html:12"
+   },
+   {
+    "what": "Session review's Read/Edit block (recap-edit)",
+    "count": 1,
+    "example": "_review_body.html:246"
+   }
+  ],
+  "verdict": "inline_edit is unused here; the real pattern is the revealed composer. Settle one rule",
+  "question": "Where does a short form open (Rename, Reply, Decline with a reason)?",
+  "options": [
+   "Always in a window (the design system's rule)",
+   "In place under what it changes, as today's revealed composers",
+   "In place for a reply in a thread, a window for anything else"
+  ]
+ },
+ {
+  "category": "Forms",
+  "piece": "Composer (writing to someone)",
+  "shared_by": "backstage",
+  "the_one_way": ".composer (surface-2, border, r-lg; .composer-to says who it goes to)",
+  "uses": "19 forms in 5 files",
+  "variants": [
+   {
+    "what": ".composer.fb-fold (r-md: fb-fold overrides the radius)",
+    "count": 13,
+    "example": "_fft_item_body.html:75"
+   },
+   {
+    "what": ".doc-composer (surface, amber border)",
+    "count": 1,
+    "example": "_doc_comments.html:8"
+   },
+   {
+    "what": ".rm-review-form (plain grid, inside a popover)",
+    "count": 1,
+    "example": "fft_roadmap_item.html:34"
+   },
+   {
+    "what": ".ev-form (session review, plain grid)",
+    "count": 2,
+    "example": "_review_body.html:334"
+   }
+  ],
+  "verdict": "Fold 4 into .composer",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Windows",
+  "piece": "Window (modal and side panel)",
+  "shared_by": "both",
+  "the_one_way": "window() (_window.html), opened by data-modal-url or data-panel-url",
+  "uses": "25 calls in 22 Backstage partials; data-modal-url 50, data-panel-url 35",
+  "variants": [
+   {
+    "what": "Send a note: a hand-built <dialog class='fb-win'> with its own h2 and ✕ row",
+    "count": 1,
+    "example": "_feedback_window.html:5"
+   },
+   {
+    "what": "The item window: window() as a wider side panel (title hidden, ID as its kind, ↑ ↓ tools)",
+    "count": 1,
+    "example": "_fft_item.html:11"
+   }
+  ],
+  "verdict": "One way already; fold Send a note into window()",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Windows",
+  "piece": "Popovers and help tips",
+  "shared_by": "both",
+  "the_one_way": "help_tip() (a 16px ? with words on hover); app.js icon labels from data-tip/aria-label/title",
+  "uses": "help_tip: 0 Backstage uses",
+  "variants": [
+   {
+    "what": "Native title= tooltips",
+    "count": 33,
+    "example": "_document_window.html:11"
+   },
+   {
+    "what": ".rm-info: a 22px 'i' circle opening a facts popover",
+    "count": 1,
+    "example": "fft_roadmap_item.html:24"
+   },
+   {
+    "what": ".rm-review-panel popover",
+    "count": 1,
+    "example": "fft_roadmap_item.html:32"
+   }
+  ],
+  "verdict": "Fold 'i' and '?' into one help mark; one popover piece",
+  "question": "An item's extra details: an 'i' popover beside the title, or a section/fold on the page?",
+  "options": [
+   "'i' popover beside the title (Roadmap item today)",
+   "A fold or section on the page",
+   "The window's Details part"
+  ]
+ },
+ {
+  "category": "Windows",
+  "piece": "Confirming something destructive",
+  "shared_by": "both",
+  "the_one_way": "Design system: 'Danger always confirms'",
+  "uses": "17 data-confirm in Backstage",
+  "variants": [
+   {
+    "what": "Browser's own confirm() dialog via data-confirm",
+    "count": 17,
+    "example": "_fft_lane_rule.html:10"
+   },
+   {
+    "what": "Confirm in a window with a warning (.flash.warn) and the button",
+    "count": 2,
+    "example": "_fft_lane_down.html:9"
+   },
+   {
+    "what": "Confirm in place: details opened by summary.btn.link.small.danger saying what will happen",
+    "count": 2,
+    "example": "manage_table.html:33"
+   }
+  ],
+  "verdict": "Fold 3 into one",
+  "question": "How does a destructive action confirm?",
+  "options": [
+   "The browser's confirm dialog (today's most common)",
+   "In place, saying exactly what will happen (Table's Remove)",
+   "A small window (Lane down, Close…)"
+  ]
+ },
+ {
+  "category": "Messages",
+  "piece": "Corner card",
+  "shared_by": "both",
+  "the_one_way": "app.js toast(message, action, kind) / web.notice(text, kind)",
+  "uses": "76 web.notice calls in Python",
+  "variants": [],
+  "verdict": "One way already",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Messages",
+  "piece": "Page notice and 'needs you'",
+  "shared_by": "backstage",
+  "the_one_way": ".flash / .flash.warn / .flash.bad (page notice) and needs_line() (Needs you line)",
+  "uses": ".flash 16 in 8 files; needs_line 9 in 6",
+  "variants": [
+   {
+    "what": ".rm-needs: amber-filled box with an amber heading 'Needs you · N'",
+    "count": 1,
+    "example": "fft_roadmap_item.html:55"
+   },
+   {
+    "what": ".panel.fft-missed: amber left edge panel 'Waiting on Claude too long'",
+    "count": 1,
+    "example": "fft_work.html:77"
+   },
+   {
+    "what": ".callout: amber-soft box, no edge (green .ready)",
+    "count": 4,
+    "example": "_review_body.html:37"
+   },
+   {
+    "what": ".all-clear: a green line",
+    "count": 2,
+    "example": "manage.html:18"
+   },
+   {
+    "what": ".flash used for a filter state ('Showing the history of X · Show everything'), not something to act on",
+    "count": 2,
+    "example": "admin_history.html:15"
+   },
+   {
+    "what": "Amber words, six classes: .warn-text, .feature-warn, .quiet-warn, .fft-holds, .fft-covered, .fft-late",
+    "count": 6,
+    "example": "_fft_status.html:41"
+   },
+   {
+    "what": "Red split across two tokens: --link (tag.error, needs-line broken, ov-state bad, menu danger) vs --red (sw-failed, flash.bad)",
+    "count": 0,
+    "example": "app.css:487"
+   }
+  ],
+  "verdict": "Fold rm-needs, fft-missed and callout into needs_line / .flash; one amber-words class; one red",
+  "question": "Is 'Needs you' on an item page the full-width needs_line or a box holding its decisions?",
+  "options": [
+   "needs_line (one line, one button)",
+   "A box holding the decisions (Roadmap item's .rm-needs)"
+  ]
+ },
+ {
+  "category": "Messages",
+  "piece": "Empty state",
+  "shared_by": "both",
+  "the_one_way": "empty_state() (_lists.html .empty-state)",
+  "uses": "13 calls in 7 Backstage files (31 on askdnd's side)",
+  "variants": [
+   {
+    "what": "p.muted 'No X yet.' (body size)",
+    "count": 8,
+    "example": "manage_places.html:19"
+   },
+   {
+    "what": "p.note / span.note 'None yet', 'Nothing yet', 'Not run yet' (13px)",
+    "count": 14,
+    "example": "_fft_lane_rule.html:23"
+   },
+   {
+    "what": ".rm-none box with a heading ('No scope yet')",
+    "count": 2,
+    "example": "fft_roadmap_item.html:143"
+   },
+   {
+    "what": "'Nothing matches.' after a search, three class spellings (.tbx-none, .ls-empty, none)",
+    "count": 4,
+    "example": "_tables.html:24"
+   }
+  ],
+  "verdict": "Fold ~25 hand-written empties into empty_state()",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Counts and states",
+  "piece": "Count",
+  "shared_by": "both",
+  "the_one_way": "count_pill() (.count)",
+  "uses": "32 calls in 14 Backstage files",
+  "variants": [
+   {
+    "what": "Text count '· N' (group rows, .plabel headings, Needs you, Comments)",
+    "count": 15,
+    "example": "fft_work.html:78"
+   },
+   {
+    "what": "Text count '(N)'",
+    "count": 5,
+    "example": "_review_body.html:115"
+   },
+   {
+    "what": ".mcount: red count in the side menu (documented 'Waiting count')",
+    "count": 1,
+    "example": "_manage_head.html:9"
+   },
+   {
+    "what": ".ls-n: muted number in a chip",
+    "count": 3,
+    "example": "_lists.html:59"
+   },
+   {
+    "what": ".ls-above-n: blue pill in Filters ▾",
+    "count": 2,
+    "example": "fft_feedback.html:38"
+   },
+   {
+    "what": ".notes-tab-new: red count on a tab",
+    "count": 1,
+    "example": "app.css:4438"
+   }
+  ],
+  "verdict": "Fold '· N' and '(N)' into count_pill (keep .mcount and chip counts as documented)",
+  "question": "Beside a heading or group label: the pill, or '· N' in words?",
+  "options": [
+   "count_pill everywhere",
+   "'· N' for group rows and small labels, pill for titles and tabs"
+  ]
+ },
+ {
+  "category": "Counts and states",
+  "piece": "State (a word in its colour)",
+  "shared_by": "both",
+  "the_one_way": "state_word(word, tone) (_admin_bits.html, .state-word.sw-*) — and separately state_tag(key) (app/states.py, .tag.<tone>)",
+  "uses": "state_word 49 calls in 14 files; state_tag 9 calls in 8 files",
+  "variants": [
+   {
+    "what": "state_tag(key): .tag pill, 600 weight, 0 8px padding, 1.6 line-height; tones draft/new/working/done/faint/error (Sessions, Sync, Documents, Backups, Usage, Settings)",
+    "count": 9,
+    "example": "_backup_row.html:3"
+   },
+   {
+    "what": "state_word: .state-word pill, 700 weight, 3px 8px padding; tones ready/again/failed/passed/claude/ask/pick/quiet (For you, Feedback, Roadmap, Development)",
+    "count": 49,
+    "example": "fft_plan.html:24"
+   },
+   {
+    "what": "Quiet drawn two ways: .sw-quiet filled grey vs .tag.faint outlined faint",
+    "count": 0,
+    "example": "app.css:4718 vs 1269"
+   },
+   {
+    "what": "Failed drawn two ways: .sw-failed --red vs .tag.error --link",
+    "count": 0,
+    "example": "app.css:4715 vs 487"
+   },
+   {
+    "what": "Raw .tag with a class picked by hand for a state (states.py says never): 'Not drafted', 'Failed', recap status, document status, 'Nothing saved yet'",
+    "count": 7,
+    "example": "admin_sessions.html:50"
+   },
+   {
+    "what": ".ov-state.ok|warn|bad: coloured words, no pill (Overview cards)",
+    "count": 1,
+    "example": "manage_askdnd.html:21"
+   },
+   {
+    "what": ".tl-* dot colours (job runs, sync steps), a third tone vocabulary",
+    "count": 2,
+    "example": "_sync_window.html:16"
+   }
+  ],
+  "verdict": "Fold the two state systems into one (one macro, one key-to-tone table, one pill)",
+  "question": "Which state pill becomes the one?",
+  "options": [
+   "state_word's (bolder, padded; violet for Claude)",
+   "state_tag's (lighter, from one key table in app/states.py)",
+   "state_tag's key table drawn with state_word's look"
+  ]
+ },
+ {
+  "category": "Counts and states",
+  "piece": "Kind, lane and ID labels",
+  "shared_by": "backstage",
+  "the_one_way": "kind_word() (Fix red / Improvement violet), lane_tag(), .tag for neutral labels",
+  "uses": "kind_word 3, lane_tag 4, neutral .tag ~15",
+  "variants": [
+   {
+    "what": "Board's kind: .bd-kind icon + coloured words, no fill (Feedback/Roadmap/Upkeep)",
+    "count": 3,
+    "example": "_board.html:7"
+   },
+   {
+    "what": "kind_word: a filled state pill",
+    "count": 3,
+    "example": "fft_feedback.html:72"
+   },
+   {
+    "what": "IDs: .rm-idtag (0.6em faint) in titles vs .dt-id (muted) in tables",
+    "count": 2,
+    "example": "app.css:1838"
+   }
+  ],
+  "verdict": "Two kinds of 'kind' (an issue's Fix/Improvement and a card's Feedback/Roadmap/Upkeep) in two looks: settle one look for a kind",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Counts and states",
+  "piece": "Whose turn",
+  "shared_by": "backstage",
+  "the_one_way": "turn_pill() → state_word",
+  "uses": "Feedback, For you, Roadmap rows and titles",
+  "variants": [],
+  "verdict": "One way already (folds with State)",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Facts",
+  "piece": "Facts (label beside value)",
+  "shared_by": "both",
+  "the_one_way": "dl.mech (one documented way being settled)",
+  "uses": "Already audited: ~15 ways",
+  "variants": [
+   {
+    "what": "dl.mech",
+    "count": 6,
+    "example": "_fft_item_body.html:31"
+   },
+   {
+    "what": ".ts-where note line",
+    "count": 8,
+    "example": "_fft_item_body.html:13"
+   },
+   {
+    "what": "plan_facts() one-line .wk-facts",
+    "count": 2,
+    "example": "_fft_bits.html:86"
+   },
+   {
+    "what": ".rm-info-list in the 'i' popover",
+    "count": 1,
+    "example": "fft_roadmap_item.html:14"
+   },
+   {
+    "what": "dl.fb-ctx",
+    "count": 1,
+    "example": "_feedback_window.html:39"
+   },
+   {
+    "what": ".br-now",
+    "count": 1,
+    "example": "manage_bridge.html:18"
+   },
+   {
+    "what": "dl.cc-goal-lines",
+    "count": 1,
+    "example": "_check_steps.html:15"
+   }
+  ],
+  "verdict": "Already known: fold ~15 into one",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "History",
+  "piece": "Timeline",
+  "shared_by": "backstage",
+  "the_one_way": "timeline() (_fft_bits.html, .otl)",
+  "uses": "3 calls + history() wrapper (issue, lane rule, item Activity, plan)",
+  "variants": [
+   {
+    "what": "Older .tl list with tone dots (a job's runs, a sync piece's steps)",
+    "count": 2,
+    "example": "_fft_job.html:20"
+   },
+   {
+    "what": "askdnd history / History drawn as a table (Changes) with Restore",
+    "count": 1,
+    "example": "admin_history.html:24"
+   },
+   {
+    "what": "Roadmap steps' Done list and comments threads hold their own history",
+    "count": 2,
+    "example": "fft_roadmap_item.html:205"
+   }
+  ],
+  "verdict": "Fold the 2 .tl lists into timeline()",
+  "question": "Is askdnd history (every change, with Restore) a timeline or stays a table?",
+  "options": [
+   "A timeline, like every other history",
+   "A table (it's a log you search and restore from)"
+  ]
+ },
+ {
+  "category": "History",
+  "piece": "Conversation, threads and comments",
+  "shared_by": "backstage",
+  "the_one_way": "convo_line() (.convo > .bub: theirs left, Claude violet, yours right) — 'Conversation (admin)'",
+  "uses": "convo_line 2 + asked_bub 1 (an issue's conversation)",
+  "variants": [
+   {
+    "what": ".rm-thread > .rm-said: compact comment rows with Reply on hover (Roadmap scope)",
+    "count": 3,
+    "example": "fft_roadmap_item.html:100"
+   },
+   {
+    "what": ".doc-comment cards with a numbered pin (mockup comments)",
+    "count": 1,
+    "example": "_doc_comments.html:15"
+   },
+   {
+    "what": ".messages > .msg bubbles in story colours (session review: Tell Claude what happened)",
+    "count": 1,
+    "example": "_review_body.html:23"
+   },
+   {
+    "what": ".rm-msg boxed message preview (Discuss with Claude)",
+    "count": 1,
+    "example": "_roadmap_discuss.html:12"
+   },
+   {
+    "what": "Bubble's who-line in 800-weight UPPERCASE (gold-caps style left in Backstage)",
+    "count": 3,
+    "example": "app.css:4763"
+   }
+  ],
+  "verdict": "Fold 5 looks into 2 at most (a conversation and a comment on a line)",
+  "question": "A thread: bubbles (as an issue's conversation) or compact rows (as Roadmap comments)?",
+  "options": [
+   "Bubbles everywhere",
+   "Compact rows everywhere",
+   "Bubbles for a conversation, rows for comments pinned to a line"
+  ]
+ },
+ {
+  "category": "Decisions",
+  "piece": "Decision form and the review bar",
+  "shared_by": "backstage",
+  "the_one_way": "decision_form() (_fft_bits.html: .rm-opt choices, Claude suggests, Something else…, review buttons)",
+  "uses": "3 calls (Roadmap item, mockup window)",
+  "variants": [
+   {
+    "what": "For you's question form: .fft-options radio rows, 'Claude's pick', 'Or in your words' field, Send answer",
+    "count": 1,
+    "example": "_fft_item_body.html:54"
+   },
+   {
+    "what": "Phone answer in the row: .fy-choices of .fft-opt.btn-plain buttons",
+    "count": 1,
+    "example": "fft_testing.html:81"
+   },
+   {
+    "what": "Roadmap review bar: drafts kept, sent with a verdict (Start a review / Add to review / Send now)",
+    "count": 1,
+    "example": "fft_roadmap_item.html:30"
+   },
+   {
+    "what": "Mockup comments: held until Save my picks, or Send now",
+    "count": 1,
+    "example": "_doc_comments.html:7"
+   }
+  ],
+  "verdict": "Answering Claude is drawn 2 ways with 2 wordings ('Claude's pick' vs 'Claude suggests'); fold into decision_form",
+  "question": "Should every answer to Claude use the Roadmap's decision form (pills, Something else…), or For you's rows?",
+  "options": [
+   "decision_form everywhere",
+   "For you's rows everywhere"
+  ]
+ },
+ {
+  "category": "Evidence",
+  "piece": "Evidence (what someone saw)",
+  "shared_by": "backstage",
+  "the_one_way": "Design system documents .fb-evidence > .fb-shots-big + dl.fb-facts",
+  "uses": "Built: report() 4 calls in the item window",
+  "variants": [
+   {
+    "what": "report(): .fft-report with 168×108 thumbnails (.fft-thumbs) and a note line of who/when/page",
+    "count": 4,
+    "example": "_fft_item_body.html:107"
+   },
+   {
+    "what": ".fb-evidence/.fb-shots-big/.fb-facts: CSS used only on the design page",
+    "count": 0,
+    "example": "app.css:4754"
+   }
+  ],
+  "verdict": "The documented piece isn't the built one: fold to one and update the design system",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Cards",
+  "piece": "Board card and other cards",
+  "shared_by": "backstage",
+  "the_one_way": "_board.html card() (.bd-card)",
+  "uses": "Development's Board (1 page)",
+  "variants": [
+   {
+    "what": ".ov-card (Overview) and .ws-tile (DM workspace): identical surface/border/r-md/padding under two names",
+    "count": 4,
+    "example": "manage_askdnd.html:19"
+   },
+   {
+    "what": ".stat tiles (surface, r-lg, no border)",
+    "count": 8,
+    "example": "admin_usage.html:19"
+   },
+   {
+    "what": ".br-state (3px top edge in its colour)",
+    "count": 4,
+    "example": "manage_bridge.html:36"
+   },
+   {
+    "what": ".packed > .panel.pa-card",
+    "count": 1,
+    "example": "manage_product_areas.html:14"
+   },
+   {
+    "what": ".check-card (the round's card)",
+    "count": 2,
+    "example": "_fft_card.html:9"
+   }
+  ],
+  "verdict": "Board card one way; fold .ov-card/.ws-tile into one card",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Cards",
+  "piece": "Stat tiles",
+  "shared_by": "backstage",
+  "the_one_way": ".stats > .stat",
+  "uses": "Usage, Features",
+  "variants": [
+   {
+    "what": ".stats.usage-tiles auto-fit vs .stats.ft-stats fixed 4 columns",
+    "count": 2,
+    "example": "admin_features.html:19"
+   },
+   {
+    "what": ".book-big (a big number in a book's window)",
+    "count": 1,
+    "example": "_book_panel.html:15"
+   },
+   {
+    "what": ".stats-fit documented, used only on the design page",
+    "count": 0,
+    "example": "app.css:862"
+   }
+  ],
+  "verdict": "One way already; one grid rule",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Steps",
+  "piece": "Step lists, ticks and progress",
+  "shared_by": "backstage",
+  "the_one_way": "walkthrough() (_check_steps.html .walk) for a check's steps",
+  "uses": "walkthrough 2 calls (round's card, item window)",
+  "variants": [
+   {
+    "what": "Roadmap steps: .rm-steps > .rm-step rows with an .rm-box tick square",
+    "count": 2,
+    "example": "fft_roadmap_item.html:194"
+   },
+   {
+    "what": ".rm-progress bar ('N of M steps done')",
+    "count": 1,
+    "example": "fft_roadmap_item.html:191"
+   },
+   {
+    "what": "Session review's .checklist with .tick",
+    "count": 1,
+    "example": "_review_body.html:428"
+   },
+   {
+    "what": "Wizard steps on the tab bar (review-steps) and Steps in a window",
+    "count": 2,
+    "example": "_fft_review_run.html:28"
+   },
+   {
+    "what": "cc-stepper 'Step 4 of 9' on the round's card",
+    "count": 1,
+    "example": "_fft_card.html:23"
+   },
+   {
+    "what": "status_track(): 0 Backstage uses",
+    "count": 0,
+    "example": "_lists.html:131"
+   }
+  ],
+  "verdict": "Ticks drawn 3 ways (checkbox, square, checklist tick): fold into one step row",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Layout",
+  "piece": "Action rows and window feet",
+  "shared_by": "both",
+  "the_one_way": ".peek-foot.row in windows; .row / .row.tight elsewhere",
+  "uses": "row 96, tight 45",
+  "variants": [
+   {
+    "what": ".act-bar (the item window's action bar)",
+    "count": 9,
+    "example": "_fft_item_body.html:20"
+   },
+   {
+    "what": ".record-actions",
+    "count": 7,
+    "example": "manage.html:13"
+   },
+   {
+    "what": ".cc-acts, .rm-foot, .bd-foot, .rm-act-top",
+    "count": 5,
+    "example": "_fft_card.html:30"
+   },
+   {
+    "what": "Gaps off the 4px scale: .row 10px, .row.tight 6px",
+    "count": 0,
+    "example": "app.css:502"
+   }
+  ],
+  "verdict": "Fold into row + window foot; put the gaps on the scale",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Text",
+  "piece": "Secondary text",
+  "shared_by": "both",
+  "the_one_way": ".note (the Workshop Text decision)",
+  "uses": ".note 281",
+  "variants": [
+   {
+    "what": ".muted (body size)",
+    "count": 11,
+    "example": "_manage.html:7"
+   },
+   {
+    "what": ".hint (13px with margin, under a section heading)",
+    "count": 19,
+    "example": "admin_import.html:56"
+   },
+   {
+    "what": ".faint",
+    "count": 4,
+    "example": "manage_campaigns.html:15"
+   }
+  ],
+  "verdict": "Being settled by the Text decision",
+  "question": null,
+  "options": null
+ },
+ {
+  "category": "Dead",
+  "piece": "Dead CSS (rules no template, app.js or Python uses)",
+  "shared_by": "backstage",
+  "the_one_way": null,
+  "uses": "Found by grepping every class in app.css against templates, app.js and Python (dynamic classes like sw-*, st-*, tl-* excluded)",
+  "variants": [
+   {
+    "what": "Unused anywhere: .wk-h2 .rm-stat .rm-hrow .rm-details .rm-qline .rm-q .rm-answer .rm-sug .rm-turn .ac-yes .hist-window .seat-add .convo-aside .ts-read .fft-group .book-hero .br-log .br-phone .fb-answer .ls-which .prose and the .qa-* family (7)",
+    "count": 28,
+    "example": "app.css:1798"
+   },
+   {
+    "what": "Used only on the design page (documented but not built): .act-set/.act-ok/.act-no, .fb-evidence/.fb-shots-big/.fb-facts, .br-st with .br-live/.br-wait/.br-off/.br-seen/.br-asleep (DESIGN.md's Status badge), .records.cols-3-even/.cols-4, .stats-fit, .dt-wide",
+    "count": 17,
+    "example": "app.css:4722"
+   },
+   {
+    "what": "Classes in templates with no CSS at all: .fft-table, .quiet, .ts-pass",
+    "count": 3,
+    "example": "_tables.html:22"
+   },
+   {
+    "what": "Macros never called on Backstage: help_tip, inline_edit, form_section, stepper, dice_picker, status_track, filters_above, filter_column",
+    "count": 8,
+    "example": "_form_bits.html:46"
+   }
+  ],
+  "verdict": "Delete the dead rules; either build or remove the design-only pieces",
+  "question": null,
+  "options": null
+ }
+]

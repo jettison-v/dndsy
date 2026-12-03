@@ -24,6 +24,7 @@ class Feature:
     title: str
     area: str  # its Product Area's key
     map: tuple[str, ...]  # the docs/MAP.md sections it owns
+    use: tuple[str, ...] = ()  # the names Feature use counts it by (app/usage.py; Roadmap item 55, piece 3: an item's table use)
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,7 @@ class ProductArea:
 def areas() -> tuple[ProductArea, ...]:
     raw = json.loads(FILE.read_text())["areas"]
     return tuple(ProductArea(a["key"], a["title"], a["what"],
-                             tuple(Feature(f["key"], f["title"], a["key"], tuple(f["map"])) for f in a["features"])) for a in raw)
+                             tuple(Feature(f["key"], f["title"], a["key"], tuple(f["map"]), tuple(f.get("use", ()))) for f in a["features"])) for a in raw)
 
 
 @cache

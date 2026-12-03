@@ -29,7 +29,9 @@ SITE = "https://askdnd.ai"
 
 
 def enabled() -> bool:
-    return bool(config.RESEND_API_KEY) and not config.STAGING
+    from app.fft import host
+
+    return bool(config.RESEND_API_KEY) and not config.STAGING and not host.moved()  # (quiet once the Workshop has moved: step 7)
 
 
 def waiting(db: Session) -> list[FftEvent]:

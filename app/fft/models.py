@@ -29,6 +29,7 @@ class FftItem(_Stamped, Base):
     place: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     section: Mapped[str] = mapped_column(String(10), default="next", server_default="next")  # now, next, later, shipped, not_doing
     standing: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    review_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # (Brett's review started on it: piece 2)
     next_step: Mapped[str] = mapped_column(String(200), default="", server_default="")
     next_whose: Mapped[str] = mapped_column(String(10), default="", server_default="")  # "brett" (skipped by R15), "claude", ""
     # The Roadmap in askdnd (Brett's picks, Nov 20): why it matters, its size (S, M, L), a status line saying where it
@@ -105,6 +106,7 @@ class FftAddition(_Stamped, Base):
     line_text: Mapped[str] = mapped_column(Text, default="", server_default="")
     on_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     held: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    reply_to: Mapped[int | None] = mapped_column(ForeignKey("fft_additions.id", ondelete="CASCADE"), nullable=True)  # (a reply in its thread: piece 3)
 
 
 class FftStep(_Stamped, Base):
@@ -242,6 +244,12 @@ class FftLine(_Stamped, Base):
     to: Mapped[str] = mapped_column(String(10), default="", server_default="")  # sender(s) (they see it), claude, "" (internal)
     text: Mapped[str] = mapped_column(Text)
     approved: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # (its way to and from Workshop Vibes, step 7: a sender's line held, sent or refused with why, and Does it work
+    # now?'s answer; a line written back, Workshop Vibes' name for it: {"on", "number", "place"}. Never their words)
+    # (deferred, the server's default never sent or read back with an insert: askdnd's old migrations still write and
+    # read lines with this model before the column exists, tests/test_models.py's carry-over)
+    context: Mapped[dict] = mapped_column(JSONB, server_default="{}", deferred=True)
+    __mapper_args__ = {"eager_defaults": False}  # noqa: RUF012 (SQLAlchemy's own mapping)
 
 
 class FftPicture(_Stamped, Base):
@@ -331,6 +339,7 @@ class FftDocComment(_Stamped, Base):
     origin: Mapped[str] = mapped_column(String(10), default="askdnd", server_default="askdnd")  # "askdnd" or "claude.ai"
     ext_id: Mapped[str] = mapped_column(String(64), default="", server_default="")
     made_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    doc_version: Mapped[int | None] = mapped_column(Integer, nullable=True)  # (the version of the mockup it was made on: piece 3)
 
 
 class FftRound(_Stamped, Base):
@@ -421,6 +430,13 @@ class FftQuestion(_Stamped, Base):
     # whose open question it was, if it came from one
     item_id: Mapped[int | None] = mapped_column(ForeignKey("fft_items.id", ondelete="SET NULL"), nullable=True, index=True)
     from_scope: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # A draft answer while a review is open on its item (piece 2: sent with the review, never counted as answered)
+    draft_choice: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    draft_text: Mapped[str] = mapped_column(Text, server_default="")  # (no Python default, here or below: a row the carry-over migration writes never names them)
+    draft_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    draft_picks: Mapped[list] = mapped_column(JSONB, server_default="[]")  # (picks on its mockup, as a draft)
+    draft_notes: Mapped[str] = mapped_column(Text, server_default="")  # (his notes with those picks, apart from the foot's words: the review of #613)
+    picked_version: Mapped[int | None] = mapped_column(Integer, nullable=True)  # (the mockup's version its picks were made on: piece 3)
 
 
 class FftEvent(Base):
@@ -522,6 +538,21 @@ repo copy is the same removes it (rules.prune_landed_pages). Changed only in rul
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class FftDocVersion(_Stamped, Base):
+    """Each version of a mockup Claude sent (Roadmap item 55, piece 3: "Mockups keep their versions"): a new one each time
+    a send changes it, so a comment or a pick says which version it was made on, and an earlier one can be opened again.
+    Changed only in rules.py."""
+
+    __tablename__ = "fft_doc_versions"
+    __table_args__ = (UniqueConstraint("doc", "n"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    doc: Mapped[str] = mapped_column(String(300), index=True)  # its docs/ path, as library.json's `source`
+    n: Mapped[int] = mapped_column(Integer)
+    digest: Mapped[str] = mapped_column(String(64))  # sha256 of everything it was sent with
+    body: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)  # the page itself (a design's folder: None)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class FftSentFile(_Stamped, Base):
     """One file of a sent page (the page itself, or its boards, pictures and styles beside it), served in Documents'
     sealed frame exactly as the repo's copy would be."""
@@ -597,7 +628,7 @@ class FftUsageReading(_Stamped, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     five_hour: Mapped[int] = mapped_column(Integer)
     week: Mapped[int] = mapped_column(Integer)
-    extra_spent: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    extra_spent: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")  # (what counts against Brett's limit: $0 while extra usage is off)
     extra_limit: Mapped[float | None] = mapped_column(Float, nullable=True)  # (the plan's own monthly cap, as read)
     five_resets_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     week_resets_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -5,5 +5,5 @@
     <form method="post" action="{{ cbase }}/dm/items" class="dm-form" data-item-builder>
 {% include "_dm_item_fields.html" %}
       <div class="row dm-go"><button class="btn primary" type="submit">Save</button><a class="btn link" href="{{ cbase }}/dm">Cancel</a>
-        {% if key %}<button class="btn link danger end" type="submit" formaction="{{ cbase }}/dm/items/{{ key }}/retire" formnovalidate data-do="hb-retire"{% if not item.retired %} data-confirm="Retire it? Its rolls and bonuses go out of play; it's kept, with Bring back."{% endif %}>{{ "Bring back" if item.retired else "Retire…" }}</button>{% endif %}</div>
+        {% if key %}<button class="btn link danger end" type="submit" formaction="{{ cbase }}/dm/items/{{ key }}/retire" formnovalidate data-do="hb-retire"{% if not item.retired %} data-confirm-go="Retire" data-confirm="Retire it?" data-confirm-words="Its rolls and bonuses go out of play; it's kept, with Bring back."{% endif %}>{{ "Bring back" if item.retired else "Retire…" }}</button>{% endif %}</div>
     </form>

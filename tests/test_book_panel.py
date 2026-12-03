@@ -2,6 +2,8 @@
 Rule books opens what it is, what askdnd takes from it, where you meet it, what it leaves out and which campaigns have it
 on; its cover is his upload through the one Picture window, drawn until he adds one, and only admins ever see it."""
 
+import re
+
 from sqlalchemy import select
 
 from app.models import BookEntry, Campaign, EntityPicture
@@ -21,7 +23,7 @@ def test_pressing_a_book_opens_what_askdnd_takes_from_it(admin, db):
     page = admin.get("/manage/books").text
     assert 'data-panel-url="/manage/books/mm-2024"' in page and 'data-book="mm-2024"' in page  # (a drawn cover beside its name)
     panel = admin.get("/manage/books/mm-2024").text
-    assert 'data-book-panel="mm-2024"' in panel and "2</b><span>monsters" in panel
+    assert 'data-book-panel="mm-2024"' in panel and re.search(r'data-book-kind="monster"><span>Monsters</span><b>2</b>', panel)  # (a stat tile: Workshop's design system, Dec 1)
     assert "Wild Shape" in panel and "What it leaves out" in panel and "Add a cover…" in panel
     assert 'data-campaign="vtt"' in panel and "/c/vtt/manage/settings?tab=books" in panel  # (switched there: Brett's pick K1)
     empty = admin.get("/manage/books/dmg-2024").text

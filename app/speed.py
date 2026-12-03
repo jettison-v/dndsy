@@ -150,13 +150,15 @@ def week(db: Session, days: int = 7) -> list[dict]:
 def review(db: Session) -> dict:
     """The weekly look: the week's slow routes become (or update) issues under Behind the scenes › Speed, the run is
     reported on Development's Scheduled tab, and rows older than KEEP_DAYS go."""
-    from app.fft import rules, work_page
+    from app.fft import host, rules, work_page
     from app.fft.models import FftIssue
     from app.models import RequestTime, ToolSetting
 
     rows = week(db)
     slow = [r for r in rows if r["p90_ms"] >= SLOW_P90_MS and r["count"] >= MIN_COUNT]
     filed = []
+    if host.moved():  # (the Workshop has moved: one note a week to Workshop Vibes, or nothing while it moves; step 7)
+        return _review_moved(db, rows, slow, host.home())
     for r in slow:
         title = f"Slow: {r['method']} {r['route']}"[:80]
         said = f"{title} (slowest tenth {r['p90_ms'] / 1000:.1f} s, average {r['avg_ms']} ms, {r['count']} requests this week)"
@@ -182,6 +184,26 @@ def review(db: Session) -> dict:
     db.merge(setting)
     db.commit()
     return {"routes": len(rows), "slow": slow, "issues": filed}
+
+
+def _review_moved(db: Session, rows: list[dict], slow: list[dict], home: str) -> dict:
+    """The weekly look while the Workshop is in Workshop Vibes: the week's slow routes in one note there (an admin files
+    it, against an issue already open for a route); while it's moving, nothing is filed. Old rows still go."""
+    from app.fft import wv
+    from app.models import RequestTime, ToolSetting
+
+    filed = []
+    if slow and home == "wv":
+        lines = [f"- Slow: {r['method']} {r['route']} (slowest tenth {r['p90_ms'] / 1000:.1f} s, average {r['avg_ms']} ms, "
+                 f"{r['count']} requests this week)" for r in slow]
+        filed.append(wv.app_note(db, "speed", f"{len(slow)} slow route{'s' if len(slow) != 1 else ''} this week (the slowest tenth "
+                                 f"{SLOW_P90_MS} ms or more):\n" + "\n".join(lines), page="Speed").id)
+    db.execute(RequestTime.__table__.delete().where(RequestTime.day < config.table_today() - timedelta(days=KEEP_DAYS)))
+    setting = db.get(ToolSetting, LAST) or ToolSetting(key=LAST)
+    setting.value = config.table_today().isoformat()
+    db.merge(setting)
+    db.commit()
+    return {"routes": len(rows), "slow": slow, "issues": [], "notes": filed}
 
 
 def due(db: Session) -> bool:

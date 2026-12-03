@@ -2,7 +2,7 @@
 {% from "_form_bits.html" import field %}
 {% from "_lists.html" import search_box, filters_above, empty_state, status_track, count_pill %}
 {% from "_feedback_pics.html" import pics_field %}
-{% from "_admin_bits.html" import state_word, state_line %}
+{% from "_admin_bits.html" import state_line %}
 {% block title %}Notes you sent · askdnd{% endblock %}
 {# Your notes (app/your_notes.py; Brett, Nov 7: docs/mockups/your-notes/ Layout A and a badge, then
    docs/mockups/your-notes-2/ Layout B, feedback 54): what you sent, in two tabs that say who reads it, each the Reader
@@ -80,7 +80,7 @@
       <a class="rd-item fb-row{{ ' sel' if note == n.key or (not note and loop.first) }}" data-note="{{ n.key }}" href="/your-notes?tab=askdnd&amp;note={{ n.key }}"
          data-ls-row data-name="{{ [n.title, n.text, n.kind_said] | join(' ') | lower }}" data-sort-default="{{ loop.index }}"{% if not n.open %} data-group-default="Closed"{% endif %}
          data-f='{{ {"status": "Open" if n.open else "Closed", "new": "New to you" if n.new else "", "kind": n.kind_said} | tojson }}'>
-        <span class="ts-title">{{ n.title }}</span>{{ state_word(n.says.word, n.says.tone, ' data-turn="' ~ n.says.turn ~ '"') }}
+        <span class="ts-title">{{ n.title }}</span>{{ state_word(n.says.state, n.says.word, ' data-turn="' ~ n.says.turn ~ '"') }}
         <span class="nt-sum">{{ n.at.strftime("%b %-d") }}{% if n.new %} · <span class="notes-dot" title="New since you last looked" data-new-reply="{{ 'reply' if n.new_reply else 'moved' }}">{{ "new reply" if n.new_reply else "updated" }}</span>{% elif n.trying %} · Does it work now?{% endif %}</span>
       </a>
       {% endfor %}
@@ -93,9 +93,9 @@
     <article class="reader-article nt-read" data-note-read="{{ n.key }}" data-fft-yours-note="{{ n.id }}"{% if not (note == n.key or (note not in notes | map(attribute="key") | list and loop.first)) %} hidden{% endif %}>
       <p class="note ts-where">{{ n.kind_said }} · {{ n.at.strftime("%b %-d") }}{% if n.where %} · {% if n.href %}<a href="{{ n.href }}" data-no-peek>{{ n.where }}</a>{% else %}{{ n.where }}{% endif %}{% endif %}</p>
       <h2 class="nt-h">{{ n.title }}</h2>
-      {{ state_line(n.says.word, n.says.tone, n.says.sentence) }}
+      {{ state_line(n.says.state, n.says.sentence, n.says.word) }}
       {% if n.says.parts %}<ol class="nt-parts" data-parts>{# (Split… into several issues, issue 22: each part's outcome, never its title) #}
-        {% for p in n.says.parts %}<li data-part="{{ loop.index }}">{{ state_word(p.word, p.tone) }} <span>{{ p.sentence }}</span></li>{% endfor %}</ol>{% endif %}
+        {% for p in n.says.parts %}<li data-part="{{ loop.index }}">{{ state_word(p.state, p.word) }} <span>{{ p.sentence }}</span></li>{% endfor %}</ol>{% endif %}
       <div class="convo" aria-label="The conversation">
         <div class="bub you"><small>You</small><p>{{ n.text }}</p>
           {% if n.pics %}<span class="fft-thumbs">{% for p in n.pics %}<img class="fft-pic" src="/your-notes/pictures/{{ p.id }}" alt="{{ 'The page as you sent this' if p.kind == 'page' else 'Your picture' }}" loading="lazy">{% endfor %}</span>{% endif %}</div>

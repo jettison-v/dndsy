@@ -43,12 +43,13 @@ from app.fft.models import (
     FftNote,
     FftPull,
     FftQuestion,
+    FftStep,
     FftTry,
     FftTryIssue,
 )
 from app.templating import templates
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(host.writable)])  # (read-only while the Workshop is in Workshop Vibes: step 7)
 BACK = "/manage/testing"
 WORK = "/manage/work"  # (Testing's Where it stands, Claude's and Done, since The Work Pages, Nov 20: app/fft/work_page.py)
 FOR_YOU = "/manage/for-you"  # (Brett, Nov 19: For you left Testing for a page of its own; the work flow's slice 2)
@@ -200,28 +201,35 @@ def _context_docs(db: Session, c: FftCheck, issues: list[FftIssue], area_ids: li
 
 
 def history(db: Session, c: FftCheck) -> list[dict]:
-    """Every try, version and fix, newest first (screen 7). A corrected try is struck through with what replaced it."""
+    """Every try, version and fix, newest first (screen 7), as the one timeline's rows (Brett's pick B, Dec 1). A corrected
+    try is struck through with what replaced it."""
+    def said(t: FftTry) -> str:
+        return {"passed": "Passed", "failed": "Failed", "cant": {"later": "Later", "blocked": "Blocked", "wrong": "The check is wrong"}.get(t.cant_kind, "Can't try"),
+                "untried": "Back to try"}[t.result]
+
     out = []
     for t in db.scalars(select(FftTry).where(FftTry.check_id == c.id)):
         n = len(list(db.scalars(select(FftTryIssue.issue_id).where(FftTryIssue.try_id == t.id))))
-        who = "the Mac Mini" if t.actor == "mini" else "you"
-        what = {"passed": "Passed", "failed": "Failed", "cant": {"later": "Later", "blocked": "Blocked", "wrong": "The check is wrong"}.get(t.cant_kind, "Can't try"),
-                "untried": "Back to try"}[t.result]
-        line = f"{what} by {who} · {DEVICE_NAME.get(t.device, t.device)} · v{t.version}" + (f" · {n} issue{'s' if n != 1 else ''}" if n else "") \
+        what = said(t)
+        line = f"{what} · {DEVICE_NAME.get(t.device, t.device)} · v{t.version}" + (f" · {n} issue{'s' if n != 1 else ''}" if n else "") \
             + (f" · {t.where}" if t.where != "live" else "")
+        why = t.why if t.result in ("cant", "untried") or t.replaces_id else ""
         replaced_by = db.scalar(select(FftTry).where(FftTry.replaces_id == t.id))
-        out.append({"at": t.created_at, "line": line, "why": t.why if t.result in ("cant", "untried") or t.replaces_id else "",
-                    "struck": t.replaced, "replaced": f"replaced by “{replaced_by.result}”" + (f": {replaced_by.why}" if replaced_by and replaced_by.why else "") if replaced_by else "",
-                    "tone": "failed" if t.result == "failed" else "passed" if t.result == "passed" else "quiet"})
+        out.append({"at": t.created_at, "mine": t.actor != "mini", "who": "Mac Mini" if t.actor == "mini" else "You", "kind": "build",
+                    "words": line + (f": {why}" if why and not t.replaced else ""), "event": f"try_{t.result}",
+                    "struck": (f"replaced by {said(replaced_by)}" + (f": {replaced_by.why}" if replaced_by.why else "")) if t.replaced and replaced_by else ""})
     for v in db.scalars(select(FftCheckVersion).where(FftCheckVersion.check_id == c.id)):
-        out.append({"at": v.created_at, "line": f"{'Written' if v.version == 1 else 'Version ' + str(v.version)} by Claude · v{v.version}"
-                    + (f" · {v.why}" if v.why and v.version > 1 else ""), "why": "", "struck": False, "replaced": "", "tone": "claude"})
+        out.append({"at": v.created_at, "mine": False, "who": "Claude", "kind": "change", "event": "check_version",
+                    "words": f"{'Written' if v.version == 1 else 'Version ' + str(v.version)} · v{v.version}" + (f" · {v.why}" if v.why and v.version > 1 else "")})
     issue_ids = list(db.scalars(select(FftCheckIssue.issue_id).where(FftCheckIssue.check_id == c.id)))
     for e in db.scalars(select(FftEvent).where(FftEvent.thing == "issue", FftEvent.thing_id.in_(issue_ids or [0]), FftEvent.kind == "issue_live")):
         issue = db.get(FftIssue, e.thing_id)
-        out.append({"at": e.at, "line": f"Fixed by Claude, live · “{issue.title if issue else ''}”" + (f" ({issue.pr.rsplit('/', 1)[-1]})" if issue and issue.pr else ""),
-                    "why": "", "struck": False, "replaced": "", "tone": "claude"})
-    return sorted(out, key=lambda x: x["at"] or rules.now(), reverse=True)
+        out.append({"at": e.at, "mine": False, "who": "Claude", "kind": "build", "event": "issue_live",
+                    "words": f"Fixed, live · “{issue.title if issue else ''}”" + (f" ({issue.pr.rsplit('/', 1)[-1]})" if issue and issue.pr else "")})
+    out.sort(key=lambda x: x["at"] or rules.now(), reverse=True)
+    for x in out:
+        x["day"] = views.timeline_day(x["at"] or rules.now())
+    return out
 
 
 # ------------------------------------------------------------------ For you: everything that's Brett's turn
@@ -234,9 +242,7 @@ SECTION_ORDER = {k: n for n, (k, _) in enumerate(SECTIONS)}
 SECTION_OF = {"local": "try", "check": "try", "question": "decide", "decision": "decide", "merge": "decide", "note": "decide", "idea": "decide", "ask": "decide",
               "roadmap": "roadmap", "scope": "roadmap"}
 # What each row asks of him, as one action word (his comments on the mockup: action words, fewer of them, Approve for
-# what's sent for his yes, a local try named for what it is), with its tone
-ACT = {"local": ("Try locally", "ask"), "check": ("Try", "ask"), "question": ("Answer", "claude"), "decision": ("Answer", "claude"),
-       "merge": ("Approve", "passed"), "note": ("Approve", "passed"), "idea": ("Approve", "passed"), "ask": ("Send", "passed"), "scope": ("Approve", "passed"), "roadmap": ("Do", "quiet")}
+# what's sent for his yes, a local try named for what it is): app/states.py's "act:" keys, each with its word and colour
 NUMBER = {"c": "check", "q": "question", "i": "issue", "n": "note", "d": "idea", "r": "item", "l": "local try"}  # (the numbers Claude writes)
 
 
@@ -278,7 +284,10 @@ def for_you(db: Session, device: str) -> list[dict]:
         for need in needs_of(c, cv["mine"]):
             rows.append(((NEED_ORDER[need], *area_key(c.area_id)), c.area_id, {"key": f"c{c.id}", "title": c.title, "kind": "check", "need": need,
                                                                                "here": NEED_DEVICE[need] == device, "sub": goal, "minutes": c.minutes}))
+    on_roadmap = {it.id for it in items.values() if not it.standing and it.section in rules.ROADMAP_SECTIONS}
     for q in db.scalars(select(FftQuestion).where(FftQuestion.answered_at.is_(None)).order_by(FftQuestion.id)):
+        if q.item_id in on_roadmap:
+            continue  # (a decision on a Roadmap item is in its item's one row: Roadmap item 55, piece 3, Brett's pick on For you)
         aid = None
         if q.about == "issue" and q.about_id and (i := db.get(FftIssue, q.about_id)):
             aid = i.area_id
@@ -318,12 +327,24 @@ def for_you(db: Session, device: str) -> list[dict]:
     for it in db.scalars(select(FftItem).where(FftItem.standing.is_(False), FftItem.section.in_(rules.ROADMAP_SECTIONS))
                          .order_by(rules.item_rank(), FftItem.place, FftItem.id)):  # (a scope waiting for his OK, or a step of his: Nov 20)
         sc = rules.latest_scope(db, it)
-        if rules.waits_on_brett(sc):
-            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "scope", "sub": f"Scope version {sc.version} waits for your OK",
-                                                "from": it.section.capitalize()})
-        elif it.next_whose == "brett":
-            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "roadmap", "sub": it.next_step or "Its next step is yours",
-                                                "from": it.section.capitalize()})
+        n = rules.unsent(db, it)
+        ds = rules.decisions(db, it)
+        waits = rules.waits_on_brett(sc)
+        mine = db.scalar(select(FftStep).where(FftStep.item_id == it.id, FftStep.whose == "brett", FftStep.done_at.is_(None)).order_by(FftStep.place, FftStep.id))
+        steps = 1 if mine else 0
+        owes = [f"{len(ds)} decision{'s' if len(ds) != 1 else ''}" if ds else "", f"OK scope v{sc.version}" if waits else "",
+                f"{n} draft{'s' if n != 1 else ''} unsent" if n else "", "step" if (steps or it.next_whose == "brett") and not (ds or waits or n) else ""]
+        if any(owes):  # (one row per item, everything it owes you: Roadmap item 55, piece 3, Brett's pick 5A on docs/mockups/roadmap-item-page-2/)
+            put("roadmap", "From the Roadmap", {"key": f"r{it.id}", "title": it.title, "kind": "scope" if ds or waits or n else "roadmap",
+                                                "sub": " · ".join(x for x in owes if x) if (ds or waits or n) else (it.next_step or "Its next step is yours"),
+                                                "unsent": n, "decisions": len(ds), "from": it.section.capitalize(),
+                                                "step": mine.id if mine else None, "step_text": mine.text if mine else "", "item": it.id,
+                                                # (what's new to his phone is only what Claude adds: the newest decision ever asked, the
+                                                # newest scope version written, the newest step of his; never what his answer or OK
+                                                # changes: the review of #613)
+                                                "asked": db.scalar(select(func.max(FftQuestion.id)).where(FftQuestion.item_id == it.id)) or 0,
+                                                "version": sc.version if sc else 0,
+                                                "his_steps": db.scalar(select(func.max(FftStep.id)).where(FftStep.item_id == it.id, FftStep.whose == "brett")) or 0})
     return sorted((groups[k] for k in order), key=lambda g: SECTION_ORDER[g["section"]])  # (in the page's order: ↑ ↓ follow it)
 
 
@@ -448,7 +469,7 @@ def _render(request: Request, db: Session, user: dict, show: str, open: str):
         "round_flight": any(g["area_ids"] & whole or None in g["area_ids"] for g in flight),
         "flight_areas": set().union(*[g["area_ids"] for g in flight]) if flight else set(),
         "tidy": proposed,  # (what Tidy up proposes: one ticked list, Roadmap item 53)
-        "show": show, "sections": SECTIONS, "act": ACT, "groups": groups, "pick": pick, "summary": with_tidy(summary(groups), len(proposed)), "from_": show,
+        "show": show, "sections": SECTIONS, "groups": groups, "pick": pick, "summary": with_tidy(summary(groups), len(proposed)), "from_": show,
         "round_n": len(round_checks), "round_open": request.session.get(ROUND), "device": device, "device_said": DEVICE_SAID, "check_words": views.CHECK_WORD,
         "need_said": dict(NEEDS), "need_device": NEED_DEVICE, "need_counts": need_counts(groups),
         "device_need": device if device in NEED_DEVICE else "", "several_needs": len({g.get("need") for g in groups if g["section"] == "try"}) > 1,
@@ -1110,7 +1131,8 @@ def change(request: Request, try_id: int, result: str = Form(...), why: str = Fo
 
 
 @router.post("/manage/testing/questions/{question_id:int}")
-def answer(request: Request, question_id: int, choice: str = Form(""), text: str = Form(""), back: str = Form(""), db: Session = Depends(get_db)):
+def answer(request: Request, question_id: int, choice: str = Form(""), text: str = Form(""), back: str = Form(""), mode: str = Form(""),
+           db: Session = Depends(get_db)):
     user, denied = _admin(request)
     if denied:
         return denied
@@ -1118,8 +1140,14 @@ def answer(request: Request, question_id: int, choice: str = Form(""), text: str
     me = views.person(db, user)
     picked = int(choice) if choice.isdigit() else None
     home = f"/manage/roadmap/{q.item_id}"  # (a decision answered on its item, or its mockup, comes back to the item: Roadmap item 55)
+    owner = db.get(FftItem, q.item_id) if q.item_id else None
+    drafting = (owner is not None and mode != "now" and (mode == "review" or owner.review_at is not None)
+                and rules.waits_on_brett(rules.latest_scope(db, owner)))  # (a review open on its item while its scope waits: a draft; piece 2)
     try:
-        rules.answer(db, f"user:{me['id']}", q, choice=picked, text=text, user_id=me["id"])
+        if drafting:
+            rules.draft_answer(db, q, choice=picked, text=text)
+        else:
+            rules.answer(db, f"user:{me['id']}", q, choice=picked, text=text, user_id=me["id"])
     except rules.RuleError as e:
         if q.item_id and back == home:  # (said on the item, whatever the reason: a new version may have superseded it)
             words = e.words if e.code == "bad" else ("A newer scope replaced it: see what it asks now" if (q.answer_text or "").startswith("Withdrawn:") else e.words)
@@ -1130,7 +1158,7 @@ def answer(request: Request, question_id: int, choice: str = Form(""), text: str
             return RedirectResponse(f"{FOR_YOU}?open=q{q.id}", status_code=303)
         raise HTTPException(409, e.words) from e
     db.commit()
-    request.session["toast"] = "Answered: Claude reads it"
+    request.session["toast"] = "Added to your review: it goes when you send it" if drafting else "Answered: Claude reads it"
     return RedirectResponse(home if q.item_id and back == home else FOR_YOU, status_code=303)
 
 
@@ -1149,6 +1177,8 @@ def picks_read(request: Request, doc: str = "", db: Session = Depends(get_db)):
     if denied:
         return denied
     asked = _doc_question(db, doc, open_only=True)
+    if asked is not None and asked.draft_at is not None and asked.draft_picks:  # (a draft in his review: shown as he left them; piece 2)
+        return {"open": True, "picks": asked.draft_picks, "notes": asked.draft_notes or "", "at": asked.draft_at.isoformat(), "draft": True}
     done = db.scalar(select(FftQuestion).where(FftQuestion.doc_path == doc, func.jsonb_array_length(FftQuestion.picks) > 0).order_by(FftQuestion.answered_at.desc()))
     return {"open": asked is not None, "picks": done.picks if done else [], "notes": rules.answer_notes(done.answer_text) if done else "",  # (his notes alone: never the picks line or the comments)
             "at": done.answered_at.isoformat() if done and done.answered_at else ""}
@@ -1169,6 +1199,14 @@ def picks_save(request: Request, body=web.JsonBody, db: Session = Depends(get_db
     if q is None:
         raise HTTPException(409, "There's no open question about this mockup: its picks are already in. Send a note to change one.")
     me = views.person(db, user)
+    owner = db.get(FftItem, q.item_id) if q.item_id else None
+    if owner is not None and owner.review_at is not None and rules.waits_on_brett(rules.latest_scope(db, owner)):  # (a review open on its item: his picks wait in it, his comments with them; piece 2)
+        try:
+            rules.draft_answer(db, q, text=notes, picks=picks)
+        except rules.RuleError as e:
+            raise HTTPException(409 if e.code == "stale" else 400, e.words) from e
+        db.commit()
+        return {"ok": True, "at": q.draft_at.isoformat(), "draft": True, "comments": 0}
     held = _held_comments(db, doc, me["id"])  # (his comments on the mockup go with his picks: issue 24, Brett's pick 3)
     said = _picks_said(picks) + (f"\n\n{notes}" if notes else "") + _comments_said(held)
     try:
@@ -1197,9 +1235,16 @@ def _comments_rail(request: Request, db: Session, doc: str, user_id: int | None)
                                                        | (FftDocComment.origin == "claude.ai"))
                            .order_by(FftDocComment.sent_at.is_(None), FftDocComment.n)))
     held = sum(1 for c in rows if c.sent_at is None and c.user_id == user_id)  # (his own waiting: Send now shows while there are any)
-    return templates.TemplateResponse(request, "_doc_comments.html", {"doc": doc, "comments": rows, "open": True, "asked": asked is not None, "held": held,
+    now_v = rules.doc_version(db, doc)  # (comments on an earlier version list under it, never pinned to the new one: piece 3)
+    current = [c for c in rows if c.doc_version is None or c.doc_version >= now_v]  # (one made before versions were kept stays where it is: the review of #613)
+    earlier: dict[int, list] = {}
+    for c in rows:
+        if c.doc_version is not None and c.doc_version < now_v:
+            earlier.setdefault(c.doc_version, []).append(c)
+    return templates.TemplateResponse(request, "_doc_comments.html", {"doc": doc, "comments": current, "open": True, "asked": asked is not None, "held": held,
+                                                                      "version": now_v, "earlier": sorted(earlier.items(), reverse=True), "count": len(rows),
                                                                       "pins": [{"n": c.n, "x": c.x, "y": c.y, "page": c.page, "held": c.sent_at is None, "near": c.near if c.origin == "claude.ai" else ""}
-                                                                               for c in rows]})
+                                                                               for c in current]})
 
 
 @router.get("/manage/testing/comments")

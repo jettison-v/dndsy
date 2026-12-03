@@ -177,7 +177,7 @@ def test_an_items_page_says_what_it_used_and_what_one_its_size_usually_takes(adm
     db.commit()
     page = admin.get(f"/manage/roadmap/{idea.id}?tab=evidence").text  # (on the Evidence tab since Roadmap item 55)
     ev = page[page.index("data-evidence"):]
-    assert "About 3% of a week" in ev and "similar items: about 8%, from 1 shipped of size M" in ev
+    assert "about 3% of a week" in ev and "items of size M: about 8%, from 1 shipped" in ev
 
 
 def test_a_pause_for_the_5_hour_window_ends_on_the_bar_once_it_has_reset(db):
@@ -197,3 +197,12 @@ def test_no_game_night_keeps_nothing_back_and_the_usual_night_follows_the_table(
     rules.set_usage_limits(db, "user:1", 95, 15, None, 0, "pause")
     assert not rules.usage_limits(db)["game_day_said"]
 
+
+def test_extra_usage_turned_off_counts_as_nothing(api, db):
+    """Brett, Dec 2: "Count only when on". Spent earlier in the month, then turned off: nothing more can be spent, so it
+    never stops work; turned on, the same spend over his limit does."""
+    off = api.post("/api/fft/usage", headers={"X-Fft-Key": CLAUDE}, json={"five_hour": 3, "week": 13, "extra_spent": 7.14, "extra_on": False}).json()
+    assert off["verdict"] == "go"
+    assert rules.last_usage(db).extra_spent == 0.0
+    on = api.post("/api/fft/usage", headers={"X-Fft-Key": CLAUDE}, json={"five_hour": 3, "week": 13, "extra_spent": 7.14}).json()
+    assert on["verdict"] == "stop" and "$7.14" in on["why"]

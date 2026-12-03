@@ -7,7 +7,7 @@
    on him (D1); a row opens its document in the large window over the list, the page's own address kept for a link (D2);
    Title, State, Date and one plain line (D3); the state's word and colour from its key, one line, never wrapping (S2, S6).
    On the shared list pieces: the view switch, the search box, group headings with their counts and notes. #}
-{% from "_lists.html" import search_box, view_switch %}
+{% from "_lists.html" import search_box, view_switch, no_match %}
 <main class="page manage-page">
   {% include "_manage_head.html" %}
   <div class="title-row"><h1>Documents</h1></div>
@@ -22,13 +22,13 @@
          data-name="{{ (e.title ~ ' ' ~ r.word ~ ' ' ~ (e.status or '') ~ ' ' ~ r.line ~ ' ' ~ (e.what or '')) | lower }}"
          data-modal-url="/manage/documents/{{ e.id }}?part=1" data-modal-size="full" tabindex="0">
         <td class="dt-title"><a class="link-plain" href="/manage/documents/{{ e.id }}">{{ e.title }}</a></td>
-        <td>{{ state_tag(r.state) }}</td>
+        <td>{{ state_word(r.state) }}</td>
         <td class="note">{{ e.date }}</td>
         <td class="note dt-wrap" title="{{ e.what }}">{{ r.line }}</td>
       </tr>
       {% endfor %}
     {% endcall %}
-    <p class="note ls-empty" data-ls-empty hidden>Nothing matches.</p>
+    {{ no_match() }}
   </div>
 </main>
 {% endblock %}

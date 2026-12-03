@@ -4,20 +4,23 @@ page's right, from any of For you, Feedback and Development, read and acted on t
 (`?from=`); after a press it moves on to the next one, or stays for a conversation (app.js "the item window"). A link
 to a group (a plan, a Product Area) goes to its page instead. Admins only, as the pages it opens from."""
 
+import json
+
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.fft import feedback_page, roadmap_page, taxonomy, testing_page, views, work_page
+from app.fft import feedback_page, host, roadmap_page, taxonomy, testing_page, views, work_page
 from app.templating import templates
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(host.writable)])  # (read-only while the Workshop is in Workshop Vibes: step 7)
 KINDS = {"c": "Check", "q": "Question", "l": "On your Mac", "n": "Note", "i": "Issue", "d": "Idea", "r": "Roadmap item", "a": "Plan"}
 
 
-def _list(db: Session, frm: str, device: str) -> list[str]:
-    """The keys of the list an item was opened from, in its order (empty when unknown: no ↑ ↓)."""
+def _list(db: Session, frm: str, device: str, sel: str = "") -> list[str]:
+    """The keys of the list an item was opened from, in its order (empty when unknown: no ↑ ↓), under the filters it
+    showed (`sel`, the list engine's, sent by app.js with a row opened from a filtered list: the review of #613)."""
     parts = frm.split(":")
     if parts[0] == "foryou":
         return testing_page.listed_keys(db, "foryou", device)
@@ -26,7 +29,7 @@ def _list(db: Session, frm: str, device: str) -> list[str]:
     if parts[0] == "feedback" and len(parts) == 6:
         tab, chip, area, pa, feature = parts[1:]
         if tab in dict(feedback_page.TABS):
-            return feedback_page.listed_keys(db, tab, chip, int(area) if area.isdigit() else 0, pa, feature)
+            return feedback_page.listed_keys(db, tab, chip, int(area) if area.isdigit() else 0, pa, feature, feedback_page.selection(sel))
     return []
 
 
@@ -54,7 +57,7 @@ def _page_of(frm: str) -> str:
 
 
 @router.get("/manage/item/{key}", response_class=HTMLResponse)
-def item(request: Request, key: str, frm: str = Query("", alias="from"), db: Session = Depends(get_db)):
+def item(request: Request, key: str, frm: str = Query("", alias="from"), sel: str = "", db: Session = Depends(get_db)):
     user, denied = testing_page._admin(request)
     if denied:
         return denied
@@ -65,14 +68,15 @@ def item(request: Request, key: str, frm: str = Query("", alias="from"), db: Ses
     if picked is None:
         return HTMLResponse("This one isn't here any more.", status_code=404)
     picked["key"] = key
-    keys = _list(db, frm, device)
+    sel = json.dumps(feedback_page.selection(sel)) if feedback_page.selection(sel) else ""  # (as it came, or nothing)
+    keys = _list(db, frm, device, sel)
     at = keys.index(key) if key in keys else -1
     prev = keys[at - 1] if at > 0 else ""
     nxt = keys[at + 1] if 0 <= at < len(keys) - 1 else ""
     page_name, page_href = _home(picked, frm)
     db.commit()  # (an issue opened is seen)
     return templates.TemplateResponse(request, "_fft_item.html", {
-        "key": key, "picked": picked, "kind_label": KINDS[key[:1]], "number": key[1:], "frm": frm,
+        "key": key, "picked": picked, "kind_label": KINDS[key[:1]], "number": key[1:], "frm": frm, "sel": sel,
         "prev": prev, "next": nxt, "at": at + 1, "of": len(keys), "page_name": page_name, "page_href": page_href,
         # (what the readers used from their pages: Feedback's words and the tab a press lands on; Testing's device)
         "tab": feedback_page.tab_of(picked) if picked["kind"] in ("note", "issue", "idea") else "",

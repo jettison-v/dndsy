@@ -605,8 +605,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (!list) return;
     const ticks = [...list.querySelectorAll('[data-tick]')], at = stepOn(ticks);
     ticks.forEach((t, i) => t.closest('li').classList.toggle('at', i === at));
-    const n = cc.querySelector('[data-cc-at]');
+    const n = cc.querySelector('[data-cc-at]'), bar = cc.querySelector('[data-cc-bar]');
     if (n) n.textContent = String(at + 1);
+    if (bar) bar.value = at + 1;  // (the one progress line's bar: Workshop's design system, Dec 1)
     cc.dataset.step = String(at + 1);  // (the step it's on, as a marker: tests read it, never its words)
     const next = cc.querySelector('[data-cc-next]'), back = cc.querySelector('[data-cc-back]');
     if (next) next.disabled = at >= ticks.length - 1;
@@ -690,17 +691,55 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       e.preventDefault();
       const form = document.getElementById(cancel.dataset.cancel);
       form.hidden = true;
+      if (cancel.hasAttribute('data-reset')) cancel.closest('form').reset();  // (and its picks back as they were: a decision's choice before it's sent)
       (cancel.dataset.restore || '').split(' ').filter(Boolean).forEach(id => { const el = document.getElementById(id); if (el) el.hidden = false; });
       const toggle = document.querySelector(`[data-show="${CSS.escape(form.id)}"]`);  // (back to what opened it, for the keyboard)
       if (toggle && toggle.hasAttribute('aria-expanded')) toggle.setAttribute('aria-expanded', 'false');
       if (toggle && (!toggle.checkVisibility || toggle.checkVisibility())) toggle.focus();
     }
   });
+  // A decision's answers are one choice (Brett, Dec 1): Something else… is one of them, and its words go only while it's
+  // the one picked (a box hidden by another pick keeps what was typed, sent only if it's picked again)
+  const wordsFollow = form => {
+    const box = form.querySelector('.rm-else-body textarea'), words = form.querySelector('input[data-dec-pick][value="words"]');
+    if (!box || !words) return;
+    box.disabled = !words.checked;
+    if (words.checked) box.focus();
+  };
+  document.addEventListener('change', e => { if (e.target.matches && e.target.matches('.rm-dec-pick input[data-dec-pick]')) wordsFollow(e.target.form); });
+  document.addEventListener('reset', e => { if (e.target.matches && e.target.matches('.rm-dec-pick')) setTimeout(() => wordsFollow(e.target)); });
+  // A press that opens and folds what it names (data-toggle="<id>", aria-expanded: a scope line's comments, Dec 1)
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-toggle]');
+    const box = t && document.getElementById(t.dataset.toggle);
+    if (!box) return;
+    box.hidden = !box.hidden;
+    t.setAttribute('aria-expanded', String(!box.hidden));
+  });
+  // Words folded to a few lines (data-clamp: Claude's answer in a Roadmap item's thread, piece 3): a press opens them, another folds them
+  document.addEventListener('click', e => {
+    const c = e.target.closest && e.target.closest('[data-clamp]');
+    if (c && !e.target.closest('a, button')) c.setAttribute('aria-expanded', String(c.getAttribute('aria-expanded') !== 'true'));
+  });
+  // A submit button that needs a field filled only for itself (data-require="<field name>"; Your review's Needs changes,
+  // Roadmap item 55: the other buttons of the form send without it)
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('button[type=submit]');
+    if (!b || !b.form) return;
+    b.form.querySelectorAll('[data-required-by-press]').forEach(f => { f.required = false; delete f.dataset.requiredByPress; });  // (another button sends without it)
+    const field = b.dataset.require && b.form.elements[b.dataset.require];
+    if (!field || field.value.trim()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    field.required = true;
+    field.dataset.requiredByPress = '';
+    field.reportValidity();
+  }, true);
   // A folded form (Change…, Rename…, Decline with why…): Escape inside it is its Cancel (Brett's round, Nov 18: only
   // Save closed Change…). Caught first, so it closes the form and not the window or page around it.
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    const form = e.target.closest && e.target.closest('form.fb-fold:not([hidden])');
+    const form = e.target.closest && e.target.closest('form.composer[id]:not([hidden])');
     const cancel = form && form.querySelector('[data-cancel]');
     if (!cancel) return;
     e.preventDefault();
@@ -894,6 +933,12 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // (a Wild Shape form, the Spell Book). A side panel opened from inside a modal goes on the top
   // layer. Opening something from inside a panel remembers what was there, so "← Back" returns to it.
   function openPanel(url, opener, fallback, modal, back) {
+    // (a window drawn with the page ("#<its template>") whose template a new copy of the page took away: nothing to open,
+    // and one going back to it closes; the review of #613)
+    if (url && url[0] === '#' && !document.getElementById(url.slice(1)) && !(back && back.nodes && !back.stale)) {
+      if (back) closeLayer(back.layer);
+      return;
+    }
     const base = layers.base;
     const fromModal = !modal && opener && isOpen(base) && base.panel.classList.contains('modal') && base.panel.contains(opener);
     const fromTop = opener && isOpen(layers.top) && layers.top.panel.contains(opener);
@@ -935,8 +980,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     panel.classList.toggle('large', modal === 'large' || modal === 'full');
     panel.classList.toggle('full', modal === 'full');  // (nearly the whole window: a mockup to look at)
     backdrop.classList.toggle('dim', !!modal);
-    fetch(url, { headers: { 'HX-Request': 'true' } })
-      .then(r => (r.ok ? r.text() : Promise.reject(r.status)))
+    // (a short form's window is drawn with the page, in a <template> (_window.html window_tpl): "#<its id>" opens it as it is)
+    const tpl = url.startsWith('#') && document.getElementById(url.slice(1));
+    (tpl ? Promise.resolve(tpl.innerHTML) : fetch(url, { headers: { 'HX-Request': 'true' } }).then(r => (r.ok ? r.text() : Promise.reject(r.status))))
       .then(html => {
         panel.innerHTML = html;
         panel.dataset.url = url;
@@ -998,8 +1044,19 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if ((own && (own === t || t.contains(own))) || t.closest('summary')) return;
     e.preventDefault();
     if (t.dataset.modalUrl) openPanel(t.dataset.modalUrl, t, t.getAttribute('href'), ['large', 'full'].includes(t.dataset.modalSize) ? t.dataset.modalSize : true);
-    else openPanel(t.dataset.panelUrl, t, t.getAttribute('href'));
+    else openPanel(withFilters(t, t.dataset.panelUrl), t, t.getAttribute('href'));
   });
+  // A row opened from a list filtered in place (the list engine's chips) says its filters (?sel=, {group: [values]}), so
+  // its window's ↑ ↓ walk the rows that show, not the whole list (the review of #613). Searching pauses the filters.
+  function withFilters(row, url) {
+    const st = row.hasAttribute('data-ls-row') && row.closest('[data-list]') && row.closest('[data-list]')._ls;
+    if (!st || st.q || !url || url[0] === '#') return url;
+    const sel = Object.fromEntries(Object.entries(st.sel || {}).filter(([, v]) => v && v.length));
+    if (!Object.keys(sel).length) return url;
+    const u = new URL(url, location.href);
+    u.searchParams.set('sel', JSON.stringify(sel));
+    return u.pathname + u.search;
+  }
   document.addEventListener('keydown', e => {
     if (e.target.closest && e.target.closest('[data-roll], [data-use-url]')) return;
     const t = e.target.closest && e.target.closest('[data-panel-url][tabindex], [data-modal-url][tabindex]');
@@ -1402,7 +1459,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // (a panel as when it opened: panel:loaded). A button's own answer, such as a pin's or Wild Shape's, still swaps
   // just the box it changed.
   const PARTY = /^(\/c\/[^/]+)?\/(party|table)$/;  // (and askdnd's table: everyone on it)
-  let showWait = null, showing = false, again = false, againNow = false;
+  let showWait = null, showing = false, again = false, againNow = false, tabSwitched = false;
   function showsAny(ids) {  // ids: character ids as text, or '*' for any
     const page = document.querySelector('main[data-character]');
     const mine = document.querySelector('[data-cond-dots]');  // your character's button in the menu bar shows its conditions
@@ -1573,9 +1630,11 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (!now && (busyHere() || document.visibilityState !== 'visible')) return later();
     showing = true;
     const get = url => fetch(url, { headers: { 'HX-Request': 'true' } }).then(r => r.ok ? r.text() : Promise.reject(r.status));
-    const open = ['base', 'top'].map(n => layers[n]).filter(l => isOpen(l) && l.panel.dataset.url);
+    // (a window drawn from the page's own <template> ("#w-…") isn't fetched again: its address is no page; the review of #613)
+    const open = ['base', 'top'].map(n => layers[n]).filter(l => isOpen(l) && l.panel.dataset.url && l.panel.dataset.url[0] !== '#');
+    const urls = open.map(l => l.panel.dataset.url);
     const asked = location.pathname + location.search;
-    Promise.all([get(asked), ...open.map(l => get(l.panel.dataset.url))])
+    Promise.all([get(asked), ...urls.map(get)])
       .then(([page, ...panels]) => {
         showing = false;
         const queued = again, queuedNow = againNow;
@@ -1585,8 +1644,13 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         if (asked !== location.pathname + location.search) return showInPlace(queuedNow);
         if (!now && busyHere()) return queuedNow ? showInPlace(true) : later();
         const main = document.querySelector('main');
-        if (main && !typingIn(main)) swapMain(page);  // (askdnd:swapped measures Resources again)
-        open.forEach((l, i) => { if (isOpen(l) && l.panel.dataset.url && !typingIn(l.panel)) swapPanel(l, panels[i]); });
+        if (main && !typingIn(main)) {
+          const doc = new DOMParser().parseFromString(page, 'text/html');
+          swapMain(doc);  // (askdnd:swapped measures Resources again)
+          // (a tab switched in place is a new page to read: its title, from its top; a refresh keeps where you were)
+          if (tabSwitched) { tabSwitched = false; if (doc.title) document.title = doc.title; window.scrollTo(0, 0); }
+        }
+        open.forEach((l, i) => { if (isOpen(l) && l.panel.dataset.url === urls[i] && !typingIn(l.panel)) swapPanel(l, panels[i]); });
         if (queued) showInPlace(queuedNow);
       })
       .catch(() => { showing = false; });
@@ -1594,6 +1658,33 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // After "Refresh now" or "Refresh everyone"
   document.body.addEventListener('liveRefreshed', e => {
     if (showsAny(((e.detail && e.detail.ids) || []).map(String))) showInPlace(true);
+  });
+  // Tabs that switch in place (Workshop's design system, Brett's pick 2A, Dec 1): a tab bar of links ([data-in-place]:
+  // Development, Feedback and its Open · Ready to try, a plan's page, a document's pages) keeps each tab's own address
+  // (?tab=…, so a link still opens it) but loads it as every new copy of a page comes, through showInPlace: no reload,
+  // what's open around it stays. Back and Forward walk the tabs the same way. A press with a modifier opens a new tab.
+  let tabAt = location.pathname + location.search;
+  // (an address rewritten in place, as the list engine lets go of ?chip=, is still the tab that's drawn, so Back from a
+  // #fragment followed on it redraws nothing: every replaceState keeps tabAt with it; the review of #613)
+  const replaceState = history.replaceState.bind(history);
+  history.replaceState = (...args) => { replaceState(...args); tabAt = location.pathname + location.search; };
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-in-place] a[href]');
+    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
+    const to = new URL(a.href, location.href);
+    if (to.origin !== location.origin || to.pathname !== location.pathname) return;
+    e.preventDefault();
+    if (to.search === location.search) return;
+    const bar = a.closest('[data-in-place]');
+    bar.querySelectorAll('a[href]').forEach(x => { const on = x === a; x.classList.toggle('on', on); if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+    history.pushState({ inPlace: true }, '', to.pathname + to.search + to.hash);
+    tabAt = to.pathname + to.search;
+    tabSwitched = true;
+    showInPlace(true);
+  });
+  window.addEventListener('popstate', () => {
+    const here = location.pathname + location.search;  // (a #fragment's own move changes no tab)
+    if (here !== tabAt && document.querySelector('main [data-in-place]')) { tabAt = here; tabSwitched = true; showInPlace(true); }
   });
   // ---------------------------------------------------------------- live connection
   // (VTT 0.3, app/realtime.py) One WebSocket per page to its campaign's table. askdnd says what changed ("rolls", or
@@ -1629,7 +1720,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (t === 'fft') {  // (Found, Fixed, Tried changed: Feedback, Testing and Notes you sent show their new copy; a round's card too)
       // (never over something half done: words typed but not sent, a fold opened, a row being dragged; the next change catches up)
       const drafting = [...document.querySelectorAll('main textarea, main input[type=text], main input[type=search]')].some(el => el.value !== el.defaultValue)
-        || document.querySelector('main .fb-fold:not([hidden]), main .sortable-chosen, main details.act-more[open], main details.fft-hands[open]');
+        || document.querySelector('main form.composer[id]:not([hidden]), main .sortable-chosen, main details.act-more[open], main details.fft-hands[open]');
       if (document.querySelector('[data-fft-page], [data-fft-yours]') && !drafting) showInPlace();
       const slot = document.getElementById('check-card');
       if (slot && window.htmx && !slot.contains(document.activeElement)) htmx.ajax('GET', '/manage/testing/card?at=' + encodeURIComponent(location.pathname), { target: slot, swap: 'innerHTML' });
@@ -4300,6 +4391,15 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (!s || Date.now() - (s.at || 0) > DAY) s = { sel: {} };
     let force = {};
     try { force = JSON.parse(root.dataset.lsForce || '{}'); } catch (e) { force = {}; }
+    // (a filter the address asked for, a link to Feedback's Product Area: it is the filter, alone, and the address lets it
+    // go once it's on, so taking it off sticks; Workshop's design system, Dec 1, filters in place with links still working)
+    const fromAddress = (root.dataset.lsFromAddress || '').split(' ').filter(Boolean);
+    if (fromAddress.length) {
+      if (Object.keys(force).length) s.sel = {};
+      const u = new URL(location.href), had = fromAddress.some(k => u.searchParams.has(k));
+      fromAddress.forEach(k => u.searchParams.delete(k));
+      if (had) history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    }
     // (a remembered filter with no chip here, from another list or a choice that's gone, is dropped: nothing on screen
     // could say why the list is empty or take it off; the review of #610)
     const chips = new Set([...root.querySelectorAll('[data-ls-group][data-ls-value]')].map(c => c.dataset.lsGroup + '\u0000' + c.dataset.lsValue));
@@ -4336,22 +4436,23 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // A table's rows stay in the order drawn: a group row (tr.dt-group) shows only over rows that show, and with nothing
   // to show the table gives way to its line (Nothing open, or Nothing matches while searching): never headings over
   // nothing (issue 148)
-  function table(root, rows, q) {
+  function table(root, rows, q) {  // (q: searching or filtering, so an empty table says Nothing matches)
     // (a group row right above another is an outer heading, as For you's device over its areas: its rows run to the
     // next outer heading; the review of #550)
     const trs = [...root.querySelectorAll(':scope tbody > tr')], group = tr => tr && tr.matches('.dt-group');
     trs.forEach((tr, i) => {
       if (!group(tr)) return;
       const outer = group(trs[i + 1]);
-      let any = false;
+      let n = 0;
       for (let j = i + 1; j < trs.length; j++) {
         const t = trs[j];
         if (group(t) && (outer ? group(trs[j + 1]) : true)) break;
-        if (t.hasAttribute('data-ls-row') && !t.hidden) { any = true; break; }
+        if (t.hasAttribute('data-ls-row') && !t.hidden) n++;
       }
-      tr.hidden = !any;
+      tr.hidden = !n;
+      const c = !outer && tr.querySelector(':scope > td > .count'); if (c) { c.textContent = n; c.dataset.count = n; }  // (what shows under it, filtered or searched)
     });
-    const shown = rows.some(r => !r.hidden), frame = root.querySelector(':scope > .table-scroll');
+    const shown = rows.some(r => !r.hidden), frame = root.querySelector('.table-scroll');  // (its own, or the one table of a page's list around it)
     if (frame) frame.hidden = !shown;
     const none = root.querySelector('[data-ls-none]'); if (none) none.hidden = shown || !!q;
     const empty = root.querySelector('[data-ls-empty]'); if (empty) empty.hidden = shown || !q;
@@ -4361,6 +4462,12 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     // (a row a scope leaves out, such as another class's in Change spells' class tabs, isn't in the list at all)
     const all = [...root.querySelectorAll('[data-ls-row]')].filter(r => r.parentElement.closest('[data-list]') === root), rows = all.filter(r => !r.hasAttribute('data-ls-out'));  // (a table inside a page's list is its own: issue 174)
     all.forEach(r => { if (r.hasAttribute('data-ls-out')) r.hidden = true; });
+    root.querySelectorAll('[data-ls-under]').forEach(chip => {
+      const [ug, uv] = chip.dataset.lsUnder.split(':'), shown = (sel[ug] || []).includes(uv);
+      chip.hidden = !shown;
+      if (!shown && sel[chip.dataset.lsGroup]) sel[chip.dataset.lsGroup] = sel[chip.dataset.lsGroup].filter(v => v !== chip.dataset.lsValue);
+    });
+    root.querySelectorAll('.ls-group').forEach(grp => { const cs = grp.querySelectorAll('[data-ls-group]'); if (cs.length) grp.hidden = ![...cs].some(c => !c.hidden); });
     const on = Object.keys(sel).filter(g => (sel[g] || []).length);
     const passes = (f, skip) => on.every(g => g === skip || vals(f, g).some(v => sel[g].includes(v)));
     const inView = (r, v = st.view) => !v || (r.dataset.views || '').split(' ').includes(v);
@@ -4387,7 +4494,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     });
     root.querySelectorAll('[data-ls-group]').forEach(chip => {
       const g = chip.dataset.lsGroup, v = chip.dataset.lsValue, pressed = (sel[g] || []).includes(v);
-      const n = rows.filter(r => inView(r) && passes(fOf(r), g) && vals(fOf(r), g).includes(v)).length;
+      const n = rows.filter(r => inView(r) && passes(fOf(r), g) && vals(fOf(r), g).includes(v) && (st.fin || !r.hasAttribute('data-ls-finished'))).length;
       chip.setAttribute('aria-pressed', pressed ? 'true' : 'false');
       chip.classList.toggle('zero', !n && !pressed);
       const c = chip.querySelector('[data-ls-n]'); if (c) c.textContent = n;
@@ -4402,9 +4509,10 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       const body = above.querySelector('[data-ls-above-body]'), toggle = above.querySelector('[data-ls-above-toggle]');
       body.hidden = !st.above;
       toggle.setAttribute('aria-expanded', st.above ? 'true' : 'false');
-      const pills = st.above ? [] : picked.slice(0, 2).map(([g, v]) => {
-        const b = document.createElement('button');
-        b.type = 'button'; b.className = 'ls-pill'; b.dataset.lsRemove = g + '\u0000' + v; b.setAttribute('aria-label', 'Remove ' + v); b.title = v;
+      const said = (g, v) => { const c = [...root.querySelectorAll('[data-ls-group][data-ls-value]')].find(x => x.dataset.lsGroup === g && x.dataset.lsValue === v); return (c && c.dataset.lsLabel) || v; };
+      const pills = st.above ? [] : picked.slice(0, 2).map(([g, v0]) => {
+        const v = said(g, v0), b = document.createElement('button');
+        b.type = 'button'; b.className = 'ls-pill'; b.dataset.lsRemove = g + '\u0000' + v0; b.setAttribute('aria-label', 'Remove ' + v); b.title = v;
         const t = document.createElement('span'); t.textContent = v;
         const x = document.createElement('i'); x.textContent = '×'; x.setAttribute('aria-hidden', 'true');
         b.append(t, x);
@@ -4413,7 +4521,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (!st.above && picked.length > 2) {
         const more = document.createElement('button');
         more.type = 'button'; more.className = 'ls-pill more'; more.dataset.lsAboveToggle = ''; more.textContent = '+' + (picked.length - 2);
-        more.title = picked.slice(2).map(([, v]) => v).join(', ');
+        more.title = picked.slice(2).map(([g, v]) => said(g, v)).join(', ');
         pills.push(more);
       }
       above.querySelector('[data-ls-pills]').replaceChildren(...pills);
@@ -4424,9 +4532,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       moreOn.textContent = n ? '(' + n + ' on)' : '';
     }
     const fc = root.querySelector('[data-ls-fold-count]'); if (fc) { fc.textContent = picked.length; fc.hidden = !picked.length; }
-    if (root.hasAttribute('data-ls-table')) { table(root, rows, q); save(root); return; }  // (a table keeps the order it was drawn in)
+    if (root.hasAttribute('data-ls-table')) { table(root, rows, q || (picked.length ? 'filtered' : '')); save(root); return; }  // (a table keeps the order it was drawn in)
     // Sort, with group headings when sorted by level
-    const box = root.querySelector('[data-ls-rows]'), sort = st.sort || root.dataset.defaultSort || 'level';
+    const box = [...root.querySelectorAll('[data-ls-rows]')].find(b => b.closest('[data-list]') === root), sort = st.sort || root.dataset.defaultSort || 'level';  // (its own rows, never a list inside it)
     root.dispatchEvent(new CustomEvent('list:before-sort', { bubbles: true, detail: { rows } }));
     const name = r => r.dataset.name || '';
     // level (with headings), name, avg (highest first), default (the server's order), or any other key:
@@ -4444,7 +4552,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       : (by(sort)(b) - by(sort)(a)) || name(a).localeCompare(name(b)));
     // Move rows only when the order or the headings change, and keep the scroll position: moving every
     // row on each press (a bookmark) made the page jump to the top.
-    if (!box) return;  // (a list whose table has no rows yet draws only its empty line: AU1)
+    if (!box) { save(root); return; }  // (a list whose table has no rows yet draws only its empty line: AU1; one that only tucks away its finished rows, Show finished, moves none)
     const scroller = root.closest('.peek-body'), y = window.scrollY, sy = scroller ? scroller.scrollTop : 0;
     const heads = new Map([...box.querySelectorAll('.ls-grouphead')].map(h => [h.dataset.label, h]));
     const want = [], shownIn = {};
@@ -5140,8 +5248,11 @@ document.addEventListener('click', e => {
     if (health) {
       const line = pill.closest('.needs-line');  // (Backstage › D&D Beyond bridge: its health as the needs-you line, AU3)
       if (line) {
-        line.dataset.tone = { live: 'done', wait: 'you', off: 'broken', asleep: 'done' }[health.state] || 'you';
-        line.querySelector('.needs-word').textContent = { live: 'Working', wait: 'Waiting', off: 'Problem', asleep: 'Asleep' }[health.state] || 'Waiting';
+        // (app/states.py's bridge:* keys, the line's word and tone: the same as the page drew)
+        const st = ['live', 'wait', 'off', 'asleep'].includes(health.state) ? health.state : 'wait';
+        line.dataset.state = 'bridge:' + st;
+        line.dataset.tone = { live: 'passed', wait: 'quiet', off: 'failed', asleep: 'passed' }[st];
+        line.querySelector('.needs-word').textContent = { live: 'Working', wait: 'Waiting', off: 'Problem', asleep: 'Asleep' }[st];
       }
       pill.textContent = health.text.replace(/^D&D Beyond( bridge)? · /, '') + (health.checked_at ? ' (checked ' + new Date(health.checked_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ')' : '');
       pill.title = health.state === 'asleep' ? (health.awake.why || 'Asleep')
@@ -5573,7 +5684,8 @@ document.addEventListener('click', e => {
       const r = await fetch('/manage/testing/picks', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ doc: f.dataset.doc, picks: Array.isArray(d.picks) ? d.picks : [], notes: String(d.notes || '') }) });
       const j = await r.json().catch(() => ({}));
-      reply(r.ok ? { saved: true, at: j.at, picks: d.picks, notes: d.notes } : { saved: false, said: j.detail || "Couldn't save them. Try again." });
+      reply(r.ok ? { saved: true, at: j.at, picks: d.picks, notes: d.notes, draft: !!j.draft } : { saved: false, said: j.detail || "Couldn't save them. Try again." });
+      if (r.ok && j.draft && window.askdndToast) window.askdndToast('In your review as a draft: Claude reads your picks when you send it');  // (a review open on its item: piece 2)
       if (r.ok) document.dispatchEvent(new CustomEvent('doc:picks-saved', { detail: { doc: f.dataset.doc } }));  // (its comments went with them)
     } catch (err) { reply({ saved: false, said: "Couldn't reach askdnd. Try again." }); }
   });
@@ -5745,7 +5857,11 @@ document.addEventListener('click', e => {
         const i = Object.assign(document.createElement('input'), { type: 'radio', name: 'fb-still', value });
         if (value === '') i.checked = true;
         l.dataset.still = value;
-        l.append(i, Object.assign(document.createElement('span'), { textContent: label }), Object.assign(document.createElement('small'), { className: 'note', textContent: small }));
+        const words = document.createElement('span');  // (opt_row's row: its name, then its mark at the right)
+        words.append(Object.assign(document.createElement('b'), { textContent: label }));
+        const mark = Object.assign(document.createElement('small'), { className: 'note', textContent: small });
+        mark.dataset.mark = '';
+        l.append(i, words, mark);
         stillBox.append(l);
       };
       j.issues.forEach(i => opt(String(i.id), i.title, i.said));  // (fixed since and still happening, or sent from this check already: issue 16)
@@ -6238,7 +6354,7 @@ document.addEventListener('click', e => {
   }
   shotChip.addEventListener('click', hide);
   const close = () => { win.close(); hidden = false; pics = []; };
-  win.querySelectorAll('[data-fb-cancel]').forEach(b => b.addEventListener('click', close));  // (✕ and Cancel)
+  win.querySelectorAll('[data-fb-cancel], .peek-close').forEach(b => b.addEventListener('click', close));  // (✕, the one window's, and Cancel)
   win.addEventListener('cancel', e => { if (typingAt) { e.preventDefault(); return; } pics = []; });
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -7148,19 +7264,53 @@ document.addEventListener('askdnd:mention', e => {
 
 // ---------------------------------------------------------------- markers instead of inline handlers
 // (Nov 13: no inline handlers or evaluated text, so the Content Security Policy can run only askdnd's own files)
-//   data-confirm="…" on a form     asks before it's sent (once each form's onsubmit="return confirm(…)"); on a button, before its click
+//   data-confirm="…" on a form     asks before it's sent, in the confirm window; on a button, before its click
 //   data-reset-after on an htmx form  empties it once its request succeeded (once hx-on::after-request)
 //   data-ds-toast="…" (-kind, -undo)  the Design system page's sample corner cards
 (function () {
+  // Confirm first (Workshop's design system, phase 4, Brett's pick 10A, Dec 1): data-confirm="Its question?" (with
+  // data-confirm-words="What happens.") on a form (asked before it's sent) or a button (before its own click runs: the
+  // bridge's checks, a button of an htmx form) opens the one confirm window (_confirm_window.html, the one window in a
+  // <dialog>): the question its title, the words under it, Go ahead named by data-confirm-go or else the button pressed,
+  // as it reads. Each is its own marker: nothing is cut out of the words (the review of #613). Go ahead sends the same
+  // press on, once; Cancel, ✕ or Escape leaves everything as it was. Never the browser's own box.
+  let allowed = null;  // (the form or button whose next press Go ahead let through)
+  // (Escape closes only the confirm window, never the window or side panel it was asked over)
+  const box0 = document.getElementById('confirm-win');
+  if (box0) box0.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); });
+  const ask = (el, go, label, then) => {
+    const box = document.getElementById('confirm-win');
+    if (!box) {  // (every signed-in page has it; without it nothing goes ahead unasked, and the corner card says so)
+      if (window.askdndToast) window.askdndToast({ text: "Couldn't ask first, so nothing was sent: reload the page and try again.", kind: 'warn' });
+      return;
+    }
+    box.querySelector('[data-confirm-title]').textContent = el.dataset.confirm;
+    const words = box.querySelector('[data-confirm-words]'), rest = el.dataset.confirmWords || '';
+    words.textContent = rest; words.hidden = !rest;
+    const yes = box.querySelector('[data-confirm-yes]');
+    yes.textContent = go || label || 'Go ahead';
+    const done = ok => { box.close(); if (ok) then(); };
+    yes.onclick = () => done(true);
+    box.querySelector('[data-confirm-no]').onclick = () => done(false);
+    box.querySelector('.peek-close').onclick = () => done(false);
+    box.showModal();
+    yes.focus();
+  };
+  const wordsOf = el => (el.textContent || '').trim();
   document.addEventListener('submit', e => {
     const f = e.target.closest && e.target.closest('form[data-confirm]');
-    if (f && !confirm(f.dataset.confirm)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (!f) return;
+    if (allowed === f) { allowed = null; return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    const by = e.submitter;
+    ask(f, (by && by.dataset.confirmGo) || f.dataset.confirmGo, by && wordsOf(by), () => { allowed = f; f.requestSubmit(by && by.form === f ? by : undefined); allowed = null; });  // (sent at once, or refused by its own checks: either way the next press asks again)
   }, true);
-  // data-confirm="…" on a button that isn't a form's: asked before its own click runs (the bridge's checks; the
-  // end-of-day review, Nov 25: confirms were done two ways)
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('button[data-confirm]');
-    if (b && !b.closest('form[data-confirm]') && !confirm(b.dataset.confirm)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (!b || b.closest('form[data-confirm]')) return;
+    if (allowed === b) { allowed = null; return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    ask(b, b.dataset.confirmGo, wordsOf(b), () => { allowed = b; b.click(); allowed = null; });
   }, true);
   document.body.addEventListener('htmx:afterRequest', e => {
     const f = e.detail.elt && e.detail.elt.closest && e.detail.elt.closest('form[data-reset-after]');

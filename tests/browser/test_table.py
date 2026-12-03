@@ -27,7 +27,7 @@ def test_the_main_pages_load_without_errors(people, server):
     for path in ("/c/main/campaign", "/c/main/campaign?tab=sessions", "/c/main/campaign?tab=world", "/c/main/campaign?tab=quests",
                  f"/characters/{server['cole']}/battle", f"/characters/{server['cole']}",
                  f"/characters/{server['cole']}/plan", "/c/main/party", "/c/main/manage", "/c/main/manage/settings",
-                 "/manage/campaigns", "/manage/dice", "/manage/design", "/help"):
+                 "/manage/campaigns", "/manage/dice", "/manage/design", "/manage/design/askdnd", "/help"):
         admin.open(path)
         admin.page.wait_for_load_state("networkidle")
         assert admin.page.locator("main").count(), path

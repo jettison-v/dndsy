@@ -8,7 +8,11 @@ two copies: the full one, which only its sender ever sees, and the safe copy wit
 page as drawn is sent with those parts already emptied. A picture the sender added themselves is theirs to share.
 
 On staging the note goes to askdnd.ai's relay (`/api/fft/relay`, its own key) with safe copies only, where it always
-waits for an admin (T6). The answer says truthfully what happens next (`views.send_line`)."""
+waits for an admin (T6). The answer says truthfully what happens next (`views.send_line`).
+
+While the Workshop is in Workshop Vibes (host.home(), step 7) the note is still saved here, askdnd's outbox, and
+forwarded there (app/fft/wv.py): on staging too, straight to Workshop Vibes with staging's own key, never through
+askdnd.ai's relay."""
 
 import base64
 import json
@@ -180,7 +184,7 @@ def send(request: Request, body=web.JsonBody, db: Session = Depends(get_db)):
         raise HTTPException(400, "That try isn't there.")
     fields = {"kind": kind, "text": text, "url": str(body.get("url") or "")[:1000], "page": str(context.get("page") or "")[:120],
               "context": context, "html": safe_html(str(body.get("html") or "")[:MAX_HTML])}
-    if config.STAGING:
+    if config.STAGING and host.home() != "wv":  # (staging with its Workshop in Workshop Vibes sends there itself, its own key: step 7)
         sent = relay(me, fields, pics)
         if "id" in sent:
             return JSONResponse({"ok": True, "id": sent["id"], "waits": True, "said": "Sent to askdnd.ai: an admin reads it first."})
@@ -196,7 +200,7 @@ def send(request: Request, body=web.JsonBody, db: Session = Depends(get_db)):
     db.commit()
     waits = note.state == "waiting"
     return JSONResponse({"ok": True, "id": note.id, "waits": waits,
-                         "said": views.send_line(db, not waits, sent=True)})
+                         "said": views.send_line(db, not waits, sent=True, owner=host.is_owner(user.get("email")))})
 
 
 SEND = None  # tests replace it: (url, payload, key) -> dict
@@ -229,7 +233,8 @@ def line(request: Request, db: Session = Depends(get_db)):
     if not user or not host.sends_feedback(user.get("email")):
         raise HTTPException(404)
     admin = host.level(user.get("email")) == host.ADMIN
-    return JSONResponse({"line": views.send_line(db, admin), "listening": admin and views.listening(db)}, headers={"Cache-Control": "no-store"})
+    return JSONResponse({"line": views.send_line(db, admin, owner=host.is_owner(user.get("email"))), "listening": admin and views.listening(db)},
+                        headers={"Cache-Control": "no-store"})
 
 
 def shows_menu(request: Request) -> bool:
@@ -240,6 +245,7 @@ def shows_menu(request: Request) -> bool:
     return is_admin(host.signed_in(request))
 
 
+templates.env.globals["workshop_moved"] = host.moved_band  # (a Workshop page's Moved band, _manage_head.html)
 templates.env.globals["feedback_send"] = can_send
 templates.env.globals["feedback_menu"] = shows_menu
 templates.env.globals["feedback_kinds"] = views.KIND_SAID

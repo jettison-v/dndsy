@@ -21,14 +21,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import web
+from app import states, web
 from app.db import get_db
 from app.fft import host, lanes, rules, taxonomy, testing_page, tidy, views
 from app.fft.host import ToolSetting
 from app.fft.models import FftArea, FftCheck, FftEvent, FftIssue, FftItem, FftPull, FftQuestion, FftReviewRun
 from app.templating import templates
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(host.writable)])  # (read-only while the Workshop is in Workshop Vibes: step 7)
 WORK = "/manage/work"
 REPO = "jettison-v/dndsy"  # (where an Upkeep card's pull request opens)
 # ("queue" is Your order: the Queue, kept with one job, Brett's order of importance, lanes and holds; Nov 24)
@@ -36,12 +36,7 @@ TABS = (("board", "Board"), ("queue", "Your order"), ("handoffs", "Handoffs"), (
 # (Done leaves the list, Brett Nov 20: finished plans and passed checks are Your order's and Checks' finished rows,
 # behind Show finished, never a tab or a count; issue 174, his pick F1 A)
 PLAN_TABS = (("overview", "Overview"), ("issues", "Issues"), ("round", "Test round"), ("timeline", "Timeline"))
-# (the Work Flow Map's stages, worked out from what's true: words and state_word's tone)
-STAGES = {"blocker": ("Blocker: Claude's now", "failed"), "held": ("Held", "quiet"), "frozen": ("Held for game night", "quiet"), "round": ("In your round", "ask"),
-          "try": ("Live: try it", "ask"), "yours": ("Waiting on you", "ask"), "building": ("Building", "claude"),
-          "next": ("Claude's next", "claude"), "waiting": ("Waiting its turn", "quiet"), "done": ("Done", "passed")}
-CHECK_TONE = {"to_try": "ask", "later": "ask", "asks": "ask", "failed": "failed", "fixing": "claude", "wrong": "claude",
-              "blocked": "claude", "preflight": "claude", "deploying": "claude", "passed": "passed", "retired": "quiet"}
+# (the Work Flow Map's stages, worked out from what's true: each one's word and colour are app/states.py's "plan:" keys)
 DEVICES = ("laptop", "iphone", "ipad", "mac_mini")
 DEVICE_NAME = {"laptop": "Laptop", "iphone": "iPhone", "ipad": "iPad", "mac_mini": "Mac Mini"}
 JOBS_FILE = Path(__file__).resolve().parent.parent / "data" / "jobs.json"
@@ -102,7 +97,7 @@ def plan_row(db: Session, a: FftArea, pick: rules.Pick, frozen: bool) -> dict:
     for i in issues:
         f = taxonomy.feature(i.feature)
         feats[f.title if f else "No Feature yet"] = feats.get(f.title if f else "No Feature yet", 0) + 1
-    return {"a": a, "stage": s, "stage_said": STAGES[s], "turn": turn, "lane": rules.lane_of(a),
+    return {"a": a, "stage": s, "turn": turn, "lane": rules.lane_of(a),
             "incident": bool(a.careful_until and a.careful_until > rules.now()),
             "issues": len(issues), "fixed": fixed, "checks": len(checks), "passed": passed, "minutes": sum(c.minutes or 0 for c in to_try),
             "waits": waits, "features": sorted(feats.items(), key=lambda x: -x[1]), "kind": "Product Area" if a.key else "Roadmap build",
@@ -135,7 +130,7 @@ def build_row(db: Session, it: FftItem, pick: rules.Pick, frozen: bool) -> dict:
     waits = ("Held: Claude doesn't take it" if s == "held" else f"You: {it.next_step}" if s == "yours"
              else "Claude" + (f": {it.next_step}" if it.next_step else ": write its steps" if sc and sc.agreed_at and not steps
                               else ": ship it, every step is done" if s != "held" and steps and done == len(steps) else ""))  # (issue 72)
-    return {"it": it, "kind": "i", "key": f"i{it.id}", "stage": s, "stage_said": STAGES[s], "steps": len(steps), "done": done,
+    return {"it": it, "kind": "i", "key": f"i{it.id}", "stage": s, "steps": len(steps), "done": done,
             "checks": len(checks), "passed": sum(1 for c in checks if c["state"] == "passed"), "waits": waits,
             "ship": s not in ("held", "yours") and bool(steps) and done == len(steps),
             "turn": "brett" if s == "yours" else "claude", "section": roadmap_page.SECTION_SAID.get(it.section, ""), "size": it.size}
@@ -189,8 +184,8 @@ def queue(db: Session) -> dict:
 # fixes (Feedback), a Roadmap build's plan (Roadmap), or a pull request with nothing behind it (Upkeep). Amber when
 # stuck. A card opens its plan, its Roadmap item, or the pull request.
 
-COLUMNS = (("waiting", "Waiting", "on a gate"), ("ready", "Ready", "Claude's order"), ("building", "Building", "Claude, one at a time"),
-           ("shipping", "Shipping", "review, merge, live"), ("yours", "Yours to try", "you"))
+COLUMNS = tuple((k, states.word("column:" + k), who) for k, who in (("waiting", "on a gate"), ("ready", "Claude's order"), ("building", "Claude, one at a time"),
+                                                                     ("shipping", "review, merge, live"), ("yours", "you")))  # (key, its word: app/states.py, whose)
 BOARD_EMPTY = {"waiting": "Work waiting on a gate: your OK on its scope, your step, held below the line, or your round.",
                "ready": "Nothing Ready: what Claude may take next comes here, in the order it's taken.",
                "building": "Nothing being built: Claude's one claim shows here.",
@@ -199,20 +194,25 @@ WEEK = 7  # (days a Now item may wait behind other work before its card turns am
 
 
 def pull_stage(db: Session, p: FftPull) -> tuple[str, str, bool]:
-    """A pull request's step in Shipping: (key, words, stuck)."""
+    """A pull request's step in Shipping: (key, words, stuck); its word and colour are app/states.py's "pull:" keys."""
+    key, stuck = _pull_step(db, p)
+    return key, states.word("pull:" + key), stuck
+
+
+def _pull_step(db: Session, p: FftPull) -> tuple[str, bool]:
     if p.state == "merged":
-        return ("going_live", "Going live", False) if p.live_at is None else ("live", "Live", False)
+        return ("going_live", False) if p.live_at is None else ("live", False)
     if p.tests == "failed":
-        return "red", "Tests failed", True
+        return "red", True
     if p.merge_state == "dirty":
-        return "conflicts", "Conflicts with main", True
+        return "conflicts", True
     if p.merge_state == "behind":
-        return "behind", "Behind main", False
+        return "behind", False
     if p.tests == "passed" and p.auto_merge:
-        return "merging", "Merging", False
+        return "merging", False
     if p.tests == "passed" and p.merge_state == "clean":
-        return ("held", "Waits for your try", False) if views._held_back(db, p) else ("not_merging", "Passed, not merging", True)
-    return "review", "In review", False
+        return ("held", False) if views._held_back(db, p) else ("not_merging", True)
+    return "review", False
 
 
 def _card(kind: str, key: str, title: str, sub: str, href: str, why: str, lane: str = "", **kw) -> dict:
@@ -234,21 +234,18 @@ def yours_waits(db: Session, a: FftArea) -> str:
     return " · ".join(b for b in bits if b)
 
 
-COLUMN_TONE = {"waiting": "quiet", "ready": "claude", "building": "claude", "shipping": "passed", "yours": "ask"}
-
-
 def on_board(b: dict) -> dict:
-    """Where each plan or build sits on the Board, for Your order's Stage: {key: {"col", "said", "tone", "kind", "stuck",
-    "yours"}}; "yours" when it also has checks waiting on Brett (its card in Yours to try)."""
-    said = {k: name for k, name, _ in COLUMNS}
+    """Where each plan or build sits on the Board, for Your order's Stage: {key: {"col", "kind", "stuck", "yours"}} (its
+    column's word and colour: app/states.py's "column:" keys); "yours" when it also has checks waiting on Brett (its card in
+    Yours to try)."""
     out: dict = {}
     for col, _name, _who, cards in b["cols"]:
         for c in cards:
             key = c["key"]
             if key.endswith("-yours"):
-                out.setdefault(key.removesuffix("-yours"), {"col": col, "said": said[col], "tone": COLUMN_TONE[col], "kind": c["kind"], "stuck": False})["yours"] = True
+                out.setdefault(key.removesuffix("-yours"), {"col": col, "kind": c["kind"], "stuck": False})["yours"] = True
                 continue
-            out[key] = out.get(key, {}) | {"col": col, "said": said[col], "tone": COLUMN_TONE[col], "kind": c["kind"], "stuck": bool(c.get("stuck"))}
+            out[key] = out.get(key, {}) | {"col": col, "kind": c["kind"], "stuck": bool(c.get("stuck"))}
     return out
 
 
@@ -413,9 +410,9 @@ def check_rows(db: Session, area: FftArea | None = None) -> tuple[list[dict], li
     rows, used = [], set()
     for c in db.scalars(q.order_by(FftCheck.area_id.nulls_last(), FftCheck.place, FftCheck.id)):
         st = rules.check_state(db, c)
-        devs = {d: (views.CHECK_WORD.get(s, s), CHECK_TONE.get(s, "quiet")) for d, s in st["devices"].items()}
+        devs = {d: "check:" + s for d, s in st["devices"].items()}  # (each device's state, a key of app/states.py)
         if st["state"] in ("preflight", "wrong", "asks", "deploying"):  # (a state of the check as a whole, on every device)
-            devs = {d: (views.check_word(st), CHECK_TONE[st["state"]]) for d in st["devices"]}
+            devs = dict.fromkeys(st["devices"], "check:" + st["state"])
         used |= set(devs)
         tied = [i.id for i in rules.check_issues(db, c)]
         a = db.get(FftArea, c.area_id) if c.area_id else None
@@ -507,15 +504,7 @@ def how(db: Session) -> dict:
 
 
 def _who(db: Session, actor: str, said: dict | None = None) -> str:
-    if said is not None and actor in said:
-        return said[actor]
-    if actor.startswith("user:") and actor[5:].isdigit():
-        out = views.first_name_of(db, int(actor[5:])) or "An admin"
-    else:
-        out = {"claude": "Claude", "askdnd": "askdnd", "mini": "Mac Mini"}.get(actor, actor or "Someone")
-    if said is not None:
-        said[actor] = out
-    return out
+    return views.who_of(db, actor, said)
 
 
 # ------------------------------------------------------------------ the pages
@@ -531,7 +520,7 @@ def page(request: Request, tab: str = "board", open: str = "", history: int = 0,
     rules.confirm_due(db)
     q = queue(db)
     ctx = {"tab": tab, "tabs": TABS, "q": q, "status": testing_page.status(db), "gap_words": views.GAP_WORDS, "lanes": rules.LANES,
-           "lane_said": rules.LANE_SAID, "stages": STAGES, "device_name": DEVICE_NAME, "history": bool(history),
+           "lane_said": rules.LANE_SAID, "device_name": DEVICE_NAME, "history": bool(history),
            "all_items": list(db.scalars(select(FftItem).order_by(FftItem.place, FftItem.id))),
            "all_areas": list(db.scalars(select(FftArea).where(FftArea.archived.is_(False)).order_by(FftArea.place, FftArea.id))),
            "pick": testing_page._key(open), "toast": request.session.pop("toast", None)}
@@ -626,10 +615,9 @@ def lane_rule_window(request: Request, key: str, db: Session = Depends(get_db)):
         return HTMLResponse("There's no such rule.", status_code=404)
     changes = []
     if r is not None:
-        who: dict = {}
         evs = [e for e in db.scalars(select(FftEvent).where(FftEvent.kind == "lane_rule").order_by(FftEvent.at.desc(), FftEvent.id.desc()).limit(200))
                if (e.data or {}).get("key") == key][:10]
-        changes = [(e, views.event_words(e) + (f" · {e.data['why']}" if (e.data or {}).get("why") else ""), _who(db, e.actor, who)) for e in evs]
+        changes = views.timeline(db, evs, words=lambda e: views.event_words(e) + (f" · {e.data['why']}" if (e.data or {}).get("why") else ""))
     return templates.TemplateResponse(request, "_fft_lane_rule.html", {"r": r, "changes": changes, "lane_said": rules.LANE_SAID})
 
 
@@ -667,17 +655,17 @@ def job_panel(request: Request, key: str, db: Session = Depends(get_db)):
     j = next((x for x in jobs(db) if x["key"] == key), None)
     if j is None:
         return HTMLResponse("There's no such job.", status_code=404)
-    return templates.TemplateResponse(request, "_fft_job.html", {"j": j, "runs": job_runs(db, j)})
+    runs = [web.timeline_row(r["at"], r["words"] or ("Nothing to report" if r["result"] == "ok" else "No reason given"), who=j.get("where") or "askdnd",
+                             state="ok" if r["result"] == "ok" else "failed", event="job-run") for r in job_runs(db, j) if r["at"]]  # (the one timeline, each run's state its pill: 14A, Dec 1)
+    return templates.TemplateResponse(request, "_fft_job.html", {"j": j, "runs": runs})
 
 
-def _above(db: Session) -> list[int]:
-    """The plans above the line, in order (as the Queue lists them): a plan's page says where it is among them."""
-    out = []
-    for it in db.scalars(select(FftItem).order_by(FftItem.place, FftItem.id)):
-        for a in db.scalars(select(FftArea).where(FftArea.item_id == it.id, FftArea.archived.is_(False), FftArea.held.is_(False)).order_by(FftArea.place, FftArea.id)):
-            if rules.area_open_issues(db, a) or rules.area_turn(db, a) != "done":
-                out.append(a.id)
-    return out
+def _its_plans(db: Session, a: FftArea) -> list[int]:
+    """The plans of the item this plan builds, in their order: Plan N of M says where it is among them (the review of
+    #613: it counted all of Development's)."""
+    if a.item_id is None:
+        return []
+    return list(db.scalars(select(FftArea.id).where(FftArea.item_id == a.item_id, FftArea.archived.is_(False)).order_by(FftArea.place, FftArea.id)))
 
 
 def _plan_issues(db: Session, area_id: int) -> list[FftIssue]:
@@ -725,14 +713,13 @@ def plan(request: Request, area_id: int, tab: str = "overview", history: int = 0
               if e.thing != "pull" or views.pull_worth_saying(e)]
     questions = list(db.scalars(select(FftQuestion).where(FftQuestion.answered_at.is_(None), FftQuestion.about == "issue",
                                                           FftQuestion.about_id.in_([i.id for i in issues] or [0]))))
-    who: dict = {}
-    order = _above(db)
+    order = _its_plans(db, a)
     at = order.index(a.id) + 1 if a.id in order else 0
     db.commit()
     return templates.TemplateResponse(request, "fft_plan.html", {
         "a": a, "item": db.get(FftItem, a.item_id), "row": row, "col": on_board(board(db)).get(f"a{a.id}"), "tab": tab, "tabs": PLAN_TABS, "issues": shown_issues, "closed_issues": closed_issues,
         "open_n": sum(1 for i in issues if i.state != "closed"), "checks": now_, "before": before, "now_n": len(now_), "devices": devices, "device_name": DEVICE_NAME,
-        "events": [(e, views.event_words(e), _who(db, e.actor, who)) for e in events], "questions": questions,
+        "events": events, "timeline": views.timeline(db, events, own=("area", a.id)), "questions": questions,
         "issue_word": views.ISSUE_WORD, "closed_word": views.CLOSED_WORD, "lane_said": rules.LANE_SAID, "lanes": rules.LANES,
         "at": at, "of": len(order), "paths": {i.id: taxonomy.path(i.feature) for i in issues},
         "turns": {i.id: views.turn_pill(*views.issue_turn(db, i)) for i in issues if i.state != "closed"},

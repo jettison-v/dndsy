@@ -3,7 +3,7 @@
    Manage (settings, review, rules). Items first; the other kinds are listed as planned until they're built. #}
 {% block title %}Items · askdnd{% endblock %}
 {% block content %}
-{% from "_lists.html" import search_box, count_pill, empty_state %}
+{% from "_lists.html" import search_box, count_pill, empty_state, no_match %}
 {% from "_tables.html" import table_box %}
 {# Brett's picks on docs/mockups/backstage-round-2/ (Nov 25): the page named Items, as the menu says (IT1); custom items
    grouped by whose sheet with a search (IT2); a row, + New item and Make it homebrew open the builder in a large window
@@ -20,7 +20,7 @@
         <tr data-item="{{ i.key }}" data-modal-url="{{ cbase }}/dm/items/{{ i.key }}?part=1" data-modal-size="large" tabindex="0">
           <td class="dt-title"><b>{{ i.name }}</b><span class="dt-why">{{ i.data.category or "Wondrous Item" }} · {{ (i.data.rarity or "") | lower }}{% if i.data.attunement %} · attunement{% endif %}{% if i.who %} · {{ i.who | join(", ") }} {{ "has" if i.who | length == 1 else "have" }} it{% else %} · no one has it yet{% endif %}</span></td>
           <td class="dt-wrap">{% if i.says %}<span class="note dm-says">{% for x in i.says %}<span data-say="{{ x.kind }}">{% if x.name %}{{ x.name }}: {% endif %}<span data-said>{{ x.said }}</span></span>{{ " · " if not loop.last }}{% endfor %}</span>{% else %}<span class="note">Nothing set for play yet: its words only.</span>{% endif %}</td>
-          <td class="end">{{ state_tag("in play" if i.who else "unused") }}</td>
+          <td class="end">{{ state_word("in play" if i.who else "unused") }}</td>
         </tr>
         {% endfor %}
     {% endcall %}
@@ -35,7 +35,7 @@
           <td class="end"><a class="btn small" href="{{ cbase }}/dm/items/new?name={{ c.name | urlencode }}" data-modal-url="{{ cbase }}/dm/items/new?name={{ c.name | urlencode }}&amp;part=1" data-modal-size="large">Make it homebrew</a></td></tr>
         {% endfor %}
     {% endcall %}
-    <p class="note ls-empty" data-ls-empty hidden>Nothing matches.</p>
+    {{ no_match() }}
     </div>
     {% endif %}
 

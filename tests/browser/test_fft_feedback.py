@@ -232,19 +232,20 @@ def test_change_and_rename_close_with_cancel_or_escape_and_change_nothing(people
     _item(page, f"i{iid}")
     form = page.locator(f"#fft-feature-{iid}")
     page.locator('[data-fft-issue] [data-do="feature"]').click()
-    assert form.is_visible()
-    form.locator("[data-cancel]").click()
-    assert form.is_hidden()
+    form.wait_for()  # (in the one window, over the item window: Brett's pick 8A, Dec 1)
+    form.locator(".peek-close").last.click()  # (its Cancel)
+    form.wait_for(state="hidden")
+    assert page.locator("[data-fft-issue]").is_visible()  # (the item window stays)
     page.locator('[data-fft-issue] [data-do="feature"]').click()
-    assert form.is_visible()
-    page.keyboard.press("Escape")  # (the picker has the focus: Escape inside it)
-    assert form.is_hidden()
+    form.wait_for()
+    page.keyboard.press("Escape")
+    form.wait_for(state="hidden")
     page.locator("[data-fft-issue] details.act-more summary").click()
-    page.locator(f'[data-show="fft-title-{iid}"]').click()
+    page.locator(f'[data-modal-url="#w-fft-title-{iid}"]').click()
     rename = page.locator(f"#fft-title-{iid}")
     rename.locator("input[name=words]").fill("Something else")
     page.keyboard.press("Escape")
-    assert rename.is_hidden()
+    rename.wait_for(state="hidden")
     assert _one(browser_db[0], "SELECT feature, title FROM fft_issues WHERE id = :i", i=iid) == (feature, title)
     assert not admin.errors, admin.errors
 
@@ -284,17 +285,17 @@ def test_comments_pinned_to_a_mockup_go_with_the_picks(people, server, browser_d
         assert frame.locator(".askdnd-pin.draft").get_attribute("data-draft") == str(n)
         composer.locator("textarea").fill(words)
         composer.locator("button[type=submit]").click()
-        page.wait_for_function(f"document.querySelectorAll('[data-doc-comments] .doc-comment').length === {n}")
+        page.wait_for_function(f"document.querySelectorAll('[data-doc-comments] [data-comment]').length === {n}")
         frame.locator(".askdnd-pin.draft").wait_for(state="detached")
     frame.locator(".askdnd-pin").nth(1).wait_for()  # (both pins drawn on the mockup)
-    page.locator("[data-doc-comments] .doc-comment").nth(1).locator("[data-comment-drop]").click()
-    page.wait_for_function("document.querySelectorAll('[data-doc-comments] .doc-comment').length === 1")
+    page.locator("[data-doc-comments] [data-comment]").nth(1).locator("[data-comment-drop]").click()
+    page.wait_for_function("document.querySelectorAll('[data-doc-comments] [data-comment]').length === 1")
     frame.locator("input[name=queue][value=quiet]").check()
     frame.locator("form.decide button[type=submit]").click()
     frame.locator('form.decide .saved[data-state="saved"]').wait_for()
     words = _one(browser_db[0], "SELECT answer_text FROM fft_questions WHERE id = :i", i=qid)[0]
     assert "Comments on the mockup:" in words and "Shorter title here." in words and "Not this one." not in words
-    page.wait_for_function("!document.querySelector('[data-doc-comments] .doc-comment.held')")  # (sent: no longer held)
+    page.wait_for_function("!document.querySelector('[data-doc-comments] [data-comment]:not([data-sent])')")  # (sent: no longer held)
 
 
 def test_send_now_shows_while_comments_wait_and_the_column_keeps_its_place(people, server, browser_db):
@@ -325,7 +326,7 @@ def test_send_now_shows_while_comments_wait_and_the_column_keeps_its_place(peopl
     send_now.wait_for(state="visible")
     send_now.click()
     send_now.wait_for(state="hidden")
-    page.wait_for_function("!document.querySelector('[data-doc-comments] .doc-comment.held')")
+    page.wait_for_function("!document.querySelector('[data-doc-comments] [data-comment]:not([data-sent])')")
     assert _one(browser_db[0], "SELECT answered_at FROM fft_questions WHERE id = :i", i=qid)[0] is None  # (still open for his picks)
     page.evaluate("document.querySelector('.doc-with-comments iframe.doc-frame').remove()")  # (as the picture's copy has it)
     box, col = (page.locator(".doc-with-comments").bounding_box(), page.locator("[data-comments-slot]").bounding_box())
@@ -458,4 +459,77 @@ def test_a_corner_card_stays_in_the_corner_over_the_side_panel_above_its_foot(pe
         assert card["y"] + card["height"] <= panel.locator(".peek-foot").first.bounding_box()["y"] + 1  # (above its foot)
     else:
         assert card["y"] + card["height"] > high - 40  # (no foot: the corner itself)
+    assert not admin.errors, admin.errors
+
+
+def test_filters_work_in_place_and_tabs_switch_in_place(people, server, browser_db):
+    """Workshop's design system (Brett's picks 6A and 2A, Dec 1): Feedback's filters are the list engine's, in place (a
+    Product Area's chip hides the rest, its Features open under it, a pill takes it off), and its tabs and Open · Ready to
+    try switch in place with ?tab= in the address: no reload, and Back walks them."""
+    engine = create_engine(browser_db[0])
+    with engine.begin() as conn:
+        hp = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Temp HP box is cramped', 'hp', 1) RETURNING id")).scalar()
+        dice = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Dice land off the tray', 'dice', 1) RETURNING id")).scalar()
+    engine.dispose()
+    admin = people("admin")
+    page = admin.open("/manage/feedback?tab=open")
+    page.evaluate("window.__stayed = true")
+    page.locator("[data-ls-above-toggle]").click()
+    assert not page.locator('[data-ls-group="feature"][data-ls-value="hp"]').is_visible()  # (a Feature waits for its area)
+    page.locator('[data-ls-group="pa"][data-ls-value="battle"]').click()
+    page.locator('[data-ls-group="feature"][data-ls-value="hp"]').wait_for()
+    assert page.locator(f'tr[data-row="i{hp}"]').is_visible() and not page.locator(f'tr[data-row="i{dice}"]').is_visible()
+    page.locator("[data-ls-above-toggle]").click()  # (closed: what's on shows as a pill, in its words)
+    pill = page.locator("[data-ls-pills] .ls-pill").first
+    assert pill.get_attribute("data-ls-remove").endswith("battle") and pill.get_attribute("title") != "battle"
+    pill.click()
+    page.locator(f'tr[data-row="i{dice}"]').wait_for()
+    page.locator('[data-filter-row] [data-tab="ready"]').click()
+    page.wait_for_url("**tab=ready")
+    page.locator('[data-filter-row] [data-tab="ready"][aria-current="true"]').wait_for()
+    assert page.evaluate("window.__stayed === true")  # (no reload)
+    page.go_back()
+    page.wait_for_url("**tab=open")
+    page.locator(f'tr[data-row="i{hp}"]').wait_for()
+    assert page.evaluate("window.__stayed === true")
+    page.locator('nav.tabbar [data-tab="approve"]').click()
+    page.wait_for_url("**tab=approve")
+    page.locator("[data-filter-row]").wait_for(state="detached")  # (To sort's own copy, drawn in place)
+    assert page.evaluate("window.__stayed === true") and page.locator('nav.tabbar [data-tab="approve"][aria-current="page"]').count() == 1
+
+
+def test_a_link_to_a_product_area_starts_filtered_and_lets_the_address_go(people, server, browser_db):
+    """A link from Product areas (?pa=…&feature=…) opens Feedback filtered to it, the list engine's own filter; the address
+    then lets it go, so taking the pill off sticks."""
+    engine = create_engine(browser_db[0])
+    with engine.begin() as conn:
+        hp = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Temp HP box is cramped', 'hp', 1) RETURNING id")).scalar()
+        dice = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Dice land off the tray', 'dice', 1) RETURNING id")).scalar()
+    engine.dispose()
+    admin = people("admin")
+    page = admin.open("/manage/feedback?tab=open&pa=battle&feature=hp")
+    page.locator(f'tr[data-row="i{hp}"]').wait_for()
+    assert not page.locator(f'tr[data-row="i{dice}"]').is_visible() and "pa=" not in page.url and "tab=open" in page.url
+    page.reload()
+    page.locator(f'tr[data-row="i{hp}"]').wait_for()
+    assert not page.locator(f'tr[data-row="i{dice}"]').is_visible()  # (remembered, as every list's filters)
+
+
+def test_the_window_walks_only_the_rows_the_filters_show(people, server, browser_db):
+    """The review of #613: the item window's ↑ ↓ walked the whole list, past rows a filter in place had hidden; a row
+    opened from a filtered list sends its filters (?sel=), so ↓ goes to the next row that shows."""
+    engine = create_engine(browser_db[0])
+    with engine.begin() as conn:
+        older = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Temp HP box is cramped', 'hp', 1) RETURNING id")).scalar()
+        between = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Prone icon is faint', 'cond', 1) RETURNING id")).scalar()
+        newest = conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES ('Max HP wraps', 'hp', 1) RETURNING id")).scalar()
+    engine.dispose()
+    admin = people("admin")
+    page = admin.open("/manage/feedback?tab=open&pa=battle&feature=hp")
+    page.locator(f'tr[data-row="i{newest}"]').wait_for()
+    assert not page.locator(f'tr[data-row="i{between}"]').is_visible()
+    page.locator(f'tr[data-row="i{newest}"]').click()
+    _item(page, f"i{newest}")
+    page.keyboard.press("ArrowDown")
+    _item(page, f"i{older}")  # (not the hidden row between them)
     assert not admin.errors, admin.errors

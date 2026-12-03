@@ -64,7 +64,7 @@ def test_pages_use_the_components_not_inline_styles():
     templates = Path(__file__).resolve().parent.parent / "app" / "templates"
     found = {}
     for p in templates.glob("*.html"):
-        if p.name == "design.html":
+        if p.name in ("design.html", "design_askdnd.html"):
             continue
         fixed = [v for v in re.findall(r'\sstyle="([^"]*)"', p.read_text()) if "{{" not in v]
         if fixed:
@@ -114,7 +114,7 @@ def test_every_count_is_the_one_count():
     """One way for each thing (CLAUDE.md): a number beside a tab, heading or See all link is `count_pill` (_lists.html),
     never a hand-made `<span class="count">`, so the Count's look changes in one place (Battle and Sheet, Brett's note
     84, Nov 17). A count a script keeps current keeps the class and says so here."""
-    live = {"your_notes.html", "_lists.html", "design.html"}  # (Your notes' tabs, the Filters fold, the design page's samples)
+    live = {"your_notes.html", "_lists.html", "design.html", "design_askdnd.html"}  # (Your notes' tabs, the Filters fold, the design pages' samples)
     made = [f"{p.name}:{n}" for p in (Path(__file__).parent.parent / "app" / "templates").rglob("*.html") if p.name not in live
             for n, line in enumerate(p.read_text().splitlines(), 1) if re.search(r'class="count[" ]', line)]
     assert not made, f"Use count_pill(n) from _lists.html: {made}"
@@ -173,12 +173,32 @@ def test_every_tab_row_is_the_one_tab_bar():
 
 
 def test_every_state_word_is_the_one_state_word():
-    """Issue 149: a state said as a word (Failed, Stuck, a lane) is `state_word` or `lane_tag` from _admin_bits.html,
-    never a hand-made `<span class="state-word …">`, so its look changes in one place. The Deploys pill is its own piece."""
+    """Issue 149: a state said as a word (Failed, Stuck, a lane) is `state_word(key)` (app/states.py) or `lane_tag` from
+    _admin_bits.html, never a hand-made `<span class="state-word …">` or a tone picked by hand, so its look changes in one
+    place. The status bar's two pills are their own piece (the status pill), their tones from the same table."""
     own = {"_admin_bits.html"}
     made = [f"{p.name}:{n}" for p in (Path(__file__).parent.parent / "app" / "templates").rglob("*.html") if p.name not in own
-            for n, line in enumerate(p.read_text().splitlines(), 1) if re.search(r'class="state-word(?! fft-deploys-pill)', line)]
-    assert not made, f"Use state_word(word, tone) or lane_tag(key, said) from _admin_bits.html: {made}"
+            for n, line in enumerate(p.read_text().splitlines(), 1) if re.search(r'class="state-word(?! fft-deploys-pill)|\bsw-(ready|ask|failed|passed|claude|quiet|working)\b', line)]
+    assert not made, f"Use state_word(key) (app/states.py) or lane_tag(key, said) from _admin_bits.html: {made}"
+
+
+def test_one_table_of_states_and_its_seven_tones():
+    """Brett's pick 13A (docs/mockups/workshop-inventory/, Dec 1): one key table, one pill, few short words. Every state
+    has one of the seven tones, each tone has its colour in app.css, and every key a template names is in the table (an
+    unknown key would show itself, quietly)."""
+    from app import states
+
+    css = (Path(__file__).parent.parent / "app" / "static" / "app.css").read_text()
+    assert {t for _, t in states.STATES.values()} <= set(states.TONES)
+    assert all(re.search(rf"\.sw-{t}\b[^{{]*\{{", css) for t in states.TONES), "a tone without its colour"
+    named = set()
+    for p in TEMPLATES.rglob("*.html"):
+        text = p.read_text()
+        named |= set(re.findall(r'state_(?:word|line|tone|said)\("([^"]+)"', text))
+        named |= {k + ":" for k in re.findall(r'state_(?:word|line|tone|said)\("([a-z]+):" ~', text)}
+    kinds = {k.split(":")[0] + ":" for k in states.STATES if ":" in k}
+    unknown = sorted(k for k in named if (k not in kinds if k.endswith(":") else k not in states.STATES))
+    assert not unknown, f"Not in app/states.py: {unknown}"
 
 
 def test_workshop_and_your_notes_build_their_fields_from_the_one_field():
@@ -186,7 +206,8 @@ def test_workshop_and_your_notes_build_their_fields_from_the_one_field():
     field piece (_form_bits.html `field`), so its name column, help and error slot didn't reach them. Nothing brings
     one back on those pages."""
     root = Path(__file__).parent.parent / "app" / "templates"
-    pages = [p for p in root.rglob("*.html") if p.name.startswith(("fft_", "_fft_", "your_notes", "manage_document"))]
+    pages = [p for p in root.rglob("*.html") if p.name.startswith(("fft_", "_fft_", "your_notes", "manage_", "admin_"))
+             or p.name in ("_review_body.html", "_doc_comments.html", "_feedback_window.html")]  # (every Backstage field: phase 4)
     made = [f"{p.name}:{n}" for p in pages for n, line in enumerate(p.read_text().splitlines(), 1) if 'class="field' in line]
     assert pages and not made, f"Use {{% call field(name) %}} from _form_bits.html: {made}"
 
@@ -202,3 +223,116 @@ def test_one_group_of_filters_shows_open_and_several_fold():
     assert "data-ls-above-one" in one and "data-ls-above-toggle" not in one and 'data-ls-value="Items"' in one
     assert "data-ls-above-toggle" in two and "data-ls-above-body" in two and "data-ls-above-one" not in two
     assert not str(macro([{"key": "kind", "label": "Kind", "values": ["People"]}])).strip()  # (one choice filters nothing)
+
+
+def test_backstage_confirms_in_the_confirm_window():
+    """Brett's pick 10A on docs/mockups/workshop-inventory/ (Dec 1): something you can't take back asks first in the one
+    confirm window (data-confirm, _confirm_window.html), saying what will happen; never the browser's own box. Backstage's
+    templates use no hx-confirm, and app.js calls no confirm() (askdnd's own pages keep theirs until phase 6)."""
+    root = Path(__file__).parent.parent / "app"
+    backstage = [p for p in (root / "templates").rglob("*.html") if p.name.startswith(("fft_", "_fft_", "manage_", "admin_", "dm_", "_dm_"))
+                 or p.name in ("_review_body.html", "_sync_window.html", "house_rules.html", "tool_corrections.html")]
+    assert backstage and not [p.name for p in backstage if "hx-confirm" in p.read_text()]
+    assert not re.search(r"(?<![\w.])confirm\(", (root / "static" / "app.js").read_text().replace("window.confirm", "confirm"))
+    assert 'id="confirm-win"' in (root / "templates" / "_confirm_window.html").read_text()
+
+
+def test_a_confirm_says_its_question_and_words_by_markers():
+    """The review of #613 (CLAUDE.md, nothing decides by display text): the confirm window's title is data-confirm, its
+    words data-confirm-words, its Go ahead data-confirm-go or the button as it reads; app.js cuts nothing out of words.
+    So a data-confirm holds only its question, and a confirming button whose label ends in … names its Go ahead."""
+    root = Path(__file__).parent.parent / "app"
+    asks = [(p.name, m.group(1)) for p in (root / "templates").rglob("*.html") for m in re.finditer(r'data-confirm="([^"]*)"', p.read_text())]
+    assert asks and not [(n, a) for n, a in asks if re.search(r"\?\s+\S", a)], "Put what happens in data-confirm-words"
+    buttons = [(p.name, b) for p in (root / "templates").rglob("*.html") for b in re.findall(r"<button[^>]*data-confirm=[^>]*>.*?</button>", p.read_text())]
+    assert not [(n, b) for n, b in buttons if re.search(r'…"? *(%}|<)', b.split(">", 1)[1]) and "data-confirm-go" not in b]
+    js = (root / "static" / "app.js").read_text()
+    confirm = js[js.index("Confirm first (Workshop"):js.index("const wordsOf")]
+    assert "search(" not in confirm and ".replace(" not in confirm  # (no words parsed)
+
+
+def test_backstage_says_nothing_matches_one_way():
+    """Workshop's design system, phase 4: an empty list on Backstage is empty_state(), and what a search or a filter
+    leaves is the one no_match(): no hand-made "Nothing matches." on a Backstage template."""
+    root = Path(__file__).parent.parent / "app" / "templates"
+    backstage = [p for p in root.rglob("*.html") if p.name.startswith(("fft_", "_fft_", "manage_", "admin_", "dm_tools"))]
+    made = [p.name for p in backstage if re.search(r"<p[^>]*>Nothing matches", p.read_text())]
+    assert backstage and not made, made
+
+
+# ---------------------------------------------------------------------------------------------------------- Workshop's guard
+# Workshop's design system, phase 6 (Roadmap item 14; Brett's picks on docs/mockups/workshop-inventory/, Dec 1): every
+# Backstage piece has one way, and nothing brings a second back. Backstage's templates are its pages (main.manage-page),
+# what only they draw, and the windows Backstage's routes draw on their own; the Design system pages are left out (their
+# samples draw every piece, askdnd's too). askdnd's own pages keep their pieces (docs/DESIGN.md).
+DESIGN_PAGES = {"design.html", "design_askdnd.html", "_design_bits.html"}
+BACKSTAGE_WINDOWS = {"_account_add.html", "_account_rename.html", "_book_panel.html", "_dm_item_window.html", "_doc_comments.html",
+                     "_document_window.html", "_feature_use_window.html", "_house_rule_add.html", "_import_window.html",
+                     "_new_campaign.html", "_roadmap_discuss.html", "_roadmap_new.html", "_round_heads_up.html", "_sync_window.html",
+                     "_table_add.html", "_usage_window.html"}  # (drawn by Backstage's routes, never included by a page)
+_REF = re.compile(r'{%-?\s*(?:include|from|import|extends)\s+"([^"]+)"')
+
+
+def backstage_templates() -> list[Path]:
+    """Backstage's pages, the parts only they draw (a part askdnd's pages draw too is shared, and keeps askdnd's rules), and
+    Backstage's own windows."""
+    refs = {p.name: set(_REF.findall(p.read_text())) for p in TEMPLATES.glob("*.html")}
+
+    def reach(starts):
+        seen, todo = set(), list(starts)
+        while todo:
+            if (n := todo.pop()) not in seen:
+                seen.add(n)
+                todo += refs.get(n, ())
+        return seen
+
+    pages = {p.name for p in TEMPLATES.glob("*.html") if "manage-page" in p.read_text()} - DESIGN_PAGES
+    askdnds = {n for n in refs if not n.startswith("_") and n not in pages | DESIGN_PAGES}
+    own = (reach(pages) | {n for n in refs if n.startswith("_fft_")}) - reach(askdnds) - {"base.html"}
+    return sorted(TEMPLATES / n for n in own | BACKSTAGE_WINDOWS)
+
+
+# Each rule: what it finds, and why it's one way (Brett's Dec 1 picks). A line it finds fails, unless the inventory recorded
+# the exception (EXCEPTIONS below). An empty line is a list's (a <p> or <div>); a table cell's "No campaign yet" is its value.
+WORKSHOP_RULES = {
+    "a <dl> other than facts()": (r'<dl\b(?![^>]*\bclass="facts\b)',
+                                  "Facts, the one way (pick 2A on docs/mockups/workshop-design-system/): _admin_bits.html facts(rows, layout)"),
+    "a heading of its own": (r'<h[1-6]\b[^>]*\bclass="(?!(?:plabel|group-label|nt-h)\b)',
+                             "One section heading (.plabel), one small group label (.group-label) and the window's title (.nt-h): the inventory's verdict"),
+    "a state pill by hand": (r'class="tag\b[^"]*\b(?:draft|done|published|edited|new)\b|class="(?:ov-state|tl-\w+)',
+                             "One table of states, one pill (pick 13A): state_word(key) from app/states.py, never a tag in a status colour"),
+    "an empty line by hand": (r'<(?:p|div)\b[^>]*class="(?:note|muted|faint)[^"]*"[^>]*>\s*(?:No|Nothing)\b[^<]*\b(?:yet|here|matches)\b',
+                              "One empty state: empty_state(what) or no_match() from _lists.html (phase 4)"),
+    "the browser's own confirm box": (r'\bhx-confirm=|\bconfirm\(',
+                                      "Something you can't take back asks in the one confirm window, data-confirm (pick 10A), never the browser's box"),
+    "a .tl list": (r'class="tl\b', "One timeline everywhere (pick 14A): _fft_bits.html timeline()"),
+    "a field by hand": (r'<label\b[^>]*class="field\b', "The one field (Roadmap item 47, pick F1 B): {% call field(name) %} from _form_bits.html"),
+}
+EXCEPTIONS = {("_fft_card.html", "a state pill by hand")}  # (the round's card keeps its own look: its "in a test campaign" mark)
+
+
+def test_backstage_draws_only_workshops_pieces():
+    """A standing rule (Brett's picks on Workshop's design system, Dec 1: one way for each thing, "few, short state words"):
+    no Backstage template brings back a variant the build folded. Each rule says the one way to use instead."""
+    files = backstage_templates()
+    assert len(files) > 60 and TEMPLATES / "fft_work.html" in files and TEMPLATES / "character.html" not in files
+    found = [f"{p.name}:{n} {name}: use {why}" for p in files for name, (rx, why) in WORKSHOP_RULES.items() if (p.name, name) not in EXCEPTIONS
+             for n, line in enumerate(p.read_text().splitlines(), 1) if re.search(rx, line)]
+    assert not found, "\n".join(found)
+
+
+def test_every_state_word_has_one_tone():
+    """Workshop's design system, phase 6 (the near-duplicates phase 2 found): a word is one colour wherever it shows, so
+    Building, Ready and Waiting read the same on every page, and waiting on you is said one way, Yours. Next is the one
+    word whose colour says whose it is (yours amber, Claude's violet); Deploys' Paused pill is amber because nothing merges
+    while it's on; Tidy up's Retired and Withdrawn are green as what it did, which you can undo."""
+    from collections import defaultdict
+
+    from app import states
+
+    tones = defaultdict(set)
+    for key, (w, t) in states.STATES.items():
+        if key not in ("step:brett", "step:claude", "deploys:frozen") and not key.startswith("tidy:"):
+            tones[w].add("ready" if t == "working" else t)  # (working is ready's blue, moving)
+    assert not {w: t for w, t in tones.items() if len(t) > 1}
+    assert "Waiting on you" not in {w for w, _ in states.STATES.values()}

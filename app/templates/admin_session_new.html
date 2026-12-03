@@ -1,27 +1,28 @@
 {% extends "base.html" %}
 {% block title %}Add session · askdnd{% endblock %}
+{% from "_lists.html" import count_pill %}
 {% block content %}
+{% from "_admin_bits.html" import crumbs %}
+{% from "_form_bits.html" import field %}
 <main class="page manage-page">
   {% include "_manage_head.html" %}
-  <div class="crumbs"><a href="{{ cbase }}/manage/sessions">Sessions</a> › Add session</div>
+  {{ crumbs([("Sessions", cbase ~ "/manage/sessions")], "Add session") }}
   <div class="title-row"><h1>Add a session</h1></div>
   <p class="subtitle">For a session with no notes or recording. Write what happened, then either save it as the recap yourself, or have Claude check it against the sessions before and after and ask about anything missing.</p>
   {% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
   <section class="section">
     <form method="post" action="{{ cbase }}/manage/sessions/new" class="stack">
-      <div class="form-row">
-        <label class="field grow">Date played <span class="note">(approximate is fine; it sets the order)</span><input type="date" name="played_on" required></label>
-        <label class="field">Session number <span class="note">(optional)</span><input type="text" name="number" inputmode="numeric" placeholder="e.g. 30"></label>
-      </div>
-      <label class="field">Title <span class="note">(optional)</span><input type="text" name="title" placeholder="e.g. Boarding the Leviathan"></label>
-      <label class="field">What happened<textarea name="account" rows="14" required placeholder="Type or paste everything you remember: where the party went, who they met, fights, decisions, loot, how it ended. Rough notes are fine."></textarea></label>
+      {% call field("Date played", help="Approximate is fine; it sets the order.") %}<input type="date" name="played_on" required>{% endcall %}
+      {% call field("Session number", help="Optional.", size="num") %}<input type="text" name="number" inputmode="numeric" placeholder="e.g. 30">{% endcall %}
+      {% call field("Title", help="Optional.") %}<input type="text" name="title" placeholder="e.g. Boarding the Leviathan">{% endcall %}
+      {% call field("What happened") %}<textarea name="account" rows="14" required placeholder="Type or paste everything you remember: where the party went, who they met, fights, decisions, loot, how it ended. Rough notes are fine."></textarea>{% endcall %}
       <div class="row"><button type="submit" class="btn primary" name="mode" value="manual">Save as the recap</button>
         <button type="submit" class="btn" name="mode" value="ask">Save and ask Claude</button><a class="btn link" href="{{ cbase }}/manage/sessions">Cancel</a>
         <span class="note">Saving as the recap uses your words as written; Claude's check costs about $0.02–0.05.</span></div>
     </form>
   </section>
   {% if sessions %}
-  <details class="section"><summary>Sessions so far ({{ sessions | length }})</summary>
+  <details class="fold section"><summary>Sessions so far{{ count_pill(sessions | length) }}</summary>
     <ul class="note">{% for x, label in sessions %}<li>{{ label }}{% if x.title %}: {{ x.title }}{% endif %}</li>{% endfor %}</ul>
   </details>
   {% endif %}

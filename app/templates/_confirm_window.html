@@ -1,0 +1,10 @@
+{# The confirm window (Workshop's design system, phase 4, Brett's pick 10A, Dec 1): something you can't take back asks
+   first in a small window saying exactly what will happen, never the browser's own box. One window for every one:
+   app.js "confirm first" fills it from what was pressed (data-confirm="Its question?" and data-confirm-words="What
+   happens." on a form or a button: its title and its words, each its own marker; data-confirm-go names the button that
+   goes ahead, else the button pressed, as it reads), opens it, and sends the press on only after Go ahead. #}
+{% from "_window.html" import window %}
+<dialog class="win-modal" id="confirm-win" aria-labelledby="confirm-title" data-confirm-window>
+  {% set w_foot %}<button type="button" class="btn primary" data-confirm-yes>Go ahead</button><button type="button" class="btn link" data-confirm-no>Cancel</button>{% endset %}
+  {% call window("Are you sure?", "", foot=w_foot, title_id="confirm-title", title_attrs=" data-confirm-title", size="small") %}<p class="m-0" data-confirm-words></p>{% endcall %}
+</dialog>

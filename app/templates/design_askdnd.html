@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+{% from "_board.html" import board as work_board %}
+{% from "_tables.html" import table_box %}
+{% from "_char.html" import pips, pin_icon, bookmark_icon, bell, ri, spends, ntile, adv, purse %}
+{% from "_lists.html" import search_box, chip_group, view_switch, empty_state, no_match, filter_head, filters_above, grip, show_more, progress_line %}
+{% from "_moments.html" import moment_list %}
+{% from "_settings.html" import switch, set_row, choice %}
+{% from "_form_bits.html" import pick_chips, stepper, dice_picker, help_tip, field, form_section, opt_row %}
+{% from "_live_link.html" import live_link %}
+{% from "_window.html" import window, window_tpl %}
+{% from "_suggest_form.html" import add_fold %}
+{% from "_manage.html" import inline_edit %}
+{% from "_cond_icons.html" import cond_icon %}
+{% from "_math.html" import math_num %}
+{% from "_admin_bits.html" import lane_tag, state_line, more_menu, popover, rd_section, kind_tag, needs_line, facts, crumbs %}
+{% from "_fft_bits.html" import timeline, report, decision_form with context %}
+{% from "_design_bits.html" import ds %}
+{% block title %}askdnd's design system · Backstage · askdnd{% endblock %}
+{# askdnd's half of the living component page (Workshop's design system, phase 6, Dec 1): every piece only askdnd's own
+   pages use, with the app's own classes and macros, drawn in Table mode. Made-up content only. docs/DESIGN.md explains
+   when to use each. #}
+{% block content %}
+<main class="page manage-page ds-page" data-ds-mode="table">
+  {% include "_manage_head.html" %}
+  <div class="title-row"><h1>Design system</h1>
+    <span class="title-action"><span class="seg" role="group" aria-label="Which mode the page is drawn in"><button type="button" data-ds-mode="backstage" aria-pressed="false">Backstage</button><button type="button" data-ds-mode="table" aria-pressed="true">Table</button></span></span></div>{# (each mode with its real sizes: Brett's pick DS1, Nov 25) #}
+  <p class="subtitle">askdnd's own pieces: the table, Battle, the Sheet, rolls and dice, Story and the rest of players' pages, drawn in Table mode. The tokens and the pieces both systems use (buttons, fields, windows, tabs, corner cards) are on Workshop's page. Rules for when to use each: <code>docs/DESIGN.md</code>.</p>
+  <nav class="tabbar" aria-label="Which design system" data-ds-systems><a href="/manage/design" data-ds-system="workshop">Workshop</a><a href="/manage/design/askdnd" data-ds-system="askdnd" aria-current="page">askdnd</a></nav>{# (two systems, two pages: Workshop's design system, phase 6, Dec 1) #}
+
+  <nav class="ds-jump" aria-label="On this page" data-ds-jump>
+    <a href="#" class="ds-top" data-ds-top>↑ Top</a>
+    <span class="ds-find">{{ search_box("Find a piece") }}</span>
+    {% for id, label in [("buttons", "Buttons"), ("pills", "Tags and chips"), ("rolls", "Rolls"), ("headings", "Headings"), ("surfaces", "Sections and tiles"), ("lists", "Lists"), ("forms", "Forms"), ("marks", "Marks and pips"), ("math", "Show the Math"), ("help", "The tour"), ("moments", "Key moments"), ("panels", "Small windows, cards and bands"), ("menubar", "Menu bar"), ("narrow", "Narrow screens"), ("story", "Story text"), ("conditions", "Conditions"), ("ddb", "D&D Beyond states")] %}<a href="#{{ id }}">{{ label }}</a>{% endfor %}
+  </nav>
+
+  <section class="section" id="buttons">
+    <h2 class="plabel">Buttons</h2>
+    {{ ds("Spell Book", ".spellbook-btn", "The one filled blue button, the door to everything castable. Only in the spell bar.") }}
+    <div class="ds-row"><button class="btn spellbook-btn" type="button">Spell Book</button></div>
+    {{ ds("Open on D&D Beyond", ".sheet-open", "The ↗ square beside a name. Last in each row of a list, so the icons line up.") }}
+    <div class="ds-row"><b>Cole</b> <a class="sheet-open" href="#buttons" aria-label="Open Cole on D&amp;D Beyond">↗</a></div>
+    {{ ds("Row action", ".row-act · .row-act.conc-act", "An action inside a list's row (the Spell Book's Roll and Concentrate), compact so the row keeps its room; Concentrate is its ◎ icon, labelled on hover.") }}
+    <div class="ds-row"><button class="row-act" type="button">Roll</button><button class="row-act conc-act" type="button" data-tip="Concentrate on Fly" aria-label="Concentrate on Fly">{{ cond_icon("Concentration") }}</button></div>
+    {{ ds("Roll chip", ".roll-chip · .roll-hit", "Rolls dice (to hit, damage, healing); amber on hover. Kept separate from Chips (Brett, 2026-10-22).") }}
+    <div class="ds-row"><span class="hit"><button class="roll-hit" type="button">+7</button></span><button class="roll-chip" type="button">Roll</button><button class="roll-chip" type="button">Heal</button></div>
+  </section>
+
+  <section class="section" id="pills">
+    <h2 class="plabel">Tags and chips</h2>
+    {{ ds("Tag", ".tag", "Labels something; never clickable. Status tags use a status color.") }}
+    <div class="ds-row"><span class="tag">Conc.</span><span class="tag">Ritual</span><span class="tag done">Published</span><span class="tag draft">Draft</span><span class="tag new">New</span><span class="tag faint">Not core: Xanathar's</span><span class="tag kind-advantage">Advantage</span><span class="tag kind-resistance">Resistance</span></div>
+    {{ ds("Chip", ".ls-chip · .ws-chip · .spell-chip · .cond-pill · .chip", "Clickable, one look: a filter, a Wild Shape form, a spell to cast, a condition. Blue when on (--selected-bg).") }}
+    <div class="ds-row"><button class="ls-chip" type="button" aria-pressed="false">Concentration <span class="ls-n">4</span></button><button class="ls-chip" type="button" aria-pressed="true">1st level <span class="ls-n">3</span></button><button class="ws-chip" type="button">Normal</button><button class="ws-chip on" type="button">Polar Bear</button><button class="spell-chip" type="button">Healing Word</button><span class="chip">Bonus</span></div>
+  </section>
+
+  <section class="section" id="rolls">
+    <h2 class="plabel">Rolls</h2>
+    {{ ds("Roll card", ".roll-win.roll-card · .rcard-rail · .rcard-choice · .rcard-pill · .rcard-result · .rcard-go · .rcard-vis (app.js card())", "An attack's moments, from its roll plan (app/roll_plan.py): a choice first when it has one, to hit with what adds to it as pills, the result with what comes after, then damage; who sees it is one quiet line. Beside the row on a laptop, from the bottom on a phone. Every roll since Nov 10.") }}
+    <div class="ds-row"><div class="roll-win roll-card" style="position: static; animation: none">
+      <div class="rcard-head"><b>Unarmed Strike</b><span class="rcard-sub">to hit +7 · 1d8+4 bludgeoning</span></div>
+      <ol class="rcard-rail"><li class="done">Choose</li><li class="now">To hit</li><li>Damage</li></ol>
+      <div class="rcard-group"><span class="rcard-lbl">Adds to the roll</span><div class="rcard-pills"><button type="button" class="chip rcard-pill" aria-pressed="true">Bless <small>1d4</small></button><button type="button" class="chip rcard-pill rcard-plus">+ die or bonus</button></div></div>
+      <button type="button" class="btn primary rcard-go">Roll to hit <small>d20 +7 +1d4</small></button>
+      <div class="rcard-vis"><span>The table sees this</span><button type="button" class="btn small link">Change</button></div></div></div>
+    {{ ds("Rider on a hit", ".rcard-rider · .rcard-kind.k-dice / .k-save / .k-change · .rcard-rider-cost (app.js rideRow)", "Under On a hit: something to press once an attack hits, its kind (adds dice, asks for a save, changes the damage), its words and what it costs (a Focus Point; a slot to pick, with its casting time). Spent when Roll damage is pressed. Brett chose A and A, Nov 10, docs/mockups/rider-actions/.") }}
+    <div class="ds-row"><div class="roll-win roll-card" style="position: static; animation: none">
+      <div class="rcard-group"><span class="rcard-lbl">On a hit</span>
+        <div class="rcard-rider"><div class="rcard-rider-top"><button type="button" class="chip rcard-pill" aria-pressed="true">Stunning Strike</button><span class="rcard-kind k-save">Asks for a save</span></div><span class="rcard-rider-says">Con save DC 14 or Stunned until the start of your next turn</span><span class="rcard-rider-cost">1 Focus Point (6 left)</span></div>
+        <div class="rcard-rider"><div class="rcard-rider-top"><button type="button" class="chip rcard-pill" aria-pressed="false">Divine Smite</button><span class="rcard-kind k-dice">Adds dice</span></div><span class="rcard-rider-says">+2d8 radiant; +1d8 against a Fiend or an Undead</span><span class="rcard-rider-cost">Bonus Action · <select class="rw-slot" aria-label="Divine Smite: how to cast it"><option>1st-level (4 left)</option></select></span></div>
+        <div class="rcard-rider"><div class="rcard-rider-top"><button type="button" class="chip rcard-pill" aria-pressed="false">Empowered Strikes</button><span class="rcard-kind k-change">Changes the damage</span></div><span class="rcard-rider-says">It can deal Force damage instead of its normal type</span></div></div></div></div>
+  </section>
+
+  <section class="section" id="headings">
+    <h2 class="plabel">Headings</h2>
+    {{ ds("Section heading", ".section h2", "Starts a section card on askdnd's pages (Backstage's parts are headed groups, not cards).") }}
+    <div class="ds-sample"><h2 class="ds-h2">Relationships</h2></div>
+    {{ ds("Divider label", "h3.divider", "Groups inside a section: caps, letter-spaced, amber, with a fading rule.") }}
+    <div class="ds-sample"><h3 class="divider">1st level <span class="count">4</span></h3></div>
+    {{ ds("Action economy", ".econ-head .k-action / .k-bonus / .k-reaction / .k-other", "The only colored headings: what it costs on your turn. Rules from classes and feats that change a column sit in a \"Rules (n)\" chip at its top right (hover or tap).") }}
+    <div class="econ ds-econ">
+      {% for cost, slug, sub in [("Action", "action", "One per turn"), ("Bonus action", "bonus", "Before or after your Action"), ("Reaction", "reaction", "Also on others' turns")] %}
+      <div class="section"><h2 class="econ-head k-{{ slug }}">{{ cost }}<small>{{ sub }}</small></h2><div class="econ-tools k-{{ slug }}">{% if slug == "bonus" %}<span class="rules-pop" tabindex="0"><span class="tag rules-chip">Rules (1)</span><span class="rules-box" role="tooltip"><span>A sample rule from a class feature that changes this column.</span></span></span>{% endif %}<a class="head-add" href="#headings">+ Add</a></div></div>{% endfor %}
+    </div>
+    {{ ds("Heading with an action", ".sec-head + link · .head-add", "Red link for a section's own action (Reminders, Battle combos); quiet grey .head-add inside busy columns (Brett, 2026-10-22).") }}
+    <div class="ds-sample"><div class="sec-head"><h2>Battle combos</h2><a href="#headings">+ Add</a></div></div>
+  </section>
+
+  <section class="section" id="surfaces">
+    <h2 class="plabel">Sections and tiles</h2>
+    {{ ds("Section", ".section", "A card on the page background, the parts of a player's page.") }}
+    {{ ds("Battle bar", ".battlebar", "The top of Battle, scrolling with the page: the resources row (Focus Points, Inspiration, Rest), then the number tiles beside the stacked saves, with a line under it.") }}
+    {{ ds("Number tiles", ".strip.compact > .nt · _char.html ntile()", "Every number tile, on Battle, Sheet and Party (the UI pass, 2026-11-02): three rows, so nothing wraps, jumps or covers anything while a change is on its way. The label row, with the ↻ mark and any buttons at its right (− and + on Battle's Hit points); the value on one line; a foot for badges (Adv) and small notes (+5 temp). Each opens how it adds up.") }}
+    {% set hpb %}<span class="hp-btns"><button type="button" class="hp-btn" aria-label="Damage">−</button><button type="button" class="hp-btn" aria-label="Heal">+</button></span>{% endset %}
+    <div class="battlebar"><div class="strip compact">{{ ntile(none, 'data-sync="on" title="On its way to D&amp;D Beyond"' | safe, '<span class="ph-full">Hit points</span><span class="ph-short">HP</span>' | safe, '<b>32</b><span class="note"> / 51</span>' | safe, foot='<span class="note">+5 temp</span>' | safe, acts=hpb) }}{{ ntile(none, "", "Armor class", "<b>16</b>" | safe) }}{{ ntile(none, "", "Speed", "<b>45 ft</b>" | safe) }}{{ ntile(none, "", "Initiative", "<b>+3</b>" | safe, foot=adv([{"text": "Advantage: Alert", "when": ""}])) }}{{ ntile(none, "", "Spell DC / attack", '<b>15</b><span class="note"> / +7</span>' | safe) }}{{ ntile(none, "", "Heroic Inspiration", "<b>—</b>" | safe) }}</div></div>
+    {{ ds("Coin purse", "_char.html purse() · .purse > .coin", "Coins as small pills, each in its metal, the total in gold beside them (the UI pass, 2026-11-02). At the top of Sheet › Items, where pressing it opens Change coins; on each Party card it only shows.") }}
+    <div class="ds-row">{{ purse({"currency": {"pp": 2, "gp": 145, "sp": 30, "cp": 12}}) }}</div>
+    {{ ds("Character card", ".pt-card (party.html)", "One character on Party › At a glance: portrait, name and classes, three number tiles, best saves, resources and slots; a click opens a short version.") }}
+    <div class="ds-narrow"><article class="section pt-card">
+      <header class="pt-head"><span class="roll-av hue0">C</span><div class="pt-id"><h2 class="pt-name">Cole</h2><p class="note">Druid 6 / Monk 2</p></div></header>
+      <div class="strip compact pt-tiles"><div><small>Hit points</small><b>51</b><span class="note"> / 51</span></div><div><small>Armor class</small><b>16</b></div><div><small>Speed</small><b>45 ft</b></div></div>
+      <p class="pt-line"><span class="note">Best saves</span> <span class="nowrap">Wis <b>+8</b></span> · <span class="nowrap">Int <b>+4</b></span></p>
+      <div class="pt-res"><span>Wild Shape {{ pips({"max": 3, "left": 3}) }}</span><span>Focus Points {{ pips({"max": 2, "left": 2}) }}</span></div>
+      <p class="pt-line"><span class="note">Slots</span> <span class="nowrap">1st {{ pips({"max": 4, "left": 4}) }}</span> <span class="nowrap">2nd {{ pips({"max": 3, "left": 3}) }}</span></p>
+    </article></div>
+    {{ ds("Who has it", ".pt-who > .pt-w (party.html)", "On Party's lists: each character who has it, by portrait (or initial, in their table-rolls color), with a short note; a click opens their copy.") }}
+    <div class="ds-row"><span class="pt-who"><span class="pt-w" tabindex="0" role="button" aria-label="Open Cole's"><span class="roll-av hue0">C</span></span><span class="pt-w" tabindex="0" role="button" aria-label="Open Big C's (item)"><span class="roll-av hue1">B</span><small class="note">item</small></span><span class="pt-w" tabindex="0" role="button" aria-label="Open No Name's (1/Long Rest)"><span class="roll-av hue3">N</span><small class="note">1/Long Rest</small></span></span></div>
+    {{ ds("Resources row", ".res-row", "Limited uses with pips, most uses first.") }}
+    <div class="res-row"><span class="res-label">Resources</span><span class="res">Luck Points {{ pips({"max": 3, "left": 3}) }}</span><span class="res">Focus Points {{ pips({"max": 2, "left": 1}) }}</span><span class="res">Wild Shape {{ pips({"max": 3, "left": 0}) }}</span></div>
+    {{ ds("Award card", ".award-cards > .award-card(.dice) · .award-name · .award-who · .award-line · .award-why", "A session's awards on its own page (Session Story, Nov 7, docs/mockups/session-story/): the award in amber over a gold edge, blue for one from the dice; who by portrait; Line of the Night's line; why.") }}
+    <div class="ds-row"><div class="award-cards" style="width: 100%">
+      <div class="award-card"><span class="award-name">Most Strategic</span><span class="award-who"><span class="roll-av hue1" aria-hidden="true">T</span><b>Trah</b></span><span class="award-why">Read the runes before anyone touched the bell.</span><span class="note">1:05 into the session</span></div>
+      <div class="award-card"><span class="award-name">Line of the Night</span><span class="award-who"><span class="roll-av hue2" aria-hidden="true">B</span><b>Big C</b></span><q class="award-line">If it rings for the dead, it rings them home.</q></div>
+      <div class="award-card dice"><span class="award-name">Damage King</span><span class="award-who"><span class="roll-av hue0" aria-hidden="true">C</span><b>Cole</b></span><span class="award-why">41 damage rolled, in 6 rolls.</span><span class="note">From Table rolls</span></div>
+    </div></div>
+    {{ ds("Share rows and mix bar", ".numbers > .numbers-card · .share-row > .share-who, .share-bar > i, .share-n · .mix-bar > i.mix-fight, .mix-story, .mix-exploring, .mix-rest", "The session in numbers: each person's share, most first; a whole split by kind in one bar with its legend and scenes.") }}
+    <div class="ds-row"><div class="numbers" style="width: 100%">
+      <div class="numbers-card"><h3 class="tale-label">Who talked</h3><ul class="plain share-rows">
+        <li class="share-row"><span class="share-who"><span class="roll-av hue5" aria-hidden="true">T</span>The DM</span><span class="share-bar" aria-hidden="true"><i style="width: 37%"></i></span><span class="share-n">37%</span></li>
+        <li class="share-row"><span class="share-who"><span class="roll-av hue0" aria-hidden="true">C</span>Cole</span><span class="share-bar" aria-hidden="true"><i style="width: 31%"></i></span><span class="share-n">31%</span></li></ul></div>
+      <div class="numbers-card"><h3 class="tale-label">Fights and story</h3><div class="mix-bar" role="img" aria-label="Fights 20%, story 50%, exploring 30%"><i class="mix-fight" style="width: 20%"></i><i class="mix-story" style="width: 50%"></i><i class="mix-exploring" style="width: 30%"></i></div>
+        <ul class="plain mix-legend"><li><i class="mix-fight" aria-hidden="true"></i>Fights 20%</li><li><i class="mix-story" aria-hidden="true"></i>Story 50%</li><li><i class="mix-exploring" aria-hidden="true"></i>Exploring 30%</li></ul></div>
+    </div></div>
+  </section>
+
+  <section class="section" id="lists">
+    <h2 class="plabel">Lists</h2>
+    <p class="note">The shared list pattern (DESIGN.md › Lists and filters): search, views, filter chips, sort, rows that open the side panel.</p>
+    {{ ds("Toolbar", ".ls-toolbar · view_switch() · .ls-select · .ls-check", "Views on the left, then the summary, sort and options. A list starts on the view you left it on, on that device, and on All the first time; the views keep their order (the UI pass, 2026-11-02). Full notes is on every list a player can write notes on (the Spell Book and Change spells too), before the first note; never for the DM.") }}
+    <div class="ls-toolbar">{{ view_switch([("all", "All"), ("ready", "Prepared"), ("fav", "Shortlist")], "Which spells") }}<span class="note">12 spells</span>
+      <label class="ls-select"><span>Sort</span><select aria-label="Sort"><option>Level</option><option>Name</option></select></label><label class="ls-check"><input type="checkbox"> Full notes</label></div>
+    {{ ds("Filters heading and Clear", "_lists.html filter_head(), clear_filters()", "Every filter column starts with it; Clear shows once something is filtered (on a phone, on the folded Filters button too). No row above the list: the blue chips say what's on.") }}
+    <div class="ds-sample ds-narrow">{{ filter_head() }}{{ chip_group({"key": "kind", "label": "Show only", "values": ["Attacks", "Spells", "Items"]}) }}</div>
+    {{ ds("Row", "_char.html ri()", "One thing per row: marks, name, tags, a summary line, the roll on the right; a click opens the side panel.") }}
+    <div class="rows one ds-rows">
+      {{ ri(c, "spell:Fire Bolt", "Fire Bolt", picks, False, star=True, fav=True, chips=["Cantrip"], what="A mote of fire streaks at a creature or object.", mech="120 ft · 1d10 fire", url="/manage/design/panel") }}
+      {{ ri(c, "spell:Shield", "Shield", picks, False, star=True, fav=True, chips=["1st level"], what="An invisible barrier: +5 AC until your next turn.", mech="Reaction · Self", url="/manage/design/panel") }}
+      {{ ri(c, "action:Flurry", "Flurry of Blows", picks, False, uses={"max": 2, "left": 1}, what="Two Unarmed Strikes as a Bonus Action.", url="/manage/design/panel") }}
+    </div>
+    {{ ds("Rule line", "rule_line() · .rule-line.rest | .level · .rl-now.yes | .no · .chg-warn", "A list's own rule where it's changed (Change spells and forms, Nov 16): its count against its number, what you may do and when by the 2024 rules as one plain sentence (Swap 1 when you gain a Druid level), and Now (green) or Not now (grey) for the reason chosen. A full count holds, said quietly; only a swap past the rule is amber, a warning, never blocked.") }}
+    <div class="ds-row" style="display:grid;gap:8px;max-width:640px"><div class="rule-line rest"><span class="rl-name">Prepared <span class="rl-count"><b>10</b> of 10</span></span><span class="rl-when">Change any after a Long Rest</span><span class="rl-now yes">Now</span><span class="rl-full">Full: unprepare one to prepare another</span></div><div class="rule-line level"><span class="rl-name">Cantrips <span class="rl-count"><b>3</b> of 3</span></span><span class="rl-when">Swap 1 when you gain a Druid level</span><span class="rl-now no">Not now</span></div><p class="chg-warn"><b>Past the rule</b> Druid cantrips: swap 1 when you gain a Druid level, not after a Long Rest.</p></div>
+    {{ ds("A row's action", "change_act() · .chg-act · .chg-act.mine | .undo · .chg-lock", "In Change spells and forms, one button where a list row's pin and bell are, beside its bookmark: Prepare or Unprepare, Learn or Let go, Copy in; Undo once changed; greyed when its list is full; a dashed note where it can't change here (Always, Fly: Druid 8).") }}
+    <div class="ds-row" style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="chg-act">Prepare</button><button type="button" class="chg-act mine">Unprepare</button><button type="button" class="chg-act undo">Undo</button><button type="button" class="chg-act" disabled>Learn</button><span class="chg-lock">Always</span></div>
+    {{ ds("Choice tiles", ".choice-tiles > button.choice-tile (its line a .note)", "A few choices to make before going on, each with what it means for you (Change spells asks why you're changing first). For a choice that changes a page already showing, the switch below.") }}
+    <div class="choice-tiles"><button type="button" class="choice-tile"><b>After a Long Rest</b><span class="note">Paladin prepared spells: one</span></button><button type="button" class="choice-tile"><b>I gained a Sorcerer level</b><span class="note">Sorcerer cantrips: one · Sorcerer prepared spells: one</span></button><button type="button" class="choice-tile"><b>Just looking</b><span class="note">See the lists; nothing is marked Now.</span></button></div>
+  </section>
+
+  <section class="section" id="forms">
+    <h2 class="plabel">Forms</h2>
+    {{ ds("Stepper", "_form_bits.html stepper(name, value, label, min, max, placeholder) · .stepper", "A number with − and + beside it (a save's DC, charges); typing still works. From empty, + takes the hint shown in the box.") }}
+    <div class="ds-row">{{ stepper("ds_dc", 14, "Sample DC", min=1, max=30) }}</div>
+    {{ ds("Dice picker", "_form_bits.html dice_picker(name, value, label, types, flat) · .dice-picker", "The dice box with pickers that write it: how many, which die, a flat bonus (flat) and the damage type (types). Typing in the box sets the pickers; the box is what the form saves (the item builder, DM Tools).") }}
+    <div class="ds-sample" style="max-width: 640px">{{ dice_picker("ds_dice", "2d6 force", "Or type it", types=["Fire", "Force", "Lightning"]) }}</div>
+    {{ ds("A field on askdnd's pages", "label.field > span + input", "A name over its box, in a player's or the DM's window that hasn't moved onto the one field yet (a creature an item brings, a glossary term). Backstage's fields are all the one field (Workshop's page).") }}
+    <div class="form-narrow"><label class="field"><span>The creature</span><input type="text" placeholder="Giant Owl"></label></div>
+    {{ ds("Inline edit", "_manage.html inline_edit()", "Text you can change in place on askdnd's own pages (a DM page): the text with Edit; Edit swaps in the field with Save and Cancel. On Backstage a short form opens in the one window instead; the session review's drafted texts are edited in place the same way, the one exception Workshop keeps.") }}
+    {{ inline_edit("ds-why", "Paladin smite is a bonus action spell", "#", "reason", "Why", empty="No reason yet.", add_label="Add why") }}
+    {{ ds("Record table", "table.list.stacked · td[data-label] · td.end", "askdnd's side only (Show the Math, a level plan): a list with columns on a player's page. On Backstage anything with columns is the Titled table (table_box; Workshop's design system, Brett's pick 5A, Dec 1), and Records stay for short lists of things with buttons. On a phone each row becomes a block: its first cell whole, the rest after it on a wrapping line, each named by its data-label when the value alone doesn't say, the buttons last.") }}
+    <div class="table-scroll"><table class="list stacked">
+      <tr><th>Session</th><th>Status</th><th>Last draft</th><th></th></tr>
+      <tr><td><a href="#manage">Nov 6, 2026</a><div class="note">The Drowned Bell</div></td><td><span class="tag published">Published</span></td><td class="note" data-label="Last draft">42¢</td><td class="end"><a class="btn" href="#manage">Review</a></td></tr>
+    </table></div>
+  </section>
+
+  <section class="section" id="marks">
+    <h2 class="plabel">Marks and pips</h2>
+    {{ ds("Marks", ".pick.star / .fav / .remind", "Pin to Battle, Shortlist, Remind me. Only the player sets them; the DM never sees them. Hover (or long-press) any icon button for its label.") }}
+    <div class="ds-row"><span class="pick star on static">{{ pin_icon() }}</span> Pinned <span class="pick fav on static">{{ bookmark_icon() }}</span> Shortlisted <span class="pick remind on static">{{ bell(true) }}</span> Reminder</div>
+    {{ ds("Pips", "_char.html pips()", "Uses left out of the maximum; more than 8 shows as 3/10.") }}
+    <div class="ds-row">{{ pips({"max": 4, "left": 3}) }} {{ pips({"max": 2, "left": 0}) }} {{ pips({"max": 10, "left": 3}) }}</div>
+    {{ ds("What it uses up", "_char.html spends()", "On an option: the resource and how many are left.") }}
+    <div class="ds-row">{{ spends([{"label": "1 Focus Point", "uses": {"max": 2, "left": 2}}, {"label": "1st-level", "of": "Spell slots", "uses": {"max": 4, "left": 0}}]) }}</div>
+  </section>
+
+  <section class="section" id="math">
+    <h2 class="plabel">Show the Math</h2>
+    {{ ds("A number that adds up", "_math.html math_num(), app.js mathNum()", "Dots under a number that askdnd worked out (a roll's total, a to-hit, a DC): pointing at it or tapping it opens its parts, each with where it came from (app/roll_math.py's rows). Its text stays the number alone.") }}
+    <div class="ds-row">{{ math_num(23, {"rows": [{"n": 17, "what": "the d20", "src": ""}, {"n": 2, "what": "Dexterity modifier", "src": "sheet"}, {"n": 3, "what": "Proficiency Bonus", "src": "sheet"}, {"n": 1, "what": "A magic item", "src": "sheet"}], "total": 23}, "To hit") }} <span class="note">point at it</span></div>
+    {{ ds("Where a part comes from", ".src.s-sheet / s-rules / s-dm / s-form / s-added", "The D&D Beyond sheet, askdnd's checked 2024 rules, the DM's correction, a Wild Shape form, or something added on the roll card.") }}
+    <div class="ds-row"><span class="src s-sheet">Sheet</span> <span class="src s-rules">2024 rules</span> <span class="src s-dm">Your DM</span> <span class="src s-form">The form</span> <span class="src">D&amp;D Beyond's data</span> <span class="src s-added">Added</span></div>
+    {{ ds("Why a number changed", ".math-why", "One short line under a number Wild Shape changed, or under a spell's dice cast above its level; the whole of it on hover.") }}
+    <div class="ds-row"><div class="nt"><span class="nt-lab"><small>Armor class</small></span><span class="nt-val"><b>17</b></span><span class="nt-foot"><span class="math-why">Circle Forms (form's 12)</span></span></div></div>
+  </section>
+
+  <section class="section" id="help">
+    <h2 class="plabel">The tour</h2>
+    {{ ds("Tour card", ".tour-card, .tour-spot (app.js the tour)", "One stop of the tour: how far along it is, what it is and why, Back and Next; ✕ or Esc asks before ending. The page dims around .tour-spot; on phones the card sits at the bottom.") }}
+    <div class="ds-sample"><div class="tour-card" style="position:static"><div class="tour-progress"><i style="width:60%"></i></div><h3>Battle combos</h3><p>Plan a few turns together, each split into action, bonus action, reaction and movement.</p><p class="why">Work it out between sessions; it shows on Battle when the moment comes.</p><div class="tour-foot"><span class="tour-n">18 of 30</span><button type="button" class="btn small">Back</button><button type="button" class="btn small primary">Next</button><button type="button" class="btn small link">✕</button></div></div></div>
+  </section>
+
+  <section class="section" id="moments">
+    <h2 class="plabel">Key moments</h2>
+    {{ ds("Key moment", "_moments.html moment_list(items, lk) · key_moment · .moment-line · .km-slot · details.km-more", "One look on a recap, an entry, a quest and the side panel: the kind and the date in one slot, the moment, the names under it (not the entry's own). The newest 3 (a recap: its major ones), then Show the other N, which carries on the list; an open quest's newest dot is amber.") }}
+    <div class="ds-sample" style="max-width: 320px">{{ moment_list(sample_moments, plain, latest=True) }}</div>
+    {{ ds("The add fold", "_suggest_form.html add_fold(action, about, attrs) · details.add-fold · label.chip radios", "\"+ Add what the party learned\" rests closed under what it adds to; opened, the form takes its line: two choice chips, the box, Send and Cancel. Cancel or Escape closes it and keeps what's typed; sent, a corner card, and it empties and closes.") }}
+    <div class="ds-sample" style="max-width: 320px">{{ add_fold("#", "Cole", 'hx-swap="none"', note="The DM or a reviewer adds it.") }}</div>
+  </section>
+
+  <section class="section" id="panels">
+    <h2 class="plabel">Small windows, cards and bands</h2>
+    {{ ds("Small window's buttons", ".rw-row.use-foot", "The same order in every small window (Cast, Use one, Rest, Coins, Give, Prepare…): the main action first, any other, then Cancel as a quiet link (the UI pass, 2026-11-02).") }}
+    <div class="ds-sample"><div class="rw-row use-foot"><button class="btn primary small" type="button">Use one</button><button class="btn small" type="button">Give one back</button><button class="btn link small" type="button">Cancel</button></div></div>
+    {{ ds("Small window's choice list", ".rw-choices > label.rw-choice", "One of a few things in a small window (Ready's what you'll do, the Coins window's places): a radio, the name, and what it is at the right, muted; it scrolls past about eight. A line under the choices (.note) says what will happen before it does, and the action's button says what it will do (Spend 25 gp; docs/mockups/coins/, Nov 7).") }}
+    <div class="ds-sample"><div class="ds-narrow"><div class="rw-row rw-choices" role="radiogroup" aria-label="From"><label class="rw-choice"><input type="radio" name="ds-place" checked><span>Carried</span><small>654 gp, 68 sp, 92 cp</small></label><label class="rw-choice"><input type="radio" name="ds-place"><span>Bag of Holding</span><small>7,000 gp</small></label></div><p class="note">Carried has 0 pp: askdnd makes change from its other coins.</p><div class="rw-row use-foot"><button class="btn primary small" type="button">Spend 2 pp</button><button class="btn link small" type="button">Cancel</button></div></div></div>
+    {{ ds("Card that waits for you", ".card.k-heal · card(text, {kind: 'heal', stay: true, actions}) · app/heals.py", "Something only you can settle (Brett chose A on Healing and Costs, Nov 14: healing given to your character): green, it never fades, other cards don't push it out, and it comes back on your next page until you answer it (Apply, Not now).") }}
+    {{ ds("Band", ".conn-band.via | .bad · _conn_band.html", "A state that lasts and needs you (Brett chose B, Nov 13, docs/mockups/connection-drops/): under the menu bar, in the Live pill's colour, what stopped and what still works, the one button that fixes it and Not now. It leaves by itself once the cause is gone; never on a phone. Today: your sheet's connection got worse tonight.") }}
+    <div class="ds-sample"><div class="conn-band via"><span class="cb-ic" aria-hidden="true">!</span><div class="cb-tx"><b>Your D&amp;D Beyond sheet closed.</b> <span>Your rolls no longer reach the DM's Game Log. Changes to Cole still reach D&amp;D Beyond through the DM's browser.</span></div><a class="btn small cb-go" href="#panels">Open Cole's sheet ↗</a><button type="button" class="btn small link cb-later">Not now</button></div></div>
+    <div class="ds-sample"><div class="conn-band bad"><span class="cb-ic" aria-hidden="true">!</span><div class="cb-tx"><b>Cole isn't connected to D&amp;D Beyond.</b> <span>Your sheet closed and the DM's browser can't reach it. Changes to Cole can't be made from askdnd, and rolls stay in askdnd.</span></div><a class="btn small cb-go" href="#panels">Open Cole's sheet ↗</a><button type="button" class="btn small link cb-later">Not now</button></div></div>
+  </section>
+
+  <section class="section" id="menubar">
+    <h2 class="plabel">Menu bar</h2>
+    <p class="note">One bar for everyone (docs/DESIGN.md › Navigation; Menu Bar by Person, Brett Nov 13): the logo and the campaign, Campaign and Table, your character and Party, Search's bar, then Live, Manage, ⚙, ? and you. As the window narrows: Search's bar first, then the word askdnd (1360px), your character's name (1200px), the pill's short words (1100px), the campaign's name (1000px).</p>
+    {{ ds("Live pill", "#live-pill.live-pill.step | .via | .bad | .warn · .dot · .live-link · .lw-long / .lw-short · _live_pill.html", "Connected is the green chain link alone (_live_link.html, broken when nothing reaches the sheet); every other state says what to do, in its colour; the DM's count says sheets. Below 1100px and on a phone a long one shortens to its .lw-short, never to a bare Live.") }}
+    <div class="ds-row"><span class="live-pill step dot">{{ live_link() }}<span class="live-ago sr">Connected</span></span><span class="live-pill via">{{ live_link() }}<span class="live-ago"><span class="lw-long">Via the DM · open your sheet</span><span class="lw-short">Open your sheet</span></span></span><span class="live-pill bad">{{ live_link(true) }}<span class="live-ago"><span class="lw-long">Open your sheet</span></span></span><span class="live-pill">{{ live_link(true) }}<span class="live-ago"><span class="lw-long">Not connected</span></span></span><span class="live-pill bad">{{ live_link() }}<span class="live-ago"><span class="lw-long">1 didn't go through</span><span class="lw-short">1 not sent</span></span></span><span class="live-pill warn">{{ live_link() }}<span class="live-ago"><span class="lw-long">D&amp;D Beyond not answering</span><span class="lw-short">Not answering</span></span></span></div>
+    <div class="ds-row"><span class="live-pill step dot">{{ live_link() }}<span class="live-ago sr">Connected</span></span><span class="live-pill via">{{ live_link() }}<span class="live-ago"><span class="lw-long">3 of 4 sheets · 1 via you</span><span class="lw-short">3 of 4 sheets</span></span></span><span class="live-pill bad">{{ live_link() }}<span class="live-ago"><span class="lw-long">2 of 4 sheets</span></span></span><span class="live-pill">{{ live_link(true) }}<span class="live-ago"><span class="lw-long">None connected</span><span class="lw-short">0 of 4</span></span></span></div>
+    {{ ds("Search", "button.search-btn[data-search-open] · .search-ph .sp-long / .sp-short", "A command bar right after Party, the same box in the same place: it takes only the room that's free, up to 380px, its words shortening with it (container queries) down to the magnifier and ⌘F at 94px. It opens the search box under itself.") }}
+    <div class="ds-row"><button type="button" class="search-btn" style="width: 380px; max-width: 100%; flex: none; margin: 0"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="search-ph"><span class="sp-long">Search your character, the rules, the story</span><span class="sp-short">Search</span></span><kbd>⌘F</kbd></button><button type="button" class="search-btn" style="width: 180px; max-width: 100%; flex: none; margin: 0"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="search-ph"><span class="sp-long">Search your character, the rules, the story</span><span class="sp-short">Search</span></span><kbd>⌘F</kbd></button><button type="button" class="search-btn" style="width: 94px; max-width: 100%; flex: none; margin: 0"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="search-ph"><span class="sp-long">Search your character, the rules, the story</span><span class="sp-short">Search</span></span><kbd>⌘F</kbd></button></div>
+  </section>
+
+  <section class="section" id="narrow">
+    <h2 class="plabel">Narrow screens</h2>
+    <p class="note">From 375px phones to wide monitors, nothing scrolls sideways, one-line controls stay on one line, and text stays in its box. Each part decides what gives way first. A browser test checks every page at 375, 768, 1000 and 1280px on every change (<code>tests/browser/test_layout.py</code>); <code>docs/DESIGN.md</code> › Narrow screens has the rules.</p>
+    {% call table_box("ds-narrow", "What gives way first", 7, "", [("Part", "dt-w4"), ("As the room runs out", "")], search=false) %}
+        <tr><td class="dt-title"><b>Menu bar</b></td><td class="dt-wrap">Below 1100px the Live pill's long words shorten to what to do (never a bare dot unless connected); the campaign's name ends in "…"; at 900px and below, the bottom bar takes over. Manage, your character, Party, ? and you never wrap.</td></tr>
+        <tr><td class="dt-title"><b>Menus</b></td><td class="dt-wrap">Their own width, never wider than the window; text wraps inside. Party's opens leftward.</td></tr>
+        <tr><td class="dt-title"><b>Side panel</b></td><td class="dt-wrap">Beside the page on wide screens; a sheet from the bottom at 900px and below.</td></tr>
+        <tr><td class="dt-title"><b>Lists with columns</b></td><td class="dt-wrap">Compact rows whenever the list's own box is narrower than its columns need (Spells 920px, Wild Shape 740, Features 700, Inventory 680), whatever the screen.</td></tr>
+        <tr><td class="dt-title"><b>Tab bars in sections</b></td><td class="dt-wrap">Reach the section's edges: 30px out on wide screens, 18px from tablet down.</td></tr>
+        <tr><td class="dt-title"><b>Buttons</b></td><td class="dt-wrap">One line always (<code>.btn</code> is <code>nowrap</code>); the row around them wraps.</td></tr>
+        <tr><td class="dt-title"><b>Long words</b></td><td class="dt-wrap">Break rather than widen the page (a web address in a note).</td></tr>
+          {% endcall %}
+    {{ ds("Menu", ".menu", "Drops from the menu bar (Party, Backstage, your picture): a fixed width, one line per item with its name only, groups with a small heading.") }}
+    <div class="ds-sample"><div class="menu" style="position:static">
+      <div class="menu-group">Help</div>
+      <a href="#narrow">Take the tour</a>
+      <a href="#narrow">Help and FAQ</a>
+    </div></div>
+  </section>
+
+  <section class="section" id="story">
+    <h2 class="plabel">Story text</h2>
+    {{ ds("Story block", ".story", "An entry's description: a faint parchment a shade warmer than the page, fading into it at the sides.") }}
+    <div class="story"><p>The party left Waterdeep at dawn, the dragon's map rolled tight in a waxed case. By dusk the road had turned to mud and the hired guide had quietly vanished.</p></div>
+    {{ ds("A recap's scroll", ".scroll", "A session's recap: the same parchment between two faint rods, a first letter and a fleuron where it ends.") }}
+    <div class="scroll"><div class="story"><p>The party left Waterdeep at dawn, the dragon's map rolled tight in a waxed case. By dusk the road had turned to mud and the hired guide had quietly vanished.</p></div></div>
+  </section>
+
+  <section class="section" id="conditions">
+    <h2 class="plabel">Conditions</h2>
+    <p class="note">On Battle (docs/mockups/conditions-on-battle.html; the badges docs/mockups/temporary-items.html). Each condition has its own color (<code>--cond-*</code>, by its <code>[data-cond]</code> slug) and an icon drawn for askdnd; D&amp;D Beyond's are its own art.</p>
+    {{ ds("Condition pill", "details.cond-pill[data-cond] · cond_icon(name)", "The chip under Battle's numbers, in its condition's color with its icon; it opens what the condition does, and End.") }}
+    {{ ds("Concentration", ".cond-bar > .conc-pill[data-cond=concentration] + .cond-sep · _conc_pill.html", "First in the Status row, in its own color with the spell, its level and round, +1, the Con save and End; a divider before the conditions. It's on the page's edge always and has a badge by the name, like a condition.") }}
+    <div class="cond-bar ds-row"><span class="conc-pill" data-cond="concentration">{{ cond_icon("Concentration") }}<b>Moonbeam</b><span class="conc-k">2nd · round 3/10</span><span class="conc-save">Save +5</span></span><span class="cond-sep" aria-hidden="true"></span><details class="cond-pill" data-cond="prone"><summary>{{ cond_icon("Prone") }}<b>Prone</b></summary></details></div>
+    <div class="cond-bar ds-row">{% for n in ("Poisoned", "Prone", "Charmed", "Invisible", "Exhaustion") %}<details class="cond-pill" data-cond="{{ cond_slug(n) }}"><summary>{{ cond_icon(n) }}<b>{{ n }}{% if n == "Exhaustion" %} 2{% endif %}</b></summary></details>{% endfor %}<details class="cond-pill cond-add"><summary>+ Condition</summary></details></div>
+    {{ ds("Badge", ".char-name > .cond-badges > .cond-badge · cond_badges()", "After the character's name on Battle, Sheet and Plan (docs/mockups/temporary-items.html): Concentration first (round), then each condition, icons only, six at most. Point at one, or tap it, for what it does. Exhaustion shows its level; Prone's leans. A new one pops in once.") }}
+    <div class="ds-row"><span class="cond-badges">{% for n in ("Concentration", "Blinded", "Frightened", "Exhaustion", "Prone") %}<button type="button" class="cond-badge" data-cond="{{ cond_slug(n) }}" aria-expanded="false" aria-label="{{ n }}">{{ cond_icon(n) }}{% if n == "Exhaustion" %}<span class="cond-lv">2</span>{% endif %}<span class="cond-tip" role="tooltip"><b>{{ n }}</b>What it does, in askdnd's words.<span class="note">the DM rules</span></span></button>{% endfor %}</span></div>
+    {{ ds("The page's edge", ".cond-halo > .cond-line + .cond-glow · cond.edge()", "A thin line and a soft glow around the page in the newest three conditions' colors, blending into each other; over the Table rolls sidebar and the side panel. Blinded's is black, and Blinded or Unconscious darken the page towards its edges (.dark). It brightens once as a condition starts, then stays still.") }}
+    <div class="ds-edge"><div class="cond-halo" style="--edge: var(--cond-poisoned), var(--cond-prone), var(--cond-charmed), var(--cond-poisoned)"><i class="cond-line"></i><i class="cond-glow"></i></div></div>
+    {{ ds("Elsewhere", "cond_badges(conditions, ch, still=true) · .cond-dots", "Each Party card has the same badges after the name (what each does on hover; a click opens the card), its left edge in the newest one's color; your character's menu bar button has a dot per condition.") }}
+    <div class="ds-row"><span class="cond-badges">{% for n in ("Poisoned", "Prone") %}<span class="cond-badge" data-cond="{{ cond_slug(n) }}" role="img" aria-label="{{ n }}">{{ cond_icon(n) }}</span>{% endfor %}</span>
+      <span class="char-btn">Cole<span class="cond-dots"><i data-cond="poisoned"></i><i data-cond="prone"></i></span></span></div>
+  </section>
+
+  <section class="section" id="ddb">
+    <h2 class="plabel">D&D Beyond states</h2>
+    <p class="note">For anything askdnd changes on D&amp;D Beyond (the bridge; docs/artifacts/ddb-bridge.html). A change shows as made the moment it's made, with a quiet mark until D&amp;D Beyond has it: askdnd is the tool, D&amp;D Beyond the repository.</p>
+    {{ ds("On its way", "[data-sync=on | ending | failed] · sync(s, kind), sync_attrs(st) · ddb_bridge.as_shown", "One mark everywhere (the UI pass, 2026-11-02): a grey ↻ right after the value, in the flow so it never covers anything (a tile's sits in its label row), and only once the change has waited 2 seconds, since most arrive sooner; the hover title says it. Ending: the condition faded until it's gone. Failed (given up, to make by hand): ! in amber at once. When D&D Beyond has it, the mark just goes.") }}
+    <div class="strip compact ds-row">{{ ntile(none, 'data-sync="on" title="On its way to D&amp;D Beyond"' | safe, "Hit points", '<b>32</b><span class="note"> / 51</span>' | safe) }}{{ ntile(none, 'data-sync="failed" title="D&amp;D Beyond didn&#39;t take this: make it there"' | safe, "Hit points", '<b>37</b><span class="note"> / 51</span>' | safe) }}</div>
+    <div class="res-row ds-row"><span class="res" data-sync="on" title="On its way to D&amp;D Beyond">Channel Divinity {{ pips({"max": 2, "left": 1}) }}</span></div>
+    <div class="cond-bar ds-row"><details class="cond-pill" data-cond="poisoned" data-sync="on" title="On its way to D&amp;D Beyond"><summary>{{ cond_icon("Poisoned") }}<b>Poisoned</b></summary></details><details class="cond-pill" data-cond="prone" data-sync="ending" title="Ending: on its way to D&amp;D Beyond"><summary>{{ cond_icon("Prone") }}<b>Prone</b></summary></details></div>
+    {{ ds("Change mark", "[data-mark] · .marked · .mark-delta.up | .down", "A number that changed while the page showed its new copy glows for two seconds with the change, whatever brought it: D&D Beyond, someone else's screen, your own (app.js, in showInPlace). Name a number with _char.html's mark(c, kind); its value is its first <b>. Pips are compared by their place. (D&D Beyond confirming a change shown already is quiet: its on-its-way mark just goes.)") }}
+    <div class="strip ds-row"><div data-mark="sample:hp" class="marked ds-mark-sample"><small>Hit points</small><b>40</b><span class="mark-delta down">−11</span><span class="note"> / 51</span></div></div>
+    {{ ds("Fight band", ".fight-band[data-turn] · _fight_band.html", "A war banner while a fight runs: gold your turn, red an enemy's, blue an ally's.") }}
+    <div class="ds-sample"><div class="fight-band" data-turn="yours"><span class="fb-round"><span class="fb-round-tx"><small>Round</small><b>2</b></span></span><span class="fb-call"><strong class="fb-head">Your turn</strong><span class="fb-sub">Next: Enemy 1</span></span><span class="fb-order"><span class="fb-who party"><span class="fb-pic">T</span><span class="fb-name">Trah</span></span><span class="fb-who party now"><span class="fb-pic">C</span><span class="fb-name">Cole</span></span><span class="fb-who enemy"><span class="fb-pic">E</span><span class="fb-name">Enemy 1</span></span></span></div></div>
+    <div class="ds-sample"><div class="fight-band" data-turn="enemy"><span class="fb-round"><span class="fb-round-tx"><small>Round</small><b>2</b></span></span><span class="fb-call"><strong class="fb-head">Enemy 1’s turn</strong><span class="fb-sub"><span class="fb-mine">You’re next</span></span></span><span class="fb-order"><span class="fb-who enemy now"><span class="fb-pic">E</span><span class="fb-name">Enemy 1</span></span><span class="fb-who party"><span class="fb-pic">C</span><span class="fb-name">Cole</span></span></span></div></div>
+    {{ ds("Dying tile", ".dying.dying | .stable | .out · _char.html hp_tile, dying_marks", "At 0 Hit Points the Hit points tile is the Dying tile: the death save marks from the sheet (green successes, red failures) and the Roll, which marks itself (app/death_saves.py). Stable turns it green; at three failures there's no Roll and the DM rules. Party's has the marks without the Roll.") }}
+    <div class="strip compact ds-row"><div class="dying dying"><small>Dying</small><b>0</b><span class="note"> / 31</span><span class="ds-marks"><span class="ds-set"><i class="ds-pip s"></i><i class="ds-pip"></i><i class="ds-pip"></i><span class="ds-k">✓</span></span><span class="ds-set"><i class="ds-pip f"></i><i class="ds-pip f"></i><i class="ds-pip"></i><span class="ds-k">✗</span></span></span><button type="button" class="roll-chip tile-roll">Roll</button></div><div class="dying stable"><small>Stable</small><b>0</b><span class="note"> / 31</span><span class="ds-marks"><span class="ds-set"><i class="ds-pip s"></i><i class="ds-pip s"></i><i class="ds-pip s"></i><span class="ds-k">✓</span></span><span class="ds-set"><i class="ds-pip f"></i><i class="ds-pip"></i><i class="ds-pip"></i><span class="ds-k">✗</span></span></span></div></div>
+  </section>
+</main>
+{% endblock %}

@@ -3,9 +3,24 @@
    project. #}
 {% from "_lists.html" import count_pill %}
 
-{# A state as a word in its colour: one word, one tone (ready, again, failed, passed, claude, ask, pick, quiet) #}
-{% macro state_word(word, tone, attrs="") -%}
-<span class="state-word sw-{{ tone }}"{{ attrs | safe }}>{{ word }}</span>
+{# A state is `state_word(key, word=None, attrs="")`, a template global (app/states.py: the one table of every state's word
+   and tone, and the one pill; Brett's pick 13A, Dec 1). There is no macro for it here. #}
+
+{# Facts, a label beside its value (Workshop's design system, Brett's picks on docs/mockups/workshop-design-system/, Dec 1;
+   docs/plans/2026-12-01-workshop-design-system.md): the one way on Backstage. `rows` are (label, value) pairs, or (label,
+   value, attrs) with markers for the pair; a value may be markup (a state's pill, a link), and a pair whose value is empty
+   is left out; a pair with no label shows its value alone (a state). layout "list": a label column and a value column, no
+   box of its own (windows, popovers, a part of a page); "row": the pairs across one line, space between (under a title). #}
+{% macro facts(rows, layout="list", attrs="") -%}
+<dl class="facts" data-layout="{{ layout }}"{{ attrs | safe }}>
+{%- for r in rows if r[1] is not none and r[1] is not false and r[1] | string | trim != "" %}<div{{ (r[2] if r | length > 2 else "") | safe }}>{% if r[0] %}<dt>{{ r[0] }}</dt>{% endif %}<dd>{{ r[1] }}</dd></div>{% endfor -%}
+</dl>
+{%- endmacro %}
+
+{# A sub-page's breadcrumb, one line above its title (Brett's pick on docs/mockups/workshop-inventory/, Dec 1: the menu at
+   the left may not always be in view): `trail` its parents as (label, href), `here` the page itself. #}
+{% macro crumbs(trail, here) -%}
+<div class="crumbs" data-crumbs>{% for label, href in trail %}<a href="{{ href }}">{{ label }}</a> › {% endfor %}{{ here }}</div>
 {%- endmacro %}
 
 {# A plan's lane (Ship, Look, Careful; Brett's picks Nov 19), the same tag on Development, the Board and the design page:
@@ -14,39 +29,50 @@
 <span class="state-word lane-tag" data-lane-tag="{{ key or 'none' }}">{{ said }}</span>
 {%- endmacro %}
 
-{# An issue's kind (Nov 20): a fix (red, it's broken) or an improvement (violet, make it better), the same everywhere #}
-{% macro kind_word(kind) -%}
-{{ state_word("Improvement" if kind == "improvement" else "Fix", "claude" if kind == "improvement" else "failed", ' data-kind-word="' ~ (kind or "fix") ~ '"') }}
+{# A kind, one label everywhere (Brett's pick on docs/mockups/workshop-inventory/, Dec 1: the Board's icon and coloured word,
+   never a filled pill, which is a state's): a piece of work's (Feedback, Roadmap, Upkeep) and an issue's (a Fix, red:
+   something that exists is broken; an Improvement, violet: made better; Nov 20). #}
+{% macro kind_icon(kind) %}{% if kind == "feedback" %}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5A1.5 1.5 0 0 1 3.5 2h9A1.5 1.5 0 0 1 14 3.5v6A1.5 1.5 0 0 1 12.5 11H7l-3.2 2.6c-.3.2-.8 0-.8-.4V11A1.5 1.5 0 0 1 2 9.5z" fill="currentColor"/></svg>{% elif kind == "roadmap" %}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.5a.75.75 0 0 1 .75.75V3h7.4c.6 0 .9.7.5 1.1L10.4 6l1.75 1.9c.4.4.1 1.1-.5 1.1h-7.4v5.25a.75.75 0 0 1-1.5 0v-12a.75.75 0 0 1 .75-.75z" fill="currentColor"/></svg>{% elif kind == "fix" %}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm0 3a.9.9 0 0 0-.9.95l.2 3.6a.7.7 0 0 0 1.4 0l.2-3.6A.9.9 0 0 0 8 4.5zm0 6a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8z" fill="currentColor"/></svg>{% elif kind == "improvement" %}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a.75.75 0 0 1 .55.24l4.25 4.5a.75.75 0 1 1-1.1 1.02L8.75 4.13v9.62a.75.75 0 0 1-1.5 0V4.13L4.3 7.26a.75.75 0 1 1-1.1-1.02l4.25-4.5A.75.75 0 0 1 8 1.5z" fill="currentColor"/></svg>{% else %}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.9 1.6a4 4 0 0 0-4.6 5.2L1.9 11.2a1.4 1.4 0 0 0 2 2l4.4-4.4a4 4 0 0 0 5.2-4.6l-2 2-1.9-.5-.5-1.9z" fill="currentColor"/></svg>{% endif %}{% endmacro %}
+{% macro kind_tag(kind) -%}
+{% set k = kind or "fix" %}<span class="kind-tag" data-kind-tag="{{ k }}">{{ kind_icon(k) }}{{ {"feedback": "Feedback", "roadmap": "Roadmap", "upkeep": "Upkeep", "fix": "Fix", "improvement": "Improvement"}[k] }}</span>
 {%- endmacro %}
 
 {# A part of a reader, as a card (Brett's pick A, Nov 18, docs/mockups/fft-reader/, issue 4: "it all just blends
-   together"): a small label with its count, then what's in it. `tone`: a state's tone (state_word's) for the part that
+   together"): a small label with its count, then what's in it. `tone`: a state's tone (app/states.py) for the part that
    says where something stands: its left edge in that colour. #}
 {% macro rd_section(label, count=0, tone="", attrs="") -%}
-<section class="rd-sec"{% if tone %} data-tone="{{ tone }}"{% endif %}{{ attrs | safe }}><header class="rd-sec-h"><h3 class="rd-sec-label">{{ label }}</h3>{{ count_pill(count) }}</header>
+<section class="rd-sec"{% if tone %} data-tone="{{ tone }}"{% endif %}{{ attrs | safe }}><header class="rd-sec-h"><h3 class="group-label">{{ label }}</h3>{{ count_pill(count) }}</header>
 <div class="rd-sec-in">{{ caller() }}</div></section>
 {%- endmacro %}
 
 {# The state line under a title: the word, then one sentence saying what it means for you #}
 {# Something that needs you, said once at the top of its page (Brett's pick AU3 on docs/mockups/end-of-day-audit/, Nov 25):
    a full-width line in its colour, its word, what's wrong in a sentence, and from a call block the one button that fixes
-   it. tone: you (amber, waiting on you), broken (red), done (green: all is well, where a page always says how it stands). #}
-{% macro needs_line(word, tone, sentence, key="") -%}
-<div class="needs-line" data-tone="{{ tone }}"{% if key %} data-needs="{{ key }}"{% endif %}><b class="needs-word">{{ word }}</b><span class="needs-says">{{ sentence }}</span>{% if caller is defined %}<span class="needs-act">{{ caller() }}</span>{% endif %}</div>
+   it. Its word and colour come from its state's key in the one table (app/states.py; Workshop's design system, phase 4:
+   Overview said "Broken" in a notice and "Trouble" on its card for the same thing): "needs you" (amber), "trouble"
+   (red), "ok" (green: all is well, where a page always says how it stands), or a kind's own. `word` only where the
+   table's word can't hold it. A single action is this line; an item's several decisions are the needs box (.rm-needs). #}
+{% macro needs_line(state, sentence, key="", word=none) -%}
+<div class="needs-line" data-tone="{{ state_tone(state) }}" data-state="{{ state }}"{% if key %} data-needs="{{ key }}"{% endif %}><b class="needs-word">{{ word or state_said(state) }}</b><span class="needs-says">{{ sentence }}</span>{% if caller is defined %}<span class="needs-act">{{ caller() }}</span>{% endif %}</div>
 {%- endmacro %}
 
-{% macro state_line(word, tone, sentence) -%}
-<p class="state-line">{{ state_word(word, tone) }}<span>{{ sentence }}</span></p>
+{% macro state_line(key, sentence, word=none) -%}
+<p class="state-line">{{ state_word(key, word) }}<span>{{ sentence }}</span></p>
 {%- endmacro %}
 
-{# A history as a timeline, newest first, folded to a badge ("▸ 4 changes"; Brett: nothing else until opened).
-   entries: [{label, detail, tone, at}] #}
-{% macro timeline(entries, attrs="") -%}
-{% if entries %}<details class="timeline"{{ attrs | safe }}><summary class="tl-badge">{{ entries | length }} change{{ "s" if entries | length != 1 }}</summary>
-  <ol class="tl">{% for e in entries %}<li class="tl-{{ e.tone }}"><span><b>{{ e.label }}</b>{% if e.detail %}: {{ e.detail }}{% endif %}</span><span class="note tl-when">{{ e.at[5:10] | replace("-", "/") }}</span></li>{% endfor %}</ol></details>{% endif %}
+{# The one menu (Workshop's design system, Dec 1): every ⋯ and every ▾ that opens a short list of things to do or choose.
+   The caller puts its buttons inside. `face`: what the closed menu shows, when it isn't ⋯ (a lane's pill ▾, Deploys and
+   Usage); `face_label`: what it says to a screen reader, when not `label`; `cls` keeps a menu's own layout (fft-lane,
+   fft-deploys, rm-move); `end` opens it toward the left (a page's or a bar's right end); `menu_cls` a wider list's own;
+   `attrs` its data-* markers (starting with a space). #}
+{% macro more_menu(label="More", face="", face_label="", cls="", end=False, menu_cls="", attrs="", tip="") -%}
+<details class="act-more{{ ' ' ~ cls if cls }}"{{ attrs | safe }}><summary aria-label="{{ face_label or label }}"{% if tip %} title="{{ tip }}"{% endif %}>{{ face or "⋯" }}</summary><div class="act-menu{{ ' end' if end }}{{ ' ' ~ menu_cls if menu_cls }}" role="group" aria-label="{{ label }}">{{ caller() }}</div></details>
 {%- endmacro %}
 
-{# The action bar's ⋯: what's rarely needed. The caller puts its buttons inside. #}
-{% macro more_menu(label="More") -%}
-<details class="act-more"><summary aria-label="{{ label }}">⋯</summary><div class="act-menu" role="group" aria-label="{{ label }}">{{ caller() }}</div></details>
+{# The one popover (Workshop's design system, Dec 1): something opened beside what it's about, holding words or a short
+   form, closed again by a press anywhere else: an item's Details (the i beside its title) and Your review. `face`: what
+   opens it; `mark` draws the face as the round help mark (i), `button` as a button (`btn` and its classes); `end`
+   opens it toward the left. `attrs` its data-* markers (starting with a space). #}
+{% macro popover(label, face, mark=False, button="", end=False, attrs="", face_attrs="") -%}
+<details class="pop{{ ' pop-mark' if mark }}"{{ attrs | safe }}><summary{% if button %} class="{{ button }}"{% endif %} aria-label="{{ label }}"{{ face_attrs | safe }}>{{ face }}</summary><div class="pop-body{{ ' end' if end }}" role="group" aria-label="{{ label }}" data-pop-body>{{ caller() }}</div></details>
 {%- endmacro %}

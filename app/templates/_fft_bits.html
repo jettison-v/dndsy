@@ -1,7 +1,8 @@
 {# Found, Fixed, Tried's shared pieces (app/fft; Backstage › Global › Design system › Admin): a note as evidence, a line of
    conversation, an issue's history. Imported `with context` (they read `me_id`). #}
-{% from "_admin_bits.html" import state_word %}
-{% from "_lists.html" import count_pill %}
+
+{% from "_lists.html" import count_pill, empty_state, search_box, no_match, show_more %}
+{% from "_form_bits.html" import opt_row %}
 
 {# A note as evidence (screens 10, 13): who sent it and when, from which page, its words, then its safe pictures in a part
    of their own. `unjoin`: the issue's change address, for a note joined to it by mistake. #}
@@ -11,13 +12,13 @@
     <p class="note"><b>{{ "You" if v.mine else n.first_name }}</b> · <time datetime="{{ n.created_at.isoformat() }}" data-clock="when">{{ n.created_at | ago }}</time>
       {% if n.page or n.url %} · {% set href = n.url | local_href %}{% if href %}<a href="{{ href }}">{{ n.page or "the page" }}</a>{% else %}{{ n.page }}{% endif %}{% endif %}
       {% if n.context.viewing_as %} · viewing as {{ n.context.viewing_as }}{% endif %}
-      {% if v.covered %} · <span class="fft-covered" data-covered>safe copy: {{ n.first_name }}'s character notes covered (only {{ n.first_name }} sees the full picture)</span>{% endif %}
+      {% if v.covered %} · <span class="warn-text" data-covered>safe copy: {{ n.first_name }}'s character notes covered (only {{ n.first_name }} sees the full picture)</span>{% endif %}
       {% if n.html %} · <a href="/manage/feedback/notes/{{ n.id }}/page" target="_blank" rel="noopener">the page as drawn</a>{% endif %}</p>
     <p class="fft-words">{{ n.text }}</p>
     {% if unjoin %}<form method="post" action="{{ unjoin }}" class="fft-unjoin"><input type="hidden" name="do" value="unjoin"><input type="hidden" name="note" value="{{ n.id }}"><button class="btn link small" type="submit" data-do="unjoin">Unjoin: an issue of its own</button></form>{% endif %}
   </div>
   {# (its pictures in a part of their own, under its words: beside them the words were squeezed; Brett's round, Nov 18, issue 31) #}
-  {% if v.pics %}<div class="fft-thumbs" aria-label="Its pictures">{% for p in v.pics %}<img class="fft-pic" src="/manage/feedback/pictures/{{ p.id }}" alt="{{ 'The page' if p.kind == 'page' else 'A picture they added' }}" loading="lazy">{% endfor %}</div>{% endif %}
+  {% if v.pics %}<div class="fft-thumbs" aria-label="Its pictures">{% for p in v.pics %}<img class="fft-pic" src="{{ p.src or '/manage/feedback/pictures/' ~ p.id }}" alt="{{ 'The page' if p.kind == 'page' else 'A picture they added' }}" loading="lazy">{% endfor %}</div>{% endif %}
 </div>
 {%- endmacro %}
 
@@ -26,7 +27,7 @@
 {% macro convo_line(x, sender="", senders=[], new=False) -%}
 {% set from_sender = x.who == "sender" %}
 <div class="bub {{ 'claude' if x.who == 'claude' else 'askdnd' if x.who == 'askdnd' else 'them' if from_sender else 'you' }}{{ ' is-new' if new }}" data-line="{{ x.id }}"{% if new %} data-new{% endif %}>
-  <small>{{ "askdnd" if x.who == "askdnd" else "Claude" if x.who == "claude" else (sender or "Its sender") if from_sender else ("You" if x.user_id == me_id else "An admin") }}{% if x.to == "sender" %}, to {{ sender or (senders | join(", ") if senders else "its senders") }}{% elif not from_sender and x.who not in ("claude", "askdnd") %}, to Claude{% endif %} · <time datetime="{{ x.created_at.isoformat() }}" data-clock="when">{{ x.created_at | ago }}</time>{% if new %} <span class="tag new">New</span>{% endif %}</small>
+  <small>{{ "askdnd" if x.who == "askdnd" else "Claude" if x.who == "claude" else (sender or "Its sender") if from_sender else ("You" if x.user_id == me_id else "An admin") }}{% if x.to == "sender" %}, to {{ sender or (senders | join(", ") if senders else "its senders") }}{% elif not from_sender and x.who not in ("claude", "askdnd") %}, to Claude{% endif %} · <time datetime="{{ x.created_at.isoformat() }}" data-clock="when">{{ x.created_at | ago }}</time>{% if new %} {{ state_word("new") }}{% endif %}</small>
   <p>{{ x.text if from_sender else x.text | linked }}</p>{# (Claude's and admins' addresses as links, a sender's words as they are: note 105) #}
   {% if from_sender and not x.approved %}<form method="post" action="/manage/feedback/lines/{{ x.id }}" class="row tight"><span class="note">Claude reads it once you approve it.</span><button class="btn small" type="submit" data-do="approve-line">Approve</button></form>{% endif %}
   {% if x.who == "claude" and x.to == "sender" and not x.approved %}<form method="post" action="/manage/feedback/lines/{{ x.id }}" class="row tight" data-ask-back><span class="note">Claude's question for {{ sender or "its sender" }}: it reaches them only when you send it.</span><button class="btn primary small" type="submit" name="do" value="send" data-do="ask-send">Send to {{ sender or "them" }}</button><button class="btn link small" type="submit" name="do" value="drop" data-do="ask-drop">Don't send</button></form>{% endif %}
@@ -34,9 +35,9 @@
 {%- endmacro %}
 
 {# An issue's history, a folded section (screen 13; Brett's pick A): every change, newest first. #}
-{% macro history(events) -%}
-{% if events %}<details class="rd-sec rd-sec-fold fft-history" data-history data-sec="history"><summary class="rd-sec-h"><h3 class="rd-sec-label">History</h3>{{ count_pill(events | length) }}<span class="rd-sec-show note">Show</span></summary>
-  <div class="rd-sec-in"><ol class="tl">{% for e in events %}<li><span>{{ event_words(e) }}</span> <span class="note tl-when"><time datetime="{{ e.at.isoformat() }}" data-clock="date">{{ e.at | ago }}</time></span></li>{% endfor %}</ol></div></details>{% endif %}
+{% macro history(events, rows, key="") -%}
+{% if events %}<details class="rd-sec fold" data-history data-sec="history"><summary class="rd-sec-h"><h3 class="group-label">History</h3>{{ count_pill(events | length) }}</summary>
+  <div class="rd-sec-in">{{ timeline(rows, key="issue-tl-" ~ key) }}</div></details>{% endif %}
 {%- endmacro %}
 
 {# A question Claude asked about the issue, in its conversation (Brett, Nov 17: "this should also have been added to the
@@ -44,10 +45,10 @@
    the answer once given. Answered in For you only (R13), so a question still open links there. #}
 {% macro asked_bub(qv, new=False) -%}{% set q = qv.q %}{% set doc = qv.doc %}
 <div class="bub claude fft-asked{{ ' is-new' if new }}" data-question="{{ q.id }}"{% if new %} data-new{% endif %}>
-  <small>Claude asked · <time datetime="{{ q.created_at.isoformat() }}" data-clock="when">{{ q.created_at | ago }}</time>{% if new %} <span class="tag new">New</span>{% endif %}</small>
+  <small>Claude asked · <time datetime="{{ q.created_at.isoformat() }}" data-clock="when">{{ q.created_at | ago }}</time>{% if new %} {{ state_word("new") }}{% endif %}</small>
   <p>{{ q.text | linked }}</p>
   {% if doc %}<p class="row tight fft-doc"><a class="btn small" href="{{ doc.href }}" data-modal-url="{{ doc.href }}?part=1" data-modal-size="full" data-open-doc title="{{ doc.title }}">Open mockup</a>{% if doc.link %}<a class="note" href="{{ doc.link }}" target="_blank" rel="noopener">on claude.ai ↗</a>{% endif %}</p>{% endif %}
-  {% if q.choices %}<ul class="fft-asked-choices">{% for ch in q.choices %}<li data-choice="{{ loop.index0 }}"{% if q.answer_choice == loop.index0 %} class="on"{% endif %}><b>{{ ch.label }}</b>{% if q.mine == loop.index0 %} <span class="note">Claude's pick</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if q.choices %}<ul class="fft-asked-choices">{% for ch in q.choices %}<li data-choice="{{ loop.index0 }}"{% if q.answer_choice == loop.index0 %} class="on"{% endif %}><b>{{ ch.label }}</b>{% if q.mine == loop.index0 %} <span class="note" data-mark>Claude suggests</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
   {% if q.answered_at %}<div class="fft-answered" data-answered><small>{{ "You" if q.answered_by == me_id else "An admin" }} answered · <time datetime="{{ q.answered_at.isoformat() }}" data-clock="when">{{ q.answered_at | ago }}</time></small><p>{% if qv.picked %}<b>{{ qv.picked.label }}</b>{% if q.answer_text %} · {% endif %}{% endif %}{{ q.answer_text }}</p></div>
   {% else %}<p class="row tight"><a class="btn primary small" href="/manage/for-you?open=q{{ q.id }}" data-panel-url="/manage/item/q{{ q.id }}" data-do="answer">Answer</a></p>{% endif %}
 </div>
@@ -56,13 +57,13 @@
 {# The checks that try an issue's fix, each a link to it in Testing with where it stands in Testing's words (Brett's round,
    Nov 18, issue 26: a live issue named no check). `checks`: views.issue_checks. #}
 {% macro its_checks(checks) -%}
-{% if checks %}<p class="note fft-its-checks" data-its-checks>{{ "Its check" if checks | length == 1 else "Its checks" }}: {% for x in checks %}<a href="/manage/for-you?open=c{{ x.c.id }}" data-panel-url="/manage/item/c{{ x.c.id }}" data-check="{{ x.c.id }}">{{ x.c.title }}</a> · {{ x.word }}{{ "; " if not loop.last }}{% endfor %}</p>{% endif %}
+{% if checks %}<p class="note" data-its-checks>{{ "Its check" if checks | length == 1 else "Its checks" }}: {% for x in checks %}<a href="/manage/for-you?open=c{{ x.c.id }}" data-panel-url="/manage/item/c{{ x.c.id }}" data-check="{{ x.c.id }}">{{ x.c.title }}</a> · {{ x.word }}{{ "; " if not loop.last }}{% endfor %}</p>{% endif %}
 {%- endmacro %}
 
 {# What's in Claude's hands, as a list (views.hands; Brett's pick 1A, issue 21): each gap, how long it has waited, and
    what Claude does next. The status bar's quiet line and Development's late panel both draw it. #}
 {% macro hands_list(gaps, gap_words) -%}
-<ul class="fft-missed-list">{% for g in gaps %}<li data-gap="{{ g.kind }}"{% if g.late %} data-late{% endif %}>{% if g.thing in ("chat", "pull", "deploy", "doc") %}<span class="fft-missed-what">{{ g.title }}</span>{# (no page of its own in askdnd: said in chat, a pull request, a deploy) #}{% else %}<a href="{{ '/manage/work/' ~ g.id if g.thing == 'area' else '/manage/roadmap/' ~ g.id if g.thing == 'item' else '/manage/work?tab=checks&open=c' ~ g.id if g.thing == 'check' else '/manage/feedback?tab=open&open=n' ~ g.id if g.thing == 'note' else '/manage/feedback?tab=open&open=i' ~ g.id }}">{{ g.title }}</a>{% endif %}
+<ul class="fft-missed-list">{% for g in gaps %}<li data-gap="{{ g.kind }}"{% if g.late %} data-late{% endif %}>{% if g.thing in ("chat", "pull", "deploy", "doc") %}<span>{{ g.title }}</span>{# (no page of its own in askdnd: said in chat, a pull request, a deploy) #}{% else %}<a href="{{ '/manage/work/' ~ g.id if g.thing == 'area' else '/manage/roadmap/' ~ g.id if g.thing == 'item' else '/manage/work?tab=checks&open=c' ~ g.id if g.thing == 'check' else '/manage/feedback?tab=open&open=n' ~ g.id if g.thing == 'note' else '/manage/feedback?tab=open&open=i' ~ g.id }}">{{ g.title }}</a>{% endif %}
   <span class="note">· {{ gap_words[g.kind] }} · since <time datetime="{{ g.since.isoformat() }}" data-clock="when">{{ g.since | ago }}</time></span></li>{% endfor %}</ul>
 {%- endmacro %}
 
@@ -73,33 +74,87 @@
 {% from "_admin_bits.html" import rd_section %}
 {% if list %}{% call rd_section("Your answers behind it", attrs=' data-sec="page-answers"') %}
 {% for a in list %}<div class="fft-page-answer" data-page-answer="{{ a.q.id }}">
-  <p class="note">On <a href="{{ a.page.href }}" data-no-peek>{{ a.page.title }}</a> · Q{{ a.q.id }} · {{ a.where }}, <time datetime="{{ a.q.answered_at.isoformat() }}" data-clock="ago">{{ a.q.answered_at | ago }}</time></p>
+  <p class="note">On <a href="{{ a.page.href }}" data-no-peek>{{ a.page.title }}</a>{% if a.q.picked_version %} · version {{ a.q.picked_version }}{% endif %} · Q{{ a.q.id }} · {{ a.where }}, <time datetime="{{ a.q.answered_at.isoformat() }}" data-clock="ago">{{ a.q.answered_at | ago }}</time></p>
   {% if a.picks %}<ul class="fft-picks-list">{% for p in a.picks %}<li>{{ p.label or p.value }}</li>{% endfor %}</ul>{% endif %}
   {% if a.words %}<p class="fft-answer-words">{{ a.words }}</p>{% endif %}
 </div>{% endfor %}
 {% endcall %}{% endif %}
 {%- endmacro %}
 
-{# A plan's facts on one line, in the Board's words (Brett's pick P3 on Our Work, page by page, Nov 24): its column (the
-   older stage word only when it isn't on the Board), Stuck, its lane, fixes, checks, minutes to try, whose turn. Its
-   window and its page. #}
-{% macro plan_facts(row, col, lane_said) -%}
-{% from "_admin_bits.html" import state_word %}
-<p class="wk-facts" data-facts>{% if col %}{{ state_word(col.said, col.tone, ' data-col-word="' ~ col.col ~ '"') }}{% if col.stuck %} {{ state_word("Stuck", "ask", " data-stuck") }}{% endif %}{% else %}{{ state_word(row.stage_said[0], row.stage_said[1], ' data-stage-word="' ~ row.stage ~ '"') }}{% endif %}
-  <span>{{ lane_said[row.lane] if row.lane else "No lane yet" }}</span>
-  {% if row.issues %}<span>{{ row.fixed }} of {{ row.issues }} fixed</span>{% endif %}
-  {% if row.checks %}<span>{{ row.passed }} of {{ row.checks }} passed</span>{% endif %}
-  {% if row.minutes %}<span>{{ row.minutes }} min to try</span>{% endif %}
-  <span>Waits on: <b>{{ row.waits }}</b></span></p>
+{# A plan's facts on one line, in the Board's words (Brett's pick P3 on Our Work, page by page, Nov 24), as Facts' Row
+   (Workshop's design system, Dec 1): its column (the older stage word only when it isn't on the Board), Stuck, what kind
+   of plan, the Roadmap item it builds and where it sits among that item's plans (on its page), its lane, fixes, checks,
+   minutes to try, whose turn. Its window and its page. #}
+{% macro plan_facts(row, col, lane_said, item=none, at=none, of=none) -%}
+{% from "_admin_bits.html" import facts %}
+{% set stage %}{% if col %}{{ state_word("column:" ~ col.col, attrs=' data-col-word="' ~ col.col ~ '"') }}{% if col.stuck %} {{ state_word("stuck", attrs=" data-stuck") }}{% endif %}{% else %}{{ state_word("plan:" ~ row.stage, attrs=' data-stage-word="' ~ row.stage ~ '"') }}{% endif %}{% endset %}
+{% set builds %}{% if item %}<a class="link-plain" href="/manage/roadmap/{{ item.id }}">{{ item.title }}</a>{% endif %}{% endset %}
+{{ facts([("Stage", stage), ("Kind", row.kind), ("Builds", builds), ("Plan", (at ~ " of " ~ of) if at else none, ' data-fact="plan"'),
+          ("Lane", lane_said[row.lane] if row.lane else "No lane yet"), ("Fixed", (row.fixed ~ " of " ~ row.issues) if row.issues else none),
+          ("Passed", (row.passed ~ " of " ~ row.checks) if row.checks else none), ("To try", (row.minutes ~ " min") if row.minutes else none),
+          ("Waits on", row.waits)], "row", attrs=" data-facts") }}
 {%- endmacro %}
 
-{# A decision's answer (Roadmap item 55: one decision per ask, owned by its item): its choices as buttons, Claude's
-   suggestion marked, and Something else… in words. Under the item's Needs you and at the foot of its mockup's window:
-   the same answer either way, coming back to `back`. #}
-{% macro decision_form(d, back) -%}
-<form method="post" action="/manage/testing/questions/{{ d.id }}" class="rm-dec-form" data-decision-form="{{ d.id }}"><input type="hidden" name="back" value="{{ back }}">
-  <div class="rm-dec-opts">{% for c in d.choices %}<button class="rm-opt{{ ' sug' if d.mine == loop.index0 }}" type="submit" name="choice" value="{{ loop.index0 }}" data-choice="{{ loop.index0 }}"><b>{{ c.label }}</b>{% if c.detail %}<small>{{ c.detail }}</small>{% endif %}{% if d.mine == loop.index0 %}<small class="rm-mine">Claude suggests</small>{% endif %}</button>{% endfor %}
-    <button class="rm-opt" type="button" data-show="rm-else-{{ d.id }}" aria-expanded="false" data-in-words><b>{{ "Something else…" if d.choices else "Answer…" }}</b><small>In your words</small></button></div>
-  <div class="rm-else-body" id="rm-else-{{ d.id }}" hidden><textarea name="text" rows="2" maxlength="4000" aria-label="Your answer in words"></textarea><button class="btn primary small" type="submit" data-do="answer-words">Send answer</button><button class="btn link small" type="button" data-cancel="rm-else-{{ d.id }}">Cancel</button></div>{# (it stays in the row, marked open; the box opens below: Brett's look, Dec 1) #}
+{# How something Brett writes on a Roadmap item goes (Roadmap item 55, piece 2; his pick 1A, GitHub's way): while a scope
+   waits on him, Start a review (or Add to review, once one is open) keeps it as a draft only he sees, sent with the
+   review's bar; Send now sends it at once. When nothing waits on him, it sends at once: `plain` is that button. #}
+{% macro review_buttons(offer, reviewing, plain="", plain_do="comment", drafted=False) -%}
+{% if offer %}<button class="btn primary small" type="submit" name="mode" value="review" data-do="{{ 'add-to-review' if reviewing else 'start-review' }}">{{ "Update draft" if drafted else "Add to review" if reviewing else "Start a review" }}</button><button class="btn small" type="submit" name="mode" value="now" data-do="send-now">Send now</button>
+{%- else %}<button class="btn primary small" type="submit" data-do="{{ plain_do }}">{{ plain }}</button>{% endif %}
+{%- endmacro %}
+
+{# Answering Claude, the one way (Roadmap item 55: one decision per ask, owned by its item; Brett's pick 16A, Dec 1: every
+   answer to Claude): its choices as the one row list, Claude's suggestion marked "Claude suggests", and Something else… in
+   words. Under a Roadmap item's Needs you, at the foot of its mockup's window, in For you's question window and in For
+   you's row on a phone (`cls`, `attrs`): the same answer everywhere, coming back to `back` ("" is For you). While its
+   scope waits on Brett (`offer`), a choice is picked first and then sent: Start a review / Add to review keeps it as a
+   draft, shown picked (piece 2, his pick 2A), or Send now; otherwise a choice sends at once. Send answer and Cancel sit
+   under the box, at its left (issue 314). `d`: a question, or a dict with its id, text, choices and mine. #}
+{% macro decision_form(d, back, offer=False, reviewing=False, cls="", attrs="", key="") -%}
+{% set drafted = offer and d.draft_at %}{% set box = "rm-else-" ~ (key or d.id) %}{# (`key`: one form of the same question twice on a page, For you's row and its window) #}
+<form method="post" action="/manage/testing/questions/{{ d.id }}" class="rm-dec-form{{ ' rm-dec-pick' if offer }}{{ ' ' ~ cls if cls }}" data-decision-form="{{ d.id }}"{% if drafted %} data-drafted{% endif %}{{ attrs | safe }}><input type="hidden" name="back" value="{{ back }}">
+  <div class="fft-options" role="radiogroup" aria-label="{{ d.text }}">{# (its answers as the one row list, a name and its line beneath: Brett's pick 7A, Dec 1, "better than the pill option") #}
+    {%- for c in d.choices %}{% set mine = "Claude suggests" if d.mine == loop.index0 else "" %}
+    {%- if offer %}{{ opt_row("choice", loop.index0, c.label, c.detail, mine, ' data-choice="' ~ loop.index0 ~ '"' ~ (' data-mine' if mine else ''), checked=drafted and d.draft_choice == loop.index0, input_attrs=' data-dec-pick') }}
+    {%- else %}{{ opt_row("choice", loop.index0, c.label, c.detail, mine, ' data-choice="' ~ loop.index0 ~ '"' ~ (' data-mine' if mine else ''), submit=True) }}{% endif %}{% endfor %}
+    {% set in_words = drafted and d.draft_text and d.draft_choice is none %}{% set else_label = "Something else…" if d.choices else "Answer…" %}
+    {% if offer %}{{ opt_row("choice", "words", else_label, "In your words", attrs=" data-in-words", checked=in_words, input_attrs=" data-dec-pick") }}{# (one of the answers, so picking it unpicks the others: Brett, Dec 1) #}
+    {%- else %}{{ opt_row("", "", else_label, "In your words", attrs=' data-show="' ~ box ~ '" aria-expanded="false" data-in-words', button=True) }}{% endif %}</div>
+  <div class="rm-else-body" id="{{ box }}"{% if not offer %} hidden{% endif %}><textarea name="text" rows="2" maxlength="4000" aria-label="Your answer in words"{% if offer and not in_words %} disabled{% endif %}>{{ d.draft_text if drafted }}</textarea>
+    {% if not offer %}<div class="row tight"><button class="btn primary small" type="submit" data-do="answer-words">Send answer</button><button class="btn link small" type="button" data-cancel="{{ box }}">Cancel</button></div>{% endif %}</div>{# (it stays in the row list, marked open; the box opens below: Brett's look, Dec 1) #}
+  {% if offer %}<div class="row tight rm-dec-send" data-dec-send>{{ review_buttons(True, reviewing, drafted=drafted) }}<button class="btn link small" type="button" data-cancel="{{ box }}" data-reset>Cancel</button>
+    {% if drafted %}<span class="note" data-draft-answer>A draft in your review</span><input type="hidden" name="question" value="{{ d.id }}"><button class="btn link small" type="submit" formaction="/manage/roadmap/{{ d.item_id }}" name="do" value="undraft" data-do="undraft">Delete draft</button>{% endif %}</div>{% endif %}
 </form>
+{%- endmacro %}
+
+{# The one timeline (Brett's pick B on docs/mockups/timeline/, Dec 1; Design system › Timeline): a line with a mark for who
+   acted (a person amber, Claude and askdnd violet), the time at the right, grouped by day, what the same one did in the same
+   minute folded into one line. Search past 8 lines and filters when it holds more than one kind ("where helpful"), on the
+   list machinery. Everything that keeps a history draws it here (Brett's pick 14A, Dec 1): an issue's, a plan's, a Roadmap
+   item's, askdnd's History, a job's runs, a sync piece's steps. `rows`: dicts with at, mine, who, words, kind, day, event
+   (views.timeline, web.timeline_row), and maybe more, struck, said, href, inside, `state` (a key of the state table, its
+   pill before the words), `sub` (a quieter line after them), `later` (kept back behind `later`'s Show older), `attrs`, and
+   `opens`: the line opens to what the call block draws for it (`{% call(r) timeline(…) %}`: History's before and after,
+   with Restore). `tools`: the page's own controls in its tools row (History's chips and search: `search=False`). #}
+{% macro timeline(rows, kinds=(("said", "Said"), ("build", "Build"), ("change", "Changes")), key="timeline", tools="", search=none, later=none, empty="Nothing has happened yet.", attrs="") -%}
+{%- set present = [] %}{% for k, label in kinds if rows | selectattr("kind", "equalto", k) | list %}{% set _ = present.append((k, label)) %}{% endfor %}
+{%- set searching = (rows | length > 8) if search is none else search %}
+<section class="otl" data-timeline data-list="{{ key }}" data-default-sort="default"{{ attrs | safe }}>
+  {% if tools or searching or present | length > 1 %}<div class="row tight otl-tools">{{ tools }}{% if searching %}{{ search_box("Search", label="Search the timeline", paused=False, small=True) }}{% endif %}
+    {% if present | length > 1 %}<span class="rm-hfilters" role="group" aria-label="Show only">{% for k, label in present %}<button type="button" class="ls-chip" data-ls-group="kind" data-ls-value="{{ k }}" aria-pressed="false">{{ label }}</button>{% endfor %}</span>{% endif %}</div>{% endif %}
+  <div data-ls-rows>{% for r in rows %}{# (its days are the list's own group headings, drawn only over lines that show) #}
+    <div class="otl-ev" data-ls-row{% if r.later %} data-ls-later{% endif %} data-group-label="{{ r.day }}" data-sort-default="{{ loop.index }}" data-event="{{ r.event }}" data-f='{{ {"kind": r.kind} | tojson }}' data-name="{{ ([r.who, r.words, r.sub or "", r.struck or "", r.said or ""] + (r.folded or [])) | join(" ") | lower }}"{{ (r.attrs or "") | safe }}>
+      <span class="otl-mark {{ 'you' if r.mine else 'claude' }}" title="{{ r.who }}" aria-label="{{ r.who }}">{{ (r.who or "?")[:1] }}</span>
+      {% set line_words %}{% if r.state %}{{ state_word(r.state) }} {% endif %}{% if r.struck %}<s>{{ r.words }}</s> · {{ r.struck }}{% else %}{{ r.words }}{% endif %}{% if r.sub %} <span class="note">· {{ r.sub }}</span>{% endif %}{% if r.said %} <span class="otl-quote">“{{ r.said | truncate(120) }}”</span>{% endif %}{% if r.more %} <span class="note">and {{ r.more }} more</span>{% endif %}{% endset %}
+      <span class="otl-words">{% if r.said or r.href or r.inside or (r.opens and caller) %}<details class="fold otl-open"><summary>{{ line_words }}</summary>{# (a line opens to what it's about: Brett, Dec 1, "drill down to the details") #}
+        <div class="otl-detail">{% if r.said %}<p class="otl-said">{{ r.said }}</p>{% endif %}
+          {% if r.inside %}<ul class="plain otl-inside">{% for x in r.inside %}<li>{{ x.words }}{% if x.href %} · <a href="{{ x.href }}"{% if x.href.startswith('https://') %} target="_blank" rel="noopener noreferrer"{% elif x.href.startswith('/manage/item/') %} data-panel-url="{{ x.href }}"{% endif %}>Open</a>{% endif %}</li>{% endfor %}</ul>{% endif %}
+          {% if r.opens and caller %}{{ caller(r) }}{% endif %}
+          {% if r.href %}<a href="{{ r.href }}" data-open-thing{% if r.href.startswith('https://') %} target="_blank" rel="noopener noreferrer"{% elif r.href.startswith('/manage/item/') %} data-panel-url="{{ r.href }}"{% endif %}>{{ "Open on GitHub ↗" if r.href.startswith('https://') else "Open" }}</a>{% endif %}</div></details>
+      {%- else %}{{ line_words }}{% endif %}</span>
+      <time class="otl-when" datetime="{{ r.at.isoformat() }}">{{ r.at | clock }}</time></div>
+  {% else %}{{ empty_state(empty) }}{% endfor %}</div>
+  {% if searching or tools %}{{ no_match() }}{% endif %}
+  {% if later %}{{ show_more(later[0], later[1]) }}{% endif %}
+</section>
 {%- endmacro %}

@@ -133,6 +133,9 @@ async def lifespan(app: FastAPI):
     from app import speed  # each page's time, saved; the weekly look at the slowest (app/speed.py)
 
     timing_saved = asyncio.create_task(speed.loop()) if listener is not None else None
+    from app.fft import wv  # notes held for Workshop Vibes, swept every 5 minutes while the Workshop is there (step 7)
+
+    forwarding = asyncio.create_task(wv.loop()) if wv.enabled() and listener is not None else None
     releasing = asyncio.create_task(release_when_live()) if config.running_version() and listener is not None else None
     # Background jobs (app/jobs.py, Roadmap item 43): run here on threads unless the separate worker runs them
     from app import jobs, worker
@@ -150,7 +153,7 @@ async def lifespan(app: FastAPI):
     yield
     jobs_stop.set()
     await reparsing
-    for task in (listener, reading, mailing, nudging, pushing, filing, timing_saved, releasing):
+    for task in (listener, reading, mailing, nudging, pushing, filing, timing_saved, releasing, forwarding):
         if task:
             task.cancel()
 
@@ -167,8 +170,18 @@ async def release_when_live() -> None:
 
 
 def release_now() -> dict:
+    from app.fft import host as fft_host
     from app.fft import rules as fft_rules
 
+    if fft_host.home() == "wv":  # (the Workshop is in Workshop Vibes: the running commit goes there, which releases what it carries; step 7)
+        return release_to_wv()
+    if fft_host.home() == "moving":  # (released there once it's home: a release here comes after the copy's backup, and is lost)
+        from app.fft import wv
+
+        with SessionLocal() as db:
+            wv.deploy_later(db, config.running_version())
+            db.commit()
+        return {"later": config.running_version()}
     try:
         with SessionLocal() as db:
             got = fft_rules.release_live(db, "askdnd", config.running_version())
@@ -181,6 +194,18 @@ def release_now() -> dict:
 
             sentry_sdk.capture_exception()
         return {}
+
+
+def release_to_wv() -> dict:
+    """The running commit, for Workshop Vibes: a background job (app/fft/wv.py `deploy_live`), tried again until it
+    takes it, once per commit."""
+    from app.fft import wv
+
+    commit = config.running_version()
+    with SessionLocal() as db:
+        wv.deploy_live(db, commit)
+        db.commit()
+    return {"queued": commit}
 
 
 def reparse_old_summaries() -> None:
