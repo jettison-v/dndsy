@@ -117,5 +117,6 @@ def test_send_these_to_claude_sends_one_note(admin, player, db):
     assert "@" not in note.first_name
     page = admin.get("/manage/tool-corrections").text
     assert "data-sent" in page and 'data-item="send-corrections"' not in page
+    assert "Kept here" in page  # (this copy has no WV_URL: it says so rather than claim it went to Workshop Vibes)
     admin.post("/manage/tool-corrections/send")  # (a second press sends nothing more)
     assert db.scalar(select(func.count()).select_from(FftNote).where(FftNote.url == "/manage/tool-corrections")) == 1

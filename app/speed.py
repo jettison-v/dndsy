@@ -6,7 +6,7 @@ the day (`record`: the route as written, never an id; a few routes that aren't p
 saved every few minutes (`flush`, `RequestTime`: per day and route, how many, the total, the slowest, and how many fell
 in each time band). Once a week (`review`, Mondays) the week's numbers are read: each route whose slowest tenth takes
 `SLOW_P90_MS` or more, often enough to matter, goes to Workshop Vibes in one note from askdnd (app/fft/wv.py
-`app_note`), where an admin files it. Rows older than `KEEP_DAYS` go."""
+`app_note`), where an admin files it; only from askdnd.ai (`wv.enabled`). Rows older than `KEEP_DAYS` go."""
 
 import asyncio
 import logging
@@ -154,7 +154,7 @@ def review(db: Session) -> dict:
     rows = week(db)
     slow = [r for r in rows if r["p90_ms"] >= SLOW_P90_MS and r["count"] >= MIN_COUNT]
     filed = []
-    if slow:
+    if slow and wv.enabled():  # (only askdnd.ai's week is worth a note: staging and your own computer keep quiet)
         lines = [f"- Slow: {r['method']} {r['route']} (slowest tenth {r['p90_ms'] / 1000:.1f} s, average {r['avg_ms']} ms, "
                  f"{r['count']} requests this week)" for r in slow]
         filed.append(wv.app_note(db, "speed", f"{len(slow)} slow route{'s' if len(slow) != 1 else ''} this week (the slowest tenth "

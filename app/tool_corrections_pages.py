@@ -220,7 +220,10 @@ def send_to_claude(request: Request, db: Session = Depends(get_db)):
                          url=SENT_FROM, page="Tool corrections")
     note.seen = note.told = fft_views.marker(db, note, me["id"])
     db.commit()
-    request.session["toast"] = "Sent to Workshop Vibes, where an admin files it"
+    from app.fft import wv
+
+    request.session["toast"] = ("Sent to Workshop Vibes, where an admin files it" if wv.enabled()
+                                else "Kept here: only askdnd.ai sends to Workshop Vibes")  # (staging and your own computer: the truth)
     return RedirectResponse(SENT_FROM, status_code=303)
 
 

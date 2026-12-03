@@ -34,6 +34,7 @@ def test_the_weekly_look_sends_the_slow_pages_in_one_note(db, monkeypatch):
     longer route that starts the same, and one asked too rarely to tell are judged on their own."""
     from app.fft import wv
 
+    monkeypatch.setenv("WV_URL", "https://wv.test")  # (askdnd.ai: it talks to Workshop Vibes)
     _fresh()
     for _ in range(30):
         speed.record("GET", "/c/{slug}/party", 1500)
@@ -48,6 +49,20 @@ def test_the_weekly_look_sends_the_slow_pages_in_one_note(db, monkeypatch):
     note = db.get(FftNote, got["notes"][0])
     assert note.context["app"] == "speed" and "/c/{slug}/party" in note.text and "/help" not in note.text and "/rare" not in note.text
     assert note.context[wv.OUTBOX] is True and db.scalar(select(FftIssue)) is None
+
+
+def test_only_askdnd_ai_sends_its_slow_week(db, monkeypatch):
+    """Staging and your own computer don't talk to Workshop Vibes: their slow week stays quiet rather than wait in an
+    outbox nothing sends."""
+    _fresh()
+    for _ in range(30):
+        speed.record("GET", "/c/{slug}/party", 1500)
+    speed.flush(db)
+    monkeypatch.delenv("WV_URL", raising=False)
+    assert speed.review(db)["notes"] == [] and db.scalar(select(FftNote)) is None
+    monkeypatch.setenv("WV_URL", "https://wv.test")
+    monkeypatch.setattr(config, "STAGING", True)
+    assert speed.review(db)["notes"] == [] and db.scalar(select(FftNote)) is None
 
 
 def test_a_quiet_week_sends_nothing(db):
