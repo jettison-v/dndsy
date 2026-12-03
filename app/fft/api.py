@@ -899,8 +899,9 @@ def _number(body: dict, k: str, default=None):
 @router.post("/usage")
 def usage_report(body=web.JsonBody, x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)):
     """Claude's plan usage as read (Roadmap item 34): {"five_hour", "week" (percent), "extra_spent", "extra_limit"
-    (dollars), "five_resets_at", "week_resets_at" (ISO), "owner" (its listener)}. Answers askdnd's verdict: go, wait
-    or stop, and why, against Brett's limits."""
+    (dollars), "extra_on" (false while extra usage is turned off: then it counts as $0), "five_resets_at",
+    "week_resets_at" (ISO), "owner" (its listener)}. Answers askdnd's verdict: go, wait or stop, and why, against
+    Brett's limits."""
     actor = keys.require(db, x_fft_key, "write")
     body = body if isinstance(body, dict) else {}
     owner = f"{actor.name}:{_str(body, 'owner', 40) or 'main'}"
@@ -908,7 +909,7 @@ def usage_report(body=web.JsonBody, x_fft_key: str | None = Header(default=None)
     try:
         r = rules.report_usage(db, actor.name, owner, int(_number(body, "five_hour")), int(_number(body, "week")),
                                float(_number(body, "extra_spent", 0.0)), float(limit) if isinstance(limit, int | float) and not isinstance(limit, bool) else None,
-                               _when(body, "five_resets_at"), _when(body, "week_resets_at"))
+                               _when(body, "five_resets_at"), _when(body, "week_resets_at"), extra_on=body.get("extra_on") is not False)
     except rules.RuleError as e:
         raise _rule(e) from e
     db.commit()

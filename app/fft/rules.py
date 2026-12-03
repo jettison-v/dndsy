@@ -3640,11 +3640,15 @@ def usage_verdict(limits: dict, five_hour: int, week: int, extra_spent: float, f
 
 
 def report_usage(db: Session, actor: str, owner: str, five_hour: int, week: int, extra_spent: float = 0.0, extra_limit: float | None = None,
-                 five_resets_at: datetime | None = None, week_resets_at: datetime | None = None) -> FftUsageReading:
+                 five_resets_at: datetime | None = None, week_resets_at: datetime | None = None, extra_on: bool = True) -> FftUsageReading:
     """Claude's reading, kept with the claim it holds now (what the use since the last reading went to) and askdnd's
-    verdict. A verdict that changes from the last reading's is an event (Brett hears of a stop, not every reading)."""
+    verdict. A verdict that changes from the last reading's is an event (Brett hears of a stop, not every reading).
+    Extra usage counts only while it's on (Brett, Dec 2: "Count only when on"): turned off, nothing more can be spent,
+    so what was spent earlier in the month counts as $0 and never stops work."""
     if not (0 <= five_hour <= 100 and 0 <= week <= 100 and extra_spent >= 0):
         raise RuleError("bad", "Percentages are 0 to 100, extra usage $0 or more.")
+    if not extra_on:
+        extra_spent = 0.0
     verdict, why, _ = usage_verdict(usage_limits(db), five_hour, week, extra_spent, five_resets_at, week_resets_at)
     held = db.scalar(select(FftArea).where(FftArea.lock_owner == owner[:60], FftArea.lock_until > now()))
     last = db.scalar(select(FftUsageReading).order_by(FftUsageReading.id.desc()).limit(1))
