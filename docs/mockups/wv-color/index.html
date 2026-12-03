@@ -1,0 +1,274 @@
+<title>Color Round Two</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+
+:root { color-scheme: light;
+  --bg: #ffffff; --ink: #161616; --muted: #5c5c5c; --line: #e6e6e6; --strong: #c6c6c6; --layer: #f4f4f4; --layer2: #ebebeb;
+  --blue: #2e5288; --on-blue: #ffffff; --amber: #8a6100; --green: #2f7d4f; --red: #b3261e; --amber-faint: #fbf5e6;
+  --zone: #c2410c; --zone-faint: #fff1e8; --shadow: 0 6px 18px #00000024; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222; --layer2: #2c2c2c;
+  --blue: #94aed6; --on-blue: #101820; --amber: #d9b45c; --green: #7fbf95; --red: #ef8a80; --amber-faint: #2a2519;
+  --zone: #fb923c; --zone-faint: #2b1d14; --shadow: 0 6px 18px #00000066; } }
+:root[data-theme="dark"] { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222; --layer2: #2c2c2c;
+  --blue: #94aed6; --on-blue: #101820; --amber: #d9b45c; --green: #7fbf95; --red: #ef8a80; --amber-faint: #2a2519;
+  --zone: #fb923c; --zone-faint: #2b1d14; --shadow: 0 6px 18px #00000066; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 14px/1.5 "IBM Plex Sans", system-ui, sans-serif; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 32px max(16px, env(safe-area-inset-right, 0px)) 64px max(16px, env(safe-area-inset-left, 0px)); }
+h1 { font-size: 26px; font-weight: 600; margin: 0 0 6px; text-wrap: balance; }
+h2 { font-size: 18px; font-weight: 600; margin: 40px 0 6px; padding-top: 20px; border-top: 1px solid var(--line); }
+h3 { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
+p { margin: 0 0 10px; max-width: 72ch; }
+.note { color: var(--muted); font-size: 13px; }
+.mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; }
+.lead { font-size: 15px; color: var(--muted); max-width: 80ch; }
+.where { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 4px; margin: 16px 0; max-width: 900px; }
+.where b { font-weight: 600; }
+
+/* The rule table */
+.rules { width: 100%; border-collapse: collapse; margin: 12px 0; }
+.rules th, .rules td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+.rules th { font-size: 12px; font-weight: 600; color: var(--muted); }
+.rules td:first-child { font-weight: 600; white-space: nowrap; }
+.rules .z { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; border-radius: 3px; background: var(--zone); color: var(--bg); font: 600 11px/1 "IBM Plex Mono", monospace; }
+.tbl-scroll { overflow-x: auto; }
+
+/* A drawn Workshop Vibes screen (sample data) */
+.screen { border: 1px solid var(--strong); border-radius: 4px; overflow: hidden; background: var(--bg); margin: 14px 0 8px; }
+.cap { font-size: 12px; color: var(--muted); margin: 0 0 2px; }
+.bar { display: flex; align-items: center; gap: 10px; padding: 9px 16px; border-bottom: 1px solid var(--strong); font-size: 13px; }
+.bar .wm { font-weight: 600; } .bar .sl { color: var(--strong); font-family: "IBM Plex Mono", monospace; }
+.bar .av { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; background: var(--layer2); display: grid; place-items: center; font-size: 11px; font-weight: 600; }
+.tabs { display: flex; gap: 18px; padding: 0 16px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.tabs span { padding: 8px 0; color: var(--muted); } .tabs span.on { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+.pg { padding: 18px 20px 20px; display: grid; gap: 12px; }
+.trow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.trow h4 { margin: 0 auto 0 0; font-size: 20px; font-weight: 600; }
+.trow .id { color: var(--muted); font: 500 12px "IBM Plex Mono", monospace; margin-right: 6px; }
+.sub { color: var(--muted); font-size: 13px; margin: -6px 0 0; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 1px solid var(--strong); border-radius: 3px; background: var(--bg); color: var(--ink); font: 500 13px "IBM Plex Sans", sans-serif; white-space: nowrap; }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+.btn.small { height: 24px; padding: 0 9px; font-size: 12px; }
+.btn.link { border: 0; background: none; color: var(--blue); padding: 0 4px; text-decoration: underline; }
+.btn.more { width: 28px; padding: 0; justify-content: center; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.pill::before { content: ""; width: 8px; height: 8px; border-radius: 1px; background: var(--c, var(--strong)); }
+.pill.you { --c: var(--amber); } .pill.cl { --c: var(--ink); } .pill.ok { --c: var(--green); } .pill.idea { --c: var(--strong); color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--strong); border-radius: 3px; overflow: hidden; }
+.seg span { padding: 3px 10px; font-size: 12px; color: var(--muted); } .seg span + span { border-left: 1px solid var(--strong); }
+.seg span.on { background: var(--layer2); color: var(--ink); font-weight: 500; }
+.search { display: inline-flex; align-items: center; gap: 6px; min-width: 190px; padding: 3px 4px; border-bottom: 1px solid var(--strong); color: var(--muted); font-size: 12px; }
+.chip { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border: 1px solid var(--strong); border-radius: 12px; font-size: 12px; }
+.tbx { border: 1px solid var(--line); border-radius: 4px; }
+.tbx-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.tbx-head b { font-weight: 600; margin-right: auto; } .tbx-head .n { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.tb { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tb th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.tb td { padding: 7px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.tb tr:last-child td { border-bottom: 0; }
+.tb .grp td { color: var(--muted); font-size: 12px; font-weight: 600; padding-top: 12px; border-bottom: 0; }
+.tb .end { text-align: right; width: 1%; white-space: nowrap; }
+.tb .hov { background: var(--layer); }
+.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.win { margin: 14px auto 4px; max-width: 520px; border: 1px solid var(--strong); border-radius: 4px; box-shadow: var(--shadow); background: var(--bg); }
+.win-head { display: flex; align-items: baseline; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.win-head b { margin-right: auto; } .win-body { padding: 14px 16px; display: grid; gap: 10px; }
+.fld label { display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px; }
+.fld .box { height: 54px; border: 1px solid var(--strong); border-radius: 3px; }
+.win-foot { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
+.line { display: flex; gap: 10px; align-items: baseline; padding: 4px 8px; margin: 0 -8px; border-radius: 3px; }
+.line.hov { background: var(--layer); } .line span:first-child { flex: 1; }
+
+
+/* The brand color, its hue a pick (data-hue on <body>), and the grays' warmth (data-gray) */
+:root { --brand: #2e5288; --brand-ink: #1f3a63; --brand-faint: #eef2f8; --brand-soft: #dfe7f2; --on-brand: #ffffff; }
+body[data-hue="teal"] { --brand: #0f6466; --brand-ink: #0a4a4c; --brand-faint: #ebf4f4; --brand-soft: #d6eaea; }
+body[data-hue="slate"] { --brand: #3f4b5c; --brand-ink: #2b3542; --brand-faint: #f0f2f5; --brand-soft: #e1e5eb; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body { --brand: #94aed6; --brand-ink: #c3d3ea; --brand-faint: #1b2230; --brand-soft: #243047; --on-brand: #101820; }
+  :root:not([data-theme="light"]) body[data-hue="teal"] { --brand: #6fc0c0; --brand-ink: #a9dcdc; --brand-faint: #142424; --brand-soft: #1b3333; }
+  :root:not([data-theme="light"]) body[data-hue="slate"] { --brand: #a9b6c8; --brand-ink: #cfd7e2; --brand-faint: #1c1f24; --brand-soft: #272c33; } }
+:root[data-theme="dark"] body { --brand: #94aed6; --brand-ink: #c3d3ea; --brand-faint: #1b2230; --brand-soft: #243047; --on-brand: #101820; }
+:root[data-theme="dark"] body[data-hue="teal"] { --brand: #6fc0c0; --brand-ink: #a9dcdc; --brand-faint: #142424; --brand-soft: #1b3333; }
+:root[data-theme="dark"] body[data-hue="slate"] { --brand: #a9b6c8; --brand-ink: #cfd7e2; --brand-faint: #1c1f24; --brand-soft: #272c33; }
+body[data-gray="warm"] { --line: #e8e5e0; --strong: #ccc6bd; --layer: #f6f4f1; --layer2: #edeae5; --muted: #5f5b55; }
+body[data-gray="cool"] { --line: #e3e6ea; --strong: #c3c9d1; --layer: #f3f5f7; --layer2: #e9edf1; --muted: #575d66; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body[data-gray="warm"] { --line: #302d2a; --strong: #4d4842; --layer: #24221f; --layer2: #2e2b27; --muted: #aba59d; }
+  :root:not([data-theme="light"]) body[data-gray="cool"] { --line: #2b2f35; --strong: #474d56; --layer: #20242a; --layer2: #2a2f36; --muted: #a4abb5; } }
+:root[data-theme="dark"] body[data-gray="warm"] { --line: #302d2a; --strong: #4d4842; --layer: #24221f; --layer2: #2e2b27; --muted: #aba59d; }
+:root[data-theme="dark"] body[data-gray="cool"] { --line: #2b2f35; --strong: #474d56; --layer: #20242a; --layer2: #2a2f36; --muted: #a4abb5; }
+
+.btn.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.btn.link { color: var(--brand); }
+.strengths { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 18px; align-items: start; margin-top: 12px; }
+.strength h3 { margin-bottom: 2px; } .strength .note { margin-bottom: 8px; }
+.screen { margin: 0; }
+.status { display: flex; gap: 12px; align-items: center; padding: 7px 12px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; }
+.status .dot { width: 8px; height: 8px; border-radius: 1px; background: var(--green); }
+.needs { padding: 10px 12px; border-left: 3px solid var(--amber); background: var(--amber-faint); border-radius: 0 4px 4px 0; font-size: 13px; }
+.needs b { display: block; font-size: 12px; margin-bottom: 2px; }
+.wm .v { font-weight: 400; color: var(--muted); }
+
+/* A touch: the brand on what you act on and where you are */
+.touch .tabs span.on { box-shadow: inset 0 -2px 0 var(--brand); color: var(--brand-ink); }
+.touch .wm .v { color: var(--brand); }
+.touch .seg span.on { background: var(--brand-soft); color: var(--brand-ink); }
+.touch .tbx-head { background: var(--brand-faint); }
+.touch .tb .grp td { color: var(--brand-ink); }
+.touch .status { background: var(--brand-faint); border-color: var(--brand-soft); }
+.touch .chip.on { border-color: var(--brand); color: var(--brand-ink); background: var(--brand-faint); }
+/* More: the menu bar itself in the brand, headings in it too */
+.more .bar { background: var(--brand); color: var(--on-brand); border-bottom-color: var(--brand); }
+.more .bar .sl { color: color-mix(in srgb, var(--on-brand) 55%, transparent); } .more .bar .av { background: color-mix(in srgb, var(--on-brand) 22%, transparent); color: var(--on-brand); }
+.more .wm .v { color: var(--on-brand); opacity: .8; }
+.more .tabs { background: var(--brand-faint); }
+.more .tabs span.on { box-shadow: inset 0 -2px 0 var(--brand); color: var(--brand-ink); }
+.more .trow h4 { color: var(--brand-ink); }
+.more .seg span.on { background: var(--brand); color: var(--on-brand); }
+.more .tbx { border-color: var(--brand-soft); }
+.more .tbx-head { background: var(--brand-soft); }
+.more .tb .grp td { color: var(--brand-ink); background: var(--brand-faint); }
+.more .status { background: var(--brand-soft); border-color: var(--brand-soft); }
+.more .chip.on { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 0; }
+.sw { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.sw i { width: 16px; height: 16px; border-radius: 3px; border: 1px solid var(--line); }
+/* Picks */
+.q { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.q h3 { font-size: 15px; } .q h3 .mono { color: var(--muted); margin-right: 6px; }
+.why { color: var(--muted); font-size: 13px; margin: 2px 0 8px; }
+.opts { display: grid; gap: 6px; max-width: 900px; }
+.opt { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.opt:has(input:checked) { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 6%, var(--bg)); }
+.opt input { margin-top: 4px; accent-color: var(--blue); }
+.opt b { font-weight: 600; } .opt .d { display: block; color: var(--muted); font-size: 13px; }
+.mine { margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--blue); border: 1px solid var(--blue); border-radius: 2px; padding: 0 5px; }
+form.decide { display: grid; gap: 10px; margin-top: 18px; max-width: 900px; }
+form.decide textarea { min-height: 64px; padding: 8px; border: 1px solid var(--strong); border-radius: 3px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
+form.decide .go { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+form.decide button { height: 32px; padding: 0 16px; border: 1px solid var(--blue); border-radius: 3px; background: var(--blue); color: var(--on-blue); font: 500 14px "IBM Plex Sans", sans-serif; cursor: pointer; }
+.saved { color: var(--muted); font-size: 13px; } .saved.ok { color: var(--green); }
+@media (max-width: 700px) { .tb th:nth-child(4), .tb td:nth-child(4) { display: none; } .search { min-width: 0; flex: 1; } }
+
+</style>
+
+<div class="wrap">
+  <p class="note mono">Roadmap item 60 · a mockup for your picks · sample data</p>
+  <h1>Color, round two</h1>
+  <p class="lead">Workshop Vibes reads flat today: gray, white and one ink blue on its buttons. Round two adds a little color where it helps you find your place and what to press, and stops there. The same screen at three strengths, side by side; the hue and the grays are picks below, and every screen repaints as you choose them.</p>
+
+  <div class="where">
+    <b>Where it lives</b><span>Every page's colors are named settings (tokens) at the top of Workshop Vibes' stylesheet, light and dark. This round changes those few names and where they're used; no page gets colors of its own.</span>
+    <b>What stays</b><span>Status keeps its meaning and its colors: amber needs you, blue is under way, green is done, red failed, ink is Claude's. The brand color never stands for a status, so nothing you read today changes meaning.</span>
+    <b>Not here</b><span>A customer's own brand on top (its logo, its color) is item 61, its own discussion.</span>
+  </div>
+
+  <div class="strengths" id="strengths"></div>
+
+  <h2>What each strength colors</h2>
+  <div class="tbl-scroll"><table class="rules">
+    <thead><tr><th>Where</th><th>Today</th><th>A touch</th><th>More</th></tr></thead>
+    <tbody>
+      <tr><td>Primary buttons and links</td><td>Ink blue</td><td>The brand</td><td>The brand</td></tr>
+      <tr><td>The page you're on (menu tab)</td><td>A black underline</td><td>A brand underline and word</td><td>The same, on a tinted tab row</td></tr>
+      <tr><td>The menu bar</td><td>White</td><td>White, "Vibes" in the brand</td><td>Filled with the brand</td></tr>
+      <tr><td>A table's header, a group's name</td><td>Gray</td><td>A faint brand tint</td><td>A stronger tint</td></tr>
+      <tr><td>The selected view, a chip that's on</td><td>Gray</td><td>Brand-tinted</td><td>Filled with the brand</td></tr>
+      <tr><td>Page titles</td><td>Black</td><td>Black</td><td>Brand ink</td></tr>
+      <tr><td>Statuses, Needs you</td><td colspan="3">Unchanged in all three</td></tr>
+    </tbody>
+  </table></div>
+
+  <div id="qs"></div>
+  <form class="decide" aria-label="Your picks">
+    <textarea name="notes" placeholder="Anything to add: a place you'd want color, or one you wouldn't (optional)" aria-label="Notes"></textarea>
+    <div class="go"><button class="btn" type="submit">Save my picks</button><span class="saved">My picks are selected; Save to confirm or change them first</span></div>
+  </form>
+</div>
+
+<template id="screen">
+  <div class="screen">
+    <div class="bar"><span class="wm">Workshop<span class="v">Vibes</span></span><span class="sl">/</span><span>Sample company</span><span class="sl">/</span><span>The shop ▾</span><span class="av">S</span></div>
+    <div class="tabs"><span>For you</span><span>Feedback</span><span>Development</span><span class="on">Roadmap</span><span>Documents</span></div>
+    <div class="pg">
+      <div class="trow"><h4>Roadmap</h4><span class="btn primary">+ New idea</span></div>
+      <div class="status"><span class="dot"></span><span>Claude is listening</span><span class="note" style="margin-left:auto">Deploys: When tests pass ▾</span></div>
+      <div class="needs"><b>Needs you</b>OK the scope of Saved carts (version 2)</div>
+      <div class="tbx">
+        <div class="tbx-head"><b>On the Roadmap<span class="n">· 6</span></b><span class="chip on">Waiting on me 2</span><span class="search">⌕ Search</span></div>
+        <table class="tb"><tbody>
+          <tr class="grp"><td colspan="3">Now · 2</td></tr>
+          <tr><td>Checkout in one page</td><td><span class="pill ok">Building</span></td><td><span class="pill cl">Claude</span></td></tr>
+          <tr><td>Saved carts</td><td><span class="pill you">Scoping</span></td><td><span class="pill you">You</span></td></tr>
+          <tr class="grp"><td colspan="3">Next · 4</td></tr>
+          <tr><td>Gift cards</td><td><span class="pill idea">Idea</span></td><td><span class="pill cl">Claude</span></td></tr>
+        </tbody></table>
+      </div>
+      <div class="trow"><span class="seg"><span class="on">Laptop</span><span>Phone</span></span><span class="btn link">Show finished</span></div>
+    </div>
+  </div>
+</template>
+
+<script>
+{
+  const S = [["today", "Today", "Ink blue on buttons and links, the rest gray."],
+             ["touch", "A touch (my pick)", "The brand where you act and where you are: the tab you're on, the selected view, tables' headers."],
+             ["more", "More", "The menu bar filled with the brand, headings and groups tinted."]];
+  const tpl = document.getElementById("screen").innerHTML;
+  document.getElementById("strengths").innerHTML = S.map(([k, t, d]) => `<div class="strength ${k}"><h3>${t}</h3><p class="note">${d}</p>${tpl}</div>`).join("");
+
+  // [name, question, why, [[value, label, detail, mine?]...]]
+  const Q = [
+    ["strength", "How much color", "The three screens above, side by side.",
+      [["touch", "A touch", "Enough to find your place and what to press; the pages stay calm and readable for hours.", true],
+       ["more", "More", "A strong brand presence: the menu bar in the brand on every page."],
+       ["today", "Keep today's", "Leave it as it is."]]],
+    ["hue", "The brand's hue", "Avoiding the AI-app look: no purple, no terracotta, nothing that reads as a status color.",
+      [["blue", "Ink blue, today's", "Already on every button; deepened for headers. Calm and trusted.", true],
+       ["teal", "Deep teal", "A little more character, still quiet; clear of green's 'done'."],
+       ["slate", "Slate", "Barely a color: blue-gray. Character from the type more than the hue."]]],
+    ["gray", "The grays", "Lines, layers and quiet words: today they're true gray.",
+      [["warm", "A little warm", "Paper rather than screen; pairs with ink blue and teal, and takes the edge off long reading.", true],
+       ["true", "True gray, today's", "Neutral, exact."],
+       ["cool", "A little cool", "Crisper, more technical; leans toward the brand blue."]]],
+  ];
+  const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  document.getElementById("qs").innerHTML = '<h2>Your picks</h2><p class="note">My pick is marked and already selected; the screens above follow the hue and grays you pick.</p>' + Q.map(([n, q, why, opts], i) => `
+    <section class="q" aria-labelledby="q-${n}"><h3 id="q-${n}"><span class="mono">${i + 1}</span>${esc(q)}</h3><p class="why">${esc(why)}</p>
+      <div class="opts">${opts.map(([v, l, d, mine]) => `<label class="opt"><input type="radio" name="${n}" value="${v}"${mine ? " checked" : ""}><span><b>${esc(l)}</b>${mine ? '<span class="mine">Claude\'s pick</span>' : ""}<span class="d">${esc(d)}</span></span></label>`).join("")}</div></section>`).join("");
+  const paint = () => { const v = n => (document.querySelector(`input[name="${n}"]:checked`) || {}).value; document.body.dataset.hue = v("hue"); document.body.dataset.gray = v("gray"); };
+  document.getElementById("qs").addEventListener("change", paint); paint();
+
+  // Picks: saved in Workshop Vibes when opened there (its Documents); elsewhere, tell Claude in chat.
+  const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
+  const NAMES = Q.map(q => q[0]), LABEL = Object.fromEntries(Q.flatMap(([n, , , o]) => o.map(([v, l]) => [n + ":" + v, l])));
+  let inside = false;
+  const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  const show = (text, ok) => { said.textContent = text; said.classList.toggle("ok", !!ok); };
+  const value = n => { const v = document.querySelector(`input[name="${n}"]:checked`); return v ? v.value : ""; };
+  const picks = () => NAMES.map(n => ({ name: n, value: value(n), label: value(n) ? LABEL[n + ":" + value(n)] : "" }));
+  const fill = (list, notes) => { (list || []).forEach(p => document.querySelectorAll(`input[name="${p.name}"]`).forEach(i => { if (p.value) i.checked = i.value === p.value; })); form.querySelector("textarea").value = notes || ""; };
+  document.getElementById("qs").addEventListener("change", () => show("Not saved yet"));
+  form.addEventListener("input", () => show("Not saved yet"));
+  addEventListener("message", e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.askdnd !== "picks") return;
+    inside = true;
+    if (d.loaded) { if (d.picks && d.picks.length) { fill(d.picks, d.notes); paint(); show("Saved " + when(d.at), true); } }
+    else if (d.saved) { show("Saved " + when(d.at) + " · Claude reads it now", true); save.disabled = false; }
+    else { show(d.said || "Couldn't save it. Try again."); save.disabled = false; }
+  });
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    if (!inside) { show("Open this page in Workshop Vibes' Documents to save, or tell Claude in chat."); return; }
+    save.disabled = true; show("Saving…");
+    parent.postMessage({ askdnd: "picks-save", picks: picks(), notes: form.querySelector("textarea").value.trim() }, "*");
+  });
+  if (parent !== window) parent.postMessage({ askdnd: "picks-load" }, "*");
+}
+
+}
+</script>
