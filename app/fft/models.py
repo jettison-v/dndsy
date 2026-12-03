@@ -622,7 +622,7 @@ class FftUsageReading(_Stamped, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     five_hour: Mapped[int] = mapped_column(Integer)
     week: Mapped[int] = mapped_column(Integer)
-    extra_spent: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    extra_spent: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")  # (what counts against Brett's limit: $0 while extra usage is off)
     extra_limit: Mapped[float | None] = mapped_column(Float, nullable=True)  # (the plan's own monthly cap, as read)
     five_resets_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     week_resets_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

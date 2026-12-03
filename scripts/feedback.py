@@ -882,14 +882,15 @@ def claim(a) -> None:
 
 
 def usage(a) -> None:
-    """Usage Limit Awareness (Roadmap item 34). `usage report --five N --week N [--extra $] [--extra-limit $]
+    """Usage Limit Awareness (Roadmap item 34). `usage report --five N --week N [--extra $] [--extra-limit $] [--extra-off]
     [--five-resets ISO] [--week-resets ISO]`: the reading from the usage card (the get_usage tool), before each piece of
-    work and each pull request; askdnd answers GO, WAIT or STOP against Brett's limits (exit 0, 2 or 1). `usage`: his
+    work and each pull request; `--extra-off` when its extraUsage says enabled false (then nothing more can be spent, so
+    askdnd counts it as $0; Brett, Dec 2); askdnd answers GO, WAIT or STOP against Brett's limits (exit 0, 2 or 1). `usage`: his
     limits, the last reading, whether new work may start, and each Roadmap item's share of a week so far."""
     if a.do == "report":
         if a.five is None or a.week is None:
             sys.exit("usage report needs --five and --week (percent, from the usage card)")
-        body = {"owner": a.listener, "five_hour": a.five, "week": a.week, "extra_spent": a.extra or 0.0}
+        body = {"owner": a.listener, "five_hour": a.five, "week": a.week, "extra_spent": a.extra or 0.0, "extra_on": not a.extra_off}
         body |= {k: v for k, v in (("extra_limit", a.extra_limit), ("five_resets_at", a.five_resets), ("week_resets_at", a.week_resets)) if v is not None}
         got = call(a.base, "/usage", body)
         print(f"{got['verdict'].upper()}: {got['why']}")
@@ -904,7 +905,7 @@ def usage(a) -> None:
     print(f"Brett's limits: stop at {lim['week']}% of the week; keep {lim['keep']}% for game night ({day}); extra usage up to ${lim['extra']:.2f};"
           f" the 5-hour window nearly full: {lim['window']}")
     print(f"Last reading {last['at'][:16].replace('T', ' ')} UTC: the week {last['week']}%, the 5-hour window {last['five_hour']}%,"
-          f" extra ${last['extra_spent']:.2f}: {last['verdict'].upper()}, {last['why']}" if last else "No reading yet.")
+          f" extra usage counted ${last['extra_spent']:.2f} ($0 while it's off): {last['verdict'].upper()}, {last['why']}" if last else "No reading yet.")
     print(("New work may start." if st["lets_start"] else "New work may not start: ") + ("" if st["lets_start"] else st["said"]))
     for item, share in sorted(st["shares"].items(), key=lambda kv: -kv[1])[:10]:
         print(f"  item {item}: {share}% of a week so far")
@@ -1148,6 +1149,7 @@ def main() -> None:
     s.add_argument("--week", type=int, help="the week (all models), percent")
     s.add_argument("--extra", type=float, help="extra usage spent this month, dollars")
     s.add_argument("--extra-limit", type=float, help="the plan's monthly extra usage limit, dollars")
+    s.add_argument("--extra-off", action="store_true", help="extra usage is turned off (the usage card's enabled false): it counts as $0")
     s.add_argument("--five-resets", help="when the 5-hour window resets (ISO, its resetsAt)")
     s.add_argument("--week-resets", help="when the week resets (ISO, its resetsAt)")
     s.add_argument("--listener", default="main", help="the claim's listener (as claim's)")
