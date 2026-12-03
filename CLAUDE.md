@@ -90,7 +90,7 @@ A companion app for one D&D 2024 table (4 players + DM, playing on Zoom with D&D
 - **The tour and Help › What askdnd adds**: app/tour.py
 - **D&D Beyond bridge**: app/ddb_bridge.py, scripts/build_extension.py, _char.html
 - **Found, Fixed, Tried** (the note path: sending a note, Notes you sent): app/fft/ (sending.py; rules.py, the only place a note changes; views.py, how a note reads to its sender; api.py and keys.py, what still answers at /api/fft; live.py; models.py, the fft_* tables), host.py, the one door to askdnd itself (tests/test_fft_boundary.py), _feedback_window.html, app/your_notes.py, your_notes.html, app/data/taxonomy.json (the Product Taxonomy, `feedback.py features`), docs/testing-guide.md (how every check is written)
-- **The Workshop in Workshop Vibes** (its only home since Roadmap item 64): app/fft/wv.py (forwarding and replies), app/fft/host.py (`forward`, `moved_router`: the old pages' addresses), app/fft/sentry_in.py, app/fft/lanes.py, scripts/feedback.py, scripts/feedback_wv.py, scripts/wv_pictures.py
+- **The Workshop in Workshop Vibes** (its only home since Roadmap item 64): app/fft/wv.py (forwarding and replies), app/fft/host.py (`forward`, `moved_router`: the old pages' addresses), app/fft/sentry_in.py, app/fft/lanes.py, scripts/feedback.py, scripts/feedback_wv.py
 - **The Inbox digest**: app/digest.py, digest.html, _email_settings.html
 - **Which features get used**: app/usage.py, admin_features.html
 - **Trophy Case**: app/trophies.py, _trophies.html, _trophy_view.html

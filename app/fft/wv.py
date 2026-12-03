@@ -315,10 +315,12 @@ def requeue(db: Session) -> int:
 
 
 def enabled() -> bool:
-    """Whether this copy of askdnd talks to Workshop Vibes: WV_URL is set (`problems` says what else is missing), and
-    it isn't staging, whose notes go through askdnd.ai's relay (app/fft/sending.py `relay`) and whose note numbers
-    aren't askdnd.ai's."""
-    return bool(host.wv_url()) and not config.STAGING
+    """Whether this copy of askdnd talks to Workshop Vibes: askdnd.ai alone, deployed (Railway's commit,
+    `config.running_version`, which staging and your own computer don't have) with WV_URL set (`problems` says what
+    else is missing). Staging's notes go through askdnd.ai's relay (app/fft/sending.py `relay`); your own computer's
+    stay in its outbox, even with WV_URL in its .env (the shim's), so a local copy of beta never sends test notes or
+    real players' ids to Workshop Vibes, nor writes its replies here (the review of #620)."""
+    return bool(host.wv_url()) and bool(config.running_version())
 
 
 def tick(db: Session, n: int) -> None:
@@ -677,9 +679,8 @@ def report_hourly(what: str, e: Exception) -> None:
 def problems() -> list[str]:
     """What's missing for askdnd to work with Workshop Vibes (`GET /api/fft/home` and Backstage's Overview say it, so
     the runbook's check catches it). Nothing on staging, which never talks to Workshop Vibes (its notes go through
-    askdnd.ai's relay), nor on your own computer with no WV_URL (it isn't meant to; a deployed copy without one is
-    trouble, `config.running_version`)."""
-    if config.STAGING or not (host.wv_url() or config.running_version()):
+    askdnd.ai's relay), nor on your own computer (`enabled`)."""
+    if not config.running_version():  # (staging and your own computer: they never talk to Workshop Vibes)
         return []
     out = [f"{k} isn't set" for k in ("WV_URL", "WV_PRODUCT_KEY", "WV_GITHUB_KEY", "WV_RUNNER_KEY") if not os.getenv(k, "").strip()]
     if not os.getenv("WV_DEPLOYS_PUBLIC_KEY", "").strip():

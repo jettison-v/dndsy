@@ -215,7 +215,7 @@ def main() -> None:
     s.add_argument("--look", default="", help="what to look at")
     s.add_argument("--path", default="/", help="the page to open, like /party")
     s.add_argument("--pr", default="")
-    s = sub.add_parser("job", help="a scheduled job's run, for Work › Scheduled (app/data/jobs.json)")
+    s = sub.add_parser("job", help="a scheduled job's run, for Workshop Vibes' Development › Scheduled")
     s.add_argument("key")
     s.add_argument("result", choices=("ok", "failed"))
     s.add_argument("words", nargs="*")

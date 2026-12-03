@@ -52,7 +52,8 @@ def stand_in(monkeypatch):
     monkeypatch.setattr(wv, "SEND", s)
     monkeypatch.setattr(wv, "_last", {"at": 0.0, "got": None})  # (the pause is asked once a while per process: each test asks afresh)
     monkeypatch.setattr(wv, "_told", {})
-    for k, v in (("WV_URL", WV), ("WV_PRODUCT_KEY", "wv_product"), ("WV_GITHUB_KEY", "wv_github"), ("WV_RUNNER_KEY", "wv_runner")):
+    for k, v in (("WV_URL", WV), ("WV_PRODUCT_KEY", "wv_product"), ("WV_GITHUB_KEY", "wv_github"), ("WV_RUNNER_KEY", "wv_runner"),
+                 ("RAILWAY_GIT_COMMIT_SHA", "abc123")):  # (askdnd.ai: deployed, so it talks to Workshop Vibes)
         monkeypatch.setenv(k, v)
     return s
 
@@ -498,26 +499,6 @@ def test_a_forwarded_note_carries_its_pictures(db, monkeypatch, stand_in):
     assert "safe" not in wv.picture(plain) and base64.b64decode(wv.picture(plain)["data"]) == PNG + b"full"
 
 
-def test_the_pictures_file_for_the_copy(db):
-    """Workshop Vibes' docs/move-askdnd.md › The pictures file: every file the backup's fft_pictures name, from askdnd's
-    storage, as {"format": "askdnd-pictures/1", "backup_made_at", "files": {key: {"type", "data"}}}."""
-    import base64
-
-    from scripts import wv_pictures
-
-    n = _note(db)
-    pic = _picture(db, note_id=n.id)
-    backup = {"made_at": "2026-12-04T08:35:00+00:00", "tables": {"fft_pictures": [
-        {"id": pic.id, "note_id": n.id, "key": pic.key, "safe_key": pic.safe_key},
-        {"id": 99, "note_id": n.id, "key": "tool/gone.png", "safe_key": "tool/gone.png"}]}}
-    from app import files
-
-    data, missing = wv_pictures.files_of(backup, files.read)
-    assert data["format"] == "askdnd-pictures/1" and data["backup_made_at"] == "2026-12-04T08:35:00+00:00"
-    assert set(data["files"]) == {pic.key, pic.safe_key} and missing == ["tool/gone.png"]
-    assert base64.b64decode(data["files"][pic.key]["data"]) == PNG + b"full" and data["files"][pic.key]["type"] == "image/png"
-
-
 def test_a_reply_round_trip(db, monkeypatch, stand_in):
     """A player's note goes to Workshop Vibes; there an admin files it as an issue and Claude asks its sender a question;
     askdnd brings both back onto the note (Notes you sent shows them), the player answers, and the answer goes forward
@@ -699,19 +680,21 @@ def test_a_missing_key_is_said_where_the_runbook_looks(api, db, monkeypatch, sta
     monkeypatch.setenv("WV_DEPLOYS_PUBLIC_KEY", "k")
     assert api.get("/api/fft/home", headers=_as(CLAUDE)).json()["problems"] == []
     monkeypatch.delenv("WV_URL")
+    assert "WV_URL isn't set" in wv.problems()  # (askdnd.ai without it is trouble)
+    monkeypatch.delenv("RAILWAY_GIT_COMMIT_SHA")
     assert wv.problems() == []  # (your own computer: it isn't meant to talk to Workshop Vibes)
     monkeypatch.setenv("RAILWAY_GIT_COMMIT_SHA", "abc123")
-    assert "WV_URL isn't set" in wv.problems()  # (a deployed copy without it is trouble)
     monkeypatch.setattr(config, "STAGING", True)
     assert wv.problems() == []  # (staging never talks to Workshop Vibes: nothing missing there)
 
 
 def test_overview_says_what_is_missing(admin, db, monkeypatch):
-    """A copy that talks to Workshop Vibes says what it lacks on Overview; your own computer, which doesn't, says
-    nothing."""
+    """askdnd.ai says what it lacks on Overview; your own computer, which never talks to Workshop Vibes (even with
+    WV_URL in its .env), says nothing."""
     monkeypatch.delenv("WV_DEPLOYS_PUBLIC_KEY", raising=False)
+    monkeypatch.setenv("WV_URL", WV)  # (as your own computer's .env may have it, for the shim)
     assert "WV_DEPLOYS_PUBLIC_KEY" not in admin.get("/manage/askdnd").text
-    monkeypatch.setenv("WV_URL", WV)
+    monkeypatch.setenv("RAILWAY_GIT_COMMIT_SHA", "abc123")
     assert "WV_DEPLOYS_PUBLIC_KEY" in admin.get("/manage/askdnd").text
 
 
@@ -733,3 +716,14 @@ def test_a_line_workshop_vibes_refuses_for_good_is_never_sent_again(db, monkeypa
     assert str(status) in wv._line_run(db, {"line": line.id})["refused"]
     assert wv.lines_out(db) == [] and wv.refused(db) == 1 and reported == [f"refused line {line.id}"]
     assert wv.sweep(db) == 0 and db.execute(text("SELECT count(*) FROM jobs WHERE kind = 'wv_line' AND state = 'queued'")).scalar() <= 1
+
+
+def test_your_own_computer_never_talks_to_workshop_vibes_even_with_its_address(db, monkeypatch, stand_in):
+    """A standing rule (the review of #620): a local copy of beta has real players' ids; with WV_URL in its .env (the
+    shim's) it still keeps every note in its outbox, asks for no replies and reports no deploy. Only askdnd.ai,
+    deployed, talks to Workshop Vibes."""
+    monkeypatch.delenv("RAILWAY_GIT_COMMIT_SHA")
+    note = _note(db, role="player", first_name="Lee")
+    assert note.context[wv.OUTBOX] is True and not wv.enabled() and wv.sweep(db) == 0
+    wv.tick(db, 5)
+    assert db.execute(text("SELECT count(*) FROM jobs WHERE queue = 'wv'")).scalar() == 0 and not stand_in.calls

@@ -248,8 +248,8 @@ def main() -> None:
         now = version(want=sha)
         up = bool(now) and (sha.startswith(now) or now.startswith(sha))
         say(f"Beta runs {sha[:7]}." if up else f"Beta still runs {now or 'an unknown version'}, not {sha[:7]}.")
-    if up:  # (askdnd marks what's inside it live by itself a minute after it starts, item 39: app/main.py `release_when_live`)
-        say("askdnd marks the fixes inside it live within a minute: feedback.py pulls --all shows each one's live time.")
+    if up:  # (a minute after it starts askdnd tells Workshop Vibes its commit, which marks what's inside it live: app/main.py `release_when_live`)
+        say("Workshop Vibes marks the fixes inside it live within a minute: feedback.py pulls --all shows each one's live time.")
     sys.exit(0 if ok and up else 1)
 
 

@@ -34,7 +34,8 @@ def test_the_weekly_look_sends_the_slow_pages_in_one_note(db, monkeypatch):
     longer route that starts the same, and one asked too rarely to tell are judged on their own."""
     from app.fft import wv
 
-    monkeypatch.setenv("WV_URL", "https://wv.test")  # (askdnd.ai: it talks to Workshop Vibes)
+    monkeypatch.setenv("WV_URL", "https://wv.test")  # (askdnd.ai: deployed, it talks to Workshop Vibes)
+    monkeypatch.setenv("RAILWAY_GIT_COMMIT_SHA", "abc123")
     _fresh()
     for _ in range(30):
         speed.record("GET", "/c/{slug}/party", 1500)
@@ -58,9 +59,10 @@ def test_only_askdnd_ai_sends_its_slow_week(db, monkeypatch):
     for _ in range(30):
         speed.record("GET", "/c/{slug}/party", 1500)
     speed.flush(db)
-    monkeypatch.delenv("WV_URL", raising=False)
-    assert speed.review(db)["notes"] == [] and db.scalar(select(FftNote)) is None
     monkeypatch.setenv("WV_URL", "https://wv.test")
+    monkeypatch.delenv("RAILWAY_GIT_COMMIT_SHA", raising=False)  # (your own computer)
+    assert speed.review(db)["notes"] == [] and db.scalar(select(FftNote)) is None
+    monkeypatch.setenv("RAILWAY_GIT_COMMIT_SHA", "abc123")
     monkeypatch.setattr(config, "STAGING", True)
     assert speed.review(db)["notes"] == [] and db.scalar(select(FftNote)) is None
 

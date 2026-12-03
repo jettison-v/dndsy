@@ -202,7 +202,7 @@ def sealed(fields: dict, salt: str, sig: str) -> bool:
 
 
 def timeline_day(at) -> str:
-    """The table's day something happened on, as the one timeline groups its lines (`_fft_bits.html` `timeline`): Today,
+    """The table's day something happened on, as the one timeline groups its lines (`_timeline.html` `timeline`): Today,
     Yesterday, then Nov 30 (with its year once it isn't this year's)."""
     from datetime import timedelta
 
