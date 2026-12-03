@@ -1,5 +1,16 @@
 [
  {
+  "title": "Clearing the Workshop out of askdnd",
+  "kind": "plan",
+  "status": "For your yes",
+  "state": "waiting",
+  "date": "Dec 3",
+  "what": "Roadmap item 64: the cleanup in three steps: askdnd's Workshop code now (the note path stays), the 23 tables nothing reads with Brett's yes, the note path's own tables later.",
+  "line": "The code now, 23 tables with your yes, the note path's tables later",
+  "source": "docs/plans/2026-12-03-askdnd-cleanup.html",
+  "link": "https://claude.ai/artifact/3suygaMpmFbVKKiE7nyzKD"
+ },
+ {
   "title": "Where Actions Go",
   "kind": "design",
   "status": "For your pick",
