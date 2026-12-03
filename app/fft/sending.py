@@ -7,12 +7,10 @@ two copies: the full one, which only its sender ever sees, and the safe copy wit
 (`[data-private]`, painted over in the browser before it's sent), which approvers, the DM and Claude see (T5). The
 page as drawn is sent with those parts already emptied. A picture the sender added themselves is theirs to share.
 
-On staging the note goes to askdnd.ai's relay (`/api/fft/relay`, its own key) with safe copies only, where it always
-waits for an admin (T6). The answer says truthfully what happens next (`views.send_line`).
-
-While the Workshop is in Workshop Vibes (host.home(), step 7) the note is still saved here, askdnd's outbox, and
-forwarded there (app/fft/wv.py): on staging too, straight to Workshop Vibes with staging's own key, never through
-askdnd.ai's relay."""
+The note is saved here, askdnd's outbox, and forwarded to Workshop Vibes, where the Workshop lives (app/fft/wv.py). On
+staging it goes to askdnd.ai's relay instead (`/api/fft/relay`, its own key) with safe copies only, and on from there
+(T6); kept on staging only when askdnd.ai can't be reached. The answer says truthfully what happens next
+(`views.send_line`)."""
 
 import base64
 import json
@@ -29,7 +27,7 @@ from sqlalchemy.orm import Session
 from app import config, files, web
 from app.db import get_db
 from app.fft import host, rules, views
-from app.fft.models import FftPicture, FftTry
+from app.fft.models import FftPicture
 from app.templating import templates
 
 router = APIRouter()
@@ -179,28 +177,23 @@ def send(request: Request, body=web.JsonBody, db: Session = Depends(get_db)):
     if viewing:  # (the page was someone else's: their full copy is no one's to keep)
         pics = [p | {"full": p["safe"] or p["full"]} for p in pics]
     me = views.person(db, user)
-    try_id = body.get("try") if type(body.get("try")) is int and me["admin"] else None
-    if try_id is not None and db.get(FftTry, try_id) is None:
-        raise HTTPException(400, "That try isn't there.")
     fields = {"kind": kind, "text": text, "url": str(body.get("url") or "")[:1000], "page": str(context.get("page") or "")[:120],
               "context": context, "html": safe_html(str(body.get("html") or "")[:MAX_HTML])}
-    if config.STAGING and host.home() != "wv":  # (staging with its Workshop in Workshop Vibes sends there itself, its own key: step 7)
+    if config.STAGING:  # (staging's notes go through askdnd.ai, which forwards them to Workshop Vibes)
         sent = relay(me, fields, pics)
         if "id" in sent:
             return JSONResponse({"ok": True, "id": sent["id"], "waits": True, "said": "Sent to askdnd.ai: an admin reads it first."})
         fields["context"] = {**fields["context"], "not_relayed": sent.get("error", "")[:300]}
     stored = store_pictures(db, pics)
     try:
-        note = rules.send_note(db, user_id=me["id"], first_name=me["first_name"], role=me["role"], try_id=try_id,
-                               staging=config.STAGING, **fields)
+        note = rules.send_note(db, user_id=me["id"], first_name=me["first_name"], role=me["role"], staging=config.STAGING, **fields)
     except rules.RuleError as e:
         raise HTTPException(400, e.words) from e
     attach_pictures(db, stored, note_id=note.id)
     note.seen = note.told = views.marker(db, note, me["id"])  # (its sender knows what they just did)
     db.commit()
-    waits = note.state == "waiting"
-    return JSONResponse({"ok": True, "id": note.id, "waits": waits,
-                         "said": views.send_line(db, not waits, sent=True, owner=host.is_owner(user.get("email")))})
+    return JSONResponse({"ok": True, "id": note.id, "waits": note.state == "waiting",
+                         "said": views.send_line(sent=True, owner=host.is_owner(user.get("email")))})
 
 
 SEND = None  # tests replace it: (url, payload, key) -> dict
@@ -227,25 +220,20 @@ def relay(me: dict, fields: dict, pics: list[dict]) -> dict:
 
 
 @router.get("/feedback/line")
-def line(request: Request, db: Session = Depends(get_db)):
-    """The line beside Send, asked as the window opens: true now (is a Claude session listening?)."""
+def line(request: Request):
+    """The line beside Send, asked as the window opens: what happens to a note of theirs."""
     user = real(request)
     if not user or not host.sends_feedback(user.get("email")):
         raise HTTPException(404)
-    admin = host.level(user.get("email")) == host.ADMIN
-    return JSONResponse({"line": views.send_line(db, admin, owner=host.is_owner(user.get("email"))), "listening": admin and views.listening(db)},
-                        headers={"Cache-Control": "no-store"})
+    return JSONResponse({"line": views.send_line(owner=host.is_owner(user.get("email")))}, headers={"Cache-Control": "no-store"})
 
 
 def shows_menu(request: Request) -> bool:
     """The account menu's item, and More's on a phone: admins only, as the page is seen (viewing as a player, a player's
     menus)."""
-    from app.fft.host import is_admin
-
-    return is_admin(host.signed_in(request))
+    return host.is_admin(host.signed_in(request))
 
 
-templates.env.globals["workshop_moved"] = host.moved_band  # (a Workshop page's Moved band, _manage_head.html)
 templates.env.globals["feedback_send"] = can_send
 templates.env.globals["feedback_menu"] = shows_menu
 templates.env.globals["feedback_kinds"] = views.KIND_SAID
