@@ -33,7 +33,7 @@ def test_backslash_pick_what_it_is_and_send(people, server, browser_db):
     page.click("[data-fb-send]")
     page.locator("#cards > .card").first.wait_for(timeout=10000)
     (words, ctx, html, kind, state), = _rows(browser_db, "SELECT text, context, length(html), kind, state FROM fft_notes ORDER BY id DESC LIMIT 1")
-    assert words == "Speed should show the swim speed too." and html > 1000 and kind == "idea" and state == "filed"
+    assert words == "Speed should show the swim speed too." and html > 1000 and kind == "idea" and state == "waiting"  # (held for Workshop Vibes)
     assert ctx["window"] and ctx["browser"] and "signed_in_as" not in ctx
     assert _rows(browser_db, "SELECT count(*) FROM fft_pictures")[0][0] == 1
     page.keyboard.press("\\")  # (again, in a field: typing a backslash there never opens it)
@@ -202,16 +202,11 @@ def test_the_window_fits_a_phone_and_a_laptop(people, server):
 def test_the_pages_picture_keeps_what_the_screen_shows_when_scrolled(people, server, browser_db):
     """Brett's round, Nov 18: with the page scrolled, the page's picture came out with Feedback's list blank and its
     issue shifted up (what was above the screen was left out, so all below it moved up). The list scrolled inside its
-    box and the page scrolled too: the picture's list area holds the same rows the screen does."""
-    engine = create_engine(browser_db[0])
-    with engine.begin() as conn:
-        for n in range(30):
-            conn.execute(text("INSERT INTO fft_issues (title, feature, workspace_id) VALUES (:t, 'hp', 1)"), {"t": f"Row number {n} in a long list"})
-    engine.dispose()
+    box and the page scrolled too: the picture's list area holds the same rows the screen does (Documents' list now)."""
     admin = people("admin")
-    page = admin.open("/manage/feedback?tab=open")
+    page = admin.open("/manage/documents")
     page.set_viewport_size({"width": 1280, "height": 720})
-    nav = page.locator('[data-table="feedback"] .table-scroll')  # (Feedback's list, on the one table piece: the page scrolls, the list with it)
+    nav = page.locator('[data-table="documents"] .table-scroll')  # (a list on the one table piece: the page scrolls, the list with it)
     nav.wait_for()
     page.evaluate("() => scrollTo(0, 400)")
     box = nav.bounding_box()
@@ -470,7 +465,7 @@ def test_a_private_part_in_a_scrolled_box_is_covered_where_it_shows(people, serv
     assert safe and safe != full  # (a safe copy was made)
     base = server["base"]
     shown = Image.open(io.BytesIO(page.request.get(f"{base}/your-notes/pictures/{pid}").body())).convert("RGB")  # (its sender's own)
-    covered = Image.open(io.BytesIO(page.request.get(f"{base}/manage/feedback/pictures/{pid}").body())).convert("RGB")  # (what others see)
+    covered = Image.open(server["files"] / safe).convert("RGB")  # (what others see: the copy Workshop Vibes is sent)
     sx, sy = shown.size[0] / page.viewport_size["width"], shown.size[1] / page.viewport_size["height"]
     at = (int(r["x"] * sx), int(r["y"] * sy))
     assert shown.getpixel(at)[1] > 120  # (the private part, green, where the screen shows it)

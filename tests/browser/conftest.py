@@ -88,8 +88,9 @@ def server(browser_db, tmp_path_factory, request):
     database_url, ids = browser_db
     sock = _listening()
     port = sock.getsockname()[1]
+    files = tmp_path_factory.mktemp("files")
     env = {**os.environ, "DATABASE_URL": database_url, "APP_ENV": "development", "SESSION_SECRET": "browser-tests",
-           "FILE_STORAGE": str(tmp_path_factory.mktemp("files")),
+           "FILE_STORAGE": str(files),
            "DEV_LOGIN_EMAIL": PEOPLE["admin"], "ADMIN_EMAILS": PEOPLE["admin"], "ALLOWED_EMAILS": ",".join(PEOPLE.values()),
            "AUTO_DRAFT": "0", "UNWATCHED_SECONDS": "0", "HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9",  # never D&D Beyond
            "NO_PROXY": "127.0.0.1,localhost", **getattr(request.module, "SERVER_ENV", {})}
@@ -111,7 +112,7 @@ def server(browser_db, tmp_path_factory, request):
                 proc.kill()
                 pytest.fail("askdnd didn't start:\n" + log.read_text())
             time.sleep(0.2)
-    yield {"base": base, **ids}
+    yield {"base": base, "files": files, **ids}
     proc.terminate()
     try:
         proc.wait(10)

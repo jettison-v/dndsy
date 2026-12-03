@@ -5,8 +5,6 @@ corner card says what happened. An answer that is another page still loads it.""
 
 from sqlalchemy import create_engine, text
 
-from tests.browser.pages import press
-
 
 def _one(url, sql):
     engine = create_engine(url)
@@ -16,63 +14,45 @@ def _one(url, sql):
     return got
 
 
-def test_deploys_choice_redraws_in_place(people, server, browser_db):
+def _dice_tuning(url) -> str | None:
+    return _one(url, "SELECT value FROM tool_settings WHERE key = 'dice_tuning'")
+
+
+def test_a_press_redraws_in_place(people, server, browser_db):
+    """A plain form whose answer is the same page (Backstage › Dice tuning's Back to askdnd's own, without its own
+    reload) redraws in place: no reload, the address kept, the corner card says what happened."""
     admin = people("admin")
-    page = admin.open("/manage/for-you")
-    page.evaluate("window.__stayed = true; window.scrollTo(0, 40)")
-    page.locator("[data-mode-menu] > summary").click()
-    page.locator('[data-mode-pick="frozen"]').click()
-    page.locator('#fft-pause-why input[name="why"]').fill("a demo tomorrow")
-    page.locator('#fft-pause-why [data-do="pause"]').click()
-    page.locator('.fft-status[data-mode="frozen"]').wait_for()
+    page = admin.open("/manage/dice")
+    page.evaluate("""() => { const f = document.createElement('form'); f.method = 'post'; f.action = '/manage/dice';
+      f.innerHTML = '<input type="hidden" name="reset" value="1"><button type="submit" id="go">Go</button>';
+      document.querySelector('main').append(f); window.__stayed = true; window.scrollTo(0, 40); }""")
+    page.locator("#go").click()
     page.locator("#cards > .card").first.wait_for()  # (the corner card says it)
-    assert page.evaluate("window.__stayed === true")  # (no reload: the page is the same document)
-    assert "a demo tomorrow" in _one(browser_db[0], "SELECT value FROM tool_settings WHERE key = 'fft_freeze'")
-
-    page.locator("[data-mode-menu] > summary").click()
-    page.locator('[data-mode-pick="independent"]').click()
-    page.locator('.fft-status[data-mode="independent"]').wait_for()
-    assert page.evaluate("window.__stayed === true") and page.url.endswith("/manage/for-you")
-
-
-def test_work_redraws_in_place(people, server, browser_db):
-    """Work (issue 40's page, Where it stands then): the answer is a redirect to the same page, drawn in place, the
-    address kept."""
-    admin = people("admin")
-    page = admin.open("/manage/work")
-    page.evaluate("window.__stayed = true")
-    page.locator("[data-mode-menu] > summary").click()
-    page.locator('[data-mode-pick="frozen"]').click()
-    page.locator('#fft-pause-why [data-do="pause"]').click()
-    page.locator('.fft-status[data-mode="frozen"]').wait_for()
-    assert page.evaluate("window.__stayed === true") and page.url.endswith("/manage/work")
-    page.locator("[data-mode-menu] > summary").click()
-    page.locator('[data-mode-pick="independent"]').click()
-    page.locator('.fft-status[data-mode="independent"]').wait_for()
+    page.wait_for_function("!document.getElementById('go')")  # (the page's new copy went in)
+    assert page.evaluate("window.__stayed === true") and page.url.endswith("/manage/dice")  # (no reload: the same document)
+    assert _dice_tuning(browser_db[0]) == ""
+    assert not admin.errors, admin.errors
 
 
 def test_a_buttons_own_address_wins(people, server, browser_db):
     """A button may send its form elsewhere (formaction: Suggestions' Dismiss and Ask Claude, Backups' Cancel): the press
     goes to the button's address, not the form's."""
     admin = people("admin")
-    page = admin.open("/manage/for-you")
+    page = admin.open("/manage/dice")
     page.evaluate("""() => { const f = document.createElement('form'); f.method = 'post'; f.action = '/nowhere';
-      f.innerHTML = '<button type="submit" id="elsewhere" name="mode" value="frozen" formaction="/manage/for-you/mode">Go</button>';
+      f.innerHTML = '<button type="submit" id="elsewhere" name="reset" value="1" formaction="/manage/dice">Go</button>';
       document.querySelector('main').append(f); window.__stayed = true; }""")
     page.locator("#elsewhere").click()
-    page.locator('.fft-status[data-mode="frozen"]').wait_for()
-    assert page.evaluate("window.__stayed === true")
-    assert _one(browser_db[0], "SELECT value FROM tool_settings WHERE key = 'fft_freeze'")
-    page.locator("[data-mode-menu] > summary").click()
-    page.locator('[data-mode-pick="independent"]').click()
-    page.locator('.fft-status[data-mode="independent"]').wait_for()
+    page.locator("#cards > .card").first.wait_for()
+    page.wait_for_function("!document.getElementById('elsewhere')")
+    assert page.evaluate("window.__stayed === true") and _dice_tuning(browser_db[0]) == ""
 
 
 def test_a_refused_press_says_why_and_redraws_nothing(people, server, browser_db):
     admin = people("admin")
-    page = admin.open("/manage/for-you")
-    page.evaluate("""() => { const f = document.createElement('form'); f.method = 'post'; f.action = '/manage/for-you/mode';
-      f.innerHTML = '<input type="hidden" name="mode" value="sideways"><button type="submit" id="bad">Go</button>';
+    page = admin.open("/manage/dice")
+    page.evaluate("""() => { const f = document.createElement('form'); f.method = 'post'; f.action = '/feedback';
+      f.innerHTML = '<input type="hidden" name="kind" value="sideways"><button type="submit" id="bad">Go</button>';
       document.querySelector('main').append(f); window.__stayed = true; }""")
     admin.allow("400")
     page.locator("#bad").click()
@@ -81,55 +61,38 @@ def test_a_refused_press_says_why_and_redraws_nothing(people, server, browser_db
 
 
 def test_a_press_in_a_side_panel_redraws_in_place(people, server, browser_db):
-    """Batch 3: a side panel's press (Feedback's Close it: why?) goes the same way: the page under it redraws in place
-    and the panel closes, as the old reload closed it; nothing reloads."""
-    from tests.browser.test_fft_feedback import _waiting_note
-    nid = _waiting_note(browser_db[0], "The rest button does nothing.")
+    """Batch 3: a window's press (Accounts' Rename…) goes the same way: the page under it redraws in place and the window
+    closes, as the old reload closed it; nothing reloads."""
     admin = people("admin")
-    page = admin.open(f"/manage/feedback?tab=approve&open=n{nid}")
-    page.locator(f'#peek [data-fft-note="{nid}"] [data-do="fix"]').click()
-    page.locator("#cards > .card").first.wait_for()
-    iid = _one(browser_db[0], f"SELECT issue_id FROM fft_notes WHERE id = {int(nid)}")  # noqa: S608 (a number of our own)
-    page = admin.open(f"/manage/feedback?tab=open&open=i{iid}")
-    page.locator('#peek [data-fft-issue] [data-do="close"]').wait_for()
+    page = admin.open("/manage/accounts")
     page.evaluate("window.__stayed = true")
-    page.locator('#peek [data-fft-issue] [data-do="close"]').click()
-    win = page.locator("#peek-top")  # (its window opens over the item window: issue 108)
-    win.locator('[data-reason="withdrawn"] input').check()
-    win.locator('[data-do="close"]').click()
-    page.wait_for_function("() => !document.querySelector('#peek.open')")  # (the panel closed)
+    page.evaluate("document.querySelector('main').insertAdjacentHTML('afterbegin', '<a id=\"rn\" href=\"#\" data-modal-url=\"/manage/accounts/rename?email=dm%40example.com\">Rename</a>')")
+    page.evaluate("document.getElementById('rn').click()")  # (as Rename… in a person's ⋯)
+    win = page.locator('#peek form[action="/manage/accounts/name"]')
+    win.locator('input[name="name"]').fill("Renamed DM")
+    win.locator('button[type="submit"]').click()
+    page.wait_for_function("() => !document.querySelector('#peek.open')")  # (the window closed)
     page.locator("#cards > .card").first.wait_for()
     assert page.evaluate("window.__stayed === true")
-    engine = create_engine(browser_db[0])
-    with engine.connect() as conn:
-        state = conn.execute(text("SELECT i.state FROM fft_issues i JOIN fft_notes n ON n.issue_id = i.id WHERE n.id = :i"), {"i": nid}).scalar()
-    engine.dispose()
-    assert state == "closed"
+    assert _one(browser_db[0], "SELECT name FROM users WHERE email = 'dm@example.com'") == "Renamed DM"
 
 
 def test_a_count_never_blinks_through_a_press(people, server, browser_db):
     """Issue 40 (Brett, Nov 19: "the For you badge still flashes on changing the lane from Ship to Look and back"): a
     press redraws Manage's side list, whose counts the server draws empty; the last ones go back in the same moment, so
     no frame shows the count missing."""
-    import json
-    engine = create_engine(browser_db[0])
-    with engine.begin() as conn:
-        item = conn.execute(text("INSERT INTO fft_items (title, place, section, standing, next_whose, next_step, workspace_id) VALUES ('Fixes', 1, 'now', false, '', '', 1) RETURNING id")).scalar()
-        area = conn.execute(text("INSERT INTO fft_areas (item_id, key, title, place, workspace_id) VALUES (:i, '', 'Feedback and Testing', 1, 1) RETURNING id"), {"i": item}).scalar()
-        cid = conn.execute(text("INSERT INTO fft_checks (title, version, devices, minutes, place, preflight, area_id, workspace_id) VALUES ('A check', 1, CAST(:d AS jsonb), 2, 1, 'passed', :a, 1) RETURNING id"), {"d": json.dumps(["laptop"]), "a": area}).scalar()
-        conn.execute(text("INSERT INTO fft_check_versions (check_id, version, path, steps, expect, why, workspace_id) VALUES (:c, 1, '/party', CAST(:s AS jsonb), 'It shows.', '', 1)"), {"c": cid, "s": json.dumps(["Look."])})
-        conn.execute(text("INSERT INTO fft_issues (area_id, title, state, workspace_id) VALUES (:a, 'Something to fix', 'to_fix', 1)"), {"a": area})  # (Claude's work too: in Your order, issue 200)
-    engine.dispose()
     admin = people("admin")
-    page = admin.open("/manage/work?tab=queue")
-    page.wait_for_function("() => { const c = document.querySelector('.manage-side [data-manage-count=\"for-you\"]'); return c && !c.hidden && c.textContent.trim(); }")
-    page.evaluate("""() => { window.__blinks = 0; const look = () => { const c = document.querySelector('.manage-side [data-manage-count="for-you"]');
+    page = admin.open("/c/main/manage/settings")
+    page.wait_for_function("() => { const c = document.querySelector('.manage-side [data-manage-count=\"needs\"]'); return c && !c.hidden && c.textContent.trim(); }")
+    page.evaluate("""() => { window.__blinks = 0; const look = () => { const c = document.querySelector('.manage-side [data-manage-count="needs"]');
       if (!c || c.hidden || !c.textContent.trim()) window.__blinks++; window.__frames = requestAnimationFrame(look); }; look(); }""")
-    for lane in ("look", "careful"):  # (both up: a move down opens its warning first, issue 199)
-        page.locator(f'[data-area="{area}"] details.fft-lane > summary').click()
-        press(page.locator(f'[data-area="{area}"] [data-lane-pick="{lane}"]'))
+    for _ in range(2):
+        page.evaluate("""() => { const f = document.querySelector('main form[action$="/manage/settings"]'); f.removeAttribute('data-reload');
+          window.__swapped = false; document.addEventListener('askdnd:swapped', () => { window.__swapped = true; }, { once: true });
+          f.requestSubmit(); }""")
+        page.wait_for_function("window.__swapped === true")
     page.wait_for_timeout(300)
-    assert page.evaluate("cancelAnimationFrame(window.__frames), window.__blinks") == 0, "the For you count went missing in a frame"
+    assert page.evaluate("cancelAnimationFrame(window.__frames), window.__blinks") == 0, "the Needs you count went missing in a frame"
 
 
 def test_a_pop_up_menu_you_opened_holds_off_a_redraw(people, server, browser_db):
@@ -231,43 +194,17 @@ def test_a_tap_inside_a_pop_up_that_a_redraw_replaced_keeps_it_open(people, serv
 
 def test_a_tab_switched_in_place_starts_at_its_top_with_its_title(people, server, browser_db):
     """The review of #613: a tab switched in place kept the last tab's scroll and title; it's a new page to read, so it
-    starts at its top with its own title (a redraw of the same tab keeps where you were)."""
+    starts at its top with its own title (a redraw of the same tab keeps where you were). A design's boards in Documents
+    are such tabs."""
+    from app import documents
+
+    entry = next(e for e in documents.library() if len(documents.pages_of(e)) > 1)
     admin = people("admin")
-    page = admin.open("/manage/work")
+    for said in ("sandboxed", "/manage/documents/f/", "MIME type"):  # (the mockup's own, in its sealed frame: not askdnd's page)
+        admin.allow(said)
+    page = admin.open(f"/manage/documents/{entry['id']}")
     page.evaluate("document.body.style.paddingBottom = '3000px'; window.scrollTo(0, 900); document.title = 'Stale title'")
-    page.evaluate("document.querySelector('nav.tabbar [data-tab=\"checks\"]').click()")  # (pressed where it is: no scroll first)
-    page.locator('nav.tabbar [data-tab="checks"][aria-current="page"]').wait_for()
+    page.evaluate("document.querySelectorAll('nav.doc-boards a')[1].click()")  # (pressed where it is: no scroll first)
+    page.locator("nav.doc-boards a:nth-child(2)[aria-current=\"page\"]").wait_for()
     page.wait_for_function("document.title !== 'Stale title'")
     assert page.evaluate("window.scrollY") == 0 and page.title()
-    assert not admin.errors, admin.errors
-
-
-def test_back_from_a_fragment_on_an_address_the_list_let_go_of_redraws_nothing(people, server, browser_db):
-    """The review of #613: the list engine lets go of ?pa= in the address (replaceState), so Back from a #fragment
-    followed on the page looked like another tab and redrew it."""
-    admin = people("admin")
-    page = admin.open("/manage/feedback?tab=open&pa=battle")
-    page.wait_for_function("!location.search.includes('pa=')")
-    page.evaluate("""() => { window.__asked = []; const f = window.fetch;
-      window.fetch = (u, ...a) => { window.__asked.push(String(u)); return f(u, ...a); }; }""")
-    page.evaluate("location.hash = 'nowhere'")
-    page.evaluate("new Promise(r => { addEventListener('popstate', () => setTimeout(r, 0), { once: true }); history.back(); })")
-    assert not [u for u in page.evaluate("window.__asked") if "/manage/feedback" in u]
-    assert not admin.errors, admin.errors
-
-
-def test_a_window_drawn_from_its_template_survives_a_redraw(people, server, browser_db):
-    """The review of #613: a window opened from the page's own <template> kept "#w-…" as its address, so a redraw (Back
-    after switching tabs in place) fetched that address, the page itself, into the window."""
-    admin = people("admin")
-    page = admin.open("/manage/work")
-    page.evaluate("window.__swaps = 0; document.addEventListener('askdnd:swapped', () => window.__swaps++)")
-    page.locator('nav.tabbar [data-tab="checks"]').click()
-    page.wait_for_function("window.__swaps > 0")  # (the tab drawn in place)
-    page.locator("[data-mode-menu] > summary").click()
-    page.locator('[data-mode-pick="frozen"]').click()
-    page.locator('#fft-pause-why input[name="why"]').wait_for()
-    page.evaluate("history.back()")
-    page.wait_for_function("window.__swaps > 1")  # (the board drawn again, and the open windows with it)
-    assert page.locator('#fft-pause-why input[name="why"]').count() == 1 and page.locator(".peek main, .peek nav.tabbar").count() == 0
-    assert not admin.errors, admin.errors

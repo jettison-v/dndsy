@@ -183,29 +183,38 @@ import os
 
 cfg = Config("alembic.ini")
 command.downgrade(cfg, "base")
-command.upgrade(cfg, "b4d6f8a0c2e3")  # (main before Found, Fixed, Tried: what askdnd.ai runs)
+command.upgrade(cfg, "b4d6f8a0c2e3")  # (main before Found, Fixed, Tried: what askdnd.ai ran then)
 engine = create_engine(os.environ["DATABASE_URL"])
 with engine.begin() as c:
     c.execute(text("INSERT INTO areas (title, place, fixing) VALUES ('Manage', 1, false)"))
     c.execute(text("INSERT INTO feedback (sender, text, status, kind) VALUES ('Dev (admin)', 'Rest wraps on a phone.', 'new', 'broken')"))
-    c.execute(text("INSERT INTO feedback (sender, text, status, kind) VALUES ('Dev (admin)', 'A dice tray.', 'planned', 'idea')"))
-    c.execute(text(\"\"\"INSERT INTO feedback (sender, text, status, kind, thread) VALUES ('Dev (admin)', 'Which tray?', 'question', 'broken',
-                      '[{"who": "claude", "text": "Which one?", "ask": {"choices": [{"label": "A"}]}}]')\"\"\"))  # (a question: a column added later with a Python default broke its carry, the review of #613)
 engine.dispose()
-command.upgrade(cfg, "heads")
+try:
+    command.upgrade(cfg, "heads")
+    print("UPGRADED WITH OLD WORK")
+except RuntimeError as e:
+    print("REFUSED", "Roadmap item 64" in str(e))
 engine = create_engine(os.environ["DATABASE_URL"])
 with engine.connect() as c:
-    print("CARRIED", c.execute(text("SELECT count(*) FROM fft_issues")).scalar(), c.execute(text("SELECT count(*) FROM fft_ideas")).scalar(),
-          c.execute(text("SELECT count(*) FROM fft_areas WHERE title = 'Manage'")).scalar(), c.execute(text("SELECT count(*) FROM fft_questions")).scalar())
+    print("AT", c.execute(text("SELECT version_num FROM alembic_version")).scalar())
 engine.dispose()
+command.downgrade(cfg, "base")
+command.upgrade(cfg, "9a4d6b1e3f72")  # (askdnd.ai, which carried its old work long ago: the event says so)
+engine = create_engine(os.environ["DATABASE_URL"])
+with engine.begin() as c:
+    c.execute(text("INSERT INTO areas (title, place, fixing) VALUES ('Manage', 1, false)"))
+    c.execute(text("INSERT INTO fft_events (actor, kind, thing, thing_id, data) VALUES ('askdnd', 'carried_over', 'item', 1, '{}')"))
+engine.dispose()
+command.upgrade(cfg, "heads")
+print("CARRIED ALREADY: UPGRADED")
 command.downgrade(cfg, "base")
 """
 
 
-def test_open_feedback_on_askdnd_ai_carries_over_through_every_migration(db_engine):
-    """The review of PR #417 (Nov 18): the carry-over ran before the columns it writes existed, so a database with open
-    Feedback, as askdnd.ai has, failed the deploy, while the stairs above, on an empty database, passed. From main's
-    last revision with an open note, an idea and an area, every migration runs and they arrive in the new tool."""
+def test_old_feedback_never_carried_is_refused_and_one_carried_already_upgrades(db_engine):
+    """The carry-over into the Workshop (app/fft/carry.py) left askdnd with the Workshop (Roadmap item 64): its migration
+    only checks now. A database still holding old Feedback never carried is refused, saying how to carry it, never
+    passed over in silence; askdnd.ai, which carried its own long ago, and every new database upgrade as before."""
     import os
 
     url = db_engine.url.render_as_string(hide_password=False)
@@ -217,7 +226,8 @@ def test_open_feedback_on_askdnd_ai_carries_over_through_every_migration(db_engi
     try:
         run = subprocess.run([sys.executable, "-c", CARRY], env=env, capture_output=True, text=True)
         assert run.returncode == 0, run.stderr[-4000:]
-        assert "CARRIED 2 1 1 1" in run.stdout, run.stdout[-2000:]
+        assert "REFUSED True" in run.stdout and "UPGRADED WITH OLD WORK" not in run.stdout, run.stdout[-2000:]
+        assert "CARRIED ALREADY: UPGRADED" in run.stdout, run.stdout[-2000:]
     finally:
         subprocess.run(["alembic", "downgrade", "base"], env=env, capture_output=True)
         Base.metadata.create_all(db_engine)

@@ -6,7 +6,7 @@ from datetime import timedelta
 from sqlalchemy import select
 
 from app import config, speed
-from app.fft.models import FftIssue
+from app.fft.models import FftIssue, FftNote
 from app.models import RequestTime, ToolSetting
 
 
@@ -29,20 +29,33 @@ def test_a_routes_times_are_counted_and_saved_by_day_never_with_an_id(db):
     assert not db.scalar(select(RequestTime).where(RequestTime.route.like("/static%")))
 
 
-def test_the_weekly_look_files_a_slow_page_once_and_reports_the_run(db, monkeypatch):
+def test_the_weekly_look_sends_the_slow_pages_in_one_note(db, monkeypatch):
+    """The week's slow routes go to Workshop Vibes in one note from askdnd (an admin files it there); a page at 0.6 s, a
+    longer route that starts the same, and one asked too rarely to tell are judged on their own."""
+    from app.fft import wv
+
     _fresh()
     for _ in range(30):
         speed.record("GET", "/c/{slug}/party", 1500)
         speed.record("GET", "/help", 30)
+        speed.record("GET", "/c/{slug}/campaign", 600)
+        speed.record("GET", "/c/{slug}/campaign/old", 1500)
+    for _ in range(5):
+        speed.record("GET", "/rare", 1500)  # (slow, but too few to be a finding)
     speed.flush(db)
     got = speed.review(db)
-    assert [r["route"] for r in got["slow"]] == ["/c/{slug}/party"]
-    issue = db.get(FftIssue, got["issues"][0])
-    assert issue.title.startswith("Slow: GET /c/{slug}/party") and issue.feature == "speed" and issue.kind == "improvement"
-    again = speed.review(db)  # (still slow next week: the same issue, brought up to date)
-    assert again["issues"] == got["issues"] and db.scalar(select(FftIssue.id).where(FftIssue.title.like("Slow:%")).order_by(FftIssue.id.desc())) == issue.id
-    report = db.get(ToolSetting, "fft_job:speed")
-    assert report is not None and "/c/{slug}/party" in report.value
+    assert sorted(r["route"] for r in got["slow"]) == ["/c/{slug}/campaign/old", "/c/{slug}/party"]
+    note = db.get(FftNote, got["notes"][0])
+    assert note.context["app"] == "speed" and "/c/{slug}/party" in note.text and "/help" not in note.text and "/rare" not in note.text
+    assert note.context[wv.OUTBOX] is True and db.scalar(select(FftIssue)) is None
+
+
+def test_a_quiet_week_sends_nothing(db):
+    _fresh()
+    for _ in range(30):
+        speed.record("GET", "/help", 30)
+    speed.flush(db)
+    assert speed.review(db)["notes"] == [] and db.scalar(select(FftNote)) is None
 
 
 def test_old_rows_go_and_it_runs_on_mondays_once(db, monkeypatch):
@@ -114,29 +127,6 @@ def test_the_slowest_tenth_is_estimated_inside_its_band():
     assert 500 < speed._quantile(bands(b40=80, b600=20), .9, 990) <= 750  # (halfway into 0.5-1 s, not 1 s)
     assert speed._quantile(bands(b600=10), .9, 640) <= 640  # (never past the slowest)
     assert speed._quantile(bands(b9000=10), .9, 9000) <= 9000 and speed._quantile([0] * 8, .9, 0) == 0
-
-
-def test_a_page_at_0_6_s_is_not_filed_and_an_open_issue_hears_it_wasnt_slow(db):
-    from app.fft import rules
-    from app.fft.models import FftLine
-    _fresh()
-    for _ in range(30):
-        speed.record("GET", "/c/{slug}/campaign", 600)
-        speed.record("GET", "/c/{slug}/campaign/old", 1500)  # (a longer route that starts the same is its own issue)
-    for _ in range(5):
-        speed.record("GET", "/rare", 1500)  # (slow, but too few to be a finding)
-    speed.flush(db)
-    old = rules.new_issue(db, "askdnd", "Slow: GET /c/{slug}/campaign (slowest tenth 1.0 s, average 600 ms, 30 requests this week)",
-                          feature="speed", kind="improvement")
-    gone = rules.new_issue(db, "askdnd", "Slow: GET /gone (slowest tenth 1.0 s, average 900 ms, 30 requests this week)",
-                           feature="speed", kind="improvement")
-    rare = rules.new_issue(db, "askdnd", "Slow: GET /rare (slowest tenth 1.5 s, average 1500 ms, 25 requests this week)",
-                           feature="speed", kind="improvement")
-    got = speed.review(db)
-    assert [r["route"] for r in got["slow"]] == ["/c/{slug}/campaign/old"] and old.id not in got["issues"]
-    said = {x.issue_id: x.text for x in db.scalars(select(FftLine).where(FftLine.issue_id.in_([old.id, gone.id, rare.id])))}
-    assert said[old.id].startswith("Not slow this week: slowest tenth 0.6 s") and said[gone.id] == "Not asked this week."
-    assert said[rare.id].startswith("Too few requests this week to tell: slowest tenth 1.")
 
 
 def test_rows_saved_with_a_campaigns_name_count_as_its_page(db):

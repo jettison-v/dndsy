@@ -61,11 +61,7 @@ def test_pictures_of_every_main_page(people, server, browser_db, who, monkeypatc
     if who == "admin":
         corrections_waiting(person, server, browser_db)
         book_panel(person, server)
-        check_card(person, server, browser_db)
         email_window(people("dm"))  # (as the DM: their own row, their campaign's switch)
-        lane_windows(person, browser_db)
-        workshop_forms(person, browser_db)
-        workshop_threads(person, browser_db, server)
 
 
 def band(person, server, browser_db):
@@ -123,34 +119,6 @@ def creature_note(person, server, browser_db, monkeypatch):
         engine.dispose()
 
 
-def check_card(person, server, browser_db):
-    """A check being tried (▶ Try it): the round's card, one step at a time on a phone (Roadmap item 49), every step on a
-    laptop. The check and its round go after."""
-    from tests.browser.test_fft_round import _checks
-
-    page = person.page
-    cid, = _checks(browser_db[0], "/help")
-    try:
-        for width_name, width in WIDTHS.items():
-            page.set_viewport_size({"width": width, "height": 800})
-            person.open(f"/manage/for-you?open=c{cid}")
-            page.locator(f'#peek [data-item-panel="c{cid}"]').wait_for()
-            page.locator('#peek [data-do="try-it"]').click()
-            page.locator(f'[data-check-card="{cid}"]').wait_for()
-            page.wait_for_load_state("networkidle")
-            page.add_style_tag(content=STILL)
-            page.evaluate(SAME)
-            page.screenshot(path=str(OUT / name("admin", "a-check-being-tried", width_name)), mask=[page.locator(MASK)], mask_color="#888")
-            page.locator('[data-do="end-round"]').click()
-            page.wait_for_load_state("networkidle")
-    finally:
-        engine = create_engine(browser_db[0])
-        with engine.begin() as conn:
-            conn.execute(text("UPDATE fft_rounds SET ended_at = now() WHERE ended_at IS NULL"))
-            conn.execute(text("DELETE FROM fft_checks WHERE id = :c"), {"c": cid})
-        engine.dispose()
-
-
 def email_window(person):
     """Your picture › Email, as the DM (issue 194): each campaign's daily Inbox email switch and what it is. A window
     only a press shows."""
@@ -165,35 +133,6 @@ def email_window(person):
         page.add_style_tag(content=STILL)
         page.evaluate(SAME)
         page.screenshot(path=str(OUT / name("dm", "email-window", width_name)), mask=[page.locator(MASK)], mask_color="#888")
-
-
-def lane_windows(person, browser_db):
-    """A lane rule's window on How we work, and moving a plan down a lane (issue 199): two windows only a press shows."""
-    page = person.page
-    engine = create_engine(browser_db[0])
-    with engine.begin() as conn:
-        item = conn.execute(text("INSERT INTO fft_items (title, place, section, standing, next_whose, next_step, workspace_id) VALUES ('A build', 90, 'now', false, '', '', 1) RETURNING id")).scalar()
-        area = conn.execute(text("INSERT INTO fft_areas (item_id, key, title, place, lane, lane_why, workspace_id) VALUES (:i, '', 'The table', 1, 'careful', 'The bridge and the extension: app/ddb_bridge.py', 1) RETURNING id"), {"i": item}).scalar()
-    engine.dispose()
-    try:
-        for width_name, width in WIDTHS.items():
-            page.set_viewport_size({"width": width, "height": 800})
-            for path, url, mark, shot in (("/manage/work?tab=how", "/manage/work/lane-rules/bridge", "[data-lane-rule]", "lane-rule-window"),
-                                          ("/manage/work?tab=queue", f"/manage/work/{area}/lane-down?to=look", "[data-lane-down]", "lane-down-window")):
-                person.open(path)
-                page.evaluate("""url => { const b = document.createElement('button'); b.type = 'button'; b.dataset.modalUrl = url;
-                  document.querySelector('main').append(b); b.click(); }""", url)
-                page.locator(mark).wait_for()
-                page.wait_for_load_state("networkidle")
-                page.add_style_tag(content=STILL)
-                page.evaluate(SAME)
-                page.screenshot(path=str(OUT / name("admin", shot, width_name)), mask=[page.locator(MASK)], mask_color="#888")
-    finally:
-        engine = create_engine(browser_db[0])
-        with engine.begin() as conn:
-            conn.execute(text("DELETE FROM fft_areas WHERE id = :a"), {"a": area})
-            conn.execute(text("DELETE FROM fft_items WHERE id = :i"), {"i": item})
-        engine.dispose()
 
 
 def corrections_waiting(person, server, browser_db):
@@ -237,100 +176,3 @@ def book_panel(person, server):
         page.evaluate(SAME)
         page.screenshot(path=str(OUT / name("admin", "rule-books-with-a-book-open", width_name)), mask=[page.locator(MASK)], mask_color="#888")
 
-
-def _shot(page, who, shot, width_name):
-    page.wait_for_load_state("networkidle")
-    page.add_style_tag(content=STILL)
-    page.evaluate(SAME)
-    page.screenshot(path=str(OUT / name(who, shot, width_name)), mask=[page.locator(MASK)], mask_color="#888")
-
-
-def workshop_forms(person, browser_db):
-    """Workshop's design system, phase 4 (Brett's picks, Dec 1): a Roadmap item's decisions as the one row list (7A), a
-    short form in the one window (8A: Needs changes…) and the confirm window (10A): states only a decision or a press
-    shows. The item goes after."""
-    from app.fft import rules
-
-    page = person.page
-    engine = create_engine(browser_db[0])
-    with Session(engine) as db:
-        it = rules.new_idea(db, "claude", "Usage limits", "Stop before a limit runs out.", section="now", where="chat")
-        rules.write_scope(db, "claude", it, what="Claude stops before a usage limit runs out.", inside=["A limit Brett sets", "A push when it stops"],
-                          questions=["Which limit counts?"], suggested=["85% of the week"])
-        asked = "At the limit, pause or stop?"
-        rules.ask(db, "claude", about="item", about_id=it.id, text=asked,
-                  choices=[{"label": "Pause", "detail": "New work waits for the 5-hour window to reset."},
-                           {"label": "Stop", "detail": "Nothing new starts until you raise the limit."}], mine=0)
-        item = it.id
-        db.commit()
-    engine.dispose()
-    try:
-        for width_name, width in WIDTHS.items():
-            page.set_viewport_size({"width": width, "height": 800})
-            person.open(f"/manage/roadmap/{item}")
-            page.locator("[data-needs] [data-decision-form]").first.wait_for()
-            _shot(page, "admin", "roadmap-decision-rows", width_name)
-            page.locator('[data-do="changes"]').first.click()
-            page.locator(f"#rm-changes-{item}").wait_for()
-            _shot(page, "admin", "a-short-form-window", width_name)
-            page.keyboard.press("Escape")
-            page.locator(f"#rm-changes-{item}").wait_for(state="hidden")
-            if not page.locator("#confirm-win").count():
-                continue  # (the base side, before the confirm window: no picture of it there, the report says "new")
-            page.evaluate("""() => { const f = document.createElement('form'); f.method = 'post'; f.action = '/nowhere';
-              f.dataset.confirm = 'Remove Cole from The Main Campaign? It leaves the table and the fight. Its story, rolls and notes stay.';
-              f.innerHTML = '<button type="submit" class="btn link danger small">Remove Cole</button>'; document.querySelector('main').append(f); f.querySelector('button').click(); }""")
-            page.locator("#confirm-win[open]").wait_for()
-            _shot(page, "admin", "the-confirm-window", width_name)
-            page.locator("#confirm-win [data-confirm-no]").click()
-    finally:
-        engine = create_engine(browser_db[0])
-        with engine.begin() as conn:
-            qs = [r[0] for r in conn.execute(text("SELECT id FROM fft_questions WHERE item_id = :i"), {"i": item})]
-            conn.execute(text("DELETE FROM fft_events WHERE (thing = 'item' AND thing_id = :i) OR (thing = 'question' AND thing_id = ANY(:q))"), {"i": item, "q": qs})
-            conn.execute(text("DELETE FROM fft_questions WHERE item_id = :i"), {"i": item})
-            conn.execute(text("DELETE FROM fft_items WHERE id = :i"), {"i": item})  # (its scopes and additions go with it)
-        engine.dispose()
-
-
-def workshop_threads(person, browser_db, server):
-    """Workshop's design system, phase 5 (Brett's picks, Dec 1): askdnd's History as the one timeline with a line open to
-    its before and after and Restore (14A), and For you's question answered with decision_form (16A), on a laptop its
-    window and on a phone its row: states only a change, a press or a question shows. Both go after."""
-    from app.fft import rules
-
-    page = person.page
-    engine = create_engine(browser_db[0])
-    with engine.begin() as conn:
-        who = conn.execute(text("SELECT id FROM users ORDER BY id LIMIT 1")).scalar()  # (an account: askdnd's own History, no campaign's)
-        rev = conn.execute(text("INSERT INTO revisions (\"table\", row_id, label, field, old, new, actor, source) VALUES "
-                                "('users', :u, 'An account', 'name', CAST('\"Sam\"' AS jsonb), CAST('\"Sam the DM\"' AS jsonb), 'admin@example.com', 'edit') RETURNING id"),
-                           {"u": who}).scalar()
-    with Session(engine) as db:
-        asked = "Which lane for the menus?"
-        q = rules.ask(db, "claude", about="area", about_id=None, text=asked,
-                      choices=[{"label": "Look", "detail": "Merges when green; you try the batch after."},
-                               {"label": "Careful", "detail": "Waits for your try on your Mac."}], mine=0)
-        qid = q.id
-        db.commit()
-    try:
-        for width_name, width in WIDTHS.items():
-            page.set_viewport_size({"width": width, "height": 800})
-            answer = page.goto(server["base"] + "/manage/history")
-            if page.locator(f'[data-revs="{rev}"]').count():  # (the base side drew a table: its rows open a window)
-                page.locator(f'[data-revs="{rev}"] summary').first.click()
-                page.locator(f'[data-rev="{rev}"]').wait_for()
-                _shot(page, "admin", "askdnd-history-a-line-open", width_name)
-            assert answer is not None and answer.ok
-            if width == WIDTHS["laptop"]:  # (a laptop answers in its window, a phone in its row)
-                person.open(f"/manage/for-you?open=q{qid}")
-                page.locator(f'#peek [data-item-panel="q{qid}"]').wait_for()
-            else:
-                person.open("/manage/for-you")
-            _shot(page, "admin", "for-you-a-question", width_name)
-    finally:
-        with engine.begin() as conn:
-            conn.execute(text("DELETE FROM revisions WHERE id = :r"), {"r": rev})
-            conn.execute(text("DELETE FROM fft_events WHERE thing = 'question' AND thing_id = :q"), {"q": qid})
-            conn.execute(text("DELETE FROM fft_questions WHERE id = :q"), {"q": qid})
-        engine.dispose()

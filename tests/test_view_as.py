@@ -96,7 +96,7 @@ def test_viewing_as_a_player_shows_their_notes_only_and_marks_nothing_seen(setup
     brett = picks.user_row(db, {"email": "brett@example.com", "name": "Brett"})
     rules.send_note(db, user_id=brett.id, first_name="Brett", role="admin", kind="problem", text="Brett's own note")
     marks = rules.send_note(db, user_id=mark.id, first_name="Mark", role="player", kind="problem", text="Mark's note")
-    rules.file_issue(db, f"user:{brett.id}", marks)
+    marks.state, marks.filed_as = "filed", "question"  # (Workshop Vibes filed it: news for him)
     db.flush()
     admin.post("/view-as", data={"email": "mark@example.com"})
     page = admin.get("/your-notes?tab=askdnd").text
@@ -108,19 +108,15 @@ def test_viewing_as_a_player_shows_their_notes_only_and_marks_nothing_seen(setup
     assert db.scalar(select(FftNote).where(FftNote.user_id == mark.id)).seen == ""  # (nothing marked seen for him)
 
 
-def test_for_yous_item_window_and_work_stay_the_admins_while_viewing_as_someone(setup, monkeypatch):
-    """A standing rule (Brett, Nov 16: a check is the admin's own, tried while viewing as a test account): For you's rows
-    open in the item window (The Work Pages, Nov 20), and Work is Testing's page, so both stay the admin's own while
-    viewing as a player; the player's own Backstage stays shut."""
-    from app.fft import rules
-
+def test_the_workshops_old_pages_stay_the_admins_while_viewing_as_someone(setup, monkeypatch):
+    """A standing rule (Brett, Nov 16: the Workshop is the admin's own, used while viewing as a test account): its old
+    addresses still open the same page in Workshop Vibes, which asks who's signed in there; the player's own Backstage
+    stays shut."""
     db = setup
-    c = rules.write_check(db, "claude", title="Rest stays on one line", steps=["Press [Rest]."], expect="One line.", path="/party")
-    rules.preflight(db, "claude", c, True)
-    db.flush()
+    monkeypatch.setenv("WV_URL", "https://wv.test")
     admin = client_for(monkeypatch, db, "brett@example.com")
     admin.post("/view-as", data={"email": "mark@example.com"})
     assert "Viewing as <b>Mark</b>" in admin.get("/").text
-    win = admin.get(f"/manage/item/c{c.id}?from=foryou")
-    assert win.status_code == 200 and "Rest stays on one line" in win.text
+    win = admin.get("/manage/item/c12?from=foryou", follow_redirects=False)
+    assert win.status_code == 303 and win.headers["location"] == "https://wv.test/p/askdnd/item/c12"
     assert admin.get("/manage/usage", follow_redirects=False).status_code == 403  # (the rest of Backstage: as Mark)

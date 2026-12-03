@@ -59,7 +59,7 @@ def test_admin_sees_both_groups_in_the_menu(monkeypatch, db):
 
     overview = admin.get("/manage/askdnd").text
     assert "<h1>Overview</h1>" in overview and "No backup recorded yet" in overview and 'href="/manage/accounts"' in overview
-    assert admin.get("/c/main/manage/counts").json() == {"needs": 1, "inbox": 0, "feedback": 0, "for-you": 0}  # (the backup to check; notes for Claude and checks to try, admins)
+    assert admin.get("/c/main/manage/counts").json() == {"needs": 1, "inbox": 0}  # (the backup to check; the Workshop counts its own in Workshop Vibes)
 
 
 def test_reviewers_see_campaign_pages_only_and_players_none(monkeypatch, db):
@@ -256,10 +256,9 @@ def test_round_two_settings_in_tabs_and_tables_one_action(monkeypatch, db):
     assert head.count('class="btn"') <= 1
 
 
-def test_round_four_pages_dm_guide_accounts_and_product_areas(monkeypatch, db):
-    """Brett's picks DG1, AC1 and PA1 (docs/mockups/backstage-round-4/, Nov 25): the DM guide in the tab bar with only
-    what's on; Accounts a line each, test accounts tagged Test with a filter, Rename… in the ⋯; Product areas busiest
-    first."""
+def test_round_four_pages_dm_guide_and_accounts(monkeypatch, db):
+    """Brett's picks DG1 and AC1 (docs/mockups/backstage-round-4/, Nov 25): the DM guide in the tab bar with only
+    what's on; Accounts a line each, test accounts tagged Test with a filter, Rename… in the ⋯."""
     import_bundle(db, {"campaign": {"slug": "main", "name": "Main"}})
     admin = client_for(monkeypatch, db, "brett@example.com")
     guide = admin.get("/c/main/manage/dm-guide?tab=recaps").text
@@ -284,8 +283,6 @@ def test_round_four_pages_dm_guide_accounts_and_product_areas(monkeypatch, db):
     assert 'data-views="test all"' in row and 'data-test-account' in row and "Ω" not in row.split("<span")[0]
     assert 'data-modal-url="/manage/accounts/rename?email=seat%40example.com"' in row and "Change name" not in page
     assert 'name="name" value="ΩSeat one"' in admin.get("/manage/accounts/rename?email=seat@example.com").text
-    cards = admin.get("/manage/product-areas").text
-    assert 'data-pa="' in cards
 
 
 def test_usage_keeps_the_newest_calls_of_each_kind(monkeypatch, db):
