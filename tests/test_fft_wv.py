@@ -699,12 +699,19 @@ def test_a_missing_key_is_said_where_the_runbook_looks(api, db, monkeypatch, sta
     monkeypatch.setenv("WV_DEPLOYS_PUBLIC_KEY", "k")
     assert api.get("/api/fft/home", headers=_as(CLAUDE)).json()["problems"] == []
     monkeypatch.delenv("WV_URL")
+    assert wv.problems() == []  # (your own computer: it isn't meant to talk to Workshop Vibes)
+    monkeypatch.setenv("RAILWAY_GIT_COMMIT_SHA", "abc123")
+    assert "WV_URL isn't set" in wv.problems()  # (a deployed copy without it is trouble)
     monkeypatch.setattr(config, "STAGING", True)
     assert wv.problems() == []  # (staging never talks to Workshop Vibes: nothing missing there)
 
 
 def test_overview_says_what_is_missing(admin, db, monkeypatch):
+    """A copy that talks to Workshop Vibes says what it lacks on Overview; your own computer, which doesn't, says
+    nothing."""
     monkeypatch.delenv("WV_DEPLOYS_PUBLIC_KEY", raising=False)
+    assert "WV_DEPLOYS_PUBLIC_KEY" not in admin.get("/manage/askdnd").text
+    monkeypatch.setenv("WV_URL", WV)
     assert "WV_DEPLOYS_PUBLIC_KEY" in admin.get("/manage/askdnd").text
 
 
