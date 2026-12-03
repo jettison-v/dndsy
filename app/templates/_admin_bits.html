@@ -23,20 +23,6 @@
 <div class="crumbs" data-crumbs>{% for label, href in trail %}<a href="{{ href }}">{{ label }}</a> › {% endfor %}{{ here }}</div>
 {%- endmacro %}
 
-{# A plan's lane (Ship, Look, Careful; Brett's picks Nov 19), the same tag on Development, the Board and the design page:
-   `key` the lane ("" or "none" for no lane yet), `said` its word (issue 149: it was built by hand in four places) #}
-{% macro lane_tag(key, said) -%}
-<span class="state-word lane-tag" data-lane-tag="{{ key or 'none' }}">{{ said }}</span>
-{%- endmacro %}
-
-{# A kind, one label everywhere (Brett's pick on docs/mockups/workshop-inventory/, Dec 1: the Board's icon and coloured word,
-   never a filled pill, which is a state's): a piece of work's (Feedback, Roadmap, Upkeep) and an issue's (a Fix, red:
-   something that exists is broken; an Improvement, violet: made better; Nov 20). #}
-{% macro kind_icon(kind) %}{% if kind == "feedback" %}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5A1.5 1.5 0 0 1 3.5 2h9A1.5 1.5 0 0 1 14 3.5v6A1.5 1.5 0 0 1 12.5 11H7l-3.2 2.6c-.3.2-.8 0-.8-.4V11A1.5 1.5 0 0 1 2 9.5z" fill="currentColor"/></svg>{% elif kind == "roadmap" %}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.5a.75.75 0 0 1 .75.75V3h7.4c.6 0 .9.7.5 1.1L10.4 6l1.75 1.9c.4.4.1 1.1-.5 1.1h-7.4v5.25a.75.75 0 0 1-1.5 0v-12a.75.75 0 0 1 .75-.75z" fill="currentColor"/></svg>{% elif kind == "fix" %}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm0 3a.9.9 0 0 0-.9.95l.2 3.6a.7.7 0 0 0 1.4 0l.2-3.6A.9.9 0 0 0 8 4.5zm0 6a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8z" fill="currentColor"/></svg>{% elif kind == "improvement" %}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a.75.75 0 0 1 .55.24l4.25 4.5a.75.75 0 1 1-1.1 1.02L8.75 4.13v9.62a.75.75 0 0 1-1.5 0V4.13L4.3 7.26a.75.75 0 1 1-1.1-1.02l4.25-4.5A.75.75 0 0 1 8 1.5z" fill="currentColor"/></svg>{% else %}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.9 1.6a4 4 0 0 0-4.6 5.2L1.9 11.2a1.4 1.4 0 0 0 2 2l4.4-4.4a4 4 0 0 0 5.2-4.6l-2 2-1.9-.5-.5-1.9z" fill="currentColor"/></svg>{% endif %}{% endmacro %}
-{% macro kind_tag(kind) -%}
-{% set k = kind or "fix" %}<span class="kind-tag" data-kind-tag="{{ k }}">{{ kind_icon(k) }}{{ {"feedback": "Feedback", "roadmap": "Roadmap", "upkeep": "Upkeep", "fix": "Fix", "improvement": "Improvement"}[k] }}</span>
-{%- endmacro %}
-
 {# A part of a reader, as a card (Brett's pick A, Nov 18, docs/mockups/fft-reader/, issue 4: "it all just blends
    together"): a small label with its count, then what's in it. `tone`: a state's tone (app/states.py) for the part that
    says where something stands: its left edge in that colour. #}
@@ -61,18 +47,11 @@
 {%- endmacro %}
 
 {# The one menu (Workshop's design system, Dec 1): every ⋯ and every ▾ that opens a short list of things to do or choose.
-   The caller puts its buttons inside. `face`: what the closed menu shows, when it isn't ⋯ (a lane's pill ▾, Deploys and
-   Usage); `face_label`: what it says to a screen reader, when not `label`; `cls` keeps a menu's own layout (fft-lane,
-   fft-deploys, rm-move); `end` opens it toward the left (a page's or a bar's right end); `menu_cls` a wider list's own;
+   The caller puts its buttons inside. `face`: what the closed menu shows, when it isn't ⋯; `face_label`: what it says
+   to a screen reader, when not `label`; `cls` keeps a menu's own layout; `end` opens it toward the left (a page's or a
+   bar's right end); `menu_cls` a wider list's own;
    `attrs` its data-* markers (starting with a space). #}
 {% macro more_menu(label="More", face="", face_label="", cls="", end=False, menu_cls="", attrs="", tip="") -%}
 <details class="act-more{{ ' ' ~ cls if cls }}"{{ attrs | safe }}><summary aria-label="{{ face_label or label }}"{% if tip %} title="{{ tip }}"{% endif %}>{{ face or "⋯" }}</summary><div class="act-menu{{ ' end' if end }}{{ ' ' ~ menu_cls if menu_cls }}" role="group" aria-label="{{ label }}">{{ caller() }}</div></details>
 {%- endmacro %}
 
-{# The one popover (Workshop's design system, Dec 1): something opened beside what it's about, holding words or a short
-   form, closed again by a press anywhere else: an item's Details (the i beside its title) and Your review. `face`: what
-   opens it; `mark` draws the face as the round help mark (i), `button` as a button (`btn` and its classes); `end`
-   opens it toward the left. `attrs` its data-* markers (starting with a space). #}
-{% macro popover(label, face, mark=False, button="", end=False, attrs="", face_attrs="") -%}
-<details class="pop{{ ' pop-mark' if mark }}"{{ attrs | safe }}><summary{% if button %} class="{{ button }}"{% endif %} aria-label="{{ label }}"{{ face_attrs | safe }}>{{ face }}</summary><div class="pop-body{{ ' end' if end }}" role="group" aria-label="{{ label }}" data-pop-body>{{ caller() }}</div></details>
-{%- endmacro %}
