@@ -10,6 +10,7 @@ directly. tests/test_fft_boundary.py keeps it so. No table moves: the tool's tab
 
 import os
 import re
+import urllib.parse
 
 from fastapi import HTTPException, Request
 from sqlalchemy import func, select
@@ -65,8 +66,10 @@ def writable(request: Request) -> None:
         if moved():
             raise HTTPException(409, MOVED_WORDS)
         return
-    there = wv_page(request.url.path) if home() == "wv" and wv_url() else None
+    there = wv_page(request.url.path) if home() == "wv" and wv_url() and _A_PAGE.match(_CAMPAIGN.sub("", request.url.path)) else None
     if there:
+        if "/documents/" in there and request.query_params.get("page"):  # (a document's own page: the same word there)
+            there += "?" + urllib.parse.urlencode({"page": request.query_params["page"]})
         if request.headers.get("HX-Request"):  # (a part of a page fetched in place: HTMX opens the whole page there)
             raise HTTPException(204, headers={"HX-Redirect": there})
         raise HTTPException(303, headers={"Location": there})
@@ -89,6 +92,12 @@ _WV_PAGES = ((re.compile(r"^/manage/(?:for-you|testing)(?:/|$)"), "/for-you"),
              (re.compile(r"^/manage/item/([a-z]\d+)$"), "/p/{p}/item/{0}"),
              (re.compile(r"^/manage/documents/([a-z0-9-]+)$"), "/p/{p}/documents/{0}"),  # (the same key: app/documents.py `doc_id`)
              (re.compile(r"^/manage/documents/?$"), "/p/{p}/documents"))
+
+
+# The Workshop's pages themselves, which open in Workshop Vibes once it holds them; never the pieces other pages fetch
+# (For you's count, the check card, a note's pictures, the usage window), which would throw a page elsewhere.
+_A_PAGE = re.compile(r"^/manage/(?:for-you|testing|feedback|product-areas|work(?:/\d+)?|roadmap(?:/\d+)?|item/[a-z]\d+"
+                     r"|documents(?:/[a-z0-9-]+)?)/?$")
 
 
 def wv_page(path: str) -> str | None:

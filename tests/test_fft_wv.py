@@ -175,9 +175,14 @@ def test_in_workshop_vibes_each_workshop_page_opens_there(admin, monkeypatch):
                         ("/manage/documents/artifacts-recording-to-recap", "/p/askdnd/documents/artifacts-recording-to-recap")):
         r = admin.get(path, follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == WV + there, (path, r.status_code)
+    r = admin.get("/manage/documents/mockups-x?page=two.html&part=1", follow_redirects=False)  # (a document's page goes with it)
+    assert r.headers["location"] == WV + "/p/askdnd/documents/mockups-x?page=two.html"
     r = admin.get("/manage/feedback", headers={"HX-Request": "true"}, follow_redirects=False)  # (a part fetched in place)
     assert r.status_code == 204 and r.headers["hx-redirect"] == WV + "/p/askdnd/feedback"
     assert admin.get("/manage/accounts", follow_redirects=False).status_code == 200  # (only the Workshop's pages)
+    for piece in ("/manage/for-you/count", "/manage/testing/card?at=/", "/manage/feedback/pictures/1", "/manage/for-you/usage"):
+        r = admin.get(piece, headers={"HX-Request": "true"}, follow_redirects=False)  # (what other pages fetch stays here)
+        assert r.status_code not in (204, 303) and "hx-redirect" not in r.headers and "location" not in r.headers, (piece, r.status_code)
 
 
 def test_in_workshop_vibes_with_no_address_the_page_stays_with_its_band(admin, monkeypatch):
