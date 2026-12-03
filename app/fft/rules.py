@@ -55,8 +55,7 @@ def _clean_context(ctx: dict) -> dict:
 
 
 def send_note(db: Session, *, user_id: int | None, first_name: str, role: str, kind: str, text: str, url: str = "",
-              page: str = "", context: dict | None = None, html: str = "", staging: bool = False,
-              try_id: int | None = None) -> FftNote:
+              page: str = "", context: dict | None = None, html: str = "", staging: bool = False) -> FftNote:
     """R1: a note is kept here, askdnd's outbox, and forwarded to Workshop Vibes (app/fft/wv.py `hold`), where a
     player's waits for an admin and the owner's goes straight in. A note relayed from staging names its sender but
     can't prove it (T6)."""
@@ -71,7 +70,7 @@ def send_note(db: Session, *, user_id: int | None, first_name: str, role: str, k
     first_name = "" if "@" in (first_name or "") else (first_name or "").split(" ")[0]
     note = FftNote(user_id=user_id, first_name=(first_name or "Someone")[:60], role=role, kind=kind,
                    text=text.strip(), url=url[:1000], page=page[:120], context=_clean_context(context or {}),
-                   html=html or "", staging=staging, try_id=try_id)
+                   html=html or "", staging=staging)
     db.add(note)
     db.flush()
     _event(db, f"user:{user_id}" if user_id else "askdnd", "note_sent", "note", note.id, note_kind=kind, role=role, staging=staging)

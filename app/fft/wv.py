@@ -676,7 +676,10 @@ def report_hourly(what: str, e: Exception) -> None:
 
 def problems() -> list[str]:
     """What's missing for askdnd to work with Workshop Vibes (`GET /api/fft/home` and Backstage's Overview say it, so
-    the runbook's check catches it)."""
+    the runbook's check catches it). Nothing on staging, which never talks to Workshop Vibes (its notes go through
+    askdnd.ai's relay)."""
+    if config.STAGING:
+        return []
     out = [f"{k} isn't set" for k in ("WV_URL", "WV_PRODUCT_KEY", "WV_GITHUB_KEY", "WV_RUNNER_KEY") if not os.getenv(k, "").strip()]
     if not os.getenv("WV_DEPLOYS_PUBLIC_KEY", "").strip():
         out.append("WV_DEPLOYS_PUBLIC_KEY isn't set: no pause answer can be checked, so deploys never pause")

@@ -698,6 +698,9 @@ def test_a_missing_key_is_said_where_the_runbook_looks(api, db, monkeypatch, sta
     assert len(reported) == 1  # (once an hour)
     monkeypatch.setenv("WV_DEPLOYS_PUBLIC_KEY", "k")
     assert api.get("/api/fft/home", headers=_as(CLAUDE)).json()["problems"] == []
+    monkeypatch.delenv("WV_URL")
+    monkeypatch.setattr(config, "STAGING", True)
+    assert wv.problems() == []  # (staging never talks to Workshop Vibes: nothing missing there)
 
 
 def test_overview_says_what_is_missing(admin, db, monkeypatch):
