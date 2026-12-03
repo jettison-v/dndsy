@@ -1212,3 +1212,9 @@ What was set up:
 - **How:** `railway ssh --service workshop-vibes python -m wv.companies new …`, then `wv.products new …` and `wv.members invite …`. These run inside the live service with the database owner's rights. The app itself can never create companies or join people.
 - **Gotcha:** Google now asks for "branding" before it makes a client: the app name, the audience (External, unless you have a Google Workspace organization), a contact address, and test users while the app is in testing.
 - **For the next project:** keep secrets out of chat. The person pastes them straight into the host's variables, and Claude makes anything it can generate itself.
+
+## Reaching home machines by their .local name (Dec 3)
+
+- **What:** the Mac Mini's SSH shortcut (`mac-mini-server` in `~/.ssh/config` on Brett's MacBook) now points at `mac-mini-server.local`, with `HostKeyAlias mac-mini-server` so SSH keeps trusting the key it already knew. The old copy is `~/.ssh/config.bak-2026-12-03`.
+- **Why:** the plain name only worked while the home router answered DNS. When the MacBook's DNS was switched to 1.1.1.1 for a day (a stale parking address for workshop-vibes.com at the router), the Mini's name stopped resolving and the live tests couldn't reach it. A `.local` name is Bonjour (mDNS): machines on the same network answer it themselves, whatever DNS server is set.
+- **For the next project:** give every machine at home its `.local` name in `~/.ssh/config` under a short alias, and use the alias everywhere else (scripts, docs). For a machine you need from outside the house, use a private network like Tailscale, never a public DNS record pointing home.
