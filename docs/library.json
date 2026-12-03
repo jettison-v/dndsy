@@ -11,237 +11,6 @@
   "link": "https://claude.ai/artifact/3suygaMpmFbVKKiE7nyzKD"
  },
  {
-  "title": "Where Actions Go",
-  "kind": "design",
-  "status": "For your pick",
-  "state": "waiting",
-  "date": "Dec 3",
-  "what": "Roadmap item 59: one place for each kind of action on every Workshop Vibes page (page action, page ⋯, turn and state, views and search, table action, row opens, row action, window action, inline write, line action), drawn on four pages with their zones marked, five choices side by side, and a test that holds pages to it.",
-  "line": "One place for each kind of action, on every page",
-  "source": "docs/mockups/wv-actions/index.html",
-  "link": "https://claude.ai/artifact/9jhktTFj8oQooxmyxya73U"
- },
- {
-  "title": "Color Round Two",
-  "kind": "design",
-  "status": "For your pick",
-  "state": "waiting",
-  "date": "Dec 3",
-  "what": "Roadmap item 60: Workshop Vibes' color, round two: the same screen at three strengths (today, a touch, more), the brand's hue (ink blue, deep teal, slate) and the grays' warmth as picks that repaint it; statuses keep their colors and meaning.",
-  "line": "A little more color, at three strengths",
-  "source": "docs/mockups/wv-color/index.html",
-  "link": "https://claude.ai/artifact/Ro5sk7jBzaf5GeBD3n6yGC"
- },
- {
-  "title": "Workshop Vibes Wordmark Final",
-  "kind": "design",
-  "status": "Settled (Brett, Dec 2): being built into Workshop Vibes",
-  "state": "current",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: the chosen wordmark direction on its own sheet (the section mark with a W, Workshop in black, Vibes in pencil on one baseline) with dials for small adjustments (pencil, streaks, construction lines, baseline, spacing, weight, the W, the circle), shown large, in the menu bar, as a tab and app icon, light and dark; Save keeps the settings.",
-  "line": "Adjust the wordmark with its dials, then Save",
-  "source": "docs/mockups/wv-wordmark-final/index.html",
-  "link": "https://claude.ai/artifact/Av8QTCTN6q8n1mEXPJWwHB"
- },
- {
-  "title": "Workshop Vibes Inside a Product",
-  "kind": "design",
-  "status": "Picked (Brett, Dec 2): all five in the product, built by its Claude",
-  "state": "current",
-  "date": "Dec 2",
-  "what": "Roadmap item 14, step 8: the pieces of Workshop Vibes a product's own people meet (send a note, Notes you sent, answer a question, does it work now, being told), drawn in askdnd's look with what Workshop Vibes supplies and what the product draws; and three ways in (built by the product's Claude, a drop-in script, a sealed panel). Claude's picks: all five in the product, built by its Claude.",
-  "line": "Pick which pieces a product's people meet, and how they get in",
-  "source": "docs/mockups/wv-in-product/index.html",
-  "link": "https://claude.ai/artifact/9qdAhNBG9KMbbNmHaN6k4M"
- },
- {
-  "title": "Workshop Vibes Menu",
-  "kind": "design",
-  "status": "For your pick",
-  "state": "current",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: Workshop Vibes' menu bar stops at 1,360 while its pages run to 2,200; four layouts (one capped width, one full width, two rows, a side menu) drawn on Development's Board at 2,000 and 1,512 wide, with where the page edge falls. Claude's pick: two rows, edge to edge.",
-  "line": "Pick how Workshop Vibes' menu sits over its pages",
-  "source": "docs/mockups/wv-menu/index.html",
-  "link": "https://claude.ai/artifact/CtR96fbLphz68tLfVzkXkn"
- },
- {
-  "title": "askdnd's Move",
-  "kind": "plan",
-  "status": "Picked (Brett, Dec 2): all as suggested",
-  "state": "current",
-  "date": "Dec 2",
-  "what": "Roadmap item 14, step 7: askdnd's Workshop moves into Workshop Vibes on Thursday morning (Friday if the rehearsal slips), with no gap for players (replies, questions and pictures work from the first morning): the morning step by step with who does what, what you'll notice, and five choices (Sentry intake, the freeze when Workshop Vibes can't be reached, pushes, your own notes, how long the old copy is kept as an undo), Claude's picks selected.",
-  "line": "Five choices for the move, Claude's picks selected",
-  "source": "docs/mockups/wv-move/index.html",
-  "link": "https://claude.ai/artifact/N4BGUGBFqMA9Pjj76ij8tU"
- },
- {
-  "title": "Workshop Vibes Design System",
-  "kind": "design",
-  "status": "Looks right (Brett, Dec 2): being built",
-  "state": "building",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: Workshop Vibes' blended design system from Brett's per-piece picks: a rule separates, a frame holds a unit, a layer lifts what needs you or floats; status as a square and its word; IBM Plex Sans, true greys, ink blue, 4px/3px corners; the composed screen and every piece in light and dark.",
-  "line": "Rules first, frames and layers where they make things clearer",
-  "source": "docs/mockups/wv-system/index.html",
-  "link": "https://claude.ai/artifact/1GL6jifsqT5XJPZeNULQT1"
- },
- {
-  "title": "Workshop Vibes Wordmark",
-  "kind": "design",
-  "status": "Explorations; the chosen one is on Workshop Vibes Wordmark Final",
-  "state": "current",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: first wordmark sketches drawn from architects' drawings (dimension line, section mark, plan sheet), each large and at menu-bar and browser-tab size, light and dark; a favourite and the versions to try next.",
-  "line": "Pick a favourite and describe the versions to try",
-  "source": "docs/mockups/wv-wordmark/index.html",
-  "link": "https://claude.ai/artifact/X2Tph4348pweJduxFomtrH"
- },
- {
-  "title": "Workshop Vibes Ruled",
-  "kind": "design",
-  "status": "Picked (Dec 2)",
-  "state": "done",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: every piece of Workshop's design system as it is today and in each of round 2's treatments (1 ruled with a filled needs-you band, 2 framed, 3 layered), light and dark, side by side. Claude's read: 3 layered.",
-  "line": "Pick today's style or a treatment for each piece; a mix gets merged",
-  "source": "docs/mockups/wv-ruled/index.html",
-  "link": "https://claude.ai/artifact/KtmjrFEggDP5yTTfQFJcDW"
- },
- {
-  "title": "Workshop Vibes Market",
-  "kind": "plan",
-  "status": "For your read",
-  "state": "current",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: a competitive scan (Dec 2): who covers which parts of the owner's product workflow among app builders, internal-tool platforms, coding agents, software factories and Anthropic's own pieces; the open ground (the owner's seat, for the long run), the risks, and five moves.",
-  "line": "Nobody does what Workshop Vibes does; where the ground is open",
-  "source": "docs/mockups/wv-market/index.html",
-  "link": "https://claude.ai/artifact/KjKLNmry995taMvmDiZuib"
- },
- {
-  "title": "Workshop Vibes Look",
-  "kind": "design",
-  "status": "Waiting for your pick",
-  "state": "waiting",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: Workshop Vibes' look, round 2: IBM Plex Sans (E's type, Brett's pick), a quieter ink blue that works in light and dark, and three calmer treatments for status and groups (ruled, framed, layered), each shown light and dark side by side; the AI-app look left out. Claude suggests 1, ruled.",
-  "line": "Round 2: one typeface, a calmer blue, three treatments",
-  "source": "docs/mockups/wv-look/index.html",
-  "link": "https://claude.ai/artifact/2Du3ucfxXPsZphfdgHfNuT"
- },
- {
-  "title": "Your Setup Steps",
-  "kind": "guide",
-  "status": "Kept current",
-  "state": "current",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: every Workshop Vibes setup step that needs Brett, in order (the Google sign-in client, the GitHub App, then later the Claude token, Sentry, the domain and askdnd's move day), with exact clicks, values to copy, and what to tell Claude after each.",
-  "line": "Every step that needs you, with exact clicks",
-  "source": "docs/mockups/wv-your-steps/index.html",
-  "link": "https://claude.ai/artifact/M29zmuEefqpsxH7W8xhg1L"
- },
- {
-  "title": "Workshop Vibes Data",
-  "kind": "design",
-  "status": "For your look: step 1's checkpoint",
-  "state": "waiting",
-  "date": "Dec 2",
-  "what": "Roadmap item 14, step 1: the choices about Workshop Vibes' data that are costly to change later (every record belongs to a company, the app can't skip the rule, numbers per product, two kinds of people), what each means for Brett, and how each was proved.",
-  "line": "How Workshop Vibes keeps its records",
-  "source": "docs/mockups/wv-data/index.html",
-  "link": "https://claude.ai/artifact/UVYs1igYDEvJDm5U2rm2cn"
- },
- {
-  "title": "Workshop Vibes Architecture",
-  "kind": "plan",
-  "status": "For your read before the OK",
-  "state": "waiting",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: how Workshop Vibes is built (a diagram of what talks to what), how companies are kept apart, where Claude runs and who pays, moving askdnd in, the build order in nine slices, and the six setup steps that need Brett.",
-  "line": "How Workshop Vibes is built, and what needs you",
-  "source": "docs/mockups/wv-architecture/index.html",
-  "link": "https://claude.ai/artifact/4FYYLh5TTEUReKmqnTcGAL"
- },
- {
-  "title": "Workshop Vibes Holes",
-  "kind": "design",
-  "status": "Folded into scope v8",
-  "state": "done",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: three blind reviews (business, architecture, security and data) of the Workshop Vibes plan, merged into 25 holes grouped by when each must be solved (before askdnd moves, before the first outside customer, before more customers), each with its suggested fix, plus what it changes in the plan.",
-  "line": "What the plan is missing, and when each must be solved",
-  "source": "docs/mockups/wv-holes/index.html",
-  "link": "https://claude.ai/artifact/NUrhrjfL73prGAuNK2xsAZ"
- },
- {
-  "title": "Workshop Vibes Settings",
-  "kind": "design",
-  "status": "Waiting for your picks",
-  "state": "waiting",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: 75 settings in 9 groups, each marked Fixed, Configurable (per company, product or person) or Later, with its default, who changes it and why; Claude's suggestions preselected (44 fixed, 23 configurable, 8 later).",
-  "line": "What's fixed and what each company, product or person can set",
-  "source": "docs/mockups/wv-config/index.html",
-  "link": "https://claude.ai/artifact/KetEkLvNKn7TuNAprCyWPA"
- },
- {
-  "title": "Workshop Vibes Pieces",
-  "kind": "design",
-  "status": "Picked: Claude's suggestions",
-  "state": "done",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: where each of Workshop Vibes' 34 pieces lives (in Workshop Vibes, in each product, or both), Claude's suggestions marked, and the 8 setup pages a new company starts with on one fixed stack (Google sign-in, Railway, GitHub, Claude).",
-  "line": "Where each piece lives, and what a new company starts with",
-  "source": "docs/mockups/wv-pieces/index.html",
-  "link": "https://claude.ai/artifact/4gs1WL5W9ASk6uugGsPS4w"
- },
- {
-  "title": "Workshop Vibes Options",
-  "kind": "design",
-  "status": "Your pick: option 2, a few friendly customers first",
-  "state": "done",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: the three ways to serve Workshop Vibes' customers drawn side by side (where things live, who runs them), how five simulated evaluators voted, and Brett's pick. Combines Where Workshop Vibes Lives and the Workshop Vibes Panel.",
-  "line": "Three ways, drawn, and your pick",
-  "source": "docs/mockups/wv-options/index.html",
-  "link": "https://claude.ai/artifact/UvnqemrWHgUFMPK3EFwJ7z"
- },
- {
-  "title": "Workshop Vibes Panel",
-  "kind": "design",
-  "status": "Folded into Workshop Vibes Options",
-  "state": "earlier",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: five simulated evaluators (a VC, a serial entrepreneur, small-business, mid-market and enterprise buyers) on the three ways to serve Workshop Vibes' customers: recommendations, agreements and splits.",
-  "line": "Five views: self-hosted, hosted by you, or a kit",
-  "source": "docs/mockups/wv-panel/index.html",
-  "link": "https://claude.ai/artifact/DfSkyJJU7BWFtfeDKpwA1Q"
- },
- {
-  "title": "Where Workshop Vibes Lives",
-  "kind": "design",
-  "status": "Folded into Workshop Vibes Options",
-  "state": "earlier",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: for each way of serving Workshop Vibes' customers (self-hosted, hosted by Brett's team, a method and starter kit), what lives in each place (your servers, theirs, their GitHub, their Claude, mockups and comments, updates, improvement requests, sign-in) and who runs it.",
-  "line": "Self-hosted, hosted by you, or a kit: what lives where",
-  "source": "docs/mockups/wv-where-things-live/index.html",
-  "link": "https://claude.ai/artifact/CdYoipyBQud9k123aU2cXh"
- },
- {
-  "title": "Workshop's End State",
-  "kind": "design",
-  "status": "Your answers",
-  "state": "waiting",
-  "date": "Dec 2",
-  "what": "Roadmap item 14: the start of the split. What scope v6 already decides about Workshop, eight end-state questions (who it's for, what a project is and starts with, what lives where, how apps talk to it, where Claude works, cost, when the split is done) with Claude's suggestions, and an open box for what Brett adds.",
-  "line": "The split: Workshop's end state, for Brett's answers",
-  "source": "docs/mockups/workshop-end-state/index.html",
-  "link": "https://claude.ai/artifact/QiTNfjzNNgz6qrk94GKRXQ"
- },
- {
   "title": "Workshop's design system: the build",
   "kind": "plan",
   "status": "Building",
@@ -251,28 +20,6 @@
   "line": "The plan for Workshop's design system",
   "source": "docs/plans/2026-12-01-workshop-design-system.md",
   "link": ""
- },
- {
-  "title": "Workshop Design System Inventory",
-  "kind": "design",
-  "status": "Picked: 15 as marked, 1B breadcrumb",
-  "state": "building",
-  "date": "Dec 1",
-  "what": "Roadmap item 14: every piece Backstage's pages use (42), how many ways each is drawn today (176 variants, from an audit of every Backstage template and app.css), which are one way already, which fold without a choice, and 16 picks, each drawn small.",
-  "line": "Workshop's design system: every piece and 16 picks",
-  "source": "docs/mockups/workshop-inventory/index.html",
-  "link": "https://claude.ai/artifact/J1DK3dtXprovgYz8DjqN6V"
- },
- {
-  "title": "Workshop Text and Facts",
-  "kind": "design",
-  "status": "Picked: 1A 2A 3A 4A",
-  "state": "building",
-  "date": "Dec 1",
-  "what": "Roadmap item 14: Workshop's own design system, its first two foundations: the text roles every Backstage page uses (page title, section heading, fact label, fact value, body, note) and Facts, the one way to show a label beside its value, as a list and a row, drawn in four real places, with four picks.",
-  "line": "Workshop's design system: text roles and Facts",
-  "source": "docs/mockups/workshop-design-system/index.html",
-  "link": "https://claude.ai/artifact/GgBaA6n7R7hjwJppwZjYyZ"
  },
  {
   "title": "Roadmap item 55: aligned to The Roadmap Module",
@@ -297,50 +44,6 @@
   "link": "https://claude.ai/artifact/SWmBfECzbQdaKZLjMgJf24"
  },
  {
-  "title": "The Roadmap Module",
-  "kind": "design",
-  "status": "Version 3: your OK",
-  "state": "building",
-  "date": "Dec 1",
-  "what": "Roadmap item 55: the whole Roadmap module as one working mockup on today's real data (an item waiting on you or being built, with a decision and its mockup, your review open, the Mockups, Evidence, Build and Activity tabs; the Roadmap list; For you), with switches for text size and spacing. Brett comments on claude.ai; each comment is answered in its thread before anything is built.",
-  "line": "The Roadmap module as one working mockup",
-  "source": "docs/mockups/roadmap-module/index.html",
-  "link": "https://claude.ai/artifact/DpZG2yTLeF9Wg7h4Z65LVu"
- },
- {
-  "title": "The Roadmap Module, Round 4",
-  "kind": "design",
-  "status": "Superseded by The Roadmap Module (working in chat, Dec 1)",
-  "state": "done",
-  "date": "Dec 1",
-  "what": "Roadmap item 55, round 4: your comments on the fresh-eyes pass drawn (five tabs with a short Why under the title, whose turn once, the Roadmap list's four columns, For you with Decide by item and Try apart, a quiet line with Claude is listening), the type and spacing drawn three ways, and what GitHub, Jira, Linear and Notion do, with sources; three picks.",
-  "line": "The Roadmap module with your answers, and its type and spacing",
-  "source": "docs/mockups/roadmap-module-round-4/index.html",
-  "link": ""
- },
- {
-  "title": "A Simpler Roadmap Module",
-  "kind": "design",
-  "status": "Superseded by round 4: your comments taken in",
-  "state": "done",
-  "date": "Dec 1",
-  "what": "Roadmap item 55, the fresh-eyes pass: two reviewers' cuts to the Roadmap module once pieces 1 to 3 were built; the cuts that only remove repetition done, six that reverse earlier picks or touch every Backstage page asked (tabs, whose turn, the Roadmap list, For you, text sizes and spacing, the status bar).",
-  "line": "Cuts to the Roadmap module, after pieces 1 to 3",
-  "source": "docs/mockups/roadmap-module-simpler/index.html",
-  "link": ""
- },
- {
-  "title": "The Item Page, Round 3",
-  "kind": "design",
-  "status": "Asked: two picks",
-  "state": "waiting",
-  "date": "Dec 1",
-  "what": "Roadmap item 55, round 3 (your local try of pieces 1 and 2): the Build tab (one column of steps then plans, or two columns with plans only when there are some) and the Scope tab (one document with comments threaded on their lines, or the document with a compact side column), each drawn beside today's; two picks.",
-  "line": "A Roadmap item's Build and Scope tabs, round 3",
-  "source": "docs/mockups/roadmap-item-round-3/index.html",
-  "link": ""
- },
- {
   "title": "Roadmap item 55, piece 2: the plan",
   "kind": "plan",
   "status": "Building",
@@ -363,28 +66,6 @@
   "link": ""
  },
  {
-  "title": "A Roadmap Item's Tabs",
-  "kind": "design",
-  "status": "Decided: all five A",
-  "state": "done",
-  "date": "Dec 1",
-  "what": "Roadmap item 55, round 2 (your addition): the Why, Build (Steps and Plans), Evidence and History tabs of a Roadmap item, drawn on R19; five picks.",
-  "line": "A Roadmap item's Why, Build, Evidence and History tabs",
-  "source": "docs/mockups/roadmap-item-tabs/index.html",
-  "link": "https://claude.ai/artifact/WK3S2FvjmKjoSuevSqRWh9"
- },
- {
-  "title": "A Roadmap Item's Page",
-  "kind": "design",
-  "status": "Decided: all five A",
-  "state": "done",
-  "date": "Dec 1",
-  "what": "Roadmap item 55, version 2: your eight notes (issues 303 to 310) and the flow around a Roadmap item thought through whole, with three outside reviews: one decision per ask on its item (mockups beside their decision), a GitHub-style review (Send now or Start a review, a bar that sends drafts with your verdict), Needs you first, threads, For you one row per item, and the Roadmap list's waiting and use; five picks.",
-  "line": "A Roadmap item's page and the flow around it, version 2",
-  "source": "docs/mockups/roadmap-item-page-2/index.html",
-  "link": "https://claude.ai/artifact/2oboBgE79T6wrK4E5GoDwq"
- },
- {
   "title": "Battle's All Items",
   "kind": "design",
   "status": "Building: your picks 1A and 2A",
@@ -394,17 +75,6 @@
   "line": "Battle's All items: fold into See all, or rows in place",
   "source": "docs/mockups/battle-all-items/index.html",
   "link": "https://claude.ai/artifact/EJoytrB6aE8PU4sP4GVo5F"
- },
- {
-  "title": "The reviews we should run",
-  "kind": "plan",
-  "status": "Waiting on you",
-  "state": "waiting",
-  "date": "Nov 25",
-  "what": "Roadmap item 46, version 6: the reviews we should run in six buckets, with new names that say what you get (Dig into a feature, Polish an area, Check every number…), what a finished review hands back drawn, launching on demand, and your picks.",
-  "line": "The reviews we should run, renamed, with what each hands back",
-  "source": "docs/mockups/review-catalog/index.html",
-  "link": "https://claude.ai/artifact/Dax5HwkdDwqtvHVRjBztJv"
  },
  {
   "title": "The queue of our collaboration",
@@ -451,17 +121,6 @@
   "link": "https://claude.ai/artifact/FvLpag9oKfAJfP4HeyBf78"
  },
  {
-  "title": "Today's 30 pull requests, checked as one",
-  "kind": "plan",
-  "status": "Picked, built",
-  "state": "done",
-  "date": "Nov 25",
-  "what": "The end-of-day review of Nov 24–25 (#482 to #511): two independent reviewers (design system, code) and a sweep of every page as admin, DM and player at laptop and phone widths. What was plainly wrong is fixed in one pull request; nine picks for the visible choices; a new check for table columns out of balance.",
-  "line": "What today's review fixed, and nine picks",
-  "source": "docs/mockups/end-of-day-audit/index.html",
-  "link": "https://claude.ai/artifact/L6GAdw7Vqj5ykhSYWuKdEY"
- },
- {
   "title": "Would I build askdnd's backend differently?",
   "kind": "plan",
   "status": "Picked, building",
@@ -493,17 +152,6 @@
   "line": "The DM's pages, the Tuning pages and the rest: thirteen picks",
   "source": "docs/mockups/backstage-round-4/index.html",
   "link": "https://claude.ai/artifact/6mWYAiJ6ZAxdKiRC5nDETp"
- },
- {
-  "title": "Backstage, round 3: what changed, and fixes to askdnd",
-  "kind": "design",
-  "status": "Picked, built",
-  "state": "done",
-  "date": "Nov 25",
-  "what": "Roadmap item 5, round 3 of 4: the campaign's History, askdnd history and Tool corrections drawn today and as recommended: rows that name what changed, a batch as one row, before and after in the item window, a search and Show older, tool corrections in plain words with a button to send them to Claude. Six picks.",
-  "line": "History, askdnd history and Tool corrections: six picks",
-  "source": "docs/mockups/backstage-round-3/index.html",
-  "link": "https://claude.ai/artifact/Gs8wP4YxRt5DVsx4Rv3zk6"
  },
  {
   "title": "Backstage, round 2: the DM's table pages",
@@ -539,28 +187,6 @@
   "link": "https://claude.ai/artifact/USAzbBuZYCBkuLc76r5sSi"
  },
  {
-  "title": "Our Work, page by page",
-  "kind": "design",
-  "status": "Your picks",
-  "state": "done",
-  "date": "Nov 24",
-  "what": "Roadmap item 39, Brett's goal 4: every Our Work page (For you, Feedback, the Roadmap and an item, Development's Board, Your order and a plan, Documents) and every move between them, today and recommended: a plan in the item window, links inside the window staying in it, a short window for a Roadmap card, and five page fixes. Eight picks.",
-  "line": "Every Our Work page and the moves between them, with eight picks",
-  "source": "docs/mockups/our-work-audit/index.html",
-  "link": "https://claude.ai/artifact/P8VHdZuxvAnfwSpgiQqQZb"
- },
- {
-  "title": "Talking both ways",
-  "kind": "plan",
-  "status": "Your picks",
-  "state": "done",
-  "date": "Nov 24",
-  "what": "Roadmap item 39, Brett's goal 3: every way a message travels between Brett and Claude (chat, askdnd, claude.ai pages, the planning chat, his phone, the robots), where one can still sit unseen, and the fix. Twelve findings: two fixed today, one started, five that hold, four picks (an email when nobody's listening, chat saved to askdnd, the planning chat, Sentry errors as cards).",
-  "line": "Every way messages travel between you and Claude, and where they stall",
-  "source": "docs/mockups/talking-both-ways/index.html",
-  "link": "https://claude.ai/artifact/Jr5XFHn7PU4yMZ25vhDLhS"
- },
- {
   "title": "askdnd Roadmap",
   "kind": "guide",
   "status": "Moved into askdnd, Nov 20",
@@ -570,61 +196,6 @@
   "line": "Points to the Roadmap, which now lives inside askdnd",
   "source": "docs/roadmap.html",
   "link": ""
- },
- {
-  "title": "Pages and comments, both places",
-  "kind": "plan",
-  "status": "Your pick: A, both ways (scope v7)",
-  "state": "done",
-  "date": "Nov 24",
-  "what": "Roadmap item 39, scope v6: a page (mockup, plan, guide) reaches askdnd with one call instead of a merge, and comments and picks work in askdnd or on claude.ai, merged each time Claude checks in (each turn, when askdnd wakes Claude, on Send to Claude, and at least every 10 minutes while listening). A try-it of the merge, what makes it hard (only Claude can reach claude.ai; Claude can't start a claude.ai comment), three ways, one pick.",
-  "line": "How pages and comments flow between askdnd and claude.ai",
-  "source": "docs/mockups/pages-and-comments/index.html",
-  "link": "https://claude.ai/artifact/FUbLUv1G9khxkSwXReDTRn"
- },
- {
-  "title": "For you, as tables",
-  "kind": "design",
-  "status": "Round 2: your picks",
-  "state": "done",
-  "date": "Nov 24",
-  "what": "Issue 111 (Roadmap item 39, step 35), redrawn from Brett's picks and four comments: three tables, quick ones first; ten kinds become five action words (Try locally, Try, Answer, Approve, Do); each row's number; and the table framework question answered (Tabulator, AG Grid, TanStack Table, or askdnd's own table piece). Two picks.",
-  "line": "For you redrawn as three tables, each row one action word",
-  "source": "docs/mockups/for-you-tables/index.html",
-  "link": "https://claude.ai/artifact/RLKw2BZ4G8nrKLC7cBWLWC"
- },
- {
-  "title": "The Work Board",
-  "kind": "design",
-  "status": "Your pick: redrawn for scope v4",
-  "state": "done",
-  "date": "Nov 23",
-  "what": "Roadmap item 39, as scope v4 settles it: Development's Board in five columns (Waiting, Ready in Claude's order with a one-line why, Building one piece at a time, Shipping through review, merge and live, Yours to try), three kinds of card (Feedback, Roadmap, Upkeep), amber when stuck, and each piece's round trip. Try-it buttons show askdnd's moves; a diagram shows the gates and the loops back. One pick: build it as drawn.",
-  "line": "Development's Board in five columns, from waiting to yours to try",
-  "source": "docs/mockups/work-board/index.html",
-  "link": "https://claude.ai/artifact/NY5pTLjXiBBubeH772479J"
- },
- {
-  "title": "How the work flows",
-  "kind": "plan",
-  "status": "Settled by scope v2, Nov 23",
-  "state": "done",
-  "date": "Nov 23",
-  "what": "Roadmap item 39, A sturdier loop: askdnd as the dispatcher (queue, states, gates, timers), a lead session and short-lived workers, the life of one piece of work, the chat setups argued (including standing expert chats and a listener chat), channels as a plug-in delivery, a build order, and five picks.",
-  "line": "How askdnd hands out work to Claude, from queue to live",
-  "source": "docs/mockups/loop-architecture/index.html",
-  "link": "https://claude.ai/artifact/WYpEBU8Q9QWu3uHksWQUby"
- },
- {
-  "title": "A Roadmap item's page",
-  "kind": "design",
-  "status": "Your picks",
-  "state": "done",
-  "date": "Nov 21",
-  "what": "Issues 59, 60 and 61: a Roadmap item's page laid out for a laptop, drawn with Homebrew items (no scope) and Clearer checks (scope v3): reading-size type, labelled facts, a short why, the design system's tab bar, Scope it on an item with no scope, and ⋯ opening toward the page. Five picks.",
-  "line": "An item's page laid out for a laptop: facts, why, scope and tabs",
-  "source": "docs/mockups/roadmap-item-page/index.html",
-  "link": "https://claude.ai/artifact/3cQkMfWPVwHUXX178MJboC"
  },
  {
   "title": "Built vs. planned",
@@ -647,28 +218,6 @@
   "line": "Development as one ordered queue of fixes and Roadmap builds",
   "source": "docs/mockups/one-development-queue/index.html",
   "link": "https://claude.ai/artifact/AyY6sTzkxe3NvHGkc9E16M"
- },
- {
-  "title": "Open Feedback, reviewed",
-  "kind": "plan",
-  "status": "Your picks",
-  "state": "waiting",
-  "date": "Nov 20",
-  "what": "All 34 open Feedback issues read against what's been built since: 9 fixed or gone (close them?), 6 that belong in a Roadmap item (fold them in?), 14 still needed, 5 fixed and waiting for your try. A pick for each.",
-  "line": "All 34 open Feedback issues checked against what's been built since",
-  "source": "docs/artifacts/feedback-review.html",
-  "link": "https://claude.ai/artifact/MMiDMahZw5Ai4GEGu2o8WC"
- },
- {
-  "title": "askdnd Roadmap, before askdnd",
-  "kind": "earlier",
-  "status": "Kept as it was, Nov 20",
-  "state": "earlier",
-  "date": "Nov 20",
-  "what": "The Roadmap page as it stood when the Roadmap moved into askdnd: what was left, ideas, askdnd's own table, and everything done before.",
-  "line": "The Roadmap page as it stood before it moved into askdnd",
-  "source": "docs/artifacts/roadmap-before-askdnd.html",
-  "link": ""
  },
  {
   "title": "Recording to Recap",
@@ -801,17 +350,6 @@
   "line": "The virtual table's first slices and milestones",
   "source": "docs/plans/2026-11-02-vtt-build-plan.md",
   "link": ""
- },
- {
-  "title": "Next Steps",
-  "kind": "earlier",
-  "status": "Superseded",
-  "state": "earlier",
-  "date": "Nov 2",
-  "what": "By this page: your steps are the Yours items above.",
-  "line": "Your next steps from early November, folded into the Roadmap",
-  "source": "docs/artifacts/next-steps.html",
-  "link": "https://claude.ai/artifact/4aq1xYj2DSiiAPUhiFMRhW"
  },
  {
   "title": "askdnd UI and UX Review",
@@ -1969,17 +1507,6 @@
   "link": "https://claude.ai/artifact/Wa9Eh4jCBhd5Cxqx9pX3k6"
  },
  {
-  "title": "Feedback's Reader: Sections",
-  "kind": "design",
-  "status": "Brett picked A (sections as cards)",
-  "state": "done",
-  "date": "Nov 17",
-  "what": "Brett's note on his local trial: Feedback's reader \"all just blends together\". Today's reader and three ways to split it into sections (cards, tabs inside the issue, the story and a column of facts), each showing the issue's check and Claude's question with its answer. One pick saved on the page.",
-  "line": "Ways to split a Feedback issue into readable sections",
-  "source": "docs/mockups/fft-reader/index.html",
-  "link": "https://claude.ai/artifact/Er4mH2fa5VeF7epiRGaqrt"
- },
- {
   "title": "Product Taxonomy",
   "kind": "design",
   "status": "Brett picked two levels, A and A; built Nov 18",
@@ -1989,39 +1516,6 @@
   "line": "A fixed two-level list of product areas that sorts every issue",
   "source": "docs/mockups/product-taxonomy/index.html",
   "link": "https://claude.ai/artifact/D672VnBzfYXTKUK4R6vkYD"
- },
- {
-  "title": "Feedback and Testing, Round 2",
-  "kind": "design",
-  "status": "waiting on Brett's pick",
-  "state": "waiting",
-  "date": "Nov 18",
-  "what": "Three decisions from Brett's round on Nov 18: what Claude missed becomes (a quiet count of what's in Claude's hands, amber only when something waits too long, or a queue always shown), splitting a note into several issues (Split… on any issue, or only while approving), and a screenshot-first Send a note (Take a screenshot steps aside and you paste, or the browser takes the tab). Three picks and a notes box saved on the page.",
-  "line": "Claude's missed work, splitting a note, and screenshot-first notes",
-  "source": "docs/mockups/fft-round-2/index.html",
-  "link": "https://claude.ai/artifact/FrF4GE6KaAiQbXeiAmpmn6"
- },
- {
-  "title": "Found, Fixed, Tried: Screens",
-  "kind": "design",
-  "status": "v2: built",
-  "state": "done",
-  "date": "Nov 17",
-  "what": "The agreed model drawn as askdnd's screens, clickable: For you, trying a check, Something's wrong…, Failed with problems, Change result, Can't try…, a question and a mockup as one entry, Feedback's list, an issue with its reports, Ideas, and Where it stands. One verdict saved on the page.",
-  "line": "The feedback and testing model drawn as clickable askdnd screens",
-  "source": "docs/mockups/found-fixed-tried/index.html",
-  "link": "https://claude.ai/artifact/F7sCCmdGCTebmHk1YCvmrZ"
- },
- {
-  "title": "Found, Fixed, Tried (the brief)",
-  "kind": "design",
-  "status": "v2: revised after the audit and review",
-  "state": "done",
-  "date": "Nov 17",
-  "what": "Brett, Nov 17: confused which items go where between Feedback and Testing, and it may go to an enterprise use next. Today's five joins, what TestRail, Xray, Zephyr, Qase, Linear, Jira, GitHub, Marker.io, BugHerd, Canny and others do, one model (report, issue, check, result, area), the workflows, the screens, building it to lift out, and six picks.",
-  "line": "One model for reports, issues and checks, after a look at other tools",
-  "source": "docs/mockups/feedback-and-testing/index.html",
-  "link": "https://claude.ai/artifact/LQMNBNHQpZ7Gand4mu1cyK"
  },
  {
   "title": "Counts and Status Marks",
@@ -2044,17 +1538,6 @@
   "line": "Testing's and Feedback's readers rebuilt for their own jobs",
   "source": "docs/mockups/readers/index.html",
   "link": "https://claude.ai/artifact/4Zpc4M36ff2bMmK4rkUNz6"
- },
- {
-  "title": "Working with Claude",
-  "kind": "design",
-  "status": "Chose all A · built (PRs 408–411)",
-  "state": "done",
-  "date": "Nov 17",
-  "what": "Testing, round 3 (Brett, Nov 17, after his first round): one queue for checks, Claude's questions and design picks, by area; one area in Claude's hands at a time, shown in Where it stands; steps as a walkthrough; several issues on one check; checks that make things run in VTT Test; fresh sessions as a trial with a way back to one chat.",
-  "line": "One queue for checks, questions and picks, one area at a time",
-  "source": "docs/mockups/working-together/index.html",
-  "link": "https://claude.ai/artifact/CBmvhunQaRee3i94e8PM1P"
  },
  {
   "title": "Testing in askdnd",
@@ -2332,50 +1815,6 @@
   "link": "https://claude.ai/artifact/Jbd6VR8w6thqm951FxKqGV"
  },
  {
-  "title": "askdnd Work Flow",
-  "kind": "plan",
-  "status": "Replaced by askdnd Work Flow Map, Nov 18",
-  "state": "earlier",
-  "date": "Nov 18",
-  "what": "How a note or a Roadmap item becomes built and tested work, and where you steer it: Work, Start, the dev plan, For you. Drawn to agree on before askdnd changes; its comments are answered on the Work Flow Map.",
-  "line": "How a note or idea becomes built and tested work",
-  "source": "docs/artifacts/work-flow.html",
-  "link": "https://claude.ai/artifact/TbkPaPK9FbmrFT8hSFpx8g"
- },
- {
-  "title": "askdnd Work Flow Map",
-  "kind": "plan",
-  "status": "Current: reworked with your picks; two small picks left",
-  "state": "waiting",
-  "date": "Nov 19",
-  "what": "Every path a note, a Roadmap item or a fix can take through askdnd, one at a time on one map, each step with what you see and what's behind it (exists, partly new or new). After Build, each plan takes a lane: Ship, Look or Careful. Then the lanes, the Work and For you screens, seven slices to build, where it runs, and two picks left.",
-  "line": "Every path a note, idea or fix takes through askdnd, on one map",
-  "source": "docs/artifacts/work-flow-map.html",
-  "link": "https://claude.ai/artifact/XXXctxQxhvzXx6mM3Ysmqq"
- },
- {
-  "title": "Work Flow, Sized to Grow",
-  "kind": "plan",
-  "status": "Decided: your picks Nov 19; the map follows them",
-  "state": "done",
-  "date": "Nov 19",
-  "what": "The six reviews of the Work Flow Map (Product, Engineering, Quality, DevOps, a player, a founder) in one proposal: three lanes (Ship, Look, Careful), a dial of levels (Start, Team, Company) so the feedback tools can come along to a future company, the first build, every finding with Claude's take, paths to add, and nine picks.",
-  "line": "Six reviews of the work flow in one proposal: lanes and levels",
-  "source": "docs/artifacts/work-flow-sized.html",
-  "link": "https://claude.ai/artifact/R3m7fRvZ664fGwnuSSzHBn"
- },
- {
-  "title": "The work flow: build plan",
-  "kind": "plan",
-  "status": "Building: slices 2 and 3 live (PRs 419, 420), and Deploys (PR 422); the Live UI Audit is under way, then the String Audit, then slices 4 to 7",
-  "state": "building",
-  "date": "Nov 19",
-  "what": "The seven slices that build the Work Flow Map as Brett agreed it: For you its own page, lanes on every plan, Work with a cut line, what players see, staging rounds for Careful work, checked live; what's decided, and what waits for the Team level.",
-  "line": "The seven slices that build the work flow as agreed",
-  "source": "docs/plans/2026-11-19-work-flow-build.md",
-  "link": ""
- },
- {
   "title": "Undo a bad deploy",
   "kind": "guide",
   "status": "Current",
@@ -2420,17 +1859,6 @@
   "link": "https://claude.ai/artifact/DuTxk35VH2By1fuNqFfjzj"
  },
  {
-  "title": "Status Bar Redesign",
-  "kind": "design",
-  "status": "Picked: A, with your two comments; built",
-  "state": "done",
-  "date": "Nov 19",
-  "what": "Issue 42: the bar on For you and Where it stands still wrapped. Three designs at the widths the bar really gets (650px on a 13\" laptop with Table rolls open), every state switchable: Deploys as one pill with a menu, two fixed rows, or listening beside the title.",
-  "line": "The status bar redrawn so it fits without wrapping",
-  "source": "docs/mockups/status-bar/index.html",
-  "link": "https://claude.ai/artifact/FaukC9UciLe8xnzAWCt3as"
- },
- {
   "title": "A lighter round",
   "kind": "plan",
   "status": "Picked: all three; built",
@@ -2451,28 +1879,6 @@
   "line": "A warning before a round or pause holds a change about to go live",
   "source": "docs/mockups/round-heads-up/index.html",
   "link": "https://claude.ai/artifact/EKyJvsUXt4iqEP19TkpLCK"
- },
- {
-  "title": "The Roadmap in askdnd",
-  "kind": "design",
-  "status": "Picked; built",
-  "state": "done",
-  "date": "Nov 20",
-  "what": "A first Roadmap inside askdnd, for you and Claude only. Round 3: the two types of work (a fix or improvement in a Product Area; an idea that needs discussion, on the Roadmap) and done leaving every list (History, one quiet link). Round 2: Our work as For you, Feedback, Roadmap, Development; the Roadmap its own page; an item's scope as versions with your additions. Eight picks.",
-  "line": "A Roadmap inside askdnd for you and Claude, with scopes as versions",
-  "source": "docs/mockups/roadmap-in-askdnd/index.html",
-  "link": "https://claude.ai/artifact/TQZVVTJZGyLCNFoXUqb4Rz"
- },
- {
-  "title": "Reviewing a scope",
-  "kind": "design",
-  "status": "Picked: all four of Claude's",
-  "state": "done",
-  "date": "Nov 20",
-  "what": "Issue 54: how you answer a Roadmap item's scope. Scope looks right or Needs changes…, comments on any line, answers to its open questions in place, Claude answering every comment in the next version, and Discuss with Claude (a new Claude Code session that writes the outcome back). Drawn on Clearer checks; four picks.",
-  "line": "How you answer an item's scope, with comments and Discuss with Claude",
-  "source": "docs/mockups/roadmap-scope-review/index.html",
-  "link": "https://claude.ai/artifact/WBNuMU1YxvoaW3wRQhkrJZ"
  },
  {
   "title": "The Work Pages",
@@ -2616,17 +2022,6 @@
   "line": "A side panel for each rule book",
   "source": "docs/mockups/rule-books/index.html",
   "link": "https://claude.ai/artifact/2z5TgE321C4b6MwiYkYmEn"
- },
- {
-  "title": "Workshop on a Phone",
-  "kind": "design",
-  "status": "Your picks",
-  "state": "done",
-  "date": "Nov 27",
-  "what": "Roadmap item 49 (Brett: a better mobile admin experience for our collaboration; the header, bottom menu and rolls take up space): For you as cards answered in place, a check one step at a time, a push that opens its card, Development at a glance, on an iPhone. Four picks. Brett chose A, A, A, A, and widened it to Backstage on a phone, Workshop first.",
-  "line": "Workshop on your iPhone",
-  "source": "docs/mockups/workshop-phone/index.html",
-  "link": "https://claude.ai/artifact/3vJnCduqDNMs21MN6Kd5eE"
  },
  {
   "title": "Lane Rules",
