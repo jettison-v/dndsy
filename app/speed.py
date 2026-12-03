@@ -5,9 +5,8 @@ Every HTTP request's time (app/timing.py's stopwatch, without a long-poll's held
 the day (`record`: the route as written, never an id; a few routes that aren't pages are left out), in memory, and
 saved every few minutes (`flush`, `RequestTime`: per day and route, how many, the total, the slowest, and how many fell
 in each time band). Once a week (`review`, Mondays) the week's numbers are read: each route whose slowest tenth takes
-`SLOW_P90_MS` or more, often enough to matter, becomes an issue under Behind the scenes › Speed (one per route, kept
-up to date while it's open), and the run is reported as the Scheduled job "speed" on Development. Rows older than
-`KEEP_DAYS` go. `/api/fft/speed` gives Claude the week's table."""
+`SLOW_P90_MS` or more, often enough to matter, goes to Workshop Vibes in one note from askdnd (app/fft/wv.py
+`app_note`), where an admin files it. Rows older than `KEEP_DAYS` go."""
 
 import asyncio
 import logging
@@ -28,7 +27,6 @@ MIN_COUNT = 20  # asked at least this often in the week, so one odd request isn'
 KEEP_DAYS = 60
 TICK = 300  # seconds between saves
 SKIP = ("/static", "/health", "/live/connect", "/favicon")  # (not pages: files, the health check, the live socket)
-JOB = "speed"
 LAST = "speed_review_at"  # (a ToolSetting: when the weekly look last ran)
 LOCK = 72_042_044  # (the weekly look runs in one copy only: two during a deploy filed each slow route twice, issue 157)
 
@@ -148,52 +146,15 @@ def week(db: Session, days: int = 7) -> list[dict]:
 
 
 def review(db: Session) -> dict:
-    """The weekly look: the week's slow routes become (or update) issues under Behind the scenes › Speed, the run is
-    reported on Development's Scheduled tab, and rows older than KEEP_DAYS go."""
-    from app.fft import host, rules, work_page
-    from app.fft.models import FftIssue
+    """The weekly look: the week's slow routes in one note to Workshop Vibes (an admin files it there, against an issue
+    already open for a route), and rows older than KEEP_DAYS go."""
+    from app.fft import wv
     from app.models import RequestTime, ToolSetting
 
     rows = week(db)
     slow = [r for r in rows if r["p90_ms"] >= SLOW_P90_MS and r["count"] >= MIN_COUNT]
     filed = []
-    if host.moved():  # (the Workshop has moved: one note a week to Workshop Vibes, or nothing while it moves; step 7)
-        return _review_moved(db, rows, slow, host.home())
-    for r in slow:
-        title = f"Slow: {r['method']} {r['route']}"[:80]
-        said = f"{title} (slowest tenth {r['p90_ms'] / 1000:.1f} s, average {r['avg_ms']} ms, {r['count']} requests this week)"
-        issue = db.scalar(select(FftIssue).where(FftIssue.title.startswith(title + " ("), FftIssue.state != "closed"))  # (never a longer route that starts the same)
-        if issue is None:
-            issue = rules.new_issue(db, "askdnd", said[:120], feature="speed", kind="improvement", source="speed")
-        else:
-            issue.title = said[:120]
-        filed.append(issue.id)
-    seen = {f"Slow: {r['method']} {r['route']}"[:80]: r for r in rows}
-    for issue in db.scalars(select(FftIssue).where(FftIssue.feature == "speed", FftIssue.state != "closed",
-                                                   FftIssue.title.startswith("Slow: "), FftIssue.id.not_in(filed or [0]))):
-        r = next((v for k, v in seen.items() if issue.title.startswith(k + " (")), None)  # (an open one that isn't slow now)
-        nums = f"slowest tenth {r['p90_ms'] / 1000:.1f} s, average {r['avg_ms']} ms, {r['count']} requests." if r else ""
-        rules.add_line(db, "askdnd", "Not asked this week." if r is None else f"Too few requests this week to tell: {nums}"
-                       if r["p90_ms"] >= SLOW_P90_MS else f"Not slow this week: {nums}", issue=issue)
-    db.execute(RequestTime.__table__.delete().where(RequestTime.day < config.table_today() - timedelta(days=KEEP_DAYS)))
-    words = (f"{len(rows)} routes this week; {len(slow)} slow (the slowest tenth {SLOW_P90_MS} ms or more): "
-             + ", ".join(f"{r['route']} {r['p90_ms'] / 1000:.1f} s" for r in slow[:5])) if slow else f"{len(rows)} routes this week; none slow."
-    work_page.report_job(db, "askdnd", JOB, "ok", words[:500])
-    setting = db.get(ToolSetting, LAST) or ToolSetting(key=LAST)
-    setting.value = config.table_today().isoformat()
-    db.merge(setting)
-    db.commit()
-    return {"routes": len(rows), "slow": slow, "issues": filed}
-
-
-def _review_moved(db: Session, rows: list[dict], slow: list[dict], home: str) -> dict:
-    """The weekly look while the Workshop is in Workshop Vibes: the week's slow routes in one note there (an admin files
-    it, against an issue already open for a route); while it's moving, nothing is filed. Old rows still go."""
-    from app.fft import wv
-    from app.models import RequestTime, ToolSetting
-
-    filed = []
-    if slow and home == "wv":
+    if slow:
         lines = [f"- Slow: {r['method']} {r['route']} (slowest tenth {r['p90_ms'] / 1000:.1f} s, average {r['avg_ms']} ms, "
                  f"{r['count']} requests this week)" for r in slow]
         filed.append(wv.app_note(db, "speed", f"{len(slow)} slow route{'s' if len(slow) != 1 else ''} this week (the slowest tenth "
@@ -203,7 +164,7 @@ def _review_moved(db: Session, rows: list[dict], slow: list[dict], home: str) ->
     setting.value = config.table_today().isoformat()
     db.merge(setting)
     db.commit()
-    return {"routes": len(rows), "slow": slow, "issues": [], "notes": filed}
+    return {"routes": len(rows), "slow": slow, "notes": filed}
 
 
 def due(db: Session) -> bool:

@@ -97,9 +97,9 @@ def _stopper() -> URLSafeSerializer:
     return URLSafeSerializer(config.SESSION_SECRET, salt="email-stop")
 
 
-def stop_link(user: User, campaign: Campaign | None) -> str:
-    """The email's one-click stop: a campaign's Inbox digest, or (no campaign, 0) the fix-to-try emails."""
-    return f"{config.PROD_URL}/email/stop?t={_stopper().dumps([user.id, campaign.id if campaign else 0])}"
+def stop_link(user: User, campaign: Campaign) -> str:
+    """The email's one-click stop: a campaign's Inbox digest."""
+    return f"{config.PROD_URL}/email/stop?t={_stopper().dumps([user.id, campaign.id])}"
 
 
 def compose(campaign: Campaign, counts: dict[str, int], user: User, role: str | None) -> dict:
@@ -115,68 +115,6 @@ def compose(campaign: Campaign, counts: dict[str, int], user: User, role: str | 
     text = "\n".join([f"{campaign.name}: {title}", "", *[f"- {w}: {n}" for w, n in rows], "", f"Open the Inbox: {link}", "",
                       f"{why} Stop these emails: {stop}"])
     return {"subject": f"{campaign.name}: {title}", "html": html, "text": text, "stop": stop}
-
-
-# ------------------------------------------------------------------ a fix to try (Testing, Brett's 6C, Nov 16)
-
-
-def wants_fixes(user: User) -> bool:
-    """A fix to try, on by default (Brett: on for the players at his table), off once they say so."""
-    return (user.emails or {}).get("fixes", True) is not False
-
-
-def fixes_waiting(db: Session, user: User, since: datetime) -> int:
-    """The fixes to notes this person sent that are live and wait for their Does it work now? since then (Found, Fixed,
-    Tried R5: a fix a player's note prompted is theirs to confirm first)."""
-    from app.fft.models import FftIssue
-
-    return db.scalar(select(func.count()).select_from(FftIssue)
-                     .where(FftIssue.confirm_by == user.id, FftIssue.state == "ready", FftIssue.confirm_since > since)) or 0  # (asked since: not any later edit)
-
-
-def compose_fixes(user: User, n: int) -> dict:
-    """The email: a count and a link to Notes you sent, never what the note said."""
-    title = f"{n} {'fix' if n == 1 else 'fixes'} to try"
-    link = f"{config.PROD_URL}/your-notes?tab=askdnd"
-    why = "You get this because something you said was broken is fixed and waits for your Does it work now?"
-    stop = stop_link(user, None)
-    intro = "Something you sent askdnd as broken is fixed. Does it work now? Say so on the note."
-    html = templates.get_template("email/digest.html").render(campaign=None, title=title, rows=[], link=link, why=why, stop=stop, intro=intro,
-                                                               button="Open your notes")
-    text = "\n".join([f"askdnd: {title}", "", intro, "", f"Your notes: {link}", "", f"{why} Stop these emails: {stop}"])
-    return {"subject": f"askdnd: {title}", "html": html, "text": text, "stop": stop}
-
-
-def _fixes_day(db: Session, now: datetime, today: str) -> list[tuple[str, str]]:
-    """Once a day, each person with a fix newly waiting for them: one email (counts and a link)."""
-    from app.fft.models import FftIssue
-
-    sent = []
-    users = db.scalars(select(User).join(FftIssue, FftIssue.confirm_by == User.id).where(FftIssue.state == "ready").distinct())
-    from app import access
-
-    for user in users:
-        e = dict(user.emails or {})
-        if not access.level(user.email) or not wants_fixes(user) or e.get("fixes_checked") == today:  # (only who can still sign in)
-            continue
-        since = datetime.fromisoformat(e["fixes_at"]) if e.get("fixes_at") else now - timedelta(days=PLAYER_LOOK_BACK)
-        n = fixes_waiting(db, user, since)
-        if n:
-            try:
-                ok = SEND(user.email, compose_fixes(user, n))
-            except Exception:
-                log.warning("A fix-to-try email didn't go out this time", exc_info=True)
-                continue
-            if not ok:
-                continue
-            e["fixes_at"] = now.isoformat()
-            sent.append((user.email, "fixes"))
-        e["fixes_checked"] = today
-        user.emails = e
-    return sent
-
-
-PLAYER_LOOK_BACK = 7  # (days: a first email covers the last week's fixes)
 
 
 SEND = mail_out.send  # (tests replace it; app/mail.py, the one way to send)
@@ -218,15 +156,8 @@ def run_day(db: Session, now: datetime | None = None) -> list[tuple[str, str]]:
             e["checked"] = {**(e.get("checked") or {}), cid: today}
             user.emails = e
             looked += 1
-    from app.fft import host as fft_host
-
-    if not fft_host.moved():  # (fixes to try and the job's line are the Workshop's: in Workshop Vibes once moved, step 7)
-        sent += _fixes_day(db, now, today)
-    if looked and not fft_host.moved():  # (once a day, at its look; a send that keeps failing shows as Late. The day's look, on Development › Scheduled: the jobs audit, Brett's pick 5, Nov 21)
-        from app.fft import work_page
-
-        work_page.report_job(db, "askdnd", "digest", "failed" if missed else "ok",
-                             f"{len(sent)} sent" + (f", {missed} didn't go out (tried again at the next look)" if missed else ""))
+    if missed:
+        log.warning("%d Inbox digest(s) didn't go out (tried again at the next look)", missed)
     db.commit()
     return sent
 
@@ -259,31 +190,12 @@ def _set(user: User, campaign_id: int, on: bool) -> None:
 
 @router.get("/email")
 def settings(request: Request, db: Session = Depends(get_db)):
-    """Your picture › Email, for everyone: A fix to try's switch, and the campaigns you could get the Inbox digest for,
-    each a switch (issue 136)."""
+    """Your picture › Email, for everyone: the campaigns you could get the Inbox digest for, each a switch (issue 136)."""
     me = _me(db, request)
     if me is None:
         return HTMLResponse("", status_code=401)
     return templates.TemplateResponse(request, "_email_settings.html", {"rows": may_choose(db, me), "hour": config.DIGEST_HOUR,
-                                                                        "sending": enabled(), "fixes": _fixes_row(db, me)})
-
-
-def _fixes_row(db: Session, user: User) -> bool:
-    """The fix-to-try switch, for everyone (Email for everyone, Brett's pick on question 39, issue 136): on or off, so
-    it's set before anything is sent, not only from the email's own link."""
-    return wants_fixes(user)
-
-
-@router.post("/email/fixes")
-def choose_fixes(request: Request, on: str = Form(""), db: Session = Depends(get_db)):
-    me = _me(db, request)
-    if me is None:
-        return HTMLResponse("", status_code=401)
-    me.emails = {**(me.emails or {}), "fixes": on == "1"}
-    db.commit()
-    resp = templates.TemplateResponse(request, "_email_settings.html", {"rows": may_choose(db, me), "fixes": _fixes_row(db, me), "only_rows": True})
-    resp.headers["HX-Trigger"] = json.dumps({"toast": "Fix emails " + ("on" if on == "1" else "off")})
-    return resp
+                                                                        "sending": enabled()})
 
 
 @router.post("/email/inbox")
@@ -294,7 +206,7 @@ def choose(request: Request, campaign: int = Form(...), on: str = Form(""), db: 
     _set(me, campaign, on == "1")
     db.commit()
     access.invalidate()  # (the account menu says On or Off from the access cache)
-    resp = templates.TemplateResponse(request, "_email_settings.html", {"rows": may_choose(db, me), "fixes": _fixes_row(db, me), "only_rows": True})
+    resp = templates.TemplateResponse(request, "_email_settings.html", {"rows": may_choose(db, me), "only_rows": True})
     resp.headers["HX-Trigger"] = json.dumps({"toast": "Inbox digest " + ("on" if on == "1" else "off")})
     return resp
 
@@ -304,13 +216,9 @@ def _stop(db: Session, t: str) -> tuple[User, Campaign | None] | None:
         uid, cid = _stopper().loads(t)
     except (BadSignature, ValueError, TypeError):
         return None
-    if cid == 0:  # (the fix-to-try emails)
+    if cid == 0:  # (an old fix-to-try email's link: askdnd sends none since the Workshop went to Workshop Vibes)
         user = db.get(User, uid)
-        if not user:
-            return None
-        user.emails = {**(user.emails or {}), "fixes": False}
-        db.commit()
-        return user, None
+        return (user, None) if user else None
     user, campaign = db.get(User, uid), db.get(Campaign, cid)
     if not user or not campaign:
         return None
@@ -327,7 +235,7 @@ def stop_page(request: Request, t: str = "", db: Session = Depends(get_db)):
     if not done:
         return web.message(request, "That link doesn't work", "It may be from another copy of askdnd. Your picture › Email digest turns it off.", 400)
     if done[1] is None:
-        return web.message(request, "No more fix emails", "You won't get an email when a fix to your note waits for you. Your picture › Email digest turns it back on.")
+        return web.message(request, "No more fix emails", "askdnd doesn't send an email when a fix to your note waits for you.")
     return web.message(request, "No more Inbox emails", f"You won't get {done[1].name}'s Inbox digest any more. Your picture › Email digest turns it back on.")
 
 

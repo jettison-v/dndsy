@@ -58,24 +58,16 @@ DDB_BRIDGE = os.getenv("DDB_BRIDGE", "").strip() == "1"
 # it. A setting, so a new test sheet needs no code change (Nov 25, issue 127: an old id made every read fail).
 BRIDGE_TEST_DDB_ID = (os.getenv("BRIDGE_TEST_DDB_ID") or "172992073").strip()
 BRIDGE_TEST_NAME = (os.getenv("BRIDGE_TEST_NAME") or "Vi").strip()
-# Claude's key to Found, Fixed, Tried (app/fft/api.py `/api/fft`, scripts/feedback.py): set with scripts/set-secret.sh;
-# unset, the API answers nothing
+# Claude's key to what's left of /api/fft (app/fft/api.py: where the Workshop lives, for scripts/feedback.py): set with
+# scripts/set-secret.sh; unset, it answers nothing
 FEEDBACK_KEY = os.getenv("FEEDBACK_KEY", "").strip()
 # Prod's address: staging relays its notes there (app/fft/sending.py relay; Brett, Nov 6: one place for Feedback)
 PROD_URL = os.getenv("PROD_URL", "https://askdnd.ai").rstrip("/")
-# Discuss with Claude (issue 54): where a new Claude Code session opens. The folder this project is in on the Mac that
-# runs Claude's sessions (claude://code/new's folder; unset, the app asks), and its GitHub repo (claude.ai/code/new's)
-DISCUSS_FOLDER = os.getenv("DISCUSS_FOLDER", "").strip()
-DISCUSS_REPO = os.getenv("DISCUSS_REPO", "jettison-v/dndsy").strip()
 # The Inbox digest (app/digest.py): Resend's key, the address it's sent from (askdnd.ai's, verified at Resend) and the
 # hour of the table's day it goes out (America/Los_Angeles, 0-23). No key: no email (locally, and on staging anyway).
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 EMAIL_FROM = os.getenv("EMAIL_FROM", "askdnd <noreply@askdnd.ai>")
 DIGEST_HOUR = int(os.getenv("DIGEST_HOUR", "18"))
-# Pushes to a phone (app/fft/push.py; Roadmap item 49): askdnd's own VAPID key pair, made once (scripts/vapid_keys.py)
-# and kept as Railway variables. No keys: no pushes (locally, on staging, and until they're set).
-VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "").strip()
-VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "").strip()
 # Where the table adds the extension: its Chrome Web Store listing (unlisted: only people with this link find it)
 BRIDGE_EXTENSION_URL = "https://chromewebstore.google.com/detail/askdnd-bridge/obpgemimnhngpcckodjkcihiahoaefpl"
 

@@ -3,11 +3,11 @@ tabs that say who reads it.
 
 - **About the story**: corrections and additions to a recap, an entry or the glossary (`Fact`, `Suggestion`), which
   the DM reads and decides on: Waiting, Added, Used, Not used (`suggestions.outcome`).
-- **Product Feedback**: notes sent with \\ (Found, Fixed, Tried: app/fft; screen 15), which an admin reads first, then
-  Claude. Each says whose turn it is and what that means (`fft.views.sender_says`), its conversation (only the lines
-  meant for its sender: never another sender's words or the issue's title, R2), Add to it (a player's waits for an
-  admin, T1) and, for a fix it prompted, Does it work now? (R5). Counted: what's still open. Shown to anyone who can send
-  one or has.
+- **Product Feedback**: notes sent with \\ (app/fft; screen 15), forwarded to Workshop Vibes (app/fft/wv.py), where an
+  admin reads them first, then Claude; what happens there is written back. Each says whose turn it is and what that
+  means (`fft.views.sender_says`), its conversation (only the lines meant for its sender: never another sender's words
+  or the issue's title, R2), Add to it (a player's waits for an admin, T1) and, for a fix it prompted, Does it work now?
+  (R5). Counted: what's still open. Shown to anyone who can send one or has.
 
 **Knowing something moved**: each note remembers what its author last saw (`seen`: the badge on their picture, More
 on a phone and each tab's "new", cleared when they open that tab) and what they last had a corner card about (`told`:
@@ -28,7 +28,7 @@ from app.db import get_db
 from app.extraction import session_label
 from app.fft import rules, sending, wv
 from app.fft import views as fft_views
-from app.fft.models import FftCheck, FftCheckIssue, FftCheckVersion, FftIssue, FftLine, FftNote, FftPicture, FftQuestion
+from app.fft.models import FftIssue, FftLine, FftNote, FftPicture
 from app.models import Entity, Fact, GameSession, GlossaryTerm, Status, Suggestion
 from app.suggestions import outcome
 from app.templating import templates
@@ -149,13 +149,9 @@ def fft_note(db: Session, note: FftNote, me_id: int | None) -> dict:
         if issue is not None and not (issue.state == "ready" and issue.confirm_by == me_id) and other.state == "ready" and other.confirm_by == me_id:
             issue = other
     if issue is not None and issue.state == "ready" and issue.confirm_by and issue.confirm_by == me_id:
-        v = db.execute(select(FftCheckVersion).join(FftCheckIssue, FftCheckIssue.check_id == FftCheckVersion.check_id)
-                       .join(FftCheck, FftCheck.id == FftCheckVersion.check_id)
-                       .where(FftCheckIssue.issue_id == issue.id, FftCheck.version == FftCheckVersion.version, FftCheck.retired.is_(False))).scalars().first()
-        trying = {"issue": issue.id, "steps": v.steps if v else [], "expect": v.expect if v else ""}
-        told = (note.context or {}).get(wv.TRYING)  # (in Workshop Vibes, its check is there: its steps came with the reply, step 7)
-        if not trying["steps"] and isinstance(told, dict) and told.get("issue") == issue.id:
-            trying |= {"steps": told.get("steps") or [], "expect": told.get("expect") or ""}
+        told = (note.context or {}).get(wv.TRYING)  # (its check is in Workshop Vibes: its steps came with the reply)
+        mine = isinstance(told, dict) and told.get("issue") == issue.id
+        trying = {"issue": issue.id, "steps": (told.get("steps") or []) if mine else [], "expect": (told.get("expect") or "") if mine else ""}
     return {"key": f"f{note.id}", "id": note.id, "title": title_of(note.text), "text": note.text, "at": note.created_at,
             "where": note.page, "href": fft_views.local_href(note.url), "says": says,
             "open": says["open"], "new": note.seen != (mark := fft_views.marker(db, note, me_id)), "new_reply": _line_of(mark) > _line_of(note.seen), "lines": lines,
@@ -277,7 +273,7 @@ def add_to(request: Request, note_id: int, text: str = Form(""), pics: list[Uplo
         raise HTTPException(400, "Write what you'd add first.")
     admin = note.role == "admin"
     stored = sending.store_pictures(db, added)  # (uploaded before the line's event: T8, the review of PR #417)
-    line = rules.add_line(db, f"user:{me_id}", text.strip() or "(a picture)", note=note, who="sender", user_id=me_id,
+    line = rules.add_line(db, f"user:{me_id}", text.strip() or "(a picture)", note=note, user_id=me_id,
                           approved=admin or note.state == "waiting")  # (on a waiting note it waits with the note)
     sending.attach_pictures(db, stored, line_id=line.id)
     note.seen = note.told = fft_views.marker(db, note, me_id)
@@ -341,19 +337,4 @@ def news(request: Request, db: Session = Depends(get_db)):
     if len(cards) > MOST_CARDS:
         cards, tab_of = [f"{len(cards)} of your notes moved on"], [max(set(tab_of), key=tab_of.count)]
     shown = [{"text": c, "href": f"/your-notes?tab={t}"} for c, t in zip(cards, tab_of, strict=True)]
-    if access.level((user or {}).get("email")) == access.ADMIN and (asked := _new_asks(request, db)):  # (Working with Claude, 5A)
-        shown.append({"text": f"Claude asked you {asked} question{'s' if asked != 1 else ''}", "href": "/manage/for-you"})
     return JSONResponse({"count": sum(tabs.values()), "tabs": tabs, "cards": shown}, headers={"Cache-Control": "no-store"})
-
-
-ASKS_SEEN = "fft_asks_seen"  # (the newest of Claude's questions an admin had a card about, on this device's session)
-
-
-def _new_asks(request: Request, db: Session) -> int:
-    """Claude's questions asked since this admin's last card about them (one card, then quiet until another comes)."""
-    ids = list(db.scalars(select(FftQuestion.id).where(FftQuestion.answered_at.is_(None))))
-    seen = request.session.get(ASKS_SEEN) or 0
-    fresh = [i for i in ids if i > seen]
-    if fresh:
-        request.session[ASKS_SEEN] = max(ids)
-    return len(fresh)
