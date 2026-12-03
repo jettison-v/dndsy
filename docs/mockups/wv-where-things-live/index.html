@@ -1,0 +1,87 @@
+<title>Where Workshop Vibes Lives</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Roadmap item 14 (Brett, Dec 1): for each way of serving the same customers, what lives where. Workshop's dark look. */
+:root { --bg: #15171a; --surface: #1f2226; --surface-2: #272b30; --line: #34383e; --line-soft: #2a2e34; --text: #ebe7df; --strong: #fff; --muted: #a29d93; --faint: #8a857c;
+  --amber: #e8b34b; --amber-soft: rgba(232,179,75,.14); --violet: #b9a3e3; --violet-soft: rgba(185,163,227,.14); --blue: #7ea6e0; --blue-soft: rgba(126,166,224,.15); --green: #5bbf7f; --green-soft: rgba(91,191,127,.14);
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 24px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 22px; }
+.wrap > * { min-width: 0; }
+h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--strong); }
+h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--strong); }
+.lede, .say { margin: 4px 0 0; color: var(--muted); max-width: 80ch; }
+.key { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--muted); }
+.tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.yours { background: var(--amber-soft); color: var(--amber); } .theirs { background: var(--blue-soft); color: var(--blue); } .claude { background: var(--violet-soft); color: var(--violet); } .shared { background: var(--green-soft); color: var(--green); }
+.tw { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { width: 100%; border-collapse: collapse; min-width: 900px; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 12px 14px; border-bottom: 1px solid var(--line-soft); }
+thead th { font-size: 15px; font-weight: 600; color: var(--strong); border-bottom: 1px solid var(--line); }
+thead th span { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+tbody th { width: 210px; font-weight: 600; color: var(--strong); }
+tbody th small { display: block; font-weight: 400; color: var(--faint); font-size: 12px; margin-top: 2px; }
+td ul { margin: 0; padding-left: 16px; display: grid; gap: 4px; } td .none { color: var(--faint); }
+td .tag { margin-right: 6px; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.note { border-top: 1px solid var(--line-soft); padding-top: 10px; } .note p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Where Workshop Vibes lives, three ways</h1>
+    <p class="lede">The same customers and the same problem, three ways to serve them. Each row is a place; each cell says what lives there in that option. Your words (Dec 1): customers bring their own Claude subscription, and you're not in the business of running their architecture.</p>
+  </header>
+  <div class="key"><span><span class="tag yours">You run it</span>your team owns and keeps it up</span><span><span class="tag theirs">Theirs</span>the customer owns and runs it</span><span><span class="tag claude">Their Claude</span>runs on the customer's Claude subscription</span><span><span class="tag shared">Nobody runs it</span>a file or a tool they already have</span></div>
+
+  <div class="tw"><table>
+    <thead><tr><th>Place</th><th>Self-hosted<span>your plan: every customer runs Workshop Vibes</span></th><th>You host Workshop Vibes<span>their products and Claude stay theirs</span></th><th>Method and starter kit<span>no platform: a template, skills and your kickoff</span></th></tr></thead>
+    <tbody>
+      <tr><th>Your servers<small>what your team keeps running</small></th>
+        <td><ul><li><span class="tag yours">You run it</span>Your own install: Workshop Vibes builds Workshop Vibes, and askdnd</li><li>workshop-vibes.com: releases, docs, setup guide, and the inbox for customers' improvement requests</li></ul></td>
+        <td><ul><li><span class="tag yours">You run it</span>Workshop Vibes for every customer, one service, each company's records kept apart</li><li>Its database: every customer's Feedback, Roadmap, checks, decisions, mockups and comments</li><li>The jobs: the comment sweep's replacement, reviews, reminders, watched in one place</li></ul></td>
+        <td><ul><li><span class="none">Nothing but your own projects and a website</span></li></ul></td></tr>
+      <tr><th>The customer's servers<small>their cloud account</small></th>
+        <td><ul><li><span class="tag theirs">Theirs</span>Workshop Vibes itself, at the version they installed</li><li>Its database: their Feedback, Roadmap, checks, decisions, mockups and comments</li><li>Its jobs: run and watched by them, alerts in their install</li><li>Their products, as today</li></ul></td>
+        <td><ul><li><span class="tag theirs">Theirs</span>Their products only (the apps they build)</li><li>A small in-app package inside each product: sign-in, send a note, backups, the design system page</li></ul></td>
+        <td><ul><li><span class="tag theirs">Theirs</span>Their products only</li></ul></td></tr>
+      <tr><th>The customer's GitHub</th>
+        <td><ul><li><span class="tag theirs">Theirs</span>Their products' code, pull requests and tests</li><li>Workshop Vibes' code too, if they install from source</li></ul></td>
+        <td><ul><li><span class="tag theirs">Theirs</span>Their products' code, pull requests and tests; Workshop Vibes reads them through GitHub's app</li></ul></td>
+        <td><ul><li><span class="tag theirs">Theirs</span>Everything: code, issues as the backlog, a ROADMAP file, the design system and the template's files</li></ul></td></tr>
+      <tr><th>Claude<small>their subscription</small></th>
+        <td><ul><li><span class="tag claude">Their Claude</span>Sessions that build their products, started from their install</li><li>The jobs' Claude work (reviews, the morning look)</li></ul></td>
+        <td><ul><li><span class="tag claude">Their Claude</span>The same sessions and jobs, connected to your Workshop Vibes with their own key</li></ul></td>
+        <td><ul><li><span class="tag claude">Their Claude</span>Everything runs here: the kit's skills and agents, scheduled tasks on their laptops</li></ul></td></tr>
+      <tr><th>Mockups and comments</th>
+        <td><ul><li><span class="tag theirs">Theirs</span>Inside their install: comments written straight to its database, nothing to sync</li></ul></td>
+        <td><ul><li><span class="tag yours">You run it</span>Inside Workshop Vibes: the same, in your database</li></ul></td>
+        <td><ul><li><span class="tag shared">Nobody runs it</span>claude.ai artifacts and their comments, as today (the sync stays fragile)</li></ul></td></tr>
+      <tr><th>Updates to Workshop Vibes</th>
+        <td><ul><li><span class="tag theirs">Theirs</span>They install each release when they choose; versions drift apart</li></ul></td>
+        <td><ul><li><span class="tag yours">You run it</span>Everyone has it the day you ship</li></ul></td>
+        <td><ul><li><span class="tag shared">Nobody runs it</span>They copy the kit's new version in by hand</li></ul></td></tr>
+      <tr><th>Their improvement requests<small>"WV improves WV"</small></th>
+        <td><ul><li>Sent from their install to yours, with their consent, none of their data</li></ul></td>
+        <td><ul><li>Already in your Workshop Vibes: a note to you is one press</li></ul></td>
+        <td><ul><li>By email or a call with you</li></ul></td></tr>
+      <tr><th>Sign-in and who sees what</th>
+        <td><ul><li><span class="tag theirs">Theirs</span>Their install, their company sign-in (Google, Microsoft, Okta)</li></ul></td>
+        <td><ul><li><span class="tag yours">You run it</span>Your Workshop Vibes, their company sign-in connected to it</li></ul></td>
+        <td><ul><li><span class="tag shared">Nobody runs it</span>GitHub's and their tools' own</li></ul></td></tr>
+    </tbody>
+  </table></div>
+
+  <section aria-labelledby="h-read">
+    <h2 id="h-read">How to read it</h2>
+    <div class="notes">
+      <div class="note"><b>Self-hosted</b><p>Most amber stays off your plate: their data stays inside their walls, which big companies like. But every install is a place a job can fail where you can't see it, and versions drift.</p></div>
+      <div class="note"><b>You host Workshop Vibes</b><p>One amber block, Workshop Vibes itself, and nothing else of theirs: their products, code and Claude stay theirs. Simplest to keep robust; it asks for trust in your security.</p></div>
+      <div class="note"><b>Method and starter kit</b><p>Almost nothing to run, and almost nothing that's yours: the integrated pieces (For you, rounds of checks, the listener) don't exist, so your edge is the kickoff.</p></div>
+      <div class="note"><b>The split is nearly the same for the first two</b><p>Either way Workshop Vibes gets its own repository, database and releases and keeps each company's records apart; what differs is who installs it and where. That's why it's tomorrow's first question.</p></div>
+    </div>
+  </section>
+</div>

@@ -1184,3 +1184,31 @@ What was set up:
 - **Why:** the bill grew from $16.46 to an estimated $23.29 a month once the jobs worker and staging ran all month. Most of it (83%) is memory: services kept running, not people using askdnd or deploys.
 - **How:** `railway usage limit set --target workspace --soft 30`; `railway usage limit status` shows it; `railway usage` breaks the bill into CPU, memory, data out and volumes.
 - **For the next project:** set a soft limit on day one, and check which always-on services you really need (a staging copy can sleep when no one's trying something there).
+
+## 2026-12-02 — Workshop Vibes gets its own repository
+
+- **What:** a new private GitHub repository, `workshop-vibes`, under Brett's account, empty but for a README. Workshop Vibes is built there, not inside askdnd.
+- **Why:** Workshop Vibes becomes its own product hosted for several companies (Roadmap item 14), so its code, history and releases need a home of their own. It's private because it will hold other companies' work, unlike askdnd's public repository.
+- **How:** `gh repo create workshop-vibes --private --add-readme`. Branch protection, the test checks and the Railway project come with slice 1.
+- **For the next project:** start a product in its own repository from day one, and decide public or private before the first commit; moving history later is the expensive part.
+
+## 2026-12-02 — Workshop Vibes runs on Railway
+
+- **What:** the workshop-vibes Railway project has a Postgres database and the app's service, deploying `main` of the private repository. It answers at workshop-vibes-production.up.railway.app (a health check only; workshop-vibes.com comes later). `main` is protected: a pull request merges only once its tests pass.
+- **Why:** step 1 of Roadmap item 14, the foundation everything else sits on.
+- **How:** `railway add --database postgres`; the service's `DATABASE_URL` points at the database by reference (`${{Postgres.DATABASE_URL}}`); `WV_APP_DB_PASSWORD` is a random secret set straight from a command, never shown. The app logs in as its own restricted database user with that password, not as the database's owner. On each deploy, the start command first runs the migrations and gives that user its password, then starts the app.
+- **Gotcha:** a new Railway project ignores `railway.json` (Railway retired that format on Dec 1). The start command now lives in `railpack.json`, which Railway's builder reads, and Railway's new settings file (`.railway/railway.ts`) can come later.
+- **For the next project:** give the app its own database login from day one, with only the rights it needs. Keep the owner's login for migrations alone.
+
+## 2026-12-02 — Workshop Vibes: sign-in is wired, waiting for Google
+
+- **What:** Workshop Vibes now has pages and Google sign-in. Railway has its signing secret (`WV_SECRET_KEY`, random, set straight from a command) and its address (`WV_BASE_URL`). Until a Google sign-in client exists, /sign-in says it isn't set up yet, and every page sends you there.
+- **Why:** people sign in with their Google account, and only someone invited to a company can join it.
+- **For the next project:** make the Google sign-in client early. It's a five-minute dashboard step, but nothing a person sees can be tried without it.
+
+## 2026-12-02 — Workshop Vibes: sign-in on, Brett's company made
+
+- **What:** Brett made the Google sign-in client and put its id and secret in Railway's Variables himself, so the secret never passed through chat. Claude then made the company ("Brett's team", slug `team`) and the `askdnd` product, which starts with askdnd's four jobs, on the live database. Claude also made an owner's invite for Brett's Google address: good for 7 days, used once.
+- **How:** `railway ssh --service workshop-vibes python -m wv.companies new …`, then `wv.products new …` and `wv.members invite …`. These run inside the live service with the database owner's rights. The app itself can never create companies or join people.
+- **Gotcha:** Google now asks for "branding" before it makes a client: the app name, the audience (External, unless you have a Google Workspace organization), a contact address, and test users while the app is in testing.
+- **For the next project:** keep secrets out of chat. The person pastes them straight into the host's variables, and Claude makes anything it can generate itself.

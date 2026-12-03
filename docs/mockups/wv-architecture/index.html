@@ -1,0 +1,339 @@
+<title>Workshop Vibes Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Roadmap item 14: how Workshop Vibes is built, read before Brett's OK on the build. Answers the three reviews' holes;
+   where each piece lives is docs/mockups/wv-pieces/, the settings docs/mockups/wv-config/. Workshop's dark look, as wv-panel. */
+:root { --bg: #15171a; --surface: #1f2226; --surface-2: #272b30; --surface-3: #30353b; --line: #34383e; --line-soft: #2a2e34; --line-strong: #4a4f57;
+  --text: #ebe7df; --strong: #fff; --muted: #a29d93; --faint: #8a857c; --link: #f08a8a;
+  --amber: #e8b34b; --amber-soft: rgba(232,179,75,.14); --blue: #7ea6e0; --blue-soft: rgba(126,166,224,.15); --green: #5bbf7f; --green-soft: rgba(91,191,127,.14);
+  --violet: #b9a3e3; --violet-soft: rgba(185,163,227,.14); --red: #e07070; --red-soft: rgba(224,112,112,.14);
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 var(--sans); }
+a { color: var(--link); overflow-wrap: anywhere; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 24px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 32px; }
+.wrap > * { min-width: 0; }
+h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--strong); }
+h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--strong); }
+h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--strong); }
+.lede { margin: 6px 0 0; color: var(--muted); max-width: 84ch; }
+.say { margin: 2px 0 12px; color: var(--muted); font-size: 13px; max-width: 84ch; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
+.tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.t-blue { background: var(--blue-soft); color: var(--blue); } .t-amber { background: var(--amber-soft); color: var(--amber); } .t-green { background: var(--green-soft); color: var(--green); }
+.t-violet { background: var(--violet-soft); color: var(--violet); } .t-red { background: var(--red-soft); color: var(--red); } .t-grey { background: var(--surface-3); color: var(--muted); }
+
+/* the diagram */
+figure { margin: 0; display: grid; gap: 10px; }
+.dia { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); padding: 8px; }
+.dia svg { display: block; width: 100%; min-width: 1000px; height: auto; color: var(--faint); }
+figcaption { color: var(--muted); font-size: 13px; max-width: 92ch; }
+.box { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1.5; }
+.box.wv { stroke: var(--blue); } .box.prod { stroke: var(--amber); } .box.gh { stroke: var(--green); } .box.cl { stroke: var(--violet); }
+.sub { fill: var(--surface-2); stroke: var(--line); stroke-width: 1; }
+.th { fill: var(--strong); font: 600 15px var(--sans); }
+.th-wv { fill: var(--blue); } .th-prod { fill: var(--amber); } .th-gh { fill: var(--green); } .th-cl { fill: var(--violet); }
+.ts { fill: var(--strong); font: 600 12.5px var(--sans); }
+.tm { fill: var(--muted); font: 400 11.5px var(--sans); }
+.ta { fill: var(--text); font: 500 11.5px var(--sans); }
+.ar { fill: none; stroke: currentColor; stroke-width: 1.5; marker-end: url(#ah); }
+.ar.two { marker-start: url(#ah); }
+.link { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
+
+/* lists and tables */
+.rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.rows > li { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 4px 20px; padding: 11px 16px; border-bottom: 1px solid var(--line-soft); }
+.rows > li:last-child { border-bottom: 0; }
+.rows b { color: var(--strong); font-weight: 600; }
+.rows p { margin: 0; }
+@media (max-width: 720px) { .rows > li { grid-template-columns: minmax(0, 1fr); } }
+.tw { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 14px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+tbody tr:last-child td { border-bottom: 0; }
+thead th { font-weight: 600; color: var(--strong); border-bottom: 1px solid var(--line); }
+td .note { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+td.amt { white-space: nowrap; color: var(--strong); font-weight: 600; font-variant-numeric: tabular-nums; }
+.foot { margin: 10px 0 0; color: var(--muted); font-size: 13px; max-width: 92ch; }
+.foot b { color: var(--text); }
+
+/* numbered steps */
+ol.steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; gap: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+ol.steps > li { counter-increment: s; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 12px; padding: 11px 16px; border-bottom: 1px solid var(--line-soft); }
+ol.steps > li:last-child { border-bottom: 0; }
+ol.steps > li::before { content: counter(s); display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 999px; background: var(--surface-3); color: var(--strong); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px; }
+ol.steps b { color: var(--strong); font-weight: 600; }
+ol.steps p { margin: 2px 0 0; }
+.see { color: var(--muted); font-size: 13px; }
+.see span { color: var(--faint); font-weight: 600; font-size: 12px; margin-right: 4px; }
+.writers { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.writers li { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px; border-radius: 999px; background: var(--surface-3); color: var(--text); font-size: 12.5px; }
+.warn { margin: 10px 0 0; padding: 10px 14px; border-radius: 10px; background: var(--amber-soft); border: 1px solid var(--amber); color: var(--text); font-size: 13.5px; max-width: 92ch; }
+.warn b { color: var(--amber); }
+.head-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.where { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
+.where b { color: var(--text); font-weight: 500; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>How Workshop Vibes is built</h1>
+    <p class="lede">This is the page to read before you OK the build. It shows how Workshop Vibes (WV) fits together: the one service your team hosts at workshop-vibes.com, the products your customers build, their GitHub and their Claude. It answers each hole the three reviews found, then lists how askdnd moves in, the order we build in, and the few setup steps that need you.</p>
+    <div class="tags">
+      <span class="tag t-blue">Roadmap item 14</span>
+      <span class="tag t-green">Decisions so far: Dec 2</span>
+      <span class="tag t-amber">Nothing moves near game night (Dec 11)</span>
+    </div>
+  </header>
+
+  <section aria-labelledby="h-map">
+    <h2 id="h-map">The whole picture</h2>
+    <p class="say">Five places, and what travels between them. Blue is WV, which your team runs. Amber, green and violet are the customer's: their product, their GitHub and their Claude.</p>
+    <figure>
+      <div class="dia">
+        <svg viewBox="0 0 1240 650" role="img" aria-label="Workshop Vibes' architecture. Your team's browser opens WV's pages and signs in with Google, and opens mockups on a separate sandbox address in a sealed frame. Your team's Claude Code sessions call WV's API with a key and read Claude's inbox there, and push branches and pull requests to the customer's GitHub. A product such as askdnd sends notes to WV's API through its in-app package, with a product key; people are sent only as an id and a first name. The customer's GitHub sends webhooks to WV's GitHub App, and receives a signed copy of the Deploys state. WV's scheduler starts runs on the customer's runner, which runs full Claude Code sessions on a member's Claude subscription and reports results back with a narrow key. WV's service never calls Claude itself.">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
+            </marker>
+          </defs>
+
+          <!-- your team: browser -->
+          <rect class="box" x="20" y="40" width="230" height="210" rx="12"/>
+          <text class="th" x="36" y="68">Your team's browser</text>
+          <text class="tm" x="36" y="92">Brett and the team, members</text>
+          <text class="tm" x="36" y="108">of a company, signed in</text>
+          <text class="tm" x="36" y="124">with Google</text>
+          <text class="tm" x="36" y="152">Feedback, For you, the</text>
+          <text class="tm" x="36" y="168">Roadmap, Development,</text>
+          <text class="tm" x="36" y="184">checks, decisions, mockups</text>
+
+          <!-- your team: Claude Code -->
+          <rect class="box cl" x="20" y="430" width="230" height="190" rx="12"/>
+          <text class="th th-cl" x="36" y="458">Your team's Claude Code</text>
+          <text class="tm" x="36" y="482">sessions on your Macs, with</text>
+          <text class="tm" x="36" y="498">the WV plugin, which checks</text>
+          <text class="tm" x="36" y="514">its version on start</text>
+          <text class="tm" x="36" y="542">on your Claude subscriptions</text>
+
+          <!-- WV -->
+          <rect class="box wv" x="410" y="30" width="420" height="306" rx="14"/>
+          <text class="th th-wv" x="428" y="56">Workshop Vibes</text>
+          <text class="tm" x="566" y="56">workshop-vibes.com · your team runs it</text>
+
+          <rect class="sub" x="430" y="70" width="185" height="100" rx="8"/>
+          <text class="ts" x="446" y="92">Sandbox address</text>
+          <text class="tm" x="446" y="112">mockups and comments,</text>
+          <text class="tm" x="446" y="128">opened in a sealed frame,</text>
+          <text class="tm" x="446" y="144">apart from your sign-in</text>
+
+          <rect class="sub" x="625" y="70" width="185" height="100" rx="8"/>
+          <text class="ts" x="641" y="92">Postgres database</text>
+          <text class="tm" x="641" y="112">every row names its</text>
+          <text class="tm" x="641" y="128">company and product; the</text>
+          <text class="tm" x="641" y="144">database keeps them apart</text>
+          <path class="link" d="M717 170 V186"/>
+
+          <rect class="sub" x="430" y="186" width="380" height="54" rx="8"/>
+          <text class="ts" x="446" y="208">The service</text>
+          <text class="tm" x="446" y="226">pages · API /v1 with keys · Google sign-in · small Claude calls</text>
+
+          <rect class="sub" x="430" y="254" width="185" height="66" rx="8"/>
+          <text class="ts" x="446" y="274">GitHub App</text>
+          <text class="tm" x="446" y="292">asks for the least it needs:</text>
+          <text class="tm" x="446" y="307">no workflow or secrets</text>
+
+          <rect class="sub" x="625" y="254" width="185" height="66" rx="8"/>
+          <text class="ts" x="641" y="274">Scheduler</text>
+          <text class="tm" x="641" y="292">starts runs, watches them,</text>
+          <text class="tm" x="641" y="307">records what they found</text>
+
+          <!-- customer's GitHub -->
+          <rect class="box gh" x="410" y="430" width="420" height="190" rx="14"/>
+          <text class="th th-gh" x="428" y="456">The customer's GitHub</text>
+
+          <rect class="sub" x="430" y="472" width="185" height="132" rx="8"/>
+          <text class="ts" x="446" y="494">Repo and pull requests</text>
+          <text class="tm" x="446" y="514">the code stays theirs</text>
+          <text class="tm" x="446" y="534">its deploy pipeline keeps</text>
+          <text class="tm" x="446" y="550">a signed copy of Deploys,</text>
+          <text class="tm" x="446" y="566">so a WV outage is safe</text>
+
+          <rect class="sub" x="625" y="472" width="185" height="132" rx="8"/>
+          <text class="ts" x="641" y="494">The runner</text>
+          <text class="tm" x="641" y="514">GitHub Actions in their</text>
+          <text class="tm" x="641" y="530">repo: full Claude Code</text>
+          <text class="tm" x="641" y="546">sessions for reviews, the</text>
+          <text class="tm" x="641" y="562">nightly look, the sweep</text>
+          <text class="tm" x="641" y="586">feedback runs: read only</text>
+
+          <!-- the product -->
+          <rect class="box prod" x="1000" y="40" width="220" height="230" rx="12"/>
+          <text class="th th-prod" x="1016" y="68">A product: askdnd</text>
+          <text class="tm" x="1016" y="92">its own Railway and data;</text>
+          <text class="tm" x="1016" y="108">its own users stay its own</text>
+          <rect class="sub" x="1016" y="150" width="188" height="104" rx="8"/>
+          <text class="ts" x="1030" y="172">In-app package</text>
+          <text class="tm" x="1030" y="192">Send a note, sign-in,</text>
+          <text class="tm" x="1030" y="208">backups; sends a person as</text>
+          <text class="tm" x="1030" y="224">an id and a first name</text>
+
+          <!-- Claude -->
+          <rect class="box cl" x="1000" y="430" width="220" height="190" rx="12"/>
+          <text class="th th-cl" x="1016" y="458">Claude</text>
+          <text class="tm" x="1072" y="458">Claude Code</text>
+          <text class="tm" x="1016" y="482">on the customer's own</text>
+          <text class="tm" x="1016" y="498">subscription; WV never</text>
+          <text class="tm" x="1016" y="514">calls Claude itself</text>
+
+          <!-- arrows: browser -->
+          <path class="ar" d="M250 120 H428"/>
+          <text class="ta" x="340" y="112" text-anchor="middle">mockups, sealed frame</text>
+          <path class="ar" d="M250 206 H428"/>
+          <text class="ta" x="340" y="198" text-anchor="middle">pages · Google sign-in</text>
+
+          <!-- arrows: Claude Code -->
+          <path class="ar two" d="M250 470 H395 V226 H428"/>
+          <text class="ta" x="258" y="448">API /v1 with a key:</text>
+          <text class="ta" x="258" y="462">inbox, notes, checks</text>
+          <path class="ar" d="M250 575 H428"/>
+          <text class="ta" x="340" y="567" text-anchor="middle">branches, pull requests</text>
+
+          <!-- arrows: product -->
+          <path class="ar" d="M1016 215 H812"/>
+          <text class="ta" x="914" y="193" text-anchor="middle">notes: an id + first name</text>
+          <text class="ta" x="914" y="207" text-anchor="middle">API /v1 · product key</text>
+
+          <!-- arrows: between WV and GitHub -->
+          <path class="ar" d="M455 472 V322"/>
+          <text class="ta" x="463" y="376">webhooks: pull</text>
+          <text class="ta" x="463" y="390">requests, checks</text>
+          <path class="ar" d="M585 322 V470"/>
+          <text class="ta" x="593" y="376">signed</text>
+          <text class="ta" x="593" y="390">Deploys state</text>
+          <path class="ar" d="M680 322 V470"/>
+          <text class="ta" x="688" y="376">starts</text>
+          <text class="ta" x="688" y="390">a run</text>
+          <path class="ar" d="M760 472 V322"/>
+          <text class="ta" x="768" y="376">results,</text>
+          <text class="ta" x="768" y="390">narrow key</text>
+
+          <!-- arrows: to Claude -->
+          <path class="ar" d="M810 540 H998"/>
+          <text class="ta" x="905" y="518" text-anchor="middle">code-reading runs,</text>
+          <text class="ta" x="905" y="532" text-anchor="middle">a member's subscription token</text>
+        </svg>
+      </div>
+      <figcaption>WV's server never reads a customer's code. It only schedules, watches and records; anything that needs the code runs on the customer's own runner and reports back with a key that can do nothing else. Each product still deploys from its own repo to its own Railway, as askdnd does today.</figcaption>
+    </figure>
+  </section>
+
+  <section aria-labelledby="h-apart">
+    <h2 id="h-apart">How companies are kept apart</h2>
+    <p class="say">One service holds every company's records, so keeping them apart is the first thing built and the one rule nothing may loosen.</p>
+    <ul class="rows">
+      <li><b>Every record is labelled</b><p>Every note, plan, check and decision carries its company and its product.</p></li>
+      <li><b>The database enforces it</b><p>Postgres itself refuses to show one company's rows to another (row-level security), so a mistake in a page can't leak them.</p></li>
+      <li><b>Tests prove it</b><p>Tests plant a mark in one company and check that every page and every API answer for another company never shows it.</p></li>
+      <li><b>Numbers per product</b><p>Each product counts its own notes and items from 1, as GitHub numbers issues per repo. askdnd's numbers come over exactly, so its old branch names and links still work.</p></li>
+      <li><b>Two kinds of people</b><p>WV members sign in with Google and belong to a company. A product's own users are never WV accounts: the product sends only an id and a first name.</p></li>
+      <li><b>Keys locked and narrow</b><p>Customers' keys are encrypted with a master key kept outside the database. Each key works for one company, one product and one action. Each company has a spending limit.</p></li>
+      <li><b>Least power for Claude</b><p>A run that reads people's feedback gets no tools that write. The GitHub App can't change workflows or read secrets.</p></li>
+      <li><b>Mockups in a sandbox</b><p>Mockups and comments live in WV and open on a separate address in a sealed frame, so a page can't reach your sign-in. The claude.ai sync goes away.</p></li>
+      <li><b>Your team sees only what's granted</b><p>Your team opens a customer's records only when that customer grants it, for a set time, and each visit is written to an audit trail nobody can edit.</p></li>
+      <li><b>Nothing in git</b><p>WV's repository is private, and no customer's content ever goes into it.</p></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="h-bad">
+    <h2 id="h-bad">When something goes wrong</h2>
+    <ul class="rows">
+      <li><b>WV is down on game night</b><p>Each product's deploy pipeline keeps a signed copy of its Deploys state (When tests pass, After my local try, Paused). If WV can't be reached, the last signed state holds: Paused stays paused.</p></li>
+      <li><b>A run doesn't happen</b><p>An outside heartbeat (Sentry Crons) notices a missed run and tells your team. Every error is tagged with its company.</p></li>
+      <li><b>Records are lost or wrong</b><p>Export and restore one company on its own, and point-in-time recovery for the whole database.</p></li>
+      <li><b>A change breaks something</b><p>WV has its own staging with made-up data only, and each product has its own environments. The API is versioned (/v1), and the Claude plugin checks its version each time it starts.</p></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="h-claude">
+    <h2 id="h-claude">Where Claude runs and who pays</h2>
+    <p class="say">WV never calls Claude itself. All of Claude's work runs in Claude Code on the customer's own Claude subscription, the seats they already pay for, so they need no API key and no second Claude bill.</p>
+    <div class="tw"><table>
+      <thead><tr><th>Job</th><th>Where it runs</th><th>Whose Claude</th><th>Extra cost</th></tr></thead>
+      <tbody>
+        <tr><td>Sorting a note, titling it, Claude's first take<span class="note">As your sessions do today</span></td><td>The team's Claude Code sessions, listening to WV</td><td>Their subscriptions</td><td class="amt">none beyond their seats</td></tr>
+        <tr><td>Shaping a product idea or a scope</td><td>A Claude Code session during setup</td><td>Their subscriptions</td><td class="amt">none beyond their seats</td></tr>
+        <tr><td>A review of every pull request<span class="note">Reads the code, writes findings back to WV</span></td><td>The customer's runner (GitHub Actions in their repo)</td><td>A member's subscription token, kept in their repo</td><td class="amt">none beyond their seats, within the plan's limits</td></tr>
+        <tr><td>The nightly "go over the day" and the weekly phone sweep</td><td>The customer's runner</td><td>The same token</td><td class="amt">the same</td></tr>
+        <tr><td>Your team building with Claude Code</td><td>Your team's Macs</td><td>Your own Claude subscriptions</td><td class="amt">as today</td></tr>
+        <tr><td>The product's own Claude calls<span class="note">Such as askdnd's recap drafting</span></td><td>The product's own server</td><td>The product's API key</td><td class="amt">the product's own, under its limit</td></tr>
+      </tbody>
+    </table></div>
+    <p class="foot"><b>To confirm before the first outside customer.</b> Anthropic's docs say Claude Code on GitHub can run on a Pro, Max, Team or Enterprise subscription through a token. They say nothing on a token running a team's shared jobs, and suggest an API key for shared secrets, so we check their terms first. A company that prefers an API key can still use one. If it did, reviews on every pull request would come to about $75–250 a month per product. Your side is hosting WV itself: about $10–100 a month at the start, as worked out on the Pieces page.</p>
+  </section>
+
+  <section aria-labelledby="h-live">
+    <h2 id="h-live">Live testing for every product</h2>
+    <p class="say">Each product is tried for real, the way askdnd's Mac Mini tries it every night. WV gives every product the same pieces; the machines stay the customer's.</p>
+    <ul style="margin:0;padding-left:18px;display:grid;gap:6px;max-width:85ch">
+      <li><b>A live test plan</b> kept in WV: what runs by itself, what needs a person, which test accounts it uses (never their passwords). Claude drafts it at the kickoff.</li>
+      <li><b>Runs on GitHub's own machines</b> for web products: browser tests against their staging or live site, every night, after each deploy and before a risky merge. Nothing to keep running.</li>
+      <li><b>A kit for a machine of their own</b>, for what GitHub can't do: a real signed-in browser on another company's site, an iPhone simulator, hardware. One command sets it up with its own key and schedule. askdnd's Mac Mini becomes the first.</li>
+      <li><b>What WV adds to every run</b>: its result with screenshots, a merge held until its required run passes, a run that never reported shown as missed, failures filed as issues, and the steps only a person can do sent to their For you as checks.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="h-move">
+    <h2 id="h-move">Moving askdnd in</h2>
+    <p class="say">askdnd's Workshop becomes the first product in your team's company. Every number, branch name and link keeps working.</p>
+    <ol class="steps">
+      <li><div><b>List every writer</b><p>Everything that writes to Workshop today:</p>
+        <ul class="writers">
+          <li>Claude's command-line tool</li><li>the end-of-turn check</li><li>the Mac Mini</li><li>the GitHub reporter</li><li>the MacBook's scheduled tasks</li><li>the Send a note button</li><li>Claude's standing instructions</li>
+        </ul></div></li>
+      <li><div><b>Put Workshop in read-only</b><p>Everyone can still look; nothing new is written while it moves.</p></div></li>
+      <li><div><b>Copy and count</b><p>Copy every record into WV, then count both sides: notes, items, checks, decisions, comments. They must match exactly.</p></div></li>
+      <li><div><b>Switch each writer by one setting</b><p>Each one points at WV by changing a single setting, so switching back is the same one change.</p></div></li>
+      <li><div><b>Old addresses say "moved"</b><p>For some weeks, askdnd answers its old Workshop addresses with where they went.</p></div></li>
+      <li><div><b>Drop askdnd's Workshop tables later</b><p>Only once WV has run cleanly for a while.</p></div></li>
+    </ol>
+    <p class="warn"><b>Never near game night.</b> The table plays Dec 11, so the move happens well clear of it, with Deploys Paused for the evening as always.</p>
+  </section>
+
+  <section aria-labelledby="h-order">
+    <h2 id="h-order">Build order</h2>
+    <p class="say">Nine slices, each one finished and tried before the next. What you see at the end of each:</p>
+    <ol class="steps">
+      <li><div><b>The repository, the database and companies, with isolation tests</b><p class="see"><span>You see</span>WV running at Railway's own address with two made-up companies, and a test run showing neither can see the other's marks.</p></div></li>
+      <li><div><b>Workshop's code moved in</b><p class="see"><span>You see</span>Feedback, For you, the Roadmap and Development on WV's staging, with made-up data, working as they do today.</p></div></li>
+      <li><div><b>API v1 and keys</b><p class="see"><span>You see</span>a Keys page per company: make a key for one product and one action, revoke it, set the spending limit.</p></div></li>
+      <li><div><b>The Claude plugin</b><p class="see"><span>You see</span>a Claude session add the WV plugin, read its inbox from WV, and warn when it's out of date.</p></div></li>
+      <li><div><b>The GitHub App</b><p class="see"><span>You see</span>the App installed on a test repo, asking only for what it needs, and its pull requests showing in Development by branch name.</p></div></li>
+      <li><div><b>Jobs and the runner</b><p class="see"><span>You see</span>a review run on the test repo's GitHub Actions and its findings land in WV; a skipped run raises an alert.</p></div></li>
+      <li><div><b>askdnd's cutover</b><p class="see"><span>You see</span>askdnd's Workshop inside WV with every number unchanged, the counts matching, and old links saying "moved".</p></div></li>
+      <li><div><b>The in-app package</b><p class="see"><span>You see</span>askdnd's Send a note going to WV through the package, and a package release arriving as an update pull request.</p></div></li>
+      <li><div><b>Ready for a friendly customer</b><p class="see"><span>You see</span>a company exported and restored, the audit trail, a person removed cleanly when they leave, and the legal basics (terms, privacy).</p></div></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="h-you">
+    <h2 id="h-you">What needs you</h2>
+    <p class="say">Six setup steps. Only the first two are needed to start slice 1; the rest can wait until the slice that uses them. Claude does everything else with the command-line tools.</p>
+    <ol class="steps">
+      <li><div><div class="head-line"><b>OK Claude creating a private GitHub repository</b><span class="tag t-green">Slice 1</span></div>
+        <p class="where"><b>Where:</b> just say OK here in chat. Claude creates it, private, under your GitHub account.</p></div></li>
+      <li><div><div class="head-line"><b>A new Railway project</b><span class="tag t-green">Slice 1</span></div>
+        <p class="where"><b>Where:</b> <a href="https://railway.com/new">railway.com/new</a> › Empty Project. Rename it "workshop-vibes" (Settings, top right). Claude adds the database and the service.</p></div></li>
+      <li><div><div class="head-line"><b>A Google sign-in client</b><span class="tag t-grey">By slice 2</span></div>
+        <p class="where"><b>Where:</b> <a href="https://console.cloud.google.com/apis/credentials">console.cloud.google.com/apis/credentials</a>. Make a new project "Workshop Vibes" from the project picker at the top, then Create credentials › OAuth client ID › Web application. Claude gives you the addresses to paste in at that point.</p></div></li>
+      <li><div><div class="head-line"><b>A Claude subscription token for your team's runs</b><span class="tag t-grey">By slice 6</span></div>
+        <p class="where"><b>Where:</b> in a terminal on your Mac, run <code>claude setup-token</code> and sign in with your Claude account. Don't paste the token in chat: Claude runs a command that asks you for it and stores it in the repository's secrets.</p></div></li>
+      <li><div><div class="head-line"><b>A Sentry project</b><span class="tag t-grey">By slice 6</span></div>
+        <p class="where"><b>Where:</b> <a href="https://sentry.io">sentry.io</a> › Projects › Create Project, platform FastAPI, named "workshop-vibes". It catches errors and missed runs.</p></div></li>
+      <li><div><div class="head-line"><b>Buy workshop-vibes.com</b><span class="tag t-amber">Before slice 7, sooner holds the name</span></div>
+        <p class="where"><b>Where:</b> <a href="https://dash.cloudflare.com">dash.cloudflare.com</a> › Domain Registration › Register Domains, search "workshop-vibes.com", then Purchase (about $10–15 a year). Until then WV answers at Railway's own address.</p></div></li>
+    </ol>
+  </section>
+</div>

@@ -1,0 +1,309 @@
+<title>Where Actions Go</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root { color-scheme: light;
+  --bg: #ffffff; --ink: #161616; --muted: #5c5c5c; --line: #e6e6e6; --strong: #c6c6c6; --layer: #f4f4f4; --layer2: #ebebeb;
+  --blue: #2e5288; --on-blue: #ffffff; --amber: #8a6100; --green: #2f7d4f; --red: #b3261e; --amber-faint: #fbf5e6;
+  --zone: #c2410c; --zone-faint: #fff1e8; --shadow: 0 6px 18px #00000024; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222; --layer2: #2c2c2c;
+  --blue: #94aed6; --on-blue: #101820; --amber: #d9b45c; --green: #7fbf95; --red: #ef8a80; --amber-faint: #2a2519;
+  --zone: #fb923c; --zone-faint: #2b1d14; --shadow: 0 6px 18px #00000066; } }
+:root[data-theme="dark"] { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222; --layer2: #2c2c2c;
+  --blue: #94aed6; --on-blue: #101820; --amber: #d9b45c; --green: #7fbf95; --red: #ef8a80; --amber-faint: #2a2519;
+  --zone: #fb923c; --zone-faint: #2b1d14; --shadow: 0 6px 18px #00000066; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 14px/1.5 "IBM Plex Sans", system-ui, sans-serif; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 32px max(16px, env(safe-area-inset-right, 0px)) 64px max(16px, env(safe-area-inset-left, 0px)); }
+h1 { font-size: 26px; font-weight: 600; margin: 0 0 6px; text-wrap: balance; }
+h2 { font-size: 18px; font-weight: 600; margin: 40px 0 6px; padding-top: 20px; border-top: 1px solid var(--line); }
+h3 { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
+p { margin: 0 0 10px; max-width: 72ch; }
+.note { color: var(--muted); font-size: 13px; }
+.mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; }
+.lead { font-size: 15px; color: var(--muted); max-width: 80ch; }
+.where { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 4px; margin: 16px 0; max-width: 900px; }
+.where b { font-weight: 600; }
+
+/* The rule table */
+.rules { width: 100%; border-collapse: collapse; margin: 12px 0; }
+.rules th, .rules td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+.rules th { font-size: 12px; font-weight: 600; color: var(--muted); }
+.rules td:first-child { font-weight: 600; white-space: nowrap; }
+.rules .z { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; border-radius: 3px; background: var(--zone); color: var(--bg); font: 600 11px/1 "IBM Plex Mono", monospace; }
+.tbl-scroll { overflow-x: auto; }
+
+/* A drawn Workshop Vibes screen (sample data) */
+.screen { border: 1px solid var(--strong); border-radius: 4px; overflow: hidden; background: var(--bg); margin: 14px 0 8px; }
+.cap { font-size: 12px; color: var(--muted); margin: 0 0 2px; }
+.bar { display: flex; align-items: center; gap: 10px; padding: 9px 16px; border-bottom: 1px solid var(--strong); font-size: 13px; }
+.bar .wm { font-weight: 600; } .bar .sl { color: var(--strong); font-family: "IBM Plex Mono", monospace; }
+.bar .av { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; background: var(--layer2); display: grid; place-items: center; font-size: 11px; font-weight: 600; }
+.tabs { display: flex; gap: 18px; padding: 0 16px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.tabs span { padding: 8px 0; color: var(--muted); } .tabs span.on { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+.pg { padding: 18px 20px 20px; display: grid; gap: 12px; }
+.trow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.trow h4 { margin: 0 auto 0 0; font-size: 20px; font-weight: 600; }
+.trow .id { color: var(--muted); font: 500 12px "IBM Plex Mono", monospace; margin-right: 6px; }
+.sub { color: var(--muted); font-size: 13px; margin: -6px 0 0; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 1px solid var(--strong); border-radius: 3px; background: var(--bg); color: var(--ink); font: 500 13px "IBM Plex Sans", sans-serif; white-space: nowrap; }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+.btn.small { height: 24px; padding: 0 9px; font-size: 12px; }
+.btn.link { border: 0; background: none; color: var(--blue); padding: 0 4px; text-decoration: underline; }
+.btn.more { width: 28px; padding: 0; justify-content: center; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.pill::before { content: ""; width: 8px; height: 8px; border-radius: 1px; background: var(--c, var(--strong)); }
+.pill.you { --c: var(--amber); } .pill.cl { --c: var(--ink); } .pill.ok { --c: var(--green); } .pill.idea { --c: var(--strong); color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--strong); border-radius: 3px; overflow: hidden; }
+.seg span { padding: 3px 10px; font-size: 12px; color: var(--muted); } .seg span + span { border-left: 1px solid var(--strong); }
+.seg span.on { background: var(--layer2); color: var(--ink); font-weight: 500; }
+.search { display: inline-flex; align-items: center; gap: 6px; min-width: 190px; padding: 3px 4px; border-bottom: 1px solid var(--strong); color: var(--muted); font-size: 12px; }
+.chip { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border: 1px solid var(--strong); border-radius: 12px; font-size: 12px; }
+.tbx { border: 1px solid var(--line); border-radius: 4px; }
+.tbx-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.tbx-head b { font-weight: 600; margin-right: auto; } .tbx-head .n { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.tb { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tb th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.tb td { padding: 7px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.tb tr:last-child td { border-bottom: 0; }
+.tb .grp td { color: var(--muted); font-size: 12px; font-weight: 600; padding-top: 12px; border-bottom: 0; }
+.tb .end { text-align: right; width: 1%; white-space: nowrap; }
+.tb .hov { background: var(--layer); }
+.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.win { margin: 14px auto 4px; max-width: 520px; border: 1px solid var(--strong); border-radius: 4px; box-shadow: var(--shadow); background: var(--bg); }
+.win-head { display: flex; align-items: baseline; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.win-head b { margin-right: auto; } .win-body { padding: 14px 16px; display: grid; gap: 10px; }
+.fld label { display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px; }
+.fld .box { height: 54px; border: 1px solid var(--strong); border-radius: 3px; }
+.win-foot { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
+.line { display: flex; gap: 10px; align-items: baseline; padding: 4px 8px; margin: 0 -8px; border-radius: 3px; }
+.line.hov { background: var(--layer); } .line span:first-child { flex: 1; }
+
+/* The zones: where each kind of action sits, marked on the drawn screens */
+.zone { position: relative; outline: 2px dashed var(--zone); outline-offset: 3px; border-radius: 2px; }
+.zone > .tag { position: absolute; top: -12px; left: -12px; z-index: 2; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 3px; background: var(--zone); color: var(--bg); font: 600 11px/1 "IBM Plex Mono", monospace; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--muted); }
+.legend .z { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 6px; border-radius: 3px; background: var(--zone); color: var(--bg); font: 600 10px/1 "IBM Plex Mono", monospace; }
+
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 20px; align-items: start; }
+.opt-draw { border: 1px solid var(--line); border-radius: 4px; padding: 12px; }
+.opt-draw .cap { margin-bottom: 8px; }
+
+/* Picks */
+.q { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.q h3 { font-size: 15px; } .q h3 .mono { color: var(--muted); margin-right: 6px; }
+.why { color: var(--muted); font-size: 13px; margin: 2px 0 8px; }
+.opts { display: grid; gap: 6px; max-width: 900px; }
+.opt { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.opt:has(input:checked) { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 6%, var(--bg)); }
+.opt input { margin-top: 4px; accent-color: var(--blue); }
+.opt b { font-weight: 600; } .opt .d { display: block; color: var(--muted); font-size: 13px; }
+.mine { margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--blue); border: 1px solid var(--blue); border-radius: 2px; padding: 0 5px; }
+form.decide { display: grid; gap: 10px; margin-top: 18px; max-width: 900px; }
+form.decide textarea { min-height: 64px; padding: 8px; border: 1px solid var(--strong); border-radius: 3px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
+form.decide .go { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+form.decide button { height: 32px; padding: 0 16px; border: 1px solid var(--blue); border-radius: 3px; background: var(--blue); color: var(--on-blue); font: 500 14px "IBM Plex Sans", sans-serif; cursor: pointer; }
+.saved { color: var(--muted); font-size: 13px; } .saved.ok { color: var(--green); }
+@media (max-width: 700px) { .tb th:nth-child(4), .tb td:nth-child(4) { display: none; } .search { min-width: 0; flex: 1; } }
+</style>
+
+<div class="wrap">
+  <p class="note mono">Roadmap item 59 · a mockup for your picks · sample data</p>
+  <h1>Where actions go</h1>
+  <p class="lead">One place for each kind of action, the same on every page. Today Workshop Vibes puts the same kind of control in different places from page to page. The clearest case: Documents has its view switch and search above the table, while the Roadmap puts its filter inside the table's header.</p>
+
+  <div class="where">
+    <b>Where it lives</b><span>Every page in Workshop Vibes: For you, Feedback, Development, the Roadmap, Documents, and every window. The rules go on the Design system page (<span class="mono">/design</span>) as a new section, <b>Where actions go</b>.</span>
+    <b>How it holds</b><span>Each control carries a marker saying what kind it is (<span class="mono">data-act="page"</span>, <span class="mono">"table"</span>, <span class="mono">"row"</span>, …). A test opens every page and fails any control that sits outside its kind's place, so a new page can't drift.</span>
+    <b>What changes for you</b><span>Nothing new to learn: the controls you use move to the one place their kind always lives. Fewer screens than askdnd and no game pages make this much simpler.</span>
+  </div>
+
+  <h2>The rules, at a glance</h2>
+  <p>Each kind of action, where it sits, and what it looks like. The numbers match the zones drawn on the screens below. Where there's a real choice, it's a pick at the end; these rows show my pick.</p>
+  <div class="tbl-scroll"><table class="rules">
+    <thead><tr><th>Kind</th><th>For</th><th>Where it sits</th><th>How it looks</th></tr></thead>
+    <tbody>
+      <tr><td><span class="z">1</span>Page action</td><td>Making something new on this page: + New idea, Send a note, Ask a review</td><td>The title row, at its right end. At most one.</td><td>A plain button. Primary only when it's what the page is for.</td></tr>
+      <tr><td><span class="z">2</span>Page ⋯</td><td>What you rarely do to the page's one thing: Move, Shipped, Not doing, Rename</td><td>The title row, last, after the page action.</td><td>⋯, a menu. Anything that removes or ends something lives only here.</td></tr>
+      <tr><td><span class="z">3</span>Turn and state</td><td>Whose turn it is, its stage: Yours · 2, Claude's, Building</td><td>The title row, before the actions.</td><td>A square and its word. Never a button.</td></tr>
+      <tr><td><span class="z">4</span>Views and search</td><td>Which rows a list shows: Waiting on you · Current · All, Waiting on me, filters, search</td><td>The table's own header bar: views and filters on the left, search on the right.</td><td>The view switch, chips, the search line. Nothing above the table.</td></tr>
+      <tr><td><span class="z">5</span>Table action</td><td>Something for the whole list: Dismiss all, Show finished, Export</td><td>The table's header bar, at its right end, after search.</td><td>A small button or a link.</td></tr>
+      <tr><td><span class="z">6</span>Row opens</td><td>Reading or working on one row</td><td>The whole row: a press opens its window; its title opens its own page.</td><td>No button. The row lights on hover.</td></tr>
+      <tr><td><span class="z">7</span>Row action</td><td>The one thing a row is waiting for: ▶ Try it, Step done, Answer</td><td>The row's last cell, right-aligned. One per row, the same column for every row.</td><td>A small button. A second or rarer one goes in the row's ⋯.</td></tr>
+      <tr><td><span class="z">8</span>Window action</td><td>Finishing what a window is for: Send to Claude, Save, Answer</td><td>The window's footer, primary first at the left, Cancel last.</td><td>Primary button, then the rest, then Cancel as a link.</td></tr>
+      <tr><td><span class="z">9</span>Inline write</td><td>A comment, a reply, something to add, written in the page</td><td>Under its box, primary first, Cancel after.</td><td>Like a window's footer, smaller.</td></tr>
+      <tr><td><span class="z">10</span>Line action</td><td>Acting on one line of a document: Comment on a scope line, Reply</td><td>The line's right end, shown on hover and to the keyboard.</td><td>A small link. Always shown on a phone.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Two rules that cross all of these: whatever ends or removes something is never the primary and always asks first; on a phone the title row keeps its page action and moves the rest into ⋯, and a table's header wraps its search under its views.</p>
+
+  <h2>On the pages</h2>
+  <p class="note">Drawn with sample data, the zones marked. Each is a page that exists today, laid out by the rules above.</p>
+  <div class="legend"><span><span class="z">1</span>Page action</span><span><span class="z">2</span>Page ⋯</span><span><span class="z">3</span>Turn and state</span><span><span class="z">4</span>Views and search</span><span><span class="z">5</span>Table action</span><span><span class="z">6</span>Row opens</span><span><span class="z">7</span>Row action</span><span><span class="z">8</span>Window action</span><span><span class="z">9</span>Inline write</span><span><span class="z">10</span>Line action</span></div>
+
+  <p class="cap">A list page: the Roadmap</p>
+  <div class="screen">
+    <div class="bar"><span class="wm">Workshop Vibes</span><span class="sl">/</span><span>Sample company</span><span class="sl">/</span><span>The shop ▾</span><span class="av">S</span></div>
+    <div class="tabs"><span>For you</span><span>Feedback</span><span>Development</span><span class="on">Roadmap</span><span>Documents</span></div>
+    <div class="pg">
+      <div class="trow"><h4>Roadmap</h4><span class="zone"><span class="tag">1</span><span class="btn">+ New idea</span></span></div>
+      <p class="sub">The ideas that need discussion, in your order.</p>
+      <div class="tbx">
+        <div class="tbx-head"><b>On the Roadmap<span class="n">· 6</span></b>
+          <span class="zone"><span class="tag">4</span><span class="toolbar"><span class="chip">Waiting on me 2</span><span class="search">⌕ Search the Roadmap</span></span></span>
+          <span class="zone"><span class="tag">5</span><span class="btn link small">Show finished · 4</span></span></div>
+        <table class="tb">
+          <thead><tr><th>ID</th><th>Item</th><th>Stage</th><th>Who</th><th>Next</th><th></th></tr></thead>
+          <tbody>
+            <tr class="grp"><td colspan="6">Now · 2</td></tr>
+            <tr class="hov"><td class="mono">R4</td><td><span class="zone"><span class="tag">6</span>Checkout in one page</span></td><td><span class="pill ok">Building</span></td><td><span class="pill cl">Claude</span></td><td>Step 2: the payment form</td><td class="end"><span class="zone"><span class="tag">7</span><span class="btn more small">⋯</span></span></td></tr>
+            <tr><td class="mono">R7</td><td>Saved carts</td><td><span class="pill you">Scoping</span></td><td><span class="pill you">You</span></td><td>OK its scope (version 2)</td><td class="end"><span class="btn more small">⋯</span></td></tr>
+            <tr class="grp"><td colspan="6">Next · 4</td></tr>
+            <tr><td class="mono">R9</td><td>Gift cards</td><td><span class="pill idea">Idea</span></td><td><span class="pill cl">Claude</span></td><td>Scope it</td><td class="end"><span class="btn more small">⋯</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <p class="cap">A thing's own page: a Roadmap item</p>
+  <div class="screen">
+    <div class="bar"><span class="wm">Workshop Vibes</span><span class="sl">/</span><span>Sample company</span><span class="sl">/</span><span>The shop ▾</span><span class="av">S</span></div>
+    <div class="tabs"><span>For you</span><span>Feedback</span><span>Development</span><span class="on">Roadmap</span><span>Documents</span></div>
+    <div class="pg">
+      <p class="note">Roadmap ›</p>
+      <div class="trow"><h4><span class="id">R7</span>Saved carts</h4>
+        <span class="zone"><span class="tag">3</span><span class="pill you">Yours · 2</span></span>
+        <span class="zone"><span class="tag">1</span><span class="btn">New chat about R7 ↗</span></span>
+        <span class="zone"><span class="tag">2</span><span class="btn more">⋯</span></span></div>
+      <div class="tabs" style="padding:0"><span class="on">Scope</span><span>Mockups</span><span>Evidence</span><span>Build</span><span>Activity</span></div>
+      <div>
+        <h3>In scope</h3>
+        <div class="line"><span>• A cart is kept for 30 days, signed in or not</span></div>
+        <div class="line hov"><span>• Saved carts listed under the account menu</span><span class="zone"><span class="tag">10</span><span class="btn link small">Comment</span></span></div>
+        <div class="line"><span>• One press moves a saved cart back to checkout</span></div>
+      </div>
+      <div>
+        <div class="fld"><label>A comment on the whole scope, or something to add</label><div class="box"></div></div>
+        <div class="trow" style="margin-top:8px"><span class="zone"><span class="tag">9</span><span class="trow"><span class="btn primary small">Add comment</span><span class="btn link small">Cancel</span></span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="cap">A list with a row action: For you's Try</p>
+  <div class="screen">
+    <div class="pg">
+      <div class="tbx">
+        <div class="tbx-head"><b>Try<span class="n">· 3</span></b>
+          <span class="zone"><span class="tag">4</span><span class="seg"><span class="on">This laptop 2</span><span>Phone 1</span></span></span>
+          <span class="zone"><span class="tag">5</span><span class="btn small">▶ Start round</span></span></div>
+        <table class="tb">
+          <thead><tr><th>ID</th><th>Check</th><th>Area</th><th>Minutes</th><th></th></tr></thead>
+          <tbody>
+            <tr><td class="mono">C12</td><td>The cart keeps its items after signing in</td><td>Checkout</td><td>3</td><td class="end"><span class="zone"><span class="tag">7</span><span class="btn small">▶ Try it</span></span></td></tr>
+            <tr><td class="mono">C14</td><td>A gift card's balance shows on the receipt</td><td>Gift cards</td><td>2</td><td class="end"><span class="btn small">▶ Try it</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <p class="cap">A window</p>
+  <div class="win">
+    <div class="win-head"><b>R7 · scope version 2</b><span class="note">Needs changes</span><span class="btn link small">✕</span></div>
+    <div class="win-body"><div class="fld"><label>What's missing or wrong</label><div class="box"></div></div></div>
+    <div class="win-foot"><span class="zone"><span class="tag">8</span><span class="trow"><span class="btn primary">Send to Claude</span><span class="btn link">Cancel</span></span></span></div>
+  </div>
+
+  <h2>Where the choices are</h2>
+  <p>Most of the rules above follow what already works. Five are real choices, drawn side by side; my pick is the first of each and is selected below.</p>
+
+  <div class="two">
+    <div class="opt-draw"><p class="cap">Views and search · A: in the table's header (my pick)</p>
+      <div class="tbx"><div class="tbx-head"><b>Documents<span class="n">· 232</span></b><span class="seg"><span class="on">Waiting on you 13</span><span>Current 47</span><span>All</span></span><span class="search">⌕ Search titles</span></div>
+      <table class="tb"><tbody><tr><td>The reviews we should run</td><td><span class="pill you">Yours</span></td><td class="note">Nov 25</td></tr></tbody></table></div>
+    </div>
+    <div class="opt-draw"><p class="cap">Views and search · B: a toolbar above the table (Documents today)</p>
+      <div class="toolbar" style="margin-bottom:8px"><span class="seg"><span class="on">Waiting on you 13</span><span>Current 47</span><span>All</span></span><span class="search">⌕ Search titles</span></div>
+      <div class="tbx"><div class="tbx-head"><b>Documents<span class="n">· 232</span></b></div>
+      <table class="tb"><tbody><tr><td>The reviews we should run</td><td><span class="pill you">Yours</span></td><td class="note">Nov 25</td></tr></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="two" style="margin-top:14px">
+    <div class="opt-draw"><p class="cap">Window footer · A: primary first, at the left (my pick, as forms read)</p>
+      <div class="win-foot" style="border:1px solid var(--line);border-radius:3px"><span class="btn primary">Send to Claude</span><span class="btn link">Cancel</span></div></div>
+    <div class="opt-draw"><p class="cap">Window footer · B: at the right, primary last</p>
+      <div class="win-foot" style="border:1px solid var(--line);border-radius:3px;justify-content:flex-end"><span class="btn link">Cancel</span><span class="btn primary">Send to Claude</span></div></div>
+  </div>
+
+  <div class="two" style="margin-top:14px">
+    <div class="opt-draw"><p class="cap">Row action · A: one button in the last column, every row (my pick)</p>
+      <table class="tb"><tbody><tr><td>The cart keeps its items</td><td class="end"><span class="btn small">▶ Try it</span></td></tr><tr><td>A gift card's balance</td><td class="end"><span class="btn small">▶ Try it</span></td></tr></tbody></table></div>
+    <div class="opt-draw"><p class="cap">Row action · B: shown only on the row under the pointer</p>
+      <table class="tb"><tbody><tr class="hov"><td>The cart keeps its items</td><td class="end"><span class="btn small">▶ Try it</span></td></tr><tr><td>A gift card's balance</td><td class="end"></td></tr></tbody></table></div>
+  </div>
+
+  <div id="qs"></div>
+  <form class="decide" aria-label="Your picks">
+    <textarea name="notes" placeholder="Anything to add, or a place a control should go that isn't here (optional)" aria-label="Notes"></textarea>
+    <div class="go"><button class="btn" type="submit">Save my picks</button><span class="saved">My picks are selected; Save to confirm or change them first</span></div>
+  </form>
+</div>
+
+<script>
+{
+  // [name, question, why, [[value, label, detail, mine?]...]]
+  const Q = [
+    ["views", "Views, filters and search", "Today Documents puts them above the table and the Roadmap puts its filter in the table's header.",
+      [["head", "In the table's header bar, views left and search right", "The list and what narrows it read as one box; nothing floats above it.", true],
+       ["above", "A toolbar above the table", "More room for long view names; the table's header keeps only its title and count."]]],
+    ["footer", "A window's buttons", "Send to Claude, Save, Answer: where they sit at the bottom of a window, and inline under a box.",
+      [["left", "Primary first, at the left, Cancel last as a link", "Read in order, like a form: the eye ends on the box, then the button under it.", true],
+       ["right", "At the right, primary last", "The desktop-app way; the button sits farther from the box on a wide window."]]],
+    ["row", "A row's one action (▶ Try it, Step done)", "Every list where a row waits for you to do one thing.",
+      [["always", "One button in the last column, on every row", "You see at a glance which rows have something to do; nothing hides.", true],
+       ["hover", "Shown only on the row under the pointer", "Quieter lists; on a phone it shows on every row."]]],
+    ["page_more", "Rare things you do to a page's one thing (Move, Shipped, Not doing)", "Where they live on its own page.",
+      [["menu", "In ⋯ at the end of the title row", "Out of the way until wanted; what ends something always asks first.", true],
+       ["foot", "A row of quiet links at the bottom of the page", "Always visible, but far from the title."]]],
+    ["enforce", "Keeping it that way", "How a new page or control is held to the rules.",
+      [["test", "Each control says its kind, and a test fails one in the wrong place", "No page drifts; a new kind needs a new rule on the Design system page first.", true],
+       ["doc", "The rules on the Design system page only, checked in review", "Lighter, but places drift as pages are added."]]],
+  ];
+  const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  document.getElementById("qs").innerHTML = '<h2>Your picks</h2><p class="note">My pick is marked and already selected; change any you\'d do differently, then Save.</p>' + Q.map(([n, q, why, opts], i) => `
+    <section class="q" aria-labelledby="q-${n}"><h3 id="q-${n}"><span class="mono">${i + 1}</span>${esc(q)}</h3><p class="why">${esc(why)}</p>
+      <div class="opts">${opts.map(([v, l, d, mine]) => `<label class="opt"><input type="radio" name="${n}" value="${v}"${mine ? " checked" : ""}><span><b>${esc(l)}</b>${mine ? '<span class="mine">Claude\'s pick</span>' : ""}<span class="d">${esc(d)}</span></span></label>`).join("")}</div></section>`).join("");
+
+  // Picks: saved in Workshop Vibes when opened there (its Documents); elsewhere, tell Claude in chat.
+  const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
+  const NAMES = Q.map(q => q[0]), LABEL = Object.fromEntries(Q.flatMap(([n, , , o]) => o.map(([v, l]) => [n + ":" + v, l])));
+  let inside = false;
+  const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  const show = (text, ok) => { said.textContent = text; said.classList.toggle("ok", !!ok); };
+  const value = n => { const v = document.querySelector(`input[name="${n}"]:checked`); return v ? v.value : ""; };
+  const picks = () => NAMES.map(n => ({ name: n, value: value(n), label: value(n) ? LABEL[n + ":" + value(n)] : "" }));
+  const fill = (list, notes) => { (list || []).forEach(p => document.querySelectorAll(`input[name="${p.name}"]`).forEach(i => { if (p.value) i.checked = i.value === p.value; })); form.querySelector("textarea").value = notes || ""; };
+  document.getElementById("qs").addEventListener("change", () => show("Not saved yet"));
+  form.addEventListener("input", () => show("Not saved yet"));
+  addEventListener("message", e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.askdnd !== "picks") return;
+    inside = true;
+    if (d.loaded) { if (d.picks && d.picks.length) { fill(d.picks, d.notes); show("Saved " + when(d.at), true); } }
+    else if (d.saved) { show("Saved " + when(d.at) + " · Claude reads it now", true); save.disabled = false; }
+    else { show(d.said || "Couldn't save it. Try again."); save.disabled = false; }
+  });
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    if (!inside) { show("Open this page in Workshop Vibes' Documents to save, or tell Claude in chat."); return; }
+    save.disabled = true; show("Saving…");
+    parent.postMessage({ askdnd: "picks-save", picks: picks(), notes: form.querySelector("textarea").value.trim() }, "*");
+  });
+  if (parent !== window) parent.postMessage({ askdnd: "picks-load" }, "*");
+}
+</script>

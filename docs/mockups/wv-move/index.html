@@ -1,0 +1,167 @@
+<title>askdnd's Move</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE a short briefing before a move day: what happens, what you'll notice, seven choices with my pick marked
+   IDEA a runbook strip on top, then one ruled row per choice
+   COLOUR Workshop Vibes' approved tokens; amber only for what needs you
+   TYPE IBM Plex Sans and Plex Mono
+   LAYOUT laptop: the morning as a timeline, then the choices; phone stacks */
+:root { color-scheme: light;
+  --bg: #ffffff; --ink: #161616; --muted: #5c5c5c; --line: #e6e6e6; --strong: #c6c6c6; --layer: #f4f4f4;
+  --blue: #2e5288; --on-blue: #ffffff; --amber: #8a6100; --amber-faint: #fbf5e6; --green: #2f7d4f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222;
+  --blue: #94aed6; --on-blue: #101820; --amber: #d9b45c; --amber-faint: #2a2519; --green: #7fbf95; } }
+:root[data-theme="dark"] { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222;
+  --blue: #94aed6; --on-blue: #101820; --amber: #d9b45c; --amber-faint: #2a2519; --green: #7fbf95; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 "IBM Plex Sans", system-ui, sans-serif; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 10px; }
+h1 { margin: 0; font-size: 26px; font-weight: 600; }
+h2 { margin: 18px 0 4px; font-size: 17px; font-weight: 600; }
+.lede { margin: 0 0 6px; color: var(--muted); max-width: 78ch; font-size: 15px; }
+.mono { font: 500 12px "IBM Plex Mono", monospace; color: var(--muted); }
+.note { color: var(--muted); font-size: 13px; margin: 0; }
+.frame { border: 1px solid var(--strong); border-radius: 4px; }
+.morning { display: grid; }
+.morning > div { display: grid; grid-template-columns: 64px 92px minmax(0, 1fr); gap: 12px; padding: 9px 14px; border-top: 1px solid var(--line); align-items: baseline; }
+.morning > div:first-child { border-top: 0; }
+.who { font-size: 12.5px; color: var(--muted); }
+.who.you { color: var(--amber); font-weight: 600; }
+@media (max-width: 640px) { .morning > div { grid-template-columns: 52px minmax(0, 1fr); } .morning .who { grid-column: 2; } .morning .what { grid-column: 2; } }
+.notice { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 0 24px; }
+.notice p { margin: 0; padding: 8px 0; border-top: 1px solid var(--line); }
+.q { padding: 14px 0 16px; border-top: 1px solid var(--strong); display: grid; gap: 8px; }
+.q h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.q .why { margin: 0; color: var(--muted); max-width: 80ch; }
+.opts { display: grid; gap: 6px; }
+.opt { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.opt:has(input:checked) { border-color: var(--blue); box-shadow: inset 3px 0 0 var(--blue); }
+.opt input { margin: 3px 0 0; accent-color: var(--blue); width: 16px; height: 16px; }
+.opt b { font-weight: 600; }
+.opt .mine { font-size: 12px; color: var(--green); margin-left: 6px; white-space: nowrap; }
+.opt span.d { display: block; color: var(--muted); font-size: 13px; }
+form.decide { position: sticky; bottom: 0; background: var(--bg); border-top: 2px solid var(--ink); padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; z-index: 3; }
+form.decide textarea { width: 100%; min-height: 44px; font: 14px "IBM Plex Sans", sans-serif; padding: 8px; border: 1px solid var(--muted); border-radius: 3px; background: var(--bg); color: var(--ink); }
+form.decide .go { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+form.decide .saved { font-size: 12.5px; color: var(--muted); }
+form.decide .saved.ok { color: var(--green); }
+.btn { font: 500 13px "IBM Plex Sans"; padding: 7px 12px; border: 1px solid var(--blue); border-radius: 3px; background: var(--blue); color: var(--on-blue); cursor: pointer; }
+.btn:disabled { opacity: .6; }
+.top { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
+.switch { display: inline-flex; border: 1px solid var(--strong); border-radius: 3px; overflow: hidden; }
+.switch button { font: 500 13px "IBM Plex Sans", sans-serif; padding: 5px 12px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.switch button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+</style>
+
+<div class="wrap">
+  <div class="top"><h1>askdnd moves into Workshop Vibes</h1>
+    <div class="switch" role="group" aria-label="Light or dark"><button type="button" data-t="light" aria-pressed="true">Light</button><button type="button" data-t="dark" aria-pressed="false">Dark</button></div></div>
+  <p class="lede">Thursday morning, if tonight's rehearsal passes; otherwise Friday. askdnd's Workshop (For you, Feedback, Development, the Roadmap, Documents) is copied into Workshop Vibes, numbers kept (I12 stays I12), and one setting on askdnd switches everything that writes to it. askdnd's own copy stays whole, so going back is the same setting switched back, about two minutes. The players notice nothing: their notes, pictures, replies and questions work as today from the first morning (no gap until step 8, your call Dec 2).</p>
+
+  <h2>The morning</h2>
+  <div class="frame morning" aria-label="Thursday's steps">
+    <div><span class="mono">8:00</span><span class="who">Claude</span><span class="what">Everything quiet first: nothing in Claude's inbox, no gaps, no round open, Deploys not paused.</span></div>
+    <div><span class="mono">8:05</span><span class="who you">You · 10 min</span><span class="what">In Workshop Vibes › askdnd › Settings › GitHub: <b>Install</b> the app on the dndsy repository, then <b>Connect</b>. It shows Linked.</span></div>
+    <div><span class="mono">8:15</span><span class="who">Claude</span><span class="what">Makes askdnd's keys in Workshop Vibes and sets them on Railway.</span></div>
+    <div><span class="mono">8:25</span><span class="who">Claude</span><span class="what">Backs up Workshop Vibes, then sets askdnd's Workshop to <i>moving</i>: read-only for an hour, players' notes still arrive.</span></div>
+    <div><span class="mono">8:35</span><span class="who">Claude</span><span class="what">A fresh backup of askdnd, then the copy, then every table counted against the source. Any mismatch stops the move.</span></div>
+    <div><span class="mono">8:55</span><span class="who you">You · 10 min</span><span class="what">A look in Workshop Vibes: your For you, your Roadmap order, the newest issue, one mockup. Say "looks right".</span></div>
+    <div><span class="mono">9:05</span><span class="who">Claude</span><span class="what">Switches askdnd to Workshop Vibes, then checks each writer: Claude's inbox, the chat hook, a test player's note, the game-night freeze, the Mac Mini's report.</span></div>
+    <div><span class="mono">9:25</span><span class="who">Claude</span><span class="what">Puts the nightly jobs on schedules and leaves you one check in For you. Done about 9:35.</span></div>
+  </div>
+  <p class="note">If any check after the switch fails, Claude switches back at once and brings anything written in Workshop Vibes back into askdnd. askdnd's Workshop is removed only weeks later, with your OK.</p>
+
+  <h2>What you'll notice afterwards</h2>
+  <div class="notice">
+    <p>For you, Feedback, Development, the Roadmap and Documents live at workshop-vibes.com. askdnd's Backstage pages show a "Moved" band and a link to the same page there.</p>
+    <p>Claude's commands and hooks work the same; they talk to Workshop Vibes now. Chat numbers carry on.</p>
+    <p>Pull requests reach Workshop Vibes through its GitHub App, not askdnd's reporter.</p>
+    <p>The Mac Mini's nightly test reports as before; it moves to Workshop Vibes' runner kit later.</p>
+  </div>
+
+  <h2>Five choices</h2>
+  <p class="note">My pick is marked and already selected; change any you'd do differently, then Save. The build follows my picks until you say otherwise, and each is one setting.</p>
+  <div id="qs"></div>
+
+  <form class="decide" aria-label="Your picks">
+    <textarea name="notes" placeholder="Anything to add (optional)" aria-label="Notes"></textarea>
+    <div class="go"><button class="btn" type="submit">Save my picks</button><span class="saved">My picks are selected; Save to confirm or change them first</span></div>
+  </form>
+</div>
+
+<script>
+{
+  // [name, question, why, [[value, label, detail, mine?]...]]
+  const Q = [
+    ["sentry", "Sentry errors and the weekly speed review", "Today these file issues into askdnd's Workshop by themselves.",
+      [["forward", "Keep them: they file into Workshop Vibes", "They send what they find as notes through askdnd's key, the way a player's note goes.", true],
+       ["pause", "Pause them until step 8", "Errors still reach Sentry; nothing files an issue for a week or two."]]],
+    ["freeze", "If Workshop Vibes can't be reached", "askdnd asks Workshop Vibes whether deploys are paused (the game-night freeze). If it can't get an answer:",
+      [["signed", "Use the last signed answer it kept", "Workshop Vibes signs each Deploys choice and askdnd keeps a copy, so a pause set before game night still holds during an outage; with no copy, not paused.", true],
+       ["open", "Treat it as not paused", "As askdnd does today when its own check fails."],
+       ["closed", "Treat it as paused", "Safest for game night, but an outage stops every deploy."]]],
+    ["pushes", "Pushes to your phone", "askdnd's pushes are tied to askdnd's address, so they can't move.",
+      [["wv", "Turn on Workshop Vibes' pushes", "One press on Workshop Vibes' For you, on your phone, after the move.", true],
+       ["none", "None during the trial", "You check For you yourself for a couple of weeks."]]],
+    ["mine", "Your own notes from askdnd's table", "Notes you send from inside askdnd (as the DM or an admin):",
+      [["trusted", "Go straight in, as yours", "They don't wait for an admin's yes; you are the admin.", true],
+       ["wait", "Wait like everyone's", "You'd approve your own notes in Workshop Vibes."]]],
+    ["remove", "How long askdnd's old copy is kept", "Nothing runs on it after the move: it is only the undo, read-only, so switching back takes two minutes. Removing it is a one-way step, so it waits for your yes.",
+      [["three", "Until two game nights have gone well, then removed with your yes", "About three weeks; the cheapest insurance there is.", true],
+       ["week", "One week, then removed with your yes", "Sooner tidy; the undo is gone after that."]]],
+  ];
+  const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  document.getElementById("qs").innerHTML = Q.map(([n, q, why, opts], i) => `
+    <section class="q" aria-labelledby="q-${n}"><h3 id="q-${n}"><span class="mono">${i + 1}</span> ${esc(q)}</h3><p class="why">${esc(why)}</p>
+      <div class="opts">${opts.map(([v, l, d, mine]) => `<label class="opt"><input type="radio" name="${n}" value="${v}"${mine ? " checked" : ""}><span><b>${esc(l)}</b>${mine ? '<span class="mine">Claude\'s pick</span>' : ""}<span class="d">${esc(d)}</span></span></label>`).join("")}</div></section>`).join("");
+
+  // Picks: saved in askdnd when opened there (its Documents), else in this page's claude.ai store.
+  const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
+  const NAMES = Q.map(q => q[0]), LABEL = Object.fromEntries(Q.flatMap(([n, , , o]) => o.map(([v, l]) => [n + ":" + v, l])));
+  let db = null, inAskdnd = false;
+  const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  const show = (text, ok) => { said.textContent = text; said.classList.toggle("ok", !!ok); };
+  const value = n => { const v = document.querySelector(`input[name="${n}"]:checked`); return v ? v.value : ""; };
+  const picks = () => NAMES.map(n => ({ name: n, value: value(n), label: value(n) ? LABEL[n + ":" + value(n)] : "" }));
+  const fill = (list, notes) => { (list || []).forEach(p => document.querySelectorAll(`input[name="${p.name}"]`).forEach(i => { if (p.value) i.checked = i.value === p.value; })); form.querySelector("textarea").value = notes || ""; };
+  document.getElementById("qs").addEventListener("change", () => show("Not saved yet"));
+  form.addEventListener("input", () => show("Not saved yet"));
+  addEventListener("message", e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.askdnd !== "picks") return;
+    inAskdnd = true;
+    if (d.loaded) { if (d.picks && d.picks.length) { fill(d.picks, d.notes); show("Saved in askdnd " + when(d.at), true); } }
+    else if (d.saved) { show("Saved in askdnd " + when(d.at) + " · Claude reads it now", true); save.disabled = false; }
+    else { show(d.said || "Couldn't save it. Try again."); save.disabled = false; }
+  });
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const list = picks(), notes = form.querySelector("textarea").value.trim();
+    if (inAskdnd) { save.disabled = true; show("Saving…"); parent.postMessage({ askdnd: "picks-save", picks: list, notes }, "*"); return; }
+    if (!db) { show("Open this page on claude.ai or in askdnd, signed in, to save; or tell Claude in chat."); return; }
+    save.disabled = true;
+    const at = new Date().toISOString(), doc = { notes, at };
+    list.forEach(p => { doc[p.name] = p.value; });
+    try { await db.collection("answers").doc("verdict").set(doc); show("Saved " + when(at) + " · Claude reads it when it next checks", true); }
+    catch (err) { show("Couldn't save it. Try again."); }
+    save.disabled = false;
+  });
+  if (parent !== window) parent.postMessage({ askdnd: "picks-load" }, "*");
+  (async () => {
+    try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
+    if (!db) return;
+    try { const d = await db.collection("answers").doc("verdict").get(); if (!d.exists) return; const a = d.data(); fill(NAMES.map(n => ({ name: n, value: a[n] || "" })), a.notes); show("Saved " + when(a.at) + " · change anything and Save again", true); } catch (err) { /* nothing saved yet */ }
+  })();
+
+  const buttons = document.querySelectorAll(".switch button");
+  buttons.forEach(btn => btn.addEventListener("click", () => {
+    document.documentElement.setAttribute("data-theme", btn.dataset.t);
+    buttons.forEach(o => o.setAttribute("aria-pressed", String(o === btn)));
+  }));
+  if (matchMedia("(prefers-color-scheme: dark)").matches) buttons.forEach(o => o.setAttribute("aria-pressed", String(o.dataset.t === "dark")));
+}
+</script>

@@ -1,0 +1,443 @@
+<title>Workshop Vibes Wordmark</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Serif:wght@500;600&family=Josefin+Sans:wght@400;600&family=Barlow+Semi+Condensed:wght@500;600&family=Archivo:wght@600;800&family=Libre+Caslon+Text:wght@400;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE a drawing sheet of candidate marks, calm and exact, for a name that may still change
+   IDEA each candidate drawn large, then at the sizes it must survive (menu bar, browser tab), in both modes
+   COLOUR Workshop Vibes' approved tokens (wv-system), ink only for the marks
+   TYPE IBM Plex Sans and Plex Mono
+   LAYOUT laptop: one candidate per band, large drawing left, small sizes and words right; phone stacks */
+:root { color-scheme: light;
+  --bg: #ffffff; --ink: #161616; --muted: #5c5c5c; --line: #e6e6e6; --strong: #c6c6c6; --layer: #f4f4f4;
+  --blue: #2e5288; --on-blue: #ffffff; --green: #2f7d4f; --amber: #8a6100; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222;
+  --blue: #94aed6; --on-blue: #101820; --green: #7fbf95; --amber: #d9b45c; } }
+:root[data-theme="dark"] { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222;
+  --blue: #94aed6; --on-blue: #101820; --green: #7fbf95; --amber: #d9b45c; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "IBM Plex Sans", system-ui, sans-serif; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 8px; }
+h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -.01em; }
+h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.lede { margin: 4px 0 10px; color: var(--muted); max-width: 80ch; font-size: 15px; }
+.top { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
+.switch { display: inline-flex; border: 1px solid var(--strong); border-radius: 3px; overflow: hidden; }
+.switch button { font: 500 13px "IBM Plex Sans", sans-serif; padding: 5px 12px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.switch button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.mono { font: 500 12px "IBM Plex Mono", monospace; color: var(--muted); }
+.note { color: var(--muted); font-size: 13px; margin: 0; }
+.cand { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; padding: 22px 0; border-top: 1px solid var(--strong); }
+@media (max-width: 820px) { .cand { grid-template-columns: minmax(0, 1fr); } }
+.sheet { border: 1px solid var(--line); border-radius: 4px; padding: 18px; position: relative; }
+.sheet svg { width: 100%; height: auto; max-height: 150px; color: var(--ink); display: block; }
+.sheet .tag { position: absolute; top: 8px; right: 10px; }
+.side { display: grid; gap: 12px; align-content: start; }
+.side p { margin: 0; }
+.sizes { display: grid; gap: 8px; }
+.size { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: center; }
+.bar { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink); }
+.bar svg { height: 22px; width: auto; }
+.tab { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-bottom: 0; border-radius: 4px 4px 0 0; background: var(--layer); font-size: 12.5px; color: var(--ink); }
+.tab svg { width: 16px; height: 16px; }
+.pick { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; cursor: pointer; }
+.pick input { accent-color: var(--blue); width: 16px; height: 16px; }
+.next { border-top: 2px solid var(--ink); padding-top: 14px; margin-top: 10px; display: grid; gap: 6px; }
+.next ul { margin: 0; padding-left: 18px; color: var(--muted); }
+form.decide { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--strong); padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; z-index: 3; margin-top: 8px; }
+form.decide textarea { width: 100%; min-height: 60px; font: 14px "IBM Plex Sans", sans-serif; padding: 8px; border: 1px solid var(--strong); border-radius: 3px; background: var(--bg); color: var(--ink); }
+form.decide .go { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+form.decide .saved { font-size: 12.5px; color: var(--muted); }
+form.decide .saved.ok { color: var(--green); }
+.btn { font: 500 13px "IBM Plex Sans"; padding: 7px 12px; border: 1px solid var(--blue); border-radius: 3px; background: var(--blue); color: var(--on-blue); cursor: pointer; }
+.btn:disabled { opacity: .6; }
+.study { border-top: 2px solid var(--ink); padding-top: 14px; margin-top: 10px; display: grid; gap: 8px; }
+.study h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.fonts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.font { border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; display: grid; gap: 6px; cursor: pointer; }
+.font:has(input:checked) { border-color: var(--blue); box-shadow: inset 0 3px 0 var(--blue); }
+.font svg { width: 100%; height: auto; color: var(--ink); display: block; }
+.font .cap { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.font .cap input { accent-color: var(--blue); }
+.font .cap span { color: var(--muted); }
+.inners { display: flex; flex-wrap: wrap; gap: 12px; }
+.inner { border: 1px solid var(--line); border-radius: 4px; padding: 10px; display: grid; gap: 4px; justify-items: center; align-content: start; cursor: pointer; width: 132px; }
+.inner:has(input:checked) { border-color: var(--blue); box-shadow: inset 0 3px 0 var(--blue); }
+.inner svg { width: 72px; height: 72px; color: var(--ink); }
+.inner span { font-size: 12.5px; color: var(--muted); text-align: center; }
+.inner input { accent-color: var(--blue); }
+.final { display: grid; gap: 8px; padding-bottom: 14px; }
+.final h2 { margin: 6px 0 0; font-size: 18px; font-weight: 600; }
+.final-sheet svg { max-height: none; }
+</style>
+
+<div class="wrap">
+  <div class="top">
+    <h1>Workshop Vibes wordmark</h1>
+    <div class="switch" role="group" aria-label="Light or dark"><button type="button" data-t="light" aria-pressed="true">Light</button><button type="button" data-t="dark" aria-pressed="false">Dark</button></div>
+  </div>
+  <p class="lede">First sketches, drawn from architects' drawings as you suggested: building and measuring. Each one is shown large, then at the two sizes it has to work at (the menu bar and a browser tab), in the page's ink so it works in light and dark. The name may still change, so these are cheap to redraw. Describe the versions you'd like to try in the box at the bottom and I'll add them here.</p>
+  <p class="note" style="max-width:80ch"><b>Direction (your comment, Dec 2):</b> lean on it being a full package. Others make slop; Workshop Vibes makes products that keep serving a company and get better with time, not messier. Sketches 04 to 07 are drawn from that: a keystone, a cornerstone, the whole kit, true courses. Then (your next comment): less about the build, more about the end result; 08 to 11 are the finished thing: the building people live in, a maker's hallmark, growth rings, lights on.</p>
+
+  <section class="final" aria-labelledby="h-final">
+    <h2 id="h-final">The wordmark: your direction, aligned</h2>
+    <p class="note">Your picture, redrawn so it can be used anywhere: Workshop and Vibes now share one size, one cap height and one baseline, so the bottoms of the W and the V sit on the same line, and Workshop's ruled baseline runs on under Vibes. Vibes keeps its pencil: grey crosshatch, a fine edge, its own construction lines. Shown large, in the menu bar and in a browser tab, in light and dark.</p>
+    <div class="sheet final-sheet" id="final"></div>
+    <div class="sizes" id="final-sizes" style="margin-top:10px"></div>
+  </section>
+
+  <div id="cands"></div>
+
+  <section class="study" aria-labelledby="h-study">
+    <h2 id="h-study">02 Section mark: type study</h2>
+    <p class="note">Your comment: keep the shape, not the letters. The same section mark with the name set in eight typefaces (each loaded from Google Fonts here; the chosen one would be bundled with Workshop Vibes, as Plex is), and the W alone in five places in the circle (your comment: drop the V). Pick one of each.</p>
+    <div class="fonts" id="fonts"></div>
+    <h2 id="h-drawn" style="margin-top:14px">02 Section mark: Workshop typed, Vibes drawn</h2>
+    <p class="note">Your next comment: a wordmark is drawn, not typed. Workshop stays as it is; Vibes is lettered by hand, the way an architect letters a drawing, and it's the word that gets to play. Four hands to choose from; the chosen one gets redrawn carefully as the final art.</p>
+    <div class="fonts" id="drawn"></div>
+    <h2 id="h-sketched" style="margin-top:14px">02 Vibes, sketched (after your reference)</h2>
+    <p class="note">Your reference: heavy letters shaded with pencil hatching, construction lines running through and past them. Taken as an influence, drawn fresh: Workshop stays typed and steady, and Vibes is the drawing still in progress.</p>
+    <div class="fonts" id="sketched"></div>
+    <h2 id="h-serious" style="margin-top:14px">02 Vibes, lettered after the sketch (serious)</h2>
+    <p class="note">After your close-up: the letters drawn almost exactly like it, near-solid pencil with light streaks running through, crisp edges, and a minimal grid where only each letter's own edges run on as thin lines. Parts of the S are cut away as in the first drawing. The circle is drawn the same way: a heavy pencil ring with its edges run on, and now a W drawn into it above the section line. Vibes is set smaller than Workshop and on its baseline, so Workshop leads. Serious, no tilt, no play.</p>
+    <div class="fonts" id="serious"></div>
+    <p class="note" style="margin-top:6px">Inside the circle:</p>
+    <div class="inners" id="inners"></div>
+  </section>
+
+  <section class="next" aria-labelledby="h-next">
+    <h2 id="h-next">What comes after a pick</h2>
+    <ul>
+      <li>Two or three refinements of the one you like (weight, spacing, how the symbol sits beside the name).</li>
+      <li>The symbol alone as the browser-tab icon and the app icon.</li>
+      <li>Then it goes into Workshop Vibes' menu bar and sign-in page.</li>
+    </ul>
+  </section>
+
+  <form class="decide" aria-label="Your pick and versions to try">
+    <textarea name="notes" placeholder="Versions you'd like to try, or what to change in a sketch" aria-label="Versions to try"></textarea>
+    <div class="go"><button class="btn" type="submit">Save</button><span class="saved">Pick a favourite above (optional) and describe what to try</span></div>
+  </form>
+</div>
+
+<script>
+{
+  // Each mark is drawn in currentColor. [key, name, words, the full mark, the symbol alone for small sizes]
+  const MARKS = [
+    ["dimension", "Dimension line", "The name set in Plex, with an architect's dimension line under Workshop: two end ticks and arrows, as on a measured drawing. Quiet, typographic, ownable. At small sizes the symbol is the measured W.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="Workshop Vibes with a dimension line"><text x="10" y="44" font-family="IBM Plex Sans" font-weight="600" font-size="30" fill="currentColor">Workshop</text><text x="160" y="44" font-family="IBM Plex Sans" font-weight="400" font-size="30" fill="currentColor">Vibes</text><g stroke="currentColor" stroke-width="1.2" fill="none"><path d="M10 56v14M150 56v14M10 63h140"/><path d="M10 63l6-3v6zM150 63l-6-3v6z" fill="currentColor"/></g></svg>`,
+      `<svg viewBox="0 0 32 32" role="img" aria-label="Measured W"><text x="16" y="20" text-anchor="middle" font-family="IBM Plex Sans" font-weight="600" font-size="19" fill="currentColor">W</text><g stroke="currentColor" stroke-width="1.4" fill="none"><path d="M4 23v6M28 23v6M4 26h24"/></g></svg>`],
+    ["section", "Section mark", "The architect's section marker (a circle cut by a line with an arrow), used as a symbol beside the name. It reads as 'look closer, here's how it's built'.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="A section marker and the name"><g stroke="currentColor" stroke-width="2" fill="none"><circle cx="38" cy="45" r="22"/><path d="M16 45h44"/></g><path d="M60 45l10-6v12z" fill="currentColor"/><text x="38" y="38" text-anchor="middle" font-family="IBM Plex Mono" font-size="11" fill="currentColor">W</text><text x="38" y="60" text-anchor="middle" font-family="IBM Plex Mono" font-size="11" fill="currentColor">V</text><text x="84" y="52" font-family="IBM Plex Sans" font-weight="600" font-size="26" fill="currentColor">Workshop Vibes</text></svg>`,
+      `<svg viewBox="0 0 32 32" role="img" aria-label="Section marker"><g stroke="currentColor" stroke-width="2" fill="none"><circle cx="15" cy="16" r="12"/><path d="M3 16h24"/></g><path d="M27 16l4-3v6z" fill="currentColor"/></svg>`],
+    ["plan", "Plan sheet", "A W drawn as a floor plan in one line weight, with a tiny title block in the corner like a drawing sheet. The most 'blueprint' of the three; works small as an app icon.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="A W drawn as a floor plan"><g stroke="currentColor" stroke-width="2" fill="none"><rect x="8" y="10" width="70" height="70"/><path d="M18 22l10 46 10-30 10 30 10-46"/><path d="M58 70h20M58 70v10" stroke-width="1"/></g><text x="92" y="44" font-family="IBM Plex Sans" font-weight="600" font-size="24" fill="currentColor">Workshop</text><text x="92" y="70" font-family="IBM Plex Sans" font-weight="400" font-size="24" fill="currentColor">Vibes</text></svg>`,
+      `<svg viewBox="0 0 32 32" role="img" aria-label="Plan W"><g stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="2" width="28" height="28"/><path d="M7 8l4 17 5-11 5 11 4-17"/></g></svg>`],
+    ["keystone", "Keystone", "An arch with its keystone set: the one stone that holds the whole structure, and why a well-built arch stands for centuries. Workshop Vibes as the piece that holds a product together and keeps it standing.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="An arch with its keystone, and the name"><g stroke="currentColor" stroke-width="2" fill="none"><path d="M10 80V46a28 28 0 0 1 56 0v34"/><path d="M22 80V47a16 16 0 0 1 32 0v33"/><path d="M10 64h12M54 64h12M14 34l10 6M62 34l-10 6"/></g><path d="M32 17h12l-2 14h-8z" fill="currentColor"/><text x="84" y="52" font-family="IBM Plex Sans" font-weight="600" font-size="26" fill="currentColor">Workshop Vibes</text></svg>`,
+      `<svg viewBox="0 0 32 32" role="img" aria-label="Keystone arch"><g stroke="currentColor" stroke-width="2" fill="none"><path d="M3 30V17a13 13 0 0 1 26 0v13"/><path d="M9 30V18a7 7 0 0 1 14 0v12"/></g><path d="M13 3h6l-1 7h-4z" fill="currentColor"/></svg>`],
+    ["cornerstone", "Cornerstone", "The name set on a laid foundation: a cornerstone block with the year course under it, the way a building that's meant to last is marked. Says 'built properly from the ground up'.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="The name on a foundation course"><text x="10" y="44" font-family="IBM Plex Sans" font-weight="600" font-size="30" fill="currentColor">Workshop</text><text x="160" y="44" font-family="IBM Plex Sans" font-weight="400" font-size="30" fill="currentColor">Vibes</text><rect x="10" y="56" width="42" height="22" fill="currentColor"/><g stroke="currentColor" stroke-width="1.4" fill="none"><path d="M52 56h190v22H52"/><path d="M98 56v11M144 56v11M190 56v11M75 67v11M121 67v11M167 67v11M213 67v11M52 67h190"/></g><text x="31" y="71" text-anchor="middle" font-family="IBM Plex Mono" font-size="10" style="fill:var(--bg)">WV</text></svg>`,
+      `<svg viewBox="0 0 32 32" role="img" aria-label="Cornerstone"><rect x="2" y="16" width="14" height="14" fill="currentColor"/><g stroke="currentColor" stroke-width="1.6" fill="none"><path d="M16 16h14v14H16M16 23h14M23 16v7"/><path d="M2 12h28"/></g><text x="9" y="26" text-anchor="middle" font-family="IBM Plex Mono" font-size="8" style="fill:var(--bg)">W</text></svg>`],
+    ["package", "The whole kit", "A box drawn as an architect's isometric, every edge closed: the full package (feedback, the Roadmap, testing, reviews, deploys) delivered as one sound thing, not loose parts.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="An isometric box and the name"><g stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"><path d="M38 10l26 12-26 12-26-12z"/><path d="M12 22v38l26 12V34M64 22v38L38 72"/></g><path d="M18 42l4 14 4-9 4 9 4-14" stroke="currentColor" stroke-width="1.6" fill="none" transform="skewY(25) translate(0 -9)"/><text x="84" y="44" font-family="IBM Plex Sans" font-weight="600" font-size="24" fill="currentColor">Workshop</text><text x="84" y="70" font-family="IBM Plex Sans" font-weight="400" font-size="24" fill="currentColor">Vibes</text></svg>`,
+      `<svg viewBox="0 0 32 32" role="img" aria-label="Isometric box"><g stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"><path d="M16 2l13 6-13 6-13-6z"/><path d="M3 8v16l13 6V14M29 8v16l-13 6"/></g></svg>`],
+    ["courses", "Courses", "Brick courses laid true: each row on the one below, every joint in line. A product that grows row by row and stays straight instead of getting messier as it gets bigger.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="Three true courses of brick and the name"><g stroke="currentColor" stroke-width="1.6" fill="none"><rect x="10" y="16" width="58" height="60"/><path d="M10 36h58M10 56h58M39 16v20M24 36v20M54 36v20M39 56v20"/></g><rect x="10" y="56" width="29" height="20" fill="currentColor"/><text x="84" y="44" font-family="IBM Plex Sans" font-weight="600" font-size="24" fill="currentColor">Workshop</text><text x="84" y="70" font-family="IBM Plex Sans" font-weight="400" font-size="24" fill="currentColor">Vibes</text></svg>`,
+      `<svg viewBox="0 0 32 32" role="img" aria-label="Brick courses"><g stroke="currentColor" stroke-width="1.8" fill="none"><rect x="2" y="3" width="28" height="26"/><path d="M2 12h28M2 21h28M16 3v9M9 12v9M23 12v9M16 21v8"/></g><rect x="2" y="21" width="14" height="8" fill="currentColor"/></svg>`],
+    ["elevation", "The finished building", "Not the scaffolding but what stands when it's done: a calm, finished elevation (a solid roofline, two floors of windows in rhythm) beside the name. The product your company lives in, years later.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="A finished building's front and the name"><g stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"><path d="M6 80h70M12 80V38l26-20 26 20v42M12 62h52"/></g><g fill="currentColor"><rect x="18" y="44" width="6" height="12"/><rect x="35" y="44" width="6" height="12"/><rect x="52" y="44" width="6" height="12"/><rect x="18" y="67" width="6" height="9"/><rect x="35" y="67" width="6" height="9"/><rect x="52" y="67" width="6" height="9"/></g><text x="88" y="44" font-family="IBM Plex Sans" font-weight="600" font-size="24" fill="currentColor">Workshop</text><text x="88" y="70" font-family="IBM Plex Sans" font-weight="400" font-size="24" fill="currentColor">Vibes</text></svg>`,
+      `<svg viewBox="0 0 32 32" role="img" aria-label="Finished building"><g stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"><path d="M1 30h30M4 30V14L16 4l12 10v16"/></g><g fill="currentColor"><rect x="8" y="16" width="3" height="10"/><rect x="14.5" y="16" width="3" height="10"/><rect x="21" y="16" width="3" height="10"/></g></svg>`],
+    ["hallmark", "Hallmark", "A maker's mark, the small stamp a silversmith strikes on finished work to vouch for it. Says 'this was made properly and someone stands behind it', about the result, not the process.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="A maker's hallmark stamp and the name"><g stroke="currentColor" stroke-width="2" fill="none"><path d="M12 22h52l6 8v30l-6 8H12l-6-8V30z"/><path d="M14 28h48l4 5v24l-4 5H14l-4-5V33z" stroke-width="1"/></g><text x="38" y="52" text-anchor="middle" font-family="IBM Plex Mono" font-weight="500" font-size="17" fill="currentColor">WV</text><text x="86" y="52" font-family="IBM Plex Sans" font-weight="600" font-size="26" fill="currentColor">Workshop Vibes</text></svg>`,
+      `<svg viewBox="0 0 32 32" role="img" aria-label="Hallmark"><path d="M5 7h22l3 4v10l-3 4H5l-3-4V11z" stroke="currentColor" stroke-width="2" fill="none"/><text x="16" y="20" text-anchor="middle" font-family="IBM Plex Mono" font-weight="500" font-size="10" fill="currentColor">WV</text></svg>`],
+    ["rings", "Growth rings", "A tree's rings: each year adds a ring, evenly, and the tree gets stronger rather than older. A product that improves with time, the end result you described, drawn as a mark.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="Concentric growth rings and the name"><g stroke="currentColor" fill="none"><circle cx="38" cy="45" r="30" stroke-width="2.4"/><circle cx="36" cy="46" r="22" stroke-width="1.6"/><circle cx="35" cy="47" r="14" stroke-width="1.2"/><circle cx="34" cy="47" r="6" stroke-width="1"/></g><text x="84" y="52" font-family="IBM Plex Sans" font-weight="600" font-size="26" fill="currentColor">Workshop Vibes</text></svg>`,
+      `<svg viewBox="0 0 32 32" role="img" aria-label="Growth rings"><g stroke="currentColor" fill="none"><circle cx="16" cy="16" r="13" stroke-width="2.4"/><circle cx="15" cy="16.5" r="8" stroke-width="1.6"/><circle cx="14.5" cy="17" r="3" stroke-width="1.4"/></g></svg>`],
+    ["lit", "Lights on", "A single lit window in a quiet facade: the product in use, people working inside it, late and early. Warm and lived-in rather than technical; the one mark here that uses the accent colour.",
+      `<svg viewBox="0 0 300 90" role="img" aria-label="A grid of windows with one lit, and the name"><g stroke="currentColor" stroke-width="1.6" fill="none"><rect x="10" y="14" width="58" height="62"/><path d="M10 35h58M10 55h58M29 14v62M49 14v62"/></g><rect x="31" y="37" width="16" height="16" style="fill:var(--amber)"/><text x="84" y="44" font-family="IBM Plex Sans" font-weight="600" font-size="24" fill="currentColor">Workshop</text><text x="84" y="70" font-family="IBM Plex Sans" font-weight="400" font-size="24" fill="currentColor">Vibes</text></svg>`,
+      `<svg viewBox="0 0 32 32" role="img" aria-label="One lit window"><g stroke="currentColor" stroke-width="1.8" fill="none"><rect x="2" y="2" width="28" height="28"/><path d="M2 11h28M2 21h28M11 2v28M21 2v28"/></g><rect x="12" y="12" width="8" height="8" style="fill:var(--amber)"/></svg>`],
+  ];
+
+  // The wordmark, Brett's direction (Dec 2): one size and baseline for both words; Vibes in pencil with its own construction lines
+  const FINAL = (id, size = 64) => {
+    const base = 100, x0 = 150;
+    return `<svg viewBox="0 0 900 150" role="img" aria-label="Workshop Vibes: the section mark with a W, Workshop in black, Vibes in pencil on the same baseline" data-final="${id}">`
+      + `<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(-35)"><rect width="5" height="5" style="fill:color-mix(in srgb, currentColor 62%, transparent)"/><line x1="1" y1="0" x2="1" y2="5" style="stroke:var(--bg)" stroke-width=".5" opacity=".55"/><line x1="3.3" y1="0" x2="3.3" y2="5" style="stroke:var(--bg)" stroke-width=".8" opacity=".3"/></pattern>`
+      + `<pattern id="${id}x" patternUnits="userSpaceOnUse" width="3.2" height="3.2" patternTransform="rotate(28)"><line x1="0" y1="0" x2="0" y2="3.2" stroke="currentColor" stroke-width=".45" opacity=".45"/></pattern></defs>`
+      + `<g stroke="currentColor" stroke-width="5" fill="none"><circle cx="62" cy="${base - 25}" r="46"/><path d="M16 ${base - 25}H108"/></g><path d="M106 ${base - 25}l20 -12v24z" fill="currentColor"/>`
+      + `<text x="62" y="${base - 38}" text-anchor="middle" font-family="'IBM Plex Sans'" font-weight="700" font-size="30" fill="currentColor">W</text>`
+      + `<text class="fw" x="${x0}" y="${base}" font-family="'IBM Plex Sans'" font-weight="700" font-size="${size}" letter-spacing="-1" fill="currentColor">Workshop</text>`
+      + `<g class="vibes-final"><text class="fv" x="0" y="${base}" font-family="'IBM Plex Sans'" font-weight="700" font-size="${size}" letter-spacing="-1" fill="url(#${id})">Vibes</text>`
+      + `<text x="0" y="${base}" font-family="'IBM Plex Sans'" font-weight="700" font-size="${size}" letter-spacing="-1" fill="url(#${id}x)" class="fv2">Vibes</text>`
+      + `<text x="0" y="${base}" font-family="'IBM Plex Sans'" font-weight="700" font-size="${size}" letter-spacing="-1" fill="none" stroke="currentColor" stroke-width=".7" opacity=".7" class="fv3">Vibes</text>`
+      + `<g class="vlines" stroke="currentColor" stroke-width=".7" opacity=".55" fill="none"></g></g>`
+      + `<path class="baseline" d="M${x0 - 6} ${base + 1.5}H${x0}" stroke="currentColor" stroke-width="1" opacity=".55"/></svg>`;
+  };
+  document.getElementById("final").innerHTML = FINAL("fin-big");
+  document.getElementById("final-sizes").innerHTML = `<div class="size"><span class="mono">Menu bar</span><div class="bar" style="height:44px"><span style="display:block;width:220px">${FINAL("fin-bar")}</span></div></div><div class="size"><span class="mono">Browser tab</span><div><span class="tab">${'<svg viewBox="0 0 32 32" style="width:16px;height:16px"><g stroke="currentColor" stroke-width="2.4" fill="none"><circle cx="15" cy="16" r="12"/><path d="M3 16h24"/></g><path d="M27 16l4-3v6z" fill="currentColor"/><text x="15" y="13" text-anchor="middle" font-family="\'IBM Plex Sans\'" font-weight="700" font-size="9" fill="currentColor">W</text></svg>'}For you</span></div></div>`;
+  // Lay Vibes right after Workshop on the same baseline, then draw its construction lines from its own letters
+  const layFinal = () => document.querySelectorAll("svg[data-final]").forEach(svg => {
+    try {
+      const fw = svg.querySelector(".fw"), b = fw.getBBox(), x = b.x + b.width + 2;
+      svg.querySelectorAll(".fv, .fv2, .fv3").forEach(t => t.setAttribute("x", x));
+      const fv = svg.querySelector(".fv"), vb = fv.getBBox(), base = +fw.getAttribute("y");
+      const cap = base - (+fw.getAttribute("font-size")) * .698, xh = base - (+fw.getAttribute("font-size")) * .516;
+      let lines = `<path d="M${x - 14} ${cap}H${vb.x + vb.width + 16}M${x - 8} ${xh}H${vb.x + vb.width + 10}"/>`;
+      for (let i = 0; i < fv.getNumberOfChars(); i++) {
+        const e = fv.getExtentOfChar(i);
+        lines += `<path d="M${e.x + 1} ${cap - 10}V${base + 12}M${e.x + e.width - 2} ${cap - 6}V${base + 9}"/>`;
+      }
+      svg.querySelector(".vlines").innerHTML = lines;
+      svg.querySelector(".baseline").setAttribute("d", `M${b.x - 6} ${base + 1.5}H${vb.x + vb.width + 22}`);
+    } catch (e) { /* (not drawn yet) */ }
+  });
+  const relay = () => { layFinal(); if (typeof fitVibes === "function") fitVibes(); };
+  layFinal();
+  addEventListener("load", relay);  // (Plex may arrive after the first drawing: lay out again whenever a face loads)
+  if (document.fonts) {
+    document.fonts.ready.then(relay);
+    document.fonts.addEventListener("loadingdone", relay);
+    document.fonts.load("700 64px 'IBM Plex Sans'").then(relay, () => {});
+  }
+  document.getElementById("cands").innerHTML = MARKS.map(([k, n, w, big, small], i) => `
+    <section class="cand" aria-labelledby="h-${k}">
+      <div class="sheet"><span class="mono tag">${String(i + 1).padStart(2, "0")}</span>${big}</div>
+      <div class="side">
+        <h2 id="h-${k}">${n}</h2>
+        <p class="note">${w}</p>
+        <div class="sizes">
+          <div class="size"><span class="mono">Menu bar</span><div class="bar">${small}<b style="font-size:14px">Workshop Vibes</b></div></div>
+          <div class="size"><span class="mono">Browser tab</span><div><span class="tab">${small}For you</span></div></div>
+        </div>
+        <label class="pick"><input type="radio" name="favourite" value="${k}">My favourite so far</label>
+      </div>
+    </section>`).join("");
+
+  // The section mark's type study (Brett, Dec 2: "I don't like the letters, but the shape is interesting")
+  const MARK = inner => `<g stroke="currentColor" stroke-width="2" fill="none"><circle cx="38" cy="45" r="22"/>${inner === "blank" || inner === "whole" ? "" : '<path d="M16 45h44"/>'}</g><path d="M60 45l10-6v12z" fill="currentColor"/>`;
+  // Inside the circle: just the W, in five places (Brett, Dec 2: "drop the V entirely"), or nothing
+  const W = (x, y, size, extra = "") => `<text x="${x}" y="${y}" text-anchor="middle" font-family="'IBM Plex Sans'" font-weight="600" font-size="${size}" fill="currentColor"${extra}>W</text>`;
+  const INNER = {
+    above: W(38, 41, 15),
+    below: W(38, 61, 15),
+    on: W(38, 43.6, 19),
+    knock: `<path d="M16 45a22 22 0 0 1 44 0z" fill="currentColor"/>` + W(38, 41.5, 15, ' style="fill:var(--bg)"'),
+    whole: `<rect x="17" y="44" width="42" height="2" style="fill:var(--bg)"/>` + W(38, 54, 30),
+    blank: ``,
+  };
+  const INNER_SAID = { above: "W in the upper half", below: "W in the lower half", on: "A large W standing on the line", knock: "Upper half filled, the W cut out of it", whole: "One big W filling the circle, no line", blank: "Circle and arrow only" };
+  const FONTS = [
+    ["plex", "IBM Plex Sans", "'IBM Plex Sans'", 600, 26, "", "Today's: the system's own face"],
+    ["plexserif", "IBM Plex Serif", "'IBM Plex Serif'", 600, 26, "", "The same family, with serifs: more 'made'"],
+    ["josefin", "Josefin Sans", "'Josefin Sans'", 600, 22, "uppercase", "Architects' hand lettering: geometric capitals, spaced"],
+    ["barlow", "Barlow Semi Condensed", "'Barlow Semi Condensed'", 600, 28, "", "Signage and plan titles: narrow and sturdy"],
+    ["archivo", "Archivo", "Archivo", 800, 25, "", "A heavy grotesque: confident, built"],
+    ["caslon", "Libre Caslon Text", "'Libre Caslon Text'", 400, 25, "", "Classic book face: lasting, quiet authority"],
+    ["spacemono", "Space Mono", "'Space Mono'", 400, 21, "", "Monospace, like a drawing's title block"],
+    ["plexlight", "IBM Plex Sans, two weights", "'IBM Plex Sans'", 600, 26, "split", "Workshop strong, Vibes light, as the first sketch did"],
+  ];
+  const nameSvg = ([k, n, fam, w, size, mode]) => {
+    const text = mode === "uppercase" ? `<text x="84" y="53" font-family="${fam}" font-weight="${w}" font-size="${size}" letter-spacing="3" fill="currentColor">WORKSHOP VIBES</text>`
+      : mode === "split" ? `<text x="84" y="53" font-family="${fam}" font-size="${size}" fill="currentColor"><tspan font-weight="600">Workshop</tspan><tspan font-weight="300" dx="6">Vibes</tspan></text>`
+      : `<text x="84" y="53" font-family="${fam}" font-weight="${w}" font-size="${size}" fill="currentColor">Workshop Vibes</text>`;
+    return `<svg viewBox="0 0 330 90" role="img" aria-label="The section mark with the name in ${n}">${MARK("wv")}${INNER.blank}${text}</svg>`;
+  };
+  document.getElementById("fonts").innerHTML = FONTS.map(f => `<label class="font">${nameSvg(f)}<span class="cap"><input type="radio" name="font" value="${f[0]}"><b>${f[1]}</b><span>${f[6]}</span></span></label>`).join("");
+  document.getElementById("inners").innerHTML = Object.keys(INNER).map(k => `<label class="inner"><svg viewBox="8 15 70 60" role="img" aria-label="${INNER_SAID[k]}">${MARK(k)}${INNER[k]}</svg><input type="radio" name="inner" value="${k}"><span>${INNER_SAID[k]}</span></label>`).join("");
+
+  // Vibes, lettered by hand (Brett, Dec 2: "draw a font, not use a font… Vibes is a fun word that can be played with")
+  const H = 22, BASE = 53, TOP = BASE - H;  // (cap height and baseline, matching Workshop's)
+  const CAPS = {  // single-stroke capitals, each [width, path(x, top, bottom, over)]
+    V: [13, (x, t, b, o) => `M${x - o / 2} ${t - o}L${x + 6.5} ${b}L${x + 13 + o / 2} ${t - o}`],
+    I: [2, (x, t, b, o) => `M${x + 1} ${t - o}V${b + o}`],
+    B: [11, (x, t, b, o) => `M${x} ${t - o}V${b + o}M${x} ${t}H${x + 6}q5 0 5 5.2t-5 5.3H${x}M${x} ${t + 10.5}H${x + 6.5}q5 0 5 5.5t-5 5.5H${x}`],
+    E: [10, (x, t, b, o) => `M${x + 10 + o} ${t}H${x}V${b}H${x + 10 + o}M${x} ${t + 10.5}H${x + 8}M${x} ${t - o}V${t}M${x} ${b}V${b + o}`],
+    S: [11, (x, t, b, o) => `M${x + 11} ${t + 3}q-1.5 -3 -5.5 -3q-5.5 0 -5.5 5.3q0 4.7 5.7 5.5q5.5 0.8 5.5 5.7q0 5.5 -5.7 5.5q-4.4 0 -5.6 -3.2`],
+  };
+  const lettered = (word, x0, { over = 0, tilt = [], gap = 6.5, lift = () => 0, sw = 1.9 }) => {
+    let x = x0, out = "";
+    [...word].forEach((ch, i) => {
+      const [w, f] = CAPS[ch];
+      const dy = lift(i), rot = tilt[i] || 0, cx = x + w / 2;
+      out += `<path d="${f(x, TOP + dy, BASE + dy, over)}" transform="rotate(${rot} ${cx} ${BASE})" stroke="currentColor" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+      x += w + gap;
+    });
+    return { svg: out, end: x - gap };
+  };
+  const lower = x0 => {  // a relaxed single-line lowercase, pen never too careful
+    const b = BASE, xh = BASE - 14, asc = BASE - 23, x = x0;
+    return `<g stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">`
+      + `<path d="M${x} ${xh}L${x + 5.5} ${b}L${x + 11} ${xh - 1}"/>`
+      + `<path d="M${x + 16} ${xh}V${b}"/><circle cx="${x + 16.3}" cy="${xh - 5.5}" r="1.4" fill="currentColor" stroke="none"/>`
+      + `<path d="M${x + 22} ${asc}V${b}M${x + 22} ${b - 6.5}a6.6 6.8 0 1 0 13.2 0a6.6 6.8 0 1 0 -13.2 0"/>`
+      + `<path d="M${x + 40} ${b - 7}h12.4a6.3 6.6 0 1 0 -1.6 5.2"/>`
+      + `<path d="M${x + 66} ${xh + 2}q-2.2 -2.6 -5 -2.4q-4 .3 -3.8 3.7q.3 3 4.6 3.9q4.6 1 4.4 4.6q-.3 3.6 -4.8 3.6q-3.4 0 -5 -2.6"/>`
+      + `</g>`;
+  };
+  const SEC = `<g stroke="currentColor" stroke-width="2" fill="none"><circle cx="38" cy="45" r="22"/><path d="M16 45h44"/></g><path d="M60 45l10-6v12z" fill="currentColor"/>`;
+  const WORK = `<text x="84" y="${BASE}" font-family="'IBM Plex Sans'" font-weight="600" font-size="26" fill="currentColor">Workshop</text>`;
+  const VX = 210;
+  const DRAWN = [
+    ["capitals", "Architect's capitals", "Single-stroke capitals with the lines run a little past the corners, as on a hand-lettered drawing title", () => lettered("VIBES", VX, { over: 2.2, tilt: [-1.5, 0, 1, -1, 1.5] }).svg],
+    ["guides", "Lettered on its guidelines", "The same hand, with the faint guidelines an architect rules first left showing past the word", () => {
+      const L = lettered("VIBES", VX, { over: 1.2, tilt: [-1, 0, .8, -.8, 1] });
+      return `<g stroke="currentColor" stroke-width=".7" opacity=".45"><path d="M${VX - 8} ${TOP}H${L.end + 12}M${VX - 12} ${BASE}H${L.end + 8}"/></g>` + L.svg; }],
+    ["wave", "Vibes on a wave", "Each letter rides a gentle wave, the word itself vibrating, with the wave drawn once beneath it", () => {
+      const L = lettered("VIBES", VX, { tilt: [-4, 2, -3, 3, -2], lift: i => Math.sin(i * 1.3) * 2.6 });
+      return L.svg + `<path d="M${VX - 2} ${BASE + 9}q6 -4 12 0t12 0t12 0t12 0t12 0t12 0" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/>`; }],
+    ["script", "A relaxed lowercase", "vibes in one easy pen line, lowercase, beside a steady Workshop: the work is exact, the feel is human", () => lower(VX + 2)],
+  ];
+  document.getElementById("drawn").innerHTML = DRAWN.map(([k, n, w, draw]) => `<label class="font"><svg viewBox="0 0 330 90" role="img" aria-label="Workshop typed and Vibes drawn: ${n}">${SEC}${WORK}${draw()}</svg><span class="cap"><input type="radio" name="vibes" value="${k}"><b>${n}</b><span>${w}</span></span></label>`).join("");
+
+  // Vibes sketched: hatched heavy letters and construction lines (Brett's reference, Dec 2: influence only)
+  const HATCH = (id, gap = 2.4, w = 1.05, angle = 35) => `<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="${gap}" height="${gap}" patternTransform="rotate(${angle})"><line x1="0" y1="0" x2="0" y2="${gap}" stroke="currentColor" stroke-width="${w}"/></pattern></defs>`;
+  const sketched = (x0, id, { heavy = 6.8, guides = .55, edge = 0, lower = false, tilt = [] } = {}) => {
+    let x = x0, letters = "", vert = "";
+    const word = "VIBES";
+    [...word].forEach((ch, i) => {
+      const [w, f] = CAPS[ch];
+      const d = f(x, TOP, BASE, 0), rot = tilt[i] || 0, cx = x + w / 2;
+      letters += `<g transform="rotate(${rot} ${cx} ${BASE})"><path d="${d}" stroke="url(#${id})" stroke-width="${heavy}" fill="none" stroke-linecap="butt" stroke-linejoin="miter"/>`
+        + (edge ? `<path d="${d}" stroke="currentColor" stroke-width="${edge}" fill="none" stroke-linecap="butt" stroke-linejoin="miter" opacity=".9"/>` : "") + `</g>`;
+      vert += `<path d="M${x - heavy / 2} ${TOP - 9}V${BASE + 8}M${x + w + heavy / 2} ${TOP - 6}V${BASE + 10}"/>`;
+      x += w + 9.5;
+    });
+    const end = x - 9.5;
+    const horiz = `<path d="M${x0 - 14} ${TOP}H${end + 12}M${x0 - 8} ${BASE}H${end + 16}M${x0 - 4} ${TOP + H / 2}H${end + 8}"/>`;
+    return `<g transform="translate(${x0} ${BASE}) scale(1.18) translate(${-x0} ${-BASE})"><g stroke="currentColor" stroke-width=".5" opacity="${guides}" fill="none">${horiz}${vert}</g>${letters}</g>`;
+  };
+  const SK = [
+    ["reference", "Hatched, construction lines through", "Closest to your reference: heavy letters shaded in pencil, every guide left showing", id => HATCH(id) + sketched(VX + 4, id, { tilt: [0, 0, 0, 0, 0] })],
+    ["inked", "Hatched with an inked edge", "The same, with a firm edge drawn over the hatching: reads at small sizes, still clearly hand-made", id => HATCH(id, 2.6, .9) + sketched(VX + 4, id, { edge: 1.2, guides: .4 })],
+    ["light", "Light pencil, few guides", "A softer hand: finer hatching, only the baseline and cap line ruled", id => HATCH(id, 2, .7, 40) + sketched(VX + 4, id, { heavy: 5.4, guides: .35 })],
+    ["both", "Workshop ruled too", "Workshop stays typed but sits on the same ruled lines, so the whole name is one drawing sheet", id => HATCH(id) + `<g stroke="currentColor" stroke-width=".6" opacity=".45"><path d="M76 ${TOP}H200M78 ${BASE}H204"/></g>` + sketched(VX + 4, id, { guides: .5 })],
+  ];
+  document.getElementById("sketched").innerHTML = SK.map(([k, n, w, draw]) => `<label class="font"><svg viewBox="0 0 330 90" role="img" aria-label="Workshop typed and Vibes sketched: ${n}">${SEC}${WORK}${draw("hatch-" + k)}</svg><span class="cap"><input type="radio" name="vibes" value="sketch-${k}"><b>${n}</b><span>${w}</span></span></label>`).join("");
+
+  // Vibes lettered after Brett's reference, serious (Dec 2): geometric capitals on a grid, crosshatched, construction lines, a slice
+  const ST = 6.2, CH = 26, BL = 55, TP = BL - CH;  // stroke weight, cap height, baseline, cap line
+  const GEO = {  // [width, skeleton path(x)], drawn with a square-ended stroke of weight ST
+    V: [19, x => `M${x} ${TP}L${x + 9.5} ${BL - 1.5}L${x + 19} ${TP}`],
+    I: [0, x => `M${x} ${TP}V${BL}`],
+    B: [15, x => `M${x} ${BL}V${TP}H${x + 8.5}a5.8 5.8 0 0 1 0 11.6H${x}M${x + 9} ${TP + 11.6}a6.9 6.9 0 0 1 0 13.8H${x - ST / 2}`],
+    E: [14, x => `M${x + 14} ${TP + ST / 2}H${x}V${BL - ST / 2}H${x + 14}M${x} ${TP + CH / 2}H${x + 11.5}`],
+    S: [16, x => `M${x + 15.6} ${TP + 5.2}a7.9 6.4 0 0 0 -7.9 -3.5a7.4 5.8 0 0 0 -.5 11.6l1.4 .1a7.3 6.2 0 0 1 -.6 12.4a8.4 6.2 0 0 1 -8 -3.9`],
+  };
+  const XHATCH = (id, dense = 1.7, w = .8) => `<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="${dense}" height="${dense}" patternTransform="rotate(32)"><line x1="0" y1="0" x2="0" y2="${dense}" stroke="currentColor" stroke-width="${w}"/></pattern><pattern id="${id}b" patternUnits="userSpaceOnUse" width="${dense * 1.6}" height="${dense * 1.6}" patternTransform="rotate(-24)"><line x1="0" y1="0" x2="0" y2="${dense * 1.6}" stroke="currentColor" stroke-width="${w * .7}"/></pattern></defs>`;
+  const serious = (x0, id, { fill = "hatch", edge = 0, slice = false, guides = 0, sCuts = true } = {}) => {
+    let x = x0, shapes = "", lines = "";
+    const gapL = 7.5;
+    [..."VIBES"].forEach(ch => {
+      const [w, f] = GEO[ch], d = f(x);
+      const paint = fill === "solid" ? `stroke="currentColor"` : `stroke="url(#${id})"`;
+      shapes += `<path d="${d}" ${paint} stroke-width="${ST}" fill="none" stroke-linecap="butt" stroke-linejoin="miter"/>`;
+      if (fill === "hatch") shapes += `<path d="${d}" stroke="url(#${id}b)" stroke-width="${ST}" fill="none" stroke-linecap="butt" stroke-linejoin="miter" opacity=".8"/>`;
+      if (edge) shapes += `<path d="${d}" stroke="currentColor" stroke-width="${ST}" fill="none" stroke-linecap="butt" stroke-linejoin="miter" opacity="0"/>`;
+      const l = x - ST / 2, r = x + w + ST / 2;
+      lines += `<path d="M${l} ${TP - 10}V${BL + 9}M${r} ${TP - 7}V${BL + 11}"/>`;
+      x += w + ST + gapL;
+    });
+    const end = x - ST - gapL + ST / 2;
+    lines += `<path d="M${x0 - 16} ${TP}H${end + 13}M${x0 - 11} ${BL}H${end + 18}M${x0 - 6} ${TP + CH / 2}H${end + 9}M${x0 - 9} ${TP + ST}H${end + 6}M${x0 - 4} ${BL - ST}H${end + 11}"/>`;
+    const cut = slice ? `<path d="M${x0 + 11} ${BL + 3}L${x0 + 27} ${TP - 3}M${end - 20} ${BL + 3}L${end - 6} ${TP - 3}" stroke="var(--bg)" stroke-width="1.7"/>` : "";
+    const ticks = `<g stroke="currentColor" stroke-width=".6">${[x0 - ST / 2, end].map(v => `<path d="M${v - 2.5} ${TP}h5M${v} ${TP - 2.5}v5M${v - 2.5} ${BL}h5M${v} ${BL - 2.5}v5"/>`).join("")}</g>`;
+    const sx = end - 16 - ST / 2;  // (the S: parts of it cut away, as in the drawing)
+    const sCut = sCuts ? `<g stroke="var(--bg)" stroke-linecap="butt"><path d="M${sx + 2} ${TP + 9}L${sx + 9} ${TP - 3}" stroke-width="1.4"/><path d="M${sx + 9} ${BL + 3}L${sx + 15} ${BL - 9}" stroke-width="1.2"/></g>` : "";
+    return (guides ? `<g stroke="currentColor" stroke-width=".45" opacity="${guides}" fill="none">${lines}</g>` : "") + shapes + cut + sCut + (guides ? ticks : "");
+  };
+  // The section mark, sketched: the circle drawn twice by hand, the line run past it, small pencil marks where they cross
+  const SEC_SKETCH = `<g stroke="currentColor" fill="none" stroke-linecap="round"><circle cx="38" cy="45" r="22" stroke-width="2"/><path d="M17.6 38.5A22.4 22.4 0 0 1 52 27.6" stroke-width=".8" opacity=".7" transform="translate(-.9 -.6)"/><path d="M58.8 52A22.3 22.3 0 0 1 24 62.4" stroke-width=".7" opacity=".6" transform="translate(.8 .7)"/><path d="M11 45h52" stroke-width="2"/><path d="M8 45.6h6M62 44.4h4" stroke-width=".7" opacity=".7"/><path d="M16 41v8M60 41v8M38 20v-4M38 70v4" stroke-width=".6" opacity=".55"/><path d="M33 23.5l10 -3M30 67l9 2.6" stroke-width=".6" opacity=".45"/></g><path d="M60 45l10-6v12z" fill="currentColor"/>`;
+  // After Brett's close-up (Dec 2): near-solid pencil letters with light streaks through them, crisp edges, and only the
+  // letters' own edges run on as thin lines (a minimal grid); the circle drawn the same way
+  const SCRIBBLE = id => `<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(-30)"><rect width="6" height="6" style="fill:currentColor"/><line x1="1" y1="0" x2="1" y2="6" style="stroke:var(--bg)" stroke-width=".45" opacity=".5"/><line x1="3.4" y1="0" x2="3.4" y2="6" style="stroke:var(--bg)" stroke-width=".7" opacity=".28"/><line x1="4.9" y1="0" x2="4.9" y2="6" style="stroke:var(--bg)" stroke-width=".3" opacity=".6"/></pattern></defs>`;
+  const EDGES = {  // where each letter's edges run on, as thin lines: [verticals as x offsets, horizontals as y]
+    V: [[-ST / 2, 19 + ST / 2], [TP]], I: [[-ST / 2, ST / 2], []], B: [[-ST / 2], [TP, BL]], E: [[-ST / 2, 14], [TP, BL]], S: [[], [TP, BL]],
+  };
+  const pencil = (x0, id, { grid = true, small = true } = {}) => {
+    let x = x0, shapes = "", lines = "";
+    [..."VIBES"].forEach(ch => {
+      const [w, f] = GEO[ch], d = f(x);
+      shapes += `<path d="${d}" stroke="currentColor" stroke-width="${ST + .8}" fill="none" stroke-linecap="butt" stroke-linejoin="miter"/><path d="${d}" stroke="url(#${id})" stroke-width="${ST}" fill="none" stroke-linecap="butt" stroke-linejoin="miter"/>`;
+      const [vs, hs] = EDGES[ch];
+      vs.forEach(v => { lines += `<path d="M${x + v} ${TP - 9}V${BL + 9}"/>`; });
+      hs.forEach(y => { lines += `<path d="M${x - ST / 2 - 8} ${y + (y === TP ? -ST / 2 : ST / 2)}H${x + w + ST / 2 + 8}"/>`; });
+      x += w + ST + 7.5;
+    });
+    const sx = x - ST - 7.5 - 16 - ST / 2;
+    const sCut = `<g style="stroke:var(--bg)" stroke-linecap="butt"><path d="M${sx + 2} ${TP + 9}L${sx + 9} ${TP - 3}" stroke-width="1.4"/><path d="M${sx + 9} ${BL + 3}L${sx + 15} ${BL - 9}" stroke-width="1.2"/></g>`;
+    const k = small ? .6 : 1;  // (Brett, Dec 2: Vibes quieter than Workshop, on its baseline)
+    const body = (grid ? `<g stroke="currentColor" stroke-width="${.55 / k}" opacity=".75" fill="none">${lines}</g>` : "") + shapes + sCut;
+    return small ? `<g transform="translate(${x0} 53) scale(${k}) translate(${-x0} ${-BL})">${body}</g>` : body;
+  };
+  const SEC_PENCIL = id => `<g stroke="currentColor" stroke-width=".55" opacity=".75" fill="none"><path d="M13 16V74M63 16V74M10 20.5H66M10 69.5H66"/></g>`
+    + `<circle cx="38" cy="45" r="21.5" stroke="currentColor" stroke-width="5.6" fill="none"/><circle cx="38" cy="45" r="21.5" stroke="url(#${id})" stroke-width="4.8" fill="none"/>`
+    + `<path d="M9 45H64" stroke="currentColor" stroke-width="1.8"/><path d="M60 45l10-6v12z" fill="currentColor"/>`
+    + `<path d="M27.5 29.5L32 42L38 32.5L44 42L48.5 29.5" stroke="currentColor" stroke-width="4" fill="none" stroke-linejoin="miter" stroke-linecap="butt"/><path d="M27.5 29.5L32 42L38 32.5L44 42L48.5 29.5" stroke="url(#${id})" stroke-width="3.3" fill="none" stroke-linejoin="miter" stroke-linecap="butt"/>`;
+  const SERIOUS = [
+    ["pencil-grid", "Pencil letters, their edges run on", "Near-solid pencil with light streaks, crisp edges, and only each letter's own edges continued as thin lines, as in your close-up", id => SCRIBBLE(id) + pencil(VX + 4, id)],
+    ["pencil", "Pencil letters, no lines", "The same letters and circle with nothing around them: the cleanest at small sizes", id => SCRIBBLE(id) + pencil(VX + 4, id, { grid: false })],
+  ];
+  document.getElementById("serious").innerHTML = SERIOUS.map(([k, n, w, draw]) => `<label class="font"><svg viewBox="0 0 340 90" role="img" aria-label="Workshop typed and Vibes lettered after the sketch: ${n}">${SCRIBBLE("cir-" + k)}${k === "pencil" ? SEC_PENCIL("cir-" + k).replace(/<g stroke="currentColor" stroke-width=".55"[^]*?<\/g>/, "") : SEC_PENCIL("cir-" + k)}${WORK}<g class="vibes-g" data-x0="${VX + 4}">${draw("ser-" + k)}</g></svg><span class="cap"><input type="radio" name="vibes" value="serious-${k}"><b>${n}</b><span>${w}</span></span></label>`).join("");
+  // Vibes follows Workshop's own width, a word space after it, whatever face the browser has (Plex once it loads)
+  const fitVibes = () => document.querySelectorAll("#serious svg").forEach(svg => {
+    const t = svg.querySelector("text"), g = svg.querySelector(".vibes-g");
+    if (!t || !g) return;
+    try { const b = t.getBBox(); g.setAttribute("transform", `translate(${b.x + b.width + 9 - (+g.dataset.x0)} 0)`); } catch (e) { /* (not drawn yet) */ }
+  });
+  fitVibes();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitVibes);
+
+  // Picks: saved in askdnd when opened there (its Documents), else in this page's claude.ai store.
+  const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
+  const LABEL = Object.fromEntries(MARKS.map(([k, n]) => [k, n]));
+  let db = null, inAskdnd = false;
+  const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  const show = (text, ok) => { said.textContent = text; said.classList.toggle("ok", !!ok); };
+  const fav = () => { const v = document.querySelector('input[name="favourite"]:checked'); return v ? v.value : ""; };
+  const one = n => { const v = document.querySelector(`input[name="${n}"]:checked`); return v ? v.value : ""; };
+  const FONT_SAID = Object.fromEntries(FONTS.map(f => [f[0], f[1]]));
+  const picks = () => [{ name: "favourite", value: fav(), label: fav() ? "Favourite: " + LABEL[fav()] : "" },
+    { name: "font", value: one("font"), label: one("font") ? "Section mark's name in " + FONT_SAID[one("font")] : "" },
+    { name: "inner", value: one("inner"), label: one("inner") ? "Inside the circle: " + INNER_SAID[one("inner")] : "" },
+    { name: "vibes", value: one("vibes"), label: one("vibes") ? "Vibes drawn: " + ([...DRAWN, ...SK.map(x => ["sketch-" + x[0], x[1]]), ...SERIOUS.map(x => ["serious-" + x[0], x[1]])].find(d => d[0] === one("vibes")) || [, ""])[1] : "" }];
+  const fill = (list, notes) => { (list || []).forEach(p => { if (p.value) document.querySelectorAll(`input[name="${p.name}"]`).forEach(i => { i.checked = i.value === p.value; }); }); form.querySelector("textarea").value = notes || ""; };
+  document.querySelector(".wrap").addEventListener("change", () => show("Not saved yet"));
+  form.addEventListener("input", () => show("Not saved yet"));
+  addEventListener("message", e => {
+    const d = e.data;
+    if (e.source !== parent || !d || d.askdnd !== "picks") return;
+    inAskdnd = true;
+    if (d.loaded) { if ((d.picks && d.picks.length) || d.notes) { fill(d.picks, d.notes); show("Saved in askdnd " + when(d.at), true); } }
+    else if (d.saved) { show("Saved in askdnd " + when(d.at) + " · Claude reads it now", true); save.disabled = false; }
+    else { show(d.said || "Couldn't save it. Try again."); save.disabled = false; }
+  });
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const list = picks(), notes = form.querySelector("textarea").value.trim();
+    if (!fav() && !one("font") && !one("inner") && !one("vibes") && !notes) { show("Pick something or describe a version first."); return; }
+    if (inAskdnd) { save.disabled = true; show("Saving…"); parent.postMessage({ askdnd: "picks-save", picks: list, notes }, "*"); return; }
+    if (!db) { show("Open this page on claude.ai or in askdnd, signed in, to save; or tell Claude in chat."); return; }
+    save.disabled = true;
+    const at = new Date().toISOString();
+    try { await db.collection("answers").doc("verdict").set({ favourite: fav(), font: one("font"), inner: one("inner"), vibes: one("vibes"), notes, at }); show("Saved " + when(at) + " · Claude reads it when it next checks", true); }
+    catch (err) { show("Couldn't save it. Try again."); }
+    save.disabled = false;
+  });
+  if (parent !== window) parent.postMessage({ askdnd: "picks-load" }, "*");
+  (async () => {
+    try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; }
+    if (!db) return;
+    try { const d = await db.collection("answers").doc("verdict").get(); if (!d.exists) return; const a = d.data(); fill([{ name: "favourite", value: a.favourite || "" }, { name: "font", value: a.font || "" }, { name: "inner", value: a.inner || "" }, { name: "vibes", value: a.vibes || "" }], a.notes); show("Saved " + when(a.at) + " · change anything and Save again", true); } catch (err) { /* nothing saved yet */ }
+  })();
+
+  const buttons = document.querySelectorAll(".switch button");
+  buttons.forEach(btn => btn.addEventListener("click", () => {
+    document.documentElement.setAttribute("data-theme", btn.dataset.t);
+    buttons.forEach(o => o.setAttribute("aria-pressed", String(o === btn)));
+  }));
+  if (matchMedia("(prefers-color-scheme: dark)").matches) buttons.forEach(o => o.setAttribute("aria-pressed", String(o.dataset.t === "dark")));
+}
+</script>

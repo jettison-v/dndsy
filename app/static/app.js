@@ -63,6 +63,14 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // The one place a field's error shows (Roadmap item 47, Brett's pick F1: under its box, in red, in place of its help;
   // issue 131 had one beside the box and the next under it): the field piece's [data-field-error], or, in a form not on
   // the piece yet, a line made after the box. Empty words clear it.
+  // A page or window fetched with HX-Request, as HTMX itself would read it: an answer that says the page is elsewhere
+  // (HX-Redirect: a Workshop page now in Workshop Vibes, app/fft/host.py `writable`) goes there; an error is refused.
+  function pageText(r) {
+    const there = r.headers.get('HX-Redirect');
+    if (there) { location.href = there; return Promise.reject(r.status); }
+    return r.ok ? r.text() : Promise.reject(r.status);
+  }
+
   function fieldError(input, words) {
     const fld = input && input.closest('.fld');
     let slot = fld ? fld.querySelector('[data-field-error]') : input && input.parentElement.querySelector(':scope > [data-field-error]');
@@ -982,7 +990,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     backdrop.classList.toggle('dim', !!modal);
     // (a short form's window is drawn with the page, in a <template> (_window.html window_tpl): "#<its id>" opens it as it is)
     const tpl = url.startsWith('#') && document.getElementById(url.slice(1));
-    (tpl ? Promise.resolve(tpl.innerHTML) : fetch(url, { headers: { 'HX-Request': 'true' } }).then(r => (r.ok ? r.text() : Promise.reject(r.status))))
+    (tpl ? Promise.resolve(tpl.innerHTML) : fetch(url, { headers: { 'HX-Request': 'true' } }).then(pageText))
       .then(html => {
         panel.innerHTML = html;
         panel.dataset.url = url;
@@ -1629,7 +1637,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const later = () => { showWait = setTimeout(() => showInPlace(), 2000); };
     if (!now && (busyHere() || document.visibilityState !== 'visible')) return later();
     showing = true;
-    const get = url => fetch(url, { headers: { 'HX-Request': 'true' } }).then(r => r.ok ? r.text() : Promise.reject(r.status));
+    const get = url => fetch(url, { headers: { 'HX-Request': 'true' } }).then(pageText);
     // (a window drawn from the page's own <template> ("#w-…") isn't fetched again: its address is no page; the review of #613)
     const open = ['base', 'top'].map(n => layers[n]).filter(l => isOpen(l) && l.panel.dataset.url && l.panel.dataset.url[0] !== '#');
     const urls = open.map(l => l.panel.dataset.url);

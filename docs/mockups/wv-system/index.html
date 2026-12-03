@@ -1,0 +1,229 @@
+<title>Workshop Vibes Design System</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: the blended design system, one consistent set, drawn from Brett's per-piece picks
+   IDEA a design-system reference sheet: three rules of grouping at the top, then the real screen, then every piece
+   PICTURE the composed For you and Roadmap screen in light and dark side by side, using every piece at once
+   COLOUR true greys, ink blue #2e5288 / #94aed6, amber for what needs you, green done, red failed
+   TYPE IBM Plex Sans and Plex Mono
+   LAYOUT laptop: rules strip, the screen light|dark, then pieces in two columns; phone: one column */
+:root { color-scheme: light;
+  --bg: #ffffff; --ink: #161616; --muted: #5c5c5c; --line: #e6e6e6; --strong: #c6c6c6; --layer: #f4f4f4; --layer2: #ebebeb;
+  --blue: #2e5288; --on-blue: #ffffff; --amber: #8a6100; --green: #2f7d4f; --red: #b3261e; --amber-faint: #fbf5e6; --shadow: 0 6px 18px #00000024; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222; --layer2: #2c2c2c;
+  --blue: #94aed6; --on-blue: #101820; --amber: #d9b45c; --green: #7fbf95; --red: #ef8a80; --amber-faint: #2a2519; --shadow: 0 6px 18px #00000066; } }
+:root[data-theme="dark"] { color-scheme: dark;
+  --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222; --layer2: #2c2c2c;
+  --blue: #94aed6; --on-blue: #101820; --amber: #d9b45c; --green: #7fbf95; --red: #ef8a80; --amber-faint: #2a2519; --shadow: 0 6px 18px #00000066; }
+/* Each proof sets its own theme, so light and dark can sit side by side */
+.light { --bg: #ffffff; --ink: #161616; --muted: #5c5c5c; --line: #e6e6e6; --strong: #c6c6c6; --layer: #f4f4f4; --layer2: #ebebeb; --blue: #2e5288; --on-blue: #ffffff; --amber: #8a6100; --green: #2f7d4f; --red: #b3261e; --amber-faint: #fbf5e6; --shadow: 0 6px 18px #00000024; color-scheme: light; }
+.dark { --bg: #161616; --ink: #f0f0f0; --muted: #a8a8a8; --line: #2e2e2e; --strong: #4a4a4a; --layer: #222222; --layer2: #2c2c2c; --blue: #94aed6; --on-blue: #101820; --amber: #d9b45c; --green: #7fbf95; --red: #ef8a80; --amber-faint: #2a2519; --shadow: 0 6px 18px #00000066; color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "IBM Plex Sans", system-ui, sans-serif; }
+.wrap { max-width: 1320px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 26px; }
+h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -.01em; }
+h2 { margin: 0 0 10px; font-size: 18px; font-weight: 600; }
+.lede { margin: 6px 0 0; color: var(--muted); max-width: 86ch; font-size: 15px; }
+.rules3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; }
+.rule-card { display: grid; gap: 6px; }
+.rule-card b { font-size: 15px; }
+.rule-card p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.swatch { height: 46px; display: grid; align-content: center; padding: 0 12px; font-size: 12.5px; color: var(--muted); }
+.sw-rule { border-top: 1px solid var(--strong); border-bottom: 1px solid var(--strong); }
+.sw-frame { border: 1px solid var(--strong); border-radius: 4px; }
+.sw-layer { background: var(--layer); border-radius: 4px; }
+.duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 600px), 1fr)); gap: 16px; }
+.duo > div > .mode { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+.proof { background: var(--bg); color: var(--ink); border: 1px solid var(--strong); }
+.mono { font: 500 12px "IBM Plex Mono", monospace; color: var(--muted); }
+.note { color: var(--muted); font-size: 12.5px; }
+
+/* ---- The blended system's pieces ---- */
+/* Grouping, three ways: a rule separates, a frame holds a unit, a layer lifts what needs you or floats above */
+.frame { border: 1px solid var(--strong); border-radius: 4px; }
+.layer { background: var(--layer); border-radius: 4px; }
+.rule { border-top: 1px solid var(--strong); }
+/* Status: a small square and the word */
+.st { white-space: nowrap; font-size: 12.5px; color: var(--ink); }
+.st::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 7px; background: var(--c); }
+/* Menu bar */
+.menu { display: flex; gap: 22px; align-items: center; padding: 10px 18px; border-bottom: 1px solid var(--strong); font-size: 13.5px; overflow-x: auto; }
+.menu .brand { font-weight: 600; white-space: nowrap; }
+.menu a { color: var(--muted); text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; white-space: nowrap; }
+.menu a.on { color: var(--ink); border-bottom-color: var(--ink); }
+.menu .count { font: 500 11.5px "IBM Plex Mono", monospace; color: var(--amber); margin-left: 5px; }
+/* Status bar: a frame */
+.sbar { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: baseline; padding: 7px 12px; font-size: 13px; color: var(--muted); }
+.sbar b { color: var(--ink); font-weight: 600; } .sbar .right { margin-left: auto; display: flex; gap: 20px; flex-wrap: wrap; }
+/* Tabs: words with an underline */
+.tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--strong); }
+.tabs > span { padding: 6px 0; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; font-size: 13.5px; }
+.tabs > span.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+/* Tables: a frame with a head and ruled rows */
+.tbl .head { display: flex; gap: 10px; align-items: baseline; padding: 9px 12px; border-bottom: 1px solid var(--strong); }
+.tbl .head b { font-size: 14.5px; } .tbl .head span { color: var(--muted); font-size: 12.5px; }
+.tbl .row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 8px 12px; border-top: 1px solid var(--line); }
+.tbl .head + .row { border-top: 0; }
+.tbl .row:hover { background: var(--layer); }
+/* Needs you: a layer, amber, with a strong left edge */
+.needs { background: var(--amber-faint); border-radius: 4px; box-shadow: inset 3px 0 0 var(--amber); padding: 10px 14px; }
+.needs .h { font-weight: 600; } .needs .row { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.needs .h + .row { border-top: 0; }
+/* Buttons */
+.btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn { font: 500 13px "IBM Plex Sans", sans-serif; padding: 7px 14px; border-radius: 3px; border: 1px solid var(--strong); background: transparent; color: var(--ink); white-space: nowrap; }
+.btn.p { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+.btn.d { border-color: var(--red); color: var(--red); }
+.btn.q { border-color: transparent; color: var(--blue); padding-inline: 2px; text-decoration: underline; text-underline-offset: 3px; }
+/* A window: a layer that floats */
+.win { background: var(--layer); border-radius: 4px; box-shadow: var(--shadow); padding: 14px 16px; display: grid; gap: 10px; max-width: 420px; }
+.win .t { font-weight: 600; font-size: 15px; }
+/* Corner card: a frame with a coloured top rule */
+.cc { border: 1px solid var(--strong); border-top: 3px solid var(--c); border-radius: 4px; padding: 9px 12px; max-width: 320px; background: var(--bg); }
+/* Fields: an underline */
+.fld { display: grid; gap: 4px; max-width: 360px; }
+.fld input { font: 14px "IBM Plex Sans", sans-serif; padding: 7px 2px; border: 0; border-bottom: 1px solid var(--strong); background: transparent; color: var(--ink); }
+.fld.err input { border-bottom: 2px solid var(--red); }
+.fld .msg { color: var(--red); font-size: 12.5px; }
+/* Conversation: bubbles (today's), flattened to the system: layered, 4px */
+.convo { display: grid; gap: 6px; max-width: 520px; }
+.bub { background: var(--layer); border-radius: 4px; padding: 7px 11px; max-width: 88%; }
+.bub.me { margin-left: auto; background: var(--layer2); }
+.bub .who { font-size: 11.5px; color: var(--muted); display: block; }
+/* Tiles: frames */
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 520px; }
+.tile { border: 1px solid var(--strong); border-radius: 4px; padding: 8px 12px; }
+.tile b { display: block; font-size: 22px; font-weight: 600; } .tile span { font-size: 12px; color: var(--muted); }
+/* Timeline: today's dots on a thin rail */
+.tl { display: grid; max-width: 520px; }
+.tl > div { display: grid; grid-template-columns: 48px 14px minmax(0, 1fr); gap: 8px; align-items: baseline; position: relative; padding: 4px 0; }
+.tl > div i { width: 7px; height: 7px; border-radius: 50%; background: var(--c, var(--strong)); justify-self: center; position: relative; z-index: 1; }
+.tl::before { content: ""; } .tl { position: relative; }
+.tl > div::after { content: ""; position: absolute; left: 62px; top: 0; bottom: 0; width: 1px; background: var(--line); }
+
+/* The composed screen */
+.screen-body { padding: 18px; display: grid; gap: 16px; }
+.screen-body h3 { margin: 0; font-size: 22px; font-weight: 600; }
+.screen-body .sub { margin: -10px 0 0; color: var(--muted); font-size: 13.5px; }
+.crumb { font-size: 12px; color: var(--muted); }
+.item-h { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; }
+.item-h h3 { font-size: 19px; } .item-h .mono { font-size: 13px; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12.5px; color: var(--muted); }
+.facts b { color: var(--ink); font-weight: 500; }
+
+.pieces { display: grid; gap: 0; }
+.piece { display: grid; grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr); gap: 18px; padding: 16px 0; border-top: 1px solid var(--strong); }
+.piece .name b { display: block; } .piece .name span { color: var(--muted); font-size: 12.5px; display: block; }
+.piece .name em { font-style: normal; font-size: 12px; color: var(--muted); display: block; margin-top: 4px; }
+.piece > .light, .piece > .dark { padding: 12px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); }
+@media (max-width: 900px) { .piece { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
+
+form.decide { border-top: 2px solid var(--ink); padding-top: 12px; display: grid; gap: 10px; max-width: 760px; }
+form.decide .opts { display: grid; gap: 6px; }
+form.decide label { display: flex; gap: 8px; align-items: baseline; }
+form.decide textarea { width: 100%; min-height: 60px; font: 14px "IBM Plex Sans", sans-serif; padding: 8px; border: 1px solid var(--strong); border-radius: 3px; background: var(--bg); color: var(--ink); }
+form.decide .saved { font-size: 12.5px; color: var(--muted); } form.decide .saved.ok { color: var(--green); }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Workshop Vibes' design system, blended</h1>
+    <p class="lede">Your picks, one per piece, made into one consistent set (Dec 2): rules first, with a frame or a layer only where it makes the content clearer. IBM Plex Sans, true greys, the ink blue, a 4px corner on containers and 3px on controls, light and dark.</p>
+  </header>
+
+  <section aria-labelledby="h-three">
+    <h2 id="h-three">Three ways to group, and when each is used</h2>
+    <div class="rules3">
+      <div class="rule-card"><div class="swatch sw-rule">A rule</div><b>A rule separates</b><p>The default. Rows in a list, sections of a page, tabs, fields: a thin line between things that sit in one flow. No box.</p></div>
+      <div class="rule-card"><div class="swatch sw-frame">A frame</div><b>A frame holds a unit</b><p>When things belong together and are read as one: a table with its heading, the status bar, a set of number tiles, a corner card. A 1px border, 4px corners, no fill.</p></div>
+      <div class="rule-card"><div class="swatch sw-layer">A layer</div><b>A layer lifts what needs you, or floats</b><p>A flat surface one step off the page: "Needs you" (amber, with its strong left edge), a window, a conversation's lines. No border; only windows cast a shadow.</p></div>
+    </div>
+    <p class="note">Status everywhere is a small square and its word. Colour never carries meaning alone, and nothing uses tinted pills, gradients, glow or sparkle.</p>
+  </section>
+
+  <section aria-labelledby="h-screen">
+    <h2 id="h-screen">All of it together</h2>
+    <div class="duo"><div class="light"><p class="mode">Light</p><div class="proof" data-screen></div></div><div class="dark"><p class="mode">Dark</p><div class="proof" data-screen></div></div></div>
+  </section>
+
+  <section aria-labelledby="h-pieces">
+    <h2 id="h-pieces">Each piece</h2>
+    <div class="pieces" id="pieces"></div>
+  </section>
+
+  <form class="decide" aria-label="Your answer">
+    <b>Does this read as one system you'd ship?</b>
+    <div class="opts">
+      <label><input type="radio" name="verdict" value="yes"> <span><b>Looks right</b>: build it as Workshop Vibes' design system</span></label>
+      <label><input type="radio" name="verdict" value="changes"> <span><b>Needs changes</b>: say what in the notes</span></label>
+    </div>
+    <textarea name="notes" placeholder="What to change, by piece (optional)" aria-label="Notes"></textarea>
+    <div class="btns"><button class="btn p" type="submit">Save my answer</button><span class="saved">Not saved yet</span></div>
+  </form>
+</div>
+
+<script>
+{
+  const S = (c, w) => `<span class="st" style="--c:var(--${c})">${w}</span>`;
+  const screen = `
+    <div class="menu"><span class="brand">Workshop Vibes</span><a href="#" class="on" onclick="return false">For you<span class="count">5</span></a><a href="#" onclick="return false">Feedback</a><a href="#" onclick="return false">Development</a><a href="#" onclick="return false">Roadmap</a><a href="#" onclick="return false">Documents</a></div>
+    <div class="screen-body">
+      <h3>For you</h3><p class="sub">Everything waiting on you, across your team's products.</p>
+      <div class="frame sbar">${S("green", "Claude is listening")}<span class="right"><span>Usage <b>52%</b></span><span>Deploys <b>When tests pass</b> ▾</span></span></div>
+      <div class="frame tbl"><div class="head"><b>Decide</b><span>one read and one press each</span></div>
+        <div class="row"><span class="mono">I12</span><span>Saved carts lose their prices after a day</span>${S("amber", "Your yes")}</div>
+        <div class="row"><span class="mono">Q4</span><span>How many saved carts may one person keep? <a href="#" onclick="return false" style="color:var(--blue)">Open mockup</a></span>${S("blue", "Question")}</div>
+        <div class="row"><span class="mono">C7</span><span>Saving a cart on a phone</span>${S("green", "Passed")}</div></div>
+      <div class="rule" style="padding-top:12px;display:grid;gap:10px">
+        <span class="crumb">Roadmap › Now</span>
+        <div class="item-h"><span class="mono">R2</span><h3>Save a cart for later</h3></div>
+        <div class="facts"><span>Section <b>Now</b></span><span>Stage ${S("amber", "Scope: your OK")}</span><span>Waiting on you since <b>4:49 AM</b></span></div>
+        <div class="needs"><div class="h">Needs you · 2</div><div class="row"><span class="mono">Q4</span><span>How many saved carts may one person keep?</span></div><div class="row"><span class="mono">v1</span><span>OK scope version 1, once the decision above is made</span></div></div>
+        <div class="tabs"><span>Why</span><span class="on">Scope</span><span>Build <span class="mono">2</span></span><span>History <span class="mono">6</span></span></div>
+        <div class="btns"><button class="btn p" type="button">Scope looks right</button><button class="btn" type="button">Needs changes…</button></div>
+      </div>
+    </div>`;
+  document.querySelectorAll("[data-screen]").forEach(el => { el.innerHTML = screen; });
+
+  const P = [
+    ["Highlighted box", "Needs you, a warning", "Layer: amber, strong left edge", `<div class="needs"><div class="h">Needs you · 2</div><div class="row"><span class="mono">Q4</span><span>How many saved carts may one person keep?</span></div><div class="row"><span class="mono">v1</span><span>OK scope version 1</span></div></div>`],
+    ["Status words", "a state, a kind", "A square and the word", `<div class="btns" style="gap:18px">${S("amber","Your yes")}${S("blue","Question")}${S("green","Passed")}${S("red","Failed")}</div>`],
+    ["Status bar", "on every page", "Frame", `<div class="frame sbar">${S("green","Claude is listening")}<span class="right"><span>Usage <b>52%</b></span><span>Deploys <b>When tests pass</b> ▾</span></span></div>`],
+    ["Tabs", "an item's sections", "Rule: words, underline", `<div class="tabs"><span>Why</span><span class="on">Scope</span><span>Build <span class="mono">2</span></span><span>History <span class="mono">6</span></span></div>`],
+    ["A table", "For you, Feedback, Development", "Frame with ruled rows", `<div class="frame tbl"><div class="head"><b>Decide</b><span>one read and one press each</span></div><div class="row"><span class="mono">I12</span><span>Saved carts lose their prices</span>${S("amber","Your yes")}</div><div class="row"><span class="mono">C7</span><span>Saving a cart on a phone</span>${S("green","Passed")}</div></div>`],
+    ["Buttons", "main, other, quiet, removing", "3px corners", `<div class="btns"><button class="btn p" type="button">Scope looks right</button><button class="btn" type="button">Needs changes…</button><button class="btn q" type="button">Show finished</button><button class="btn d" type="button">Close</button></div>`],
+    ["A window", "Something's wrong…", "Layer that floats (the one shadow)", `<div class="win"><span class="t">Something's wrong…</span><div class="fld"><span>What did you see?</span><input aria-label="What did you see?" value="The price changed overnight"></div><div class="btns"><button class="btn p" type="button">Send</button><button class="btn" type="button">Cancel</button></div></div>`],
+    ["Corner card", "saved, an undo", "Frame, coloured top rule", `<div class="cc" style="--c:var(--green)">Saved. <a href="#" onclick="return false" style="color:var(--blue)">Undo</a></div>`],
+    ["A field", "and its error", "Rule: an underline", `<label class="fld err"><span>Title</span><input aria-label="Title" value="Saved carts lose their prices after a day and"><span class="msg">At most 80 letters.</span></label>`],
+    ["A conversation", "an issue's lines", "Layer: today's bubbles, flattened", `<div class="convo"><div class="bub"><span class="who">Claude · 9:12 AM</span>Fixed in pull request 41.</div><div class="bub me"><span class="who">You · 9:20 AM</span>Looks right on my phone.</div></div>`],
+    ["Numbers at a glance", "tiles", "Frames", `<div class="tiles"><div class="tile"><b>11</b><span>your turn</span></div><div class="tile"><b>6</b><span>to try</span></div><div class="tile"><b>2</b><span>on Claude</span></div></div>`],
+    ["Timeline", "an item's history", "Today's dots, on a thin rail", `<div class="tl"><div><span class="mono">9:12</span><i></i><span>Scope v1 written</span></div><div><span class="mono">9:40</span><i style="--c:var(--blue)"></i><span>You added a comment</span></div><div><span class="mono">10:05</span><i style="--c:var(--green)"></i><span>Scope looks right</span></div></div>`],
+  ];
+  document.getElementById("pieces").innerHTML = P.map(([n, w, how, html]) => `<div class="piece"><div class="name"><b>${n}</b><span>${w}</span><em>${how}</em></div><div class="light">${html}</div><div class="dark">${html}</div></div>`).join("");
+
+  // The answer: saves in askdnd when opened there, else in this page's claude.ai store
+  const form = document.querySelector("form.decide"), said = form.querySelector(".saved"), save = form.querySelector("button[type=submit]");
+  let db = null, inAskdnd = false;
+  const when = iso => { try { return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  const show = (t, ok) => { said.textContent = t; said.classList.toggle("ok", !!ok); };
+  const val = () => { const v = form.querySelector("input[name=verdict]:checked"); return v ? v.value : ""; };
+  const fill = (v, notes) => { form.querySelectorAll("input[name=verdict]").forEach(i => { i.checked = i.value === v; }); form.querySelector("textarea").value = notes || ""; };
+  form.addEventListener("input", () => show("Not saved yet"));
+  addEventListener("message", e => { const d = e.data; if (e.source !== parent || !d || d.askdnd !== "picks") return; inAskdnd = true;
+    if (d.loaded && d.picks && d.picks.length) { fill((d.picks[0] || {}).value, d.notes); show("Saved in askdnd " + when(d.at), true); }
+    else if (d.saved) { show("Saved in askdnd " + when(d.at), true); save.disabled = false; } else if (!d.loaded) { show(d.said || "Couldn't save it."); save.disabled = false; } });
+  form.addEventListener("submit", async e => { e.preventDefault(); const v = val(), notes = form.querySelector("textarea").value.trim();
+    if (!v) { show("Choose Looks right or Needs changes first."); return; }
+    if (inAskdnd) { save.disabled = true; parent.postMessage({ askdnd: "picks-save", picks: [{ name: "verdict", value: v, label: v === "yes" ? "Looks right" : "Needs changes" }], notes }, "*"); return; }
+    if (!db) { show("Open on claude.ai or in askdnd, signed in, to save; or tell Claude in chat."); return; }
+    save.disabled = true; const at = new Date().toISOString();
+    try { await db.collection("answers").doc("verdict").set({ verdict: v, notes, at }); show("Saved " + when(at), true); } catch (err) { show("Couldn't save it. Try again."); }
+    save.disabled = false; });
+  if (parent !== window) parent.postMessage({ askdnd: "picks-load" }, "*");
+  (async () => { try { db = window.claude ? await window.claude.use("db") : null; } catch (e) { db = null; } if (!db) return;
+    try { const d = await db.collection("answers").doc("verdict").get(); if (d.exists) { const a = d.data(); fill(a.verdict, a.notes); show("Saved " + when(a.at), true); } } catch (e) { /* nothing yet */ } })();
+}
+</script>

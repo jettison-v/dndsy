@@ -1,0 +1,126 @@
+<title>Workshop Vibes Look</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: round 2 of Workshop Vibes' look, one typeface, three calmer treatments
+   IDEA a printer's proof sheet: the same screen set three ways, light and dark side by side
+   PICTURE each treatment shown twice (light | dark) on the real For you and Roadmap pieces
+   COLOUR the page neutral; each proof carries its own muted blue
+   TYPE IBM Plex Sans and Plex Mono throughout (Brett's pick of E's type)
+   LAYOUT laptop: one treatment per band, light and dark next to each other; phone: stacked */
+:root { --bg: #f2f2f2; --ink: #161616; --muted: #5a5a5a; --line: #d8d8d8; --card: #fff; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #111; --ink: #eee; --muted: #a8a8a8; --line: #333; --card: #1b1b1b; color-scheme: dark; } }
+:root[data-theme="dark"] { --bg: #111; --ink: #eee; --muted: #a8a8a8; --line: #333; --card: #1b1b1b; color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 "IBM Plex Sans", system-ui, sans-serif; }
+.wrap { max-width: 1280px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 26px; }
+h1 { margin: 0; font-size: 28px; letter-spacing: -.01em; }
+h2 { margin: 0; font-size: 18px; }
+.lede { margin: 6px 0 0; color: var(--muted); max-width: 82ch; }
+.band { display: grid; gap: 10px; }
+.band-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+.band-head .rec { font-size: 12px; font-weight: 600; color: #1e6b3a; border: 1px solid currentColor; border-radius: 2px; padding: 0 6px; }
+.band-head p { margin: 0; color: var(--muted); font-size: 14px; flex-basis: 100%; max-width: 90ch; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 540px), 1fr)); gap: 14px; }
+.mode { font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+.note { color: var(--muted); font-size: 13px; margin: 0; }
+.out { border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 8px; }
+.out ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; color: var(--muted); font-size: 14px; }
+
+/* The proof: Workshop Vibes' pieces, painted only by these tokens and one of three treatments */
+.proof { background: var(--p-bg); color: var(--p-ink); font: 14px/1.5 "IBM Plex Sans", system-ui, sans-serif; border: 1px solid var(--line); }
+.p-menu { display: flex; gap: 20px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--p-line); font-size: 13.5px; overflow-x: auto; }
+.p-menu .brand { font-weight: 600; white-space: nowrap; }
+.p-menu a { color: var(--p-muted); text-decoration: none; white-space: nowrap; padding: 3px 0; border-bottom: 2px solid transparent; }
+.p-menu a.on { color: var(--p-ink); border-bottom-color: var(--p-ink); }
+.p-menu .count { font: 500 12px "IBM Plex Mono", monospace; color: var(--p-accent); margin-left: 4px; }
+.p-body { padding: 16px; display: grid; gap: 14px; }
+.p-h1 { margin: 0; font-size: 21px; font-weight: 600; }
+.p-sub { margin: -8px 0 0; color: var(--p-muted); font-size: 13.5px; }
+.p-bar { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; font-size: 13px; color: var(--p-muted); }
+.p-bar b { color: var(--p-ink); font-weight: 600; }
+.p-live::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; background: var(--p-good); vertical-align: 1px; }
+.p-sec-head { display: flex; gap: 10px; align-items: baseline; }
+.p-sec-head b { font-size: 15px; font-weight: 600; }
+.p-sec-head span { color: var(--p-muted); font-size: 12.5px; }
+.p-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 8px 0; font-size: 13.5px; }
+.p-num { font: 500 12px "IBM Plex Mono", monospace; color: var(--p-muted); }
+.p-item .crumb { font-size: 12px; color: var(--p-muted); }
+.p-item h3 { margin: 2px 0 10px; font-size: 17px; font-weight: 600; }
+.p-item h3 small { font: 500 12px "IBM Plex Mono", monospace; color: var(--p-muted); margin-right: 8px; }
+.p-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.p-btn { font: 500 13px "IBM Plex Sans", sans-serif; padding: 7px 14px; border-radius: 2px; border: 1px solid var(--p-line-strong); background: transparent; color: var(--p-ink); }
+.p-btn.primary { background: var(--p-accent); border-color: var(--p-accent); color: var(--p-on-accent); }
+.p-link { color: var(--p-accent); }
+
+/* Treatment 1: ruled. No boxes: sections are a heading and hairline rules; status is a small square and words */
+.t-ruled .p-sec { border-top: 1px solid var(--p-line-strong); padding-top: 8px; }
+.t-ruled .p-row { border-top: 1px solid var(--p-line); }
+.t-ruled .st { white-space: nowrap; font-size: 12.5px; color: var(--p-ink); }
+.t-ruled .st::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; background: var(--c); vertical-align: 0; }
+.t-ruled .p-item { border-top: 1px solid var(--p-line-strong); padding-top: 8px; }
+
+/* Treatment 2: framed. Plain 1px frames with square corners, no fills; status as an outlined square-cornered tag */
+.t-framed .p-sec, .t-framed .p-item { border: 1px solid var(--p-line-strong); padding: 10px 12px; }
+.t-framed .p-row { border-top: 1px solid var(--p-line); }
+.t-framed .p-sec-head + .p-row { border-top: 0; }
+.t-framed .st { white-space: nowrap; font-size: 12px; color: var(--c); border: 1px solid var(--c); border-radius: 2px; padding: 0 6px; }
+
+/* Treatment 3: layered. Carbon's way: a container is a slightly different flat surface, no borders, no tints; status is coloured words only */
+.t-layered .p-sec, .t-layered .p-item { background: var(--p-layer); padding: 10px 12px; }
+.t-layered .p-row { border-top: 1px solid var(--p-line); }
+.t-layered .p-sec-head + .p-row { border-top: 0; }
+.t-layered .st { white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--c); }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Workshop Vibes' look, round 2</h1>
+    <p class="lede">Your notes (Dec 2): keep E's text (IBM Plex Sans); its blue was too vivid and didn't sit well in both modes; and the pills and highlighted containers felt AI-forward. So one typeface, a quieter ink blue chosen to work in light and dark, and three calmer ways to show status and group things, each shown light and dark side by side on the same real screen.</p>
+  </header>
+  <div id="bands"></div>
+  <section class="out" aria-labelledby="h-out">
+    <b id="h-out">Still left out</b>
+    <ul>
+      <li>Rounded pills with tinted fills, tinted cards, glow, gradients, sparkle icons, big soft shadows: the AI-app look.</li>
+      <li>Claude's cream and clay; Inter with indigo or violet; Geist.</li>
+      <li>Colour carrying meaning alone: every status is words, the colour only helps.</li>
+    </ul>
+    <p class="note">Tell Claude in chat which treatment (1, 2 or 3), or a mix. The blue is the same in all three; say if it's still too strong or now too dull.</p>
+  </section>
+</div>
+
+<script>
+{
+  const BLUE = { light: "#2e5288", dark: "#94aed6" };
+  const MODES = {
+    light: { bg: "#ffffff", ink: "#161616", muted: "#5c5c5c", line: "#e6e6e6", lineStrong: "#c6c6c6", layer: "#f4f4f4", accent: BLUE.light, onAccent: "#ffffff", good: "#2f7d4f", warn: "#8a6100", info: BLUE.light },
+    dark: { bg: "#161616", ink: "#f0f0f0", muted: "#a8a8a8", line: "#2e2e2e", lineStrong: "#4a4a4a", layer: "#222222", accent: BLUE.dark, onAccent: "#101820", good: "#7fbf95", warn: "#d9b45c", info: BLUE.dark },
+  };
+  const T = [
+    { key: "1", cls: "t-ruled", name: "Ruled", rec: true, why: "No boxes at all: each section is a heading over a hairline, rows are separated by thin rules, and a status is a small square of colour beside plain words. The look of a well-set report or an engineer's spec sheet; the calmest, and the furthest from an AI app. My pick." },
+    { key: "2", cls: "t-framed", name: "Framed", why: "Each group sits in a plain 1px frame with square corners and no fill; a status is an outlined tag with square corners, its word in the status colour. Closest to today's structure, minus the soft pills and tinted panels." },
+    { key: "3", cls: "t-layered", name: "Layered", why: "IBM Carbon's own way: a group is a slightly different flat surface, with no border and no tint, and a status is simply its word in the status colour. Very quiet; it leans on the light and dark greys being well balanced." },
+  ];
+  const v = m => { const p = MODES[m]; return `--p-bg:${p.bg};--p-ink:${p.ink};--p-muted:${p.muted};--p-line:${p.line};--p-line-strong:${p.lineStrong};--p-layer:${p.layer};--p-accent:${p.accent};--p-on-accent:${p.onAccent};--p-good:${p.good};--p-warn:${p.warn};--p-info:${p.info}`; };
+  const proof = (t, m) => `
+    <div class="proof ${t.cls}" style="${v(m)}">
+      <div class="p-menu"><span class="brand">Workshop Vibes</span><a href="#" class="on" onclick="return false">For you<span class="count">5</span></a><a href="#" onclick="return false">Feedback</a><a href="#" onclick="return false">Development</a><a href="#" onclick="return false">Roadmap</a></div>
+      <div class="p-body">
+        <h3 class="p-h1">For you</h3><p class="p-sub">Everything waiting on you, across your team's products.</p>
+        <div class="p-bar"><span class="p-live">Claude is listening</span><span>Usage <b>52%</b></span><span>Deploys <b>When tests pass</b></span></div>
+        <div class="p-sec"><div class="p-sec-head"><b>Decide</b><span>one read and one press each</span></div>
+          <div class="p-row"><span class="p-num">I12</span><span>Saved carts lose their prices after a day</span><span class="st" style="--c:var(--p-warn)">Your yes</span></div>
+          <div class="p-row"><span class="p-num">Q4</span><span>How many saved carts may one person keep? <a class="p-link" href="#" onclick="return false">Open mockup</a></span><span class="st" style="--c:var(--p-info)">Question</span></div>
+          <div class="p-row"><span class="p-num">C7</span><span>Saving a cart on a phone</span><span class="st" style="--c:var(--p-good)">Passed</span></div></div>
+        <div class="p-item"><span class="crumb">Roadmap › Now</span><h3><small>R2</small>Save a cart for later</h3><div class="p-btns"><button class="p-btn primary" type="button">Scope looks right</button><button class="p-btn" type="button">Needs changes…</button></div></div>
+      </div>
+    </div>`;
+  document.getElementById("bands").innerHTML = T.map(t => `
+    <section class="band" aria-label="Treatment ${t.key}">
+      <div class="band-head"><h2>${t.key} · ${t.name}</h2>${t.rec ? '<span class="rec">Claude suggests</span>' : ""}<p>${t.why}</p></div>
+      <div class="pair"><div><p class="mode">Light</p>${proof(t, "light")}</div><div><p class="mode">Dark</p>${proof(t, "dark")}</div></div>
+    </section>`).join("");
+}
+</script>

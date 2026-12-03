@@ -139,6 +139,9 @@ def test_each_workshop_page_has_its_page_in_workshop_vibes(monkeypatch):
     assert host.wv_page("/manage/work") == WV + "/p/askdnd/development"
     assert host.wv_page("/manage/roadmap/14") == WV + "/p/askdnd/roadmap/14"
     assert host.wv_page("/manage/item/i7") == WV + "/p/askdnd/item/i7"
+    assert host.wv_page("/manage/documents") == WV + "/p/askdnd/documents"
+    assert host.wv_page("/manage/documents/mockups-checkout") == WV + "/p/askdnd/documents/mockups-checkout"
+    assert host.wv_page("/manage/documents/f/abc/index.html") is None  # (the sealed frame's files aren't pages)
     assert host.wv_page("/manage/accounts") is None and host.wv_page("/manage/workspace") is None
 
 
@@ -159,11 +162,61 @@ def test_moving_makes_the_workshop_pages_read_only_with_the_band(admin, db, monk
     assert admin.post("/manage/for-you/mode", data={"mode": "frozen"}).status_code == 409
 
 
-def test_in_workshop_vibes_the_band_links_to_the_same_page_there(admin, monkeypatch):
+def test_in_workshop_vibes_each_workshop_page_opens_there(admin, monkeypatch):
+    """Once the Workshop is in Workshop Vibes, askdnd's frozen copy isn't shown: each of its pages, Documents too, sends
+    the admin to the same page there (Brett, Dec 3: the old pages confused him)."""
     at(monkeypatch, "wv")
     monkeypatch.setenv("WV_URL", WV)
-    page = admin.get("/manage/work").text
-    assert 'data-state="workshop:moved"' in page and f'href="{WV}/p/askdnd/development"' in page
+    for path, there in (("/manage/for-you", "/for-you"), ("/manage/feedback", "/p/askdnd/feedback"),
+                        ("/manage/product-areas", "/p/askdnd/feedback"), ("/manage/work", "/p/askdnd/development"),
+                        ("/manage/work/12", "/p/askdnd/development/plans/12"), ("/manage/roadmap", "/p/askdnd/roadmap"),
+                        ("/manage/roadmap/14", "/p/askdnd/roadmap/14"), ("/manage/item/i7", "/p/askdnd/item/i7"),
+                        ("/manage/documents", "/p/askdnd/documents"),
+                        ("/manage/documents/artifacts-recording-to-recap", "/p/askdnd/documents/artifacts-recording-to-recap")):
+        r = admin.get(path, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == WV + there, (path, r.status_code)
+    r = admin.get("/manage/documents/mockups-x?page=two.html&part=1", follow_redirects=False)  # (a document's page goes with it)
+    assert r.headers["location"] == WV + "/p/askdnd/documents/mockups-x?page=two.html"
+    r = admin.get("/manage/feedback", headers={"HX-Request": "true"}, follow_redirects=False)  # (a part fetched in place)
+    assert r.status_code == 204 and r.headers["hx-redirect"] == WV + "/p/askdnd/feedback"
+    assert admin.get("/manage/accounts", follow_redirects=False).status_code == 200  # (only the Workshop's pages)
+    for piece in ("/manage/for-you/count", "/manage/testing/card?at=/", "/manage/feedback/pictures/1", "/manage/for-you/usage"):
+        r = admin.get(piece, headers={"HX-Request": "true"}, follow_redirects=False)  # (what other pages fetch stays here)
+        assert r.status_code not in (204, 303) and "hx-redirect" not in r.headers and "location" not in r.headers, (piece, r.status_code)
+
+
+def test_in_workshop_vibes_with_no_address_the_page_stays_with_its_band(admin, monkeypatch):
+    """With WV_URL missing there's nowhere to send anyone: the frozen page shows, saying where the Workshop is."""
+    at(monkeypatch, "wv")
+    monkeypatch.delenv("WV_URL", raising=False)
+    r = admin.get("/manage/work", follow_redirects=False)
+    assert r.status_code == 200 and 'data-state="workshop:moved"' in r.text
+    assert 'data-do="open-in-wv"' not in r.text and "/p/askdnd/" not in r.text  # (no link to askdnd's own /p/…)
+    assert host.wv_page("/manage/work") is None
+
+
+def test_a_round_left_open_when_the_workshop_moved_shows_no_check_card(monkeypatch):
+    """A test round open in someone's session when the Workshop moved would put the frozen check card on every page
+    (base.html asks `fft_round`): once moved, no page asks for it."""
+    from types import SimpleNamespace
+
+    from app.fft import testing_page
+
+    holding = SimpleNamespace(session={testing_page.ROUND: {"id": 1, "checks": [1], "i": 0}})
+    shown = testing_page.templates.env.globals["fft_round"]
+    at(monkeypatch, None)
+    assert shown(holding) is True and shown(SimpleNamespace(session={})) is False
+    at(monkeypatch, "wv")
+    assert shown(holding) is False
+
+
+def test_signed_out_a_workshop_page_goes_to_workshop_vibes_which_asks_for_sign_in(api, monkeypatch):
+    """Signed out, a Workshop page sends the person on to Workshop Vibes, which asks them to sign in itself: askdnd
+    says nothing but the page's address there."""
+    at(monkeypatch, "wv")
+    monkeypatch.setenv("WV_URL", WV)
+    r = api.get("/manage/roadmap", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == WV + "/p/askdnd/roadmap"
 
 
 def test_moving_answers_claudes_reads_and_refuses_its_writes(api, db, monkeypatch):
