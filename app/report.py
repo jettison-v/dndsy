@@ -3,10 +3,11 @@ never a general one): `railway ssh --service askdnd-v2 -- python -m app.report`,
 
 It prints counts and times only, never what anyone wrote, a name or an email: the notes held for Workshop Vibes and
 those it refused, the sender's lines likewise, the replies' cursor, the background jobs of the last day by queue and
-state (a failed one with the start of its error), the worker's last beat and the last backups. Everything is read in a
+state (a failed one with its error's kind alone), the worker's last beat and the last backups. Everything is read in a
 transaction the database itself holds read-only (`SET TRANSACTION READ ONLY`), so not even a mistake here can change
 anything; it takes no arguments, so the allowed command can't be bent into another."""
 
+import re
 import sys
 from datetime import UTC, datetime, timedelta
 
@@ -21,6 +22,13 @@ def _ago(when) -> str:
         return "never"
     secs = int((datetime.now(UTC) - when).total_seconds())
     return f"{secs // 60} min ago" if secs < 7200 else f"{secs // 3600} h ago" if secs < 172800 else f"{secs // 86400} days ago"
+
+
+def _error_kind(err: str | None) -> str:
+    """A failed job's error as its kind alone ("TimeoutError"): its words may carry an email, a name or an address
+    (the code review of #624), and Sentry holds the rest, scrubbed."""
+    head = (err or "").strip().split(":", 1)[0].strip()
+    return head if re.fullmatch(r"[A-Za-z_][\w.]{0,80}", head) else "an error (its kind not said)" if err else "(no error kept)"
 
 
 def lines(db: Session) -> list[str]:
@@ -49,7 +57,7 @@ def lines(db: Session) -> list[str]:
     out += [f"  {q} · {k} · {s}: {n}" for q, k, s, n in rows] or ["  none"]
     for kind, err, when in db.execute(select(Job.kind, Job.error, Job.finished_at).where(Job.created_at >= since, Job.state == "failed")
                                       .order_by(Job.finished_at.desc()).limit(5)).all():
-        out.append(f"  failed {kind} {_ago(when)}: {(err or '').splitlines()[0][:120] if err else '(no error kept)'}")
+        out.append(f"  failed {kind} {_ago(when)}: {_error_kind(err)}")
     from app.worker import worker_seen
 
     seen = worker_seen(db) or {}
