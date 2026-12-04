@@ -281,7 +281,7 @@ Plain-English recaps of each setup milestone, written for reuse on future projec
 - A second Railway service, **askdnd-backup**, built from the same GitHub repo. Instead of running the website, its start command is `python scripts/backup_db.py`, and a **cron schedule** (`0 10 * * *`, daily at 10:00 UTC) runs it once a night. It copies the whole database into one compressed file in S3 (`askdnd-ai/v2/backups/askdnd-YYYY-MM-DD.json.gz`) and deletes copies older than 30 days.
 - A new AWS user, **askdnd-v2-backups**, whose key can only read and write `v2/backups/` in the bucket (checked: listing the whole bucket is refused). Its keys were set with `scripts/set-secret.sh … --service askdnd-backup`, so they never appeared on screen.
 - The first backup (45 MB, 480 rows) was downloaded and restored into a scratch database to prove it works.
-- Railway's own Postgres "point-in-time recovery" exists (`railway postgres pitr`) but is off; it needs Railway storage and may cost extra. Optional later.
+- Railway's own Postgres "point-in-time recovery" exists (`railway postgres pitr`) but is off; it needs Railway storage and may cost extra. Optional later. (Turned on Dec 4: see Rewinding the database.)
 
 **Reuse this on a new project**
 1. Give each job its own cloud key with the narrowest permission that works ("least privilege"), and test that it's refused outside its area.
@@ -1218,3 +1218,16 @@ What was set up:
 - **What:** the Mac Mini's SSH shortcut (`mac-mini-server` in `~/.ssh/config` on Brett's MacBook) now points at `mac-mini-server.local`, with `HostKeyAlias mac-mini-server` so SSH keeps trusting the key it already knew. The old copy is `~/.ssh/config.bak-2026-12-03`.
 - **Why:** the plain name only worked while the home router answered DNS. When the MacBook's DNS was switched to 1.1.1.1 for a day (a stale parking address for workshop-vibes.com at the router), the Mini's name stopped resolving and the live tests couldn't reach it. A `.local` name is Bonjour (mDNS): machines on the same network answer it themselves, whatever DNS server is set.
 - **For the next project:** give every machine at home its `.local` name in `~/.ssh/config` under a short alias, and use the alias everywhere else (scripts, docs). For a machine you need from outside the house, use a private network like Tailscale, never a public DNS record pointing home.
+
+## 2026-12-04 — Rewinding the database (Railway's point-in-time recovery)
+
+**What was set up**
+- Railway's **point-in-time recovery** on askdnd.ai's Postgres (`railway postgres pitr enable`): every change the database makes is archived to Railway's own storage as it happens, and a full copy is taken each week (`pitr schedule set --weekly`; the first one by hand when it was turned on). Railway keeps about 4 weeks, so the database can be rewound to any minute in that time.
+- A rewind restores into a **new** database service beside the live one (`railway postgres pitr restore`), so the live one is never overwritten by accident; switching askdnd over to it is a separate, deliberate step.
+- Cost: no fee of its own; Railway bills the archive's storage (about $0.015 per GB a month) and the uploads to it ($0.05 per GB). askdnd's database is small (its nightly copy is about 17 MB), so it should be a few dollars a month or less; checked after a week.
+- The nightly copy to S3 stays: it's what makes a local copy and refreshes staging, it proves every night that a backup restores, and it sits outside Railway.
+
+**Reuse this on a new project**
+1. Two kinds of backup cover different things: a rewind to any minute (the host's point-in-time recovery) for "undo the last hour", and a portable copy you control (a nightly export) for "the host itself has trouble" and for test copies.
+2. Turning point-in-time recovery on isn't enough: check it has a full backup to start from and a schedule for more (Railway had neither until both were set).
+3. Restore into a new service, never over the live one.
