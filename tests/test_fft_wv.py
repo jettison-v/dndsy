@@ -886,3 +886,19 @@ def test_overviews_one_workshop_vibes_card_turns_red_on_a_refusal(admin, db, mon
     db.commit()
     card = admin.get("/manage/askdnd").text.split('data-card="workshop"')[1].split("</a>")[0]
     assert 'data-state="trouble"' in card and "1 note or line it refused" in card
+
+
+def test_a_commits_own_question_waits_its_turn_while_another_is_asked(db, stand_in, signer):
+    """While paused, a commit's own question (did it merge before the pause?) waits for another question in flight and
+    then asks its own, never taking that other answer as its own (issue 327: it could get No though it goes)."""
+    import threading
+    import time
+
+    stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=False))
+    assert wv.freeze(db, "1764700000")["frozen"] is True
+    stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=True, merged="1764700002"))  # (its own answer)
+    wv._last["at"] = time.monotonic() - wv.OWN_GAP - 1
+    wv._fetching.acquire()
+    threading.Timer(0.3, wv._fetching.release).start()  # (another question in flight, a moment)
+    assert wv.freeze(db, "1764700002")["goes"] is True
+    assert stand_in.calls[-1][1].endswith("?merged=1764700002")
