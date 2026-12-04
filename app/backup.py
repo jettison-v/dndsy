@@ -113,11 +113,17 @@ def load(conn: Connection, data: dict) -> dict[str, int]:
     The database may be built at the backup's own (older) version, `alembic upgrade <data["alembic"]>`, and
     upgraded to head afterwards, so data changes in later migrations run too (scripts/pull_beta.sh does this).
     So the tables as they are in the database are used, not as they are in today's code. A kept copy of some tables
-    (`workshop_copy`) is never one to load: refused."""
+    (`kept_copy`) is never one to load: refused; and so is a backup whose notes are only in the note path's old tables
+    when the database already has its new ones (it would load none of them where they're read)."""
     if data.get("kind"):
         raise ValueError(f"This is a kept copy ({data['kind']}), not a whole backup: read it as JSON, never restore it.")
     live = MetaData()
     live.reflect(conn)
+    if data["tables"].get("fft_notes") and not data["tables"].get("sent_notes") and "sent_notes" in live.tables:
+        raise ValueError("This backup is from before the note path's own tables (Roadmap item 64, step 3): its notes are "
+                         "only in the old ones, which today's database no longer reads. Build the database at the backup's "
+                         f"own version (alembic upgrade {data.get('alembic')}), load it there, then upgrade to head, which "
+                         "copies them over (scripts/restore_db.py --fresh does this for staging).")
     order = load_order(live)
     counts = {}
     for t in order:
@@ -152,31 +158,37 @@ def load(conn: Connection, data: dict) -> dict[str, int]:
     return counts
 
 
-# ------------------------------------------------------------------ a copy of the Workshop tables that leave askdnd
+# ------------------------------------------------------------------ a copy of the tables that leave askdnd
 
 # The Workshop tables nothing in askdnd reads since Roadmap item 64's step 1 (askdnd's Workshop is Workshop Vibes'),
 # dropped in its step 2 with Brett's yes (Dec 3), after a copy of each is kept 90 days beside the nightly backups
-# (`workshop_copy`, written once by the nightly run, scripts/backup_db.py). Workshop Vibes holds what they held.
+# (`kept_copy`, written once by the nightly run, scripts/backup_db.py). Workshop Vibes holds what they held.
 WORKSHOP_GONE = ("fft_check_waits", "fft_scopes", "fft_additions", "fft_steps", "fft_checks", "fft_check_versions",
                  "fft_check_issues", "fft_doc_comments", "fft_rounds", "fft_try_issues", "fft_local_tries", "fft_questions",
                  "fft_listeners", "fft_seen", "fft_pulls", "fft_sent_docs", "fft_doc_versions", "fft_sent_files", "fft_chats",
                  "fft_reviews", "fft_review_runs", "fft_usage_readings", "fft_push_subs")
+# The note path's old tables (app/fft/old_models.py), nothing reads since its step 3 copied their rows into its own
+# (Brett's yes, Dec 4): kept the same way before step 3's second pull request drops them
+NOTE_PATH_GONE = ("fft_notes", "fft_lines", "fft_pictures", "fft_issues", "fft_ideas", "fft_note_issues", "fft_events",
+                  "fft_keys", "fft_items", "fft_areas", "fft_tries")
+KEPT = {"workshop-tables": WORKSHOP_GONE, "note-path-tables": NOTE_PATH_GONE}  # (each kind of kept copy, by the name it's kept under)
 KEEP_PREFIX = PREFIX + "keep/"  # (never pruned with the nightly ones: `old_keys` reads only askdnd-<day> names)
 KEEP_COPY_DAYS = 90
 
 
-def workshop_copy(conn: Connection) -> dict | None:
-    """Every row of the Workshop tables step 2 drops, read as the database holds them (not through today's models, which
-    lose them): None once none of them is left. It's for reading, never restoring (`load` refuses it): gzip'd JSON,
-    {"kind": "workshop-tables", "alembic", "tables": {name: [row, …]}}, a time as {"$dt"} and bytes as {"$b64"}
-    (`_back` reads them); to put rows back into a table, check out a commit from before the drop."""
+def kept_copy(conn: Connection, kind: str) -> dict | None:
+    """Every row of the tables a kept copy of `kind` holds (KEPT), read as the database holds them (not through today's
+    models, which lose them once they're dropped): None once none of them is left. It's for reading, never restoring
+    (`load` refuses it): gzip'd JSON, {"kind", "alembic", "tables": {name: [row, …]}}, a time as {"$dt"} and bytes as
+    {"$b64"} (`_back` reads them); to put rows back into a table, check out a commit from before the drop."""
+    names = KEPT[kind]
     live = MetaData()
-    live.reflect(conn, only=lambda name, _: name in WORKSHOP_GONE)
+    live.reflect(conn, only=lambda name, _: name in names)
     if not live.tables:
         return None
     version = conn.execute(text("select version_num from alembic_version")).scalar() if inspect(conn).has_table("alembic_version") else None
-    data = {"format": FORMAT, "made_at": datetime.now(UTC).isoformat(), "alembic": version, "kind": "workshop-tables", "tables": {}}
-    for name in WORKSHOP_GONE:
+    data = {"format": FORMAT, "made_at": datetime.now(UTC).isoformat(), "alembic": version, "kind": kind, "tables": {}}
+    for name in names:
         if name in live.tables:
             t = live.tables[name]
             rows = conn.execute(t.select().order_by(*t.primary_key.columns)).mappings()
@@ -184,18 +196,19 @@ def workshop_copy(conn: Connection) -> dict | None:
     return data
 
 
-def keep_key(day: date) -> str:
-    return f"{KEEP_PREFIX}workshop-tables-{day.isoformat()}.json.gz"
+def keep_key(day: date, kind: str) -> str:
+    return f"{KEEP_PREFIX}{kind}-{day.isoformat()}.json.gz"
 
 
 def old_kept(keys: list[str], today: date) -> list[str]:
-    """Kept copies older than KEEP_COPY_DAYS, only ever inside v2/backups/keep/."""
+    """Kept copies older than KEEP_COPY_DAYS, of every kind, only ever inside v2/backups/keep/."""
     out = []
     for k in keys:
-        if not k.startswith(KEEP_PREFIX + "workshop-tables-") or not k.endswith(".json.gz"):
+        kind = next((x for x in KEPT if k.startswith(f"{KEEP_PREFIX}{x}-")), None)
+        if kind is None or not k.endswith(".json.gz"):
             continue
         try:
-            day = date.fromisoformat(k.removeprefix(KEEP_PREFIX + "workshop-tables-").removesuffix(".json.gz"))
+            day = date.fromisoformat(k.removeprefix(f"{KEEP_PREFIX}{kind}-").removesuffix(".json.gz"))
         except ValueError:
             continue
         if (today - day).days > KEEP_COPY_DAYS:

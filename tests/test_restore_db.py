@@ -65,7 +65,7 @@ def test_the_codes_own_versions_are_known():
 
 
 def test_a_kept_copy_is_refused_before_staging_is_emptied(monkeypatch, tmp_path):
-    """A kept copy of some tables (backup.workshop_copy) given to a refresh: refused before staging is emptied (issue 325)."""
+    """A kept copy of some tables (backup.kept_copy) given to a refresh: refused before staging is emptied (issue 325)."""
     from app import backup
 
     f = tmp_path / "kept.json.gz"

@@ -3,6 +3,7 @@ old-backup cleanup never reaches outside v2/backups/."""
 
 from datetime import date
 
+import pytest
 from sqlalchemy import select, text
 
 from app import backup, files
@@ -100,13 +101,13 @@ def test_the_workshop_tables_step_2_drops_are_copied_as_the_database_holds_them(
     whole, read from the database itself (their models are gone, as on the night it ran), never restored as a backup;
     once none is left there's nothing to copy."""
     conn = db.connection()
-    assert backup.workshop_copy(conn) is None  # (a database without them: nothing to copy)
+    assert backup.kept_copy(conn, "workshop-tables") is None  # (a database without them: nothing to copy)
     conn.execute(text("CREATE TABLE fft_chats (id serial PRIMARY KEY, words text, said_at timestamptz DEFAULT now())"))
     conn.execute(text("INSERT INTO fft_chats (words) VALUES ('Keep going')"))
-    copy = backup.from_bytes(backup.to_bytes(backup.workshop_copy(conn)))
+    copy = backup.from_bytes(backup.to_bytes(backup.kept_copy(conn, "workshop-tables")))
     assert copy["kind"] == "workshop-tables" and list(copy["tables"]) == ["fft_chats"]
     assert [r["words"] for r in copy["tables"]["fft_chats"]] == ["Keep going"] and "$dt" in copy["tables"]["fft_chats"][0]["said_at"]
-    assert "fft_notes" not in copy["tables"]  # (the note path's tables stay: step 3)
+    assert "fft_notes" not in copy["tables"]  # (the note path's old tables are a kept copy of their own)
     try:
         backup.load(db.connection(), copy)
         raise AssertionError("a kept copy loaded as a whole backup")
@@ -127,7 +128,10 @@ def test_a_kept_copy_goes_after_90_days_and_only_inside_keep():
             "v2/backups/askdnd-2026-08-01.json.gz", "v2/files/keep/workshop-tables-2026-01-01.json.gz"]
     assert backup.old_kept(keys, date(2027, 1, 1)) == ["v2/backups/keep/workshop-tables-2026-08-01.json.gz"]
     assert backup.old_keys(keys, date(2027, 1, 1)) == ["v2/backups/askdnd-2026-08-01.json.gz"]  # (the nightly cleanup never takes a kept copy)
-    assert backup.keep_key(date(2026, 12, 4)) == "v2/backups/keep/workshop-tables-2026-12-04.json.gz"
+    assert backup.keep_key(date(2026, 12, 4), "workshop-tables") == "v2/backups/keep/workshop-tables-2026-12-04.json.gz"
+    later = ["v2/backups/keep/note-path-tables-2026-12-05.json.gz", "v2/backups/keep/note-path-tables-2026-09-01.json.gz"]
+    assert backup.old_kept(later, date(2027, 1, 1)) == ["v2/backups/keep/note-path-tables-2026-09-01.json.gz"]  # (every kind)
+    assert backup.keep_key(date(2026, 12, 5), "note-path-tables") == later[0]
 
 
 def test_the_nightly_run_keeps_the_copy_once_and_lets_an_old_one_go(db, monkeypatch):
@@ -148,14 +152,15 @@ def test_the_nightly_run_keeps_the_copy_once_and_lets_an_old_one_go(db, monkeypa
             from contextlib import nullcontext
             return nullcontext(db.connection())
 
-    monkeypatch.setattr(backup, "workshop_copy", lambda conn: {"kind": "workshop-tables", "tables": {"fft_chats": [{"id": 1}]}})
+    monkeypatch.setattr(backup, "kept_copy", lambda conn, kind: {"kind": kind, "tables": {"fft_chats": [{"id": 1}]}})
     s3 = S3()
-    said = backup_db.keep_workshop(Engine(), s3, "b", ["v2/backups/askdnd-2026-12-03.json.gz"], date(2026, 12, 4))
-    assert s3.put == ["v2/backups/keep/workshop-tables-2026-12-04.json.gz"] and "Workshop tables kept" in said
+    said = backup_db.keep_tables(Engine(), s3, "b", ["v2/backups/askdnd-2026-12-03.json.gz"], date(2026, 12, 4))
+    assert s3.put == ["v2/backups/keep/workshop-tables-2026-12-04.json.gz", "v2/backups/keep/note-path-tables-2026-12-04.json.gz"]
+    assert "the Workshop tables kept" in said and "the note path's old tables kept" in said
     s3 = S3()
-    kept = ["v2/backups/keep/workshop-tables-2026-12-04.json.gz"]
-    assert backup_db.keep_workshop(Engine(), s3, "b", kept, date(2026, 12, 5)) == "" and s3.put == []  # (once)
-    backup_db.keep_workshop(Engine(), s3, "b", kept, date(2027, 3, 10))
+    kept = ["v2/backups/keep/workshop-tables-2026-12-04.json.gz", "v2/backups/keep/note-path-tables-2026-12-04.json.gz"]
+    assert backup_db.keep_tables(Engine(), s3, "b", kept, date(2026, 12, 5)) == "" and s3.put == []  # (once each)
+    backup_db.keep_tables(Engine(), s3, "b", kept, date(2027, 3, 10))
     assert s3.gone == kept
 
 
@@ -178,7 +183,7 @@ def test_a_copy_that_fails_leaves_the_night_s_backup_ok(db, monkeypatch, tmp_pat
         def delete_object(self, **kw):
             pass
 
-    monkeypatch.setattr(backup, "workshop_copy", lambda conn: {"kind": "workshop-tables", "tables": {}})  # (as on the night they were there)
+    monkeypatch.setattr(backup, "kept_copy", lambda conn, kind: {"kind": kind, "tables": {}})  # (as on the night they were there)
     monkeypatch.setitem(sys.modules, "boto3", SimpleNamespace(client=lambda *a, **k: S3()))
     monkeypatch.setenv("AWS_S3_BUCKET_NAME", "b")
     monkeypatch.setattr(backup_db.files, "sweep", lambda db, store: {"files": 3, "deleted": 0, "leftovers": 0, "missing": []})
@@ -213,3 +218,24 @@ def test_a_table_todays_code_dropped_loads_before_what_points_at_it():
     assert names.index("gone_areas") < names.index("gone_checks") < names.index("fft_tries")
     assert "gone_alone" in names and len(names) == len(set(names)) == len(live.tables)
     assert [n for n in names if not n.startswith("gone_")] == [t.name for t in backup.tables()]
+
+
+def test_the_note_path_s_old_tables_are_copied_whole_before_they_go(db):
+    """Roadmap item 64, step 3 (Brett's yes, Dec 4): the note path's old tables are kept 90 days, every row as the
+    database holds them, before its second pull request drops them; a kept copy is never restored."""
+    conn = db.connection()
+    conn.execute(text("INSERT INTO fft_notes (first_name, role, kind, text) VALUES ('Cole', 'player', 'problem', 'The coins')"))
+    copy = backup.from_bytes(backup.to_bytes(backup.kept_copy(conn, "note-path-tables")))
+    assert copy["kind"] == "note-path-tables" and set(copy["tables"]) == set(backup.NOTE_PATH_GONE)
+    assert [r["text"] for r in copy["tables"]["fft_notes"]] == ["The coins"] and "sent_notes" not in copy["tables"]
+    with pytest.raises(ValueError, match="kept copy"):
+        backup.load(conn, copy)
+
+
+def test_a_backup_from_before_the_move_is_refused_where_notes_are_read_now(db):
+    """A backup made before the note path's own tables (its notes only in fft_notes), loaded into a database that has
+    them: refused, saying to build at the backup's own version and upgrade (the migration copies them), never loaded
+    so that Notes you sent comes up empty."""
+    old = {"format": backup.FORMAT, "alembic": "1ec9037678e7", "tables": {"fft_notes": [{"id": 1, "text": "The coins"}]}}
+    with pytest.raises(ValueError, match="alembic upgrade 1ec9037678e7"):
+        backup.load(db.connection(), old)
