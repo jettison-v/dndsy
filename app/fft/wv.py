@@ -323,24 +323,47 @@ def enabled() -> bool:
     return bool(host.wv_url()) and bool(config.running_version())
 
 
-STARTED = time.monotonic()  # (when this copy of askdnd started: `tick`'s first half hour)
-FROM_THE_START = 1800  # (seconds: Workshop Vibes' replies asked from the start again, each sweep, after a version starts)
+FROM_THE_START = 1800  # (seconds: how long after the move Workshop Vibes' replies are asked from the start, each sweep)
+RESET = "wv_replies_reset"  # (a ToolSetting: when the first copy with the note path's own tables first swept, ISO time)
+
+
+def _ask_from_the_start(db: Session) -> None:
+    """Once, after the move to the note path's own tables (Roadmap item 64, step 3): for half an hour from the first
+    sweep of a copy with them, each sweep asks Workshop Vibes for every reply again, so what an older copy wrote back
+    onto a note already moved, during the deploy, comes back here too (lines already here are skipped). The time of
+    that first sweep is kept (RESET), so a later restart or deploy never asks from the start again."""
+    now = datetime.now(UTC)
+    flag = db.get(ToolSetting, RESET)
+    if flag is None:
+        db.add(ToolSetting(key=RESET, value=now.isoformat()))
+        first = now
+    else:
+        try:
+            first = datetime.fromisoformat(flag.value)
+        except ValueError:
+            return
+    if (now - first).total_seconds() < FROM_THE_START and (row := db.get(ToolSetting, SINCE)) is not None and row.value:
+        row.value = ""
 
 
 def tick(db: Session, n: int) -> None:
     """Each minute: ask Workshop Vibes what changed on askdnd's notes (a job); every fifth, sweep the outbox. Until the
     old tables go (Roadmap item 64, step 3), every fifth also copies what an older copy of askdnd wrote there during a
-    deploy (app/fft/catch_up.py), and in a new version's first half hour the replies are asked from the start, so what
-    that older copy wrote back onto a note already moved comes back here too (lines already here are skipped)."""
+    deploy (app/fft/catch_up.py; a failure is reported and never stops the rest), and for half an hour after the move
+    the replies are asked from the start (`_ask_from_the_start`)."""
     fifth = n % (SWEEP_SECONDS // REPLIES_SECONDS) == 0
     if fifth:
         from app.fft import catch_up
 
-        catch_up.catch_up(db)
+        try:
+            catch_up.catch_up(db)
+        except Exception as e:  # (the replies and the outbox go on: the catch-up tries again in 5 minutes)
+            db.rollback()
+            report("the catch-up from the old tables failed", e)
     if not enabled():
         return
-    if fifth and time.monotonic() - STARTED < FROM_THE_START and (row := db.get(ToolSetting, SINCE)) is not None and row.value:
-        row.value = ""
+    if fifth:
+        _ask_from_the_start(db)
     host.enqueue(db, REPLIES, {}, "wv:replies", label="Replies from Workshop Vibes", by="askdnd")
     db.commit()
     if fifth:
