@@ -156,7 +156,7 @@
 <div class="menu more-menu sheet-menu" id="more-menu" data-door="more" hidden>{# a phone's More: the doors stacked, the same groups and names #}
   {% if my_campaigns | length > 1 %}{% for c in my_campaigns if not (here and c.id == here.id) %}<a href="/c/{{ c.slug }}{{ switch_path }}">{{ c.name }}{% if c.is_test %} <span class="tag draft campaign-test">Test</span>{% endif %}<small>Switch campaign</small></a>{% endfor %}{% endif %}
   {{ account_items() }}
-  {% set camp_home = manage_pages | selectattr("group", "equalto", "campaign") | selectattr("listed") | first %}{% set admin_home = manage_pages | selectattr("group", "equalto", "askdnd") | first %}
+  {% set camp_home = manage_pages | selectattr("group", "equalto", "campaign") | selectattr("listed") | first %}{% set admin_pages_m = manage_pages | selectattr("group", "equalto", "askdnd") | list %}{% set admin_home = (admin_pages_m | selectattr("key", "equalto", "overview") | first) or (admin_pages_m | first) %}{# (Global's home is Overview: its first row is Workshop Vibes, elsewhere since Dec 4) #}
   {% if table_url %}<div class="menu-group">This campaign</div>{% endif %}
   {% if table_url and table_url.startswith('/') %}<a href="{{ table_url }}" data-item="table-page" class="{{ 'active' if path == '/table' }}">Table</a>
   {% elif table_url %}<a href="{{ table_url }}" data-item="table-page" target="_blank" rel="noopener">Table ↗</a>{% endif %}

@@ -44,6 +44,7 @@ def test_admin_sees_both_groups_in_the_menu(monkeypatch, db):
     assert half_items(page, "askdnd") == ["workshop", "overview", "usage", "backups", "features", "books", "accounts", "campaigns",
                                     "askdnd-history", "corrections", "dice", "sync", "design"]  # (Sync, beside the bridge: Roadmap item 44)
     assert [g.split("<")[0] for g in half(page, "askdnd").split('class="menu-group">')[1:]] == ["General", "People", "Tuning"]
+    assert 'href="/manage/askdnd" data-item="admin"' in page  # (a phone's More › Global opens Overview, not Workshop Vibes: Dec 4)
 
     band = page.split('class="manage-band')[1].split("</div>")[0]
     assert band.startswith(' camp"') and "The Lost Mine" in band and "manage-cross" not in band  # (the way across is Backstage in the bar: issue 23)
