@@ -1,5 +1,16 @@
 [
  {
+  "title": "askdnd's loose ends",
+  "kind": "plan",
+  "status": "For your picks",
+  "state": "waiting",
+  "date": "Dec 4",
+  "what": "Everything open in askdnd's part of Workshop Vibes (91 issues, 3 half-built Roadmap items), sorted into Brett's order: Workshop Vibes work first, then what's half built, then quick fixes, the 48 speed reports as one pass; six decisions.",
+  "line": "Workshop Vibes first, half built next, quick fixes, one speed pass",
+  "source": "docs/plans/2026-12-04-askdnd-sweep.html",
+  "link": "https://claude.ai/artifact/EB1NKteYgFr4QhvyE9YMmQ"
+ },
+ {
   "title": "Clearing the Workshop out of askdnd",
   "kind": "plan",
   "status": "For your yes",
