@@ -176,6 +176,30 @@ def test_a_standing_rule_the_page_as_drawn_never_keeps_a_players_private_parts(a
     assert "My secret plan" not in wv.payload(db, n)["html"]
 
 
+def test_a_standing_rule_the_page_as_drawn_keeps_nothing_that_wasnt_on_screen():
+    """A standing rule (issue 323: the DM's scene notes are hers alone, Brett Nov 6; hidden World entries are as if they
+    didn't exist, CLAUDE.md): what the person never saw on screen isn't kept either, a <template> (a closed window's)
+    and anything [hidden] (a closed menu, another tab), however deep, with no attribute that could carry its words;
+    and a DM's scene note, drawn [data-private], is emptied as a player's note is. What was on screen stays."""
+    page = ('<html><body><main><h1>Shownmark</h1>'
+            '<template id="w-x" data-window-tpl><div class="peek-head"><h2>Templatemark</h2></div><p>Tplwords</p></template>'
+            '<div class="tab" hidden data-name="Hidattrmark"><section><p>Hiddenmark</p><img src="x" alt="Altmark"></section></div>'
+            '<details class="tbl-scenes"><summary>Scenes</summary><div class="menu"><button type="button" data-private>Scenemenumark</button>'
+            '<button type="button">+ A scene with no pin</button></div></details>'
+            '<button type="button" class="tmap-pin" data-pin="1" title="Pintitlemark" data-private><span>Pinmark</span></button>'
+            '<div class="peek-head" data-window data-private><h2 id="peek-title">Scenetitlemark</h2></div>'
+            '<div class="peek-body scene-panel" data-private><div class="readaloud">Readaloudmark</div></div>'
+            '<input type="hidden" name="place" value="1"><p>Aftermark</p></main></body></html>')
+    kept = sending.safe_html(page)
+    for gone in ("Templatemark", "Tplwords", "Hidattrmark", "Hiddenmark", "Altmark", "Scenemenumark", "Pintitlemark",
+                 "Pinmark", "Scenetitlemark", "Readaloudmark"):
+        assert gone not in kept, gone
+    assert "Shownmark" in kept and "Aftermark" in kept and "+ A scene with no pin" in kept
+    assert '<template data-private="emptied"></template>' in kept and '<div hidden data-private="emptied"></div>' in kept
+    assert kept.count('data-private="emptied"') == 6  # (the template, the hidden tab, the menu's scene, the pin, the window's head and body)
+    assert '<input type="hidden" name="place" value="1">' in kept  # (a form's hidden field is no [hidden] part)
+
+
 # ------------------------------------------------------------------ Notes you sent (screen 15)
 
 

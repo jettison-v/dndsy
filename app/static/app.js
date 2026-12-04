@@ -5411,7 +5411,7 @@ document.addEventListener('click', e => {
 // and More's, and pressing and holding the askdnd logo. What it is is picked each time. The page's picture is drawn just
 // after the window shows (html-to-image, vendored; the window left out), only what's on screen, and comes as two copies:
 // the full one, its sender's alone, and the safe copy with every [data-private] part on screen (a player's character
-// notes) covered, which an admin, the DM and Claude see (T5). More pictures are pasted (⌘V), dropped or chosen. Each
+// notes; the DM's scene notes and hidden World entries, issue 323) covered, which an admin, the DM and Claude see (T5). More pictures are pasted (⌘V), dropped or chosen. Each
 // picture is marked with Box, Arrow, Draw and Text; Undo and Clear sit apart. Take a screenshot puts the window away,
 // keeping everything, until Back to it (or a paste) brings it back; Cancel closes it (Brett's pick 3A, issue 18).
 (function () {
@@ -5444,7 +5444,7 @@ document.addEventListener('click', e => {
     return (r.width || r.height) && (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth);
   };
   const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-  // The parts of the page that are a player's own (their character's notes): where they are on screen, to cover
+  // The parts of the page that are private (a player's character notes, the DM's scene notes, a hidden World entry): where they are on screen, to cover
   const privateRects = () => [...document.querySelectorAll('[data-private]')].map(el => el.getBoundingClientRect())
     .filter(r => r.width && r.height && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth);
   function cover(c, rects) {  // the safe copy: each private part painted over, hatched, saying what it was
@@ -5456,7 +5456,7 @@ document.addEventListener('click', e => {
       g.strokeStyle = 'rgba(128,128,128,.35)'; g.lineWidth = 2;
       for (let x = r.left - r.height; x < r.right; x += 14) { g.beginPath(); g.moveTo(x, r.bottom); g.lineTo(x + r.height, r.top); g.stroke(); }
       g.fillStyle = 'rgba(128,128,128,.9)'; g.font = '600 13px system-ui, sans-serif';
-      g.fillText('Private notes', r.left + 10, r.top + 22);
+      g.fillText('Private', r.left + 10, r.top + 22);
       g.restore();
     });
   }
@@ -5640,16 +5640,24 @@ document.addEventListener('click', e => {
       blanked.forEach(([im, src, srcset, w, hgt]) => { if (srcset !== null) im.setAttribute('srcset', srcset); if (src !== null) im.setAttribute('src', src); else im.removeAttribute('src'); im.style.width = w; im.style.height = hgt; });
     }
   }
-  // The page as drawn, with its private parts emptied (only ever shown to an admin as text, and to Claude on request)
+  // The page as drawn, with its private parts emptied (only ever shown to an admin as text, and to Claude on request):
+  // [data-private] (a player's character notes, the DM's scene notes, a hidden World entry and what names it), and
+  // what isn't on screen at all, a <template> (a closed window's) and anything [hidden] (a closed menu, another tab),
+  // whose words the sender never saw (issue 323; app/fft/sending.py `safe_html` makes sure)
+  const emptied = (el, keep) => {  // (its words, and any attribute that could carry them: a title, a value)
+    el.replaceChildren();
+    if (el.tagName === 'TEMPLATE') el.content.replaceChildren();  // (a <template>'s words are in its content)
+    [...el.attributes].forEach(a => { if (!keep.includes(a.name)) el.removeAttribute(a.name); });
+    el.setAttribute('data-private', 'emptied');
+  };
   function drawn() {
     const copy = document.documentElement.cloneNode(true);
-    copy.querySelectorAll('[data-private]').forEach(el => {  // (its words, and any attribute that could carry them: a title)
-      el.replaceChildren();
-      [...el.attributes].forEach(a => { if (a.name !== 'class' && a.name !== 'data-private') el.removeAttribute(a.name); });
-      el.setAttribute('data-private', 'emptied');
+    copy.querySelectorAll('[data-private]').forEach(el => {
+      emptied(el, ['class', 'data-private']);
       // (a window holding it is labelled with its title, a player's note's own: never in the copy; the review of #417)
       for (let up = el.parentElement; up; up = up.parentElement) ['aria-label', 'title'].forEach(n => up.removeAttribute(n));
     });
+    copy.querySelectorAll('template, [hidden]').forEach(el => emptied(el, ['class', 'hidden', 'data-private']));
     copy.querySelectorAll('#fb-win, script').forEach(el => el.remove());
     return copy.outerHTML.slice(0, 3000000);
   }
