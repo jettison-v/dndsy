@@ -97,14 +97,15 @@ def test_a_backup_rows_numbers_survive_a_night_that_swept_files():
 
 def test_the_workshop_tables_step_2_drops_are_copied_as_the_database_holds_them(db):
     """Roadmap item 64 (Brett's yes, Dec 3): before its step 2 drops them, the Workshop tables nothing reads are copied
-    whole, read from the database itself (the models go with them), and the copy restores like a backup."""
-    from app.fft.models import FftChat
-
-    db.add(FftChat(words="Keep going", session="s1"))
-    db.flush()
-    copy = backup.from_bytes(backup.to_bytes(backup.workshop_copy(db.connection())))
-    assert copy["kind"] == "workshop-tables" and set(copy["tables"]) == set(backup.WORKSHOP_GONE)
-    assert [r["words"] for r in copy["tables"]["fft_chats"]] == ["Keep going"]
+    whole, read from the database itself (their models are gone, as on the night it ran), never restored as a backup;
+    once none is left there's nothing to copy."""
+    conn = db.connection()
+    assert backup.workshop_copy(conn) is None  # (a database without them: nothing to copy)
+    conn.execute(text("CREATE TABLE fft_chats (id serial PRIMARY KEY, words text, said_at timestamptz DEFAULT now())"))
+    conn.execute(text("INSERT INTO fft_chats (words) VALUES ('Keep going')"))
+    copy = backup.from_bytes(backup.to_bytes(backup.workshop_copy(conn)))
+    assert copy["kind"] == "workshop-tables" and list(copy["tables"]) == ["fft_chats"]
+    assert [r["words"] for r in copy["tables"]["fft_chats"]] == ["Keep going"] and "$dt" in copy["tables"]["fft_chats"][0]["said_at"]
     assert "fft_notes" not in copy["tables"]  # (the note path's tables stay: step 3)
     try:
         backup.load(db.connection(), copy)
@@ -147,6 +148,7 @@ def test_the_nightly_run_keeps_the_copy_once_and_lets_an_old_one_go(db, monkeypa
             from contextlib import nullcontext
             return nullcontext(db.connection())
 
+    monkeypatch.setattr(backup, "workshop_copy", lambda conn: {"kind": "workshop-tables", "tables": {"fft_chats": [{"id": 1}]}})
     s3 = S3()
     said = backup_db.keep_workshop(Engine(), s3, "b", ["v2/backups/askdnd-2026-12-03.json.gz"], date(2026, 12, 4))
     assert s3.put == ["v2/backups/keep/workshop-tables-2026-12-04.json.gz"] and "Workshop tables kept" in said
@@ -176,6 +178,7 @@ def test_a_copy_that_fails_leaves_the_night_s_backup_ok(db, monkeypatch, tmp_pat
         def delete_object(self, **kw):
             pass
 
+    monkeypatch.setattr(backup, "workshop_copy", lambda conn: {"kind": "workshop-tables", "tables": {}})  # (as on the night they were there)
     monkeypatch.setitem(sys.modules, "boto3", SimpleNamespace(client=lambda *a, **k: S3()))
     monkeypatch.setenv("AWS_S3_BUCKET_NAME", "b")
     monkeypatch.setattr(backup_db.files, "sweep", lambda db, store: {"files": 3, "deleted": 0, "leftovers": 0, "missing": []})
