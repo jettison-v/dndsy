@@ -75,7 +75,10 @@ def load(conn: Connection, data: dict) -> dict[str, int]:
 
     The database may be built at the backup's own (older) version, `alembic upgrade <data["alembic"]>`, and
     upgraded to head afterwards, so data changes in later migrations run too (scripts/pull_beta.sh does this).
-    So the tables as they are in the database are used, not as they are in today's code."""
+    So the tables as they are in the database are used, not as they are in today's code. A kept copy of some tables
+    (`workshop_copy`) is never one to load: refused."""
+    if data.get("kind"):
+        raise ValueError(f"This is a kept copy ({data['kind']}), not a whole backup: read it as JSON, never restore it.")
     live = MetaData()
     live.reflect(conn)
     order = [live.tables[t.name] for t in tables() if t.name in live.tables]
@@ -112,8 +115,65 @@ def load(conn: Connection, data: dict) -> dict[str, int]:
     return counts
 
 
+# ------------------------------------------------------------------ a copy of the Workshop tables that leave askdnd
+
+# The Workshop tables nothing in askdnd reads since Roadmap item 64's step 1 (askdnd's Workshop is Workshop Vibes'),
+# dropped in its step 2 with Brett's yes (Dec 3), after a copy of each is kept 90 days beside the nightly backups
+# (`workshop_copy`, written once by the nightly run, scripts/backup_db.py). Workshop Vibes holds what they held.
+WORKSHOP_GONE = ("fft_check_waits", "fft_scopes", "fft_additions", "fft_steps", "fft_checks", "fft_check_versions",
+                 "fft_check_issues", "fft_doc_comments", "fft_rounds", "fft_try_issues", "fft_local_tries", "fft_questions",
+                 "fft_listeners", "fft_seen", "fft_pulls", "fft_sent_docs", "fft_doc_versions", "fft_sent_files", "fft_chats",
+                 "fft_reviews", "fft_review_runs", "fft_usage_readings", "fft_push_subs")
+KEEP_PREFIX = PREFIX + "keep/"  # (never pruned with the nightly ones: `old_keys` reads only askdnd-<day> names)
+KEEP_COPY_DAYS = 90
+
+
+def workshop_copy(conn: Connection) -> dict | None:
+    """Every row of the Workshop tables step 2 drops, read as the database holds them (not through today's models, which
+    lose them): None once none of them is left. It's for reading, never restoring (`load` refuses it): gzip'd JSON,
+    {"kind": "workshop-tables", "alembic", "tables": {name: [row, …]}}, a time as {"$dt"} and bytes as {"$b64"}
+    (`_back` reads them); to put rows back into a table, check out a commit from before the drop."""
+    live = MetaData()
+    live.reflect(conn, only=lambda name, _: name in WORKSHOP_GONE)
+    if not live.tables:
+        return None
+    version = conn.execute(text("select version_num from alembic_version")).scalar() if inspect(conn).has_table("alembic_version") else None
+    data = {"format": FORMAT, "made_at": datetime.now(UTC).isoformat(), "alembic": version, "kind": "workshop-tables", "tables": {}}
+    for name in WORKSHOP_GONE:
+        if name in live.tables:
+            t = live.tables[name]
+            rows = conn.execute(t.select().order_by(*t.primary_key.columns)).mappings()
+            data["tables"][name] = [{k: _json(v) for k, v in r.items()} for r in rows]
+    return data
+
+
+def keep_key(day: date) -> str:
+    return f"{KEEP_PREFIX}workshop-tables-{day.isoformat()}.json.gz"
+
+
+def old_kept(keys: list[str], today: date) -> list[str]:
+    """Kept copies older than KEEP_COPY_DAYS, only ever inside v2/backups/keep/."""
+    out = []
+    for k in keys:
+        if not k.startswith(KEEP_PREFIX + "workshop-tables-") or not k.endswith(".json.gz"):
+            continue
+        try:
+            day = date.fromisoformat(k.removeprefix(KEEP_PREFIX + "workshop-tables-").removesuffix(".json.gz"))
+        except ValueError:
+            continue
+        if (today - day).days > KEEP_COPY_DAYS:
+            out.append(k)
+    return out
+
+
 def key_for(day: date) -> str:
     return f"{PREFIX}askdnd-{day.isoformat()}.json.gz"
+
+
+def is_nightly(key: str) -> bool:
+    """A whole-database backup (askdnd-<day>), never a kept copy beside them (keep/): "the newest backup" is only ever
+    one of these (scripts/fetch_backup.py; the review of #623: a kept copy made the same night is newer)."""
+    return key.startswith(PREFIX + "askdnd-") and key.endswith(".json.gz")
 
 
 def old_keys(keys: list[str], today: date) -> list[str]:

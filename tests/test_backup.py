@@ -93,3 +93,100 @@ def test_a_backup_rows_numbers_survive_a_night_that_swept_files():
     run = SimpleNamespace(status="ok", detail="v2/backups/x.json.gz · 4.8 MB · 10,682 rows · 236 files, 3 deleted unused, 1 leftovers deleted")
     row = backup_row(run)
     assert (row["size"], row["rows"], row["files"]) == ("4.8 MB", "10,682", "236")
+
+
+def test_the_workshop_tables_step_2_drops_are_copied_as_the_database_holds_them(db):
+    """Roadmap item 64 (Brett's yes, Dec 3): before its step 2 drops them, the Workshop tables nothing reads are copied
+    whole, read from the database itself (the models go with them), and the copy restores like a backup."""
+    from app.fft.models import FftChat
+
+    db.add(FftChat(words="Keep going", session="s1"))
+    db.flush()
+    copy = backup.from_bytes(backup.to_bytes(backup.workshop_copy(db.connection())))
+    assert copy["kind"] == "workshop-tables" and set(copy["tables"]) == set(backup.WORKSHOP_GONE)
+    assert [r["words"] for r in copy["tables"]["fft_chats"]] == ["Keep going"]
+    assert "fft_notes" not in copy["tables"]  # (the note path's tables stay: step 3)
+    try:
+        backup.load(db.connection(), copy)
+        raise AssertionError("a kept copy loaded as a whole backup")
+    except ValueError as e:
+        assert "kept copy" in str(e)  # (never restored over a database: it's for reading)
+
+
+def test_the_newest_backup_is_never_a_kept_copy():
+    """The review of #623: the copy is uploaded after the night's backup, so by time alone it's newer; refreshing staging
+    or the local copy from it would load 23 tables and nothing else."""
+    assert backup.is_nightly("v2/backups/askdnd-2026-12-04.json.gz")
+    assert not backup.is_nightly("v2/backups/keep/workshop-tables-2026-12-04.json.gz")
+    assert not backup.is_nightly("v2/files/askdnd-2026-12-04.json.gz")
+
+
+def test_a_kept_copy_goes_after_90_days_and_only_inside_keep():
+    keys = ["v2/backups/keep/workshop-tables-2026-12-04.json.gz", "v2/backups/keep/workshop-tables-2026-08-01.json.gz",
+            "v2/backups/askdnd-2026-08-01.json.gz", "v2/files/keep/workshop-tables-2026-01-01.json.gz"]
+    assert backup.old_kept(keys, date(2027, 1, 1)) == ["v2/backups/keep/workshop-tables-2026-08-01.json.gz"]
+    assert backup.old_keys(keys, date(2027, 1, 1)) == ["v2/backups/askdnd-2026-08-01.json.gz"]  # (the nightly cleanup never takes a kept copy)
+    assert backup.keep_key(date(2026, 12, 4)) == "v2/backups/keep/workshop-tables-2026-12-04.json.gz"
+
+
+def test_the_nightly_run_keeps_the_copy_once_and_lets_an_old_one_go(db, monkeypatch):
+    from scripts import backup_db
+
+    class S3:
+        def __init__(self):
+            self.put, self.gone = [], []
+
+        def put_object(self, **kw):
+            self.put.append(kw["Key"])
+
+        def delete_object(self, **kw):
+            self.gone.append(kw["Key"])
+
+    class Engine:  # (the test's own connection, so the copy reads this test's rows)
+        def connect(self):
+            from contextlib import nullcontext
+            return nullcontext(db.connection())
+
+    s3 = S3()
+    said = backup_db.keep_workshop(Engine(), s3, "b", ["v2/backups/askdnd-2026-12-03.json.gz"], date(2026, 12, 4))
+    assert s3.put == ["v2/backups/keep/workshop-tables-2026-12-04.json.gz"] and "Workshop tables kept" in said
+    s3 = S3()
+    kept = ["v2/backups/keep/workshop-tables-2026-12-04.json.gz"]
+    assert backup_db.keep_workshop(Engine(), s3, "b", kept, date(2026, 12, 5)) == "" and s3.put == []  # (once)
+    backup_db.keep_workshop(Engine(), s3, "b", kept, date(2027, 3, 10))
+    assert s3.gone == kept
+
+
+def test_a_copy_that_fails_leaves_the_night_s_backup_ok(db, monkeypatch, tmp_path):
+    """The night's backup is saved before the copy: a copy that fails is said on its line and tried the next night,
+    and the backup still counts as done (Overview stays green, the files are still swept)."""
+    import sys
+    from types import SimpleNamespace
+
+    from scripts import backup_db
+
+    class S3:
+        def put_object(self, **kw):
+            if "/keep/" in kw["Key"]:
+                raise RuntimeError("refused")
+
+        def list_objects_v2(self, **kw):
+            return {"Contents": []}
+
+        def delete_object(self, **kw):
+            pass
+
+    monkeypatch.setitem(sys.modules, "boto3", SimpleNamespace(client=lambda *a, **k: S3()))
+    monkeypatch.setenv("AWS_S3_BUCKET_NAME", "b")
+    monkeypatch.setattr(backup_db.files, "sweep", lambda db, store: {"files": 3, "deleted": 0, "leftovers": 0, "missing": []})
+    monkeypatch.setattr(backup_db.files, "S3", lambda *a, **k: None)
+    monkeypatch.setattr(sys, "argv", ["backup_db.py"])
+    from contextlib import nullcontext
+
+    class Engine:  # (the test's own connection)
+        def connect(self):
+            return nullcontext(db.connection())
+
+    monkeypatch.setattr(backup_db, "Session", lambda engine: nullcontext(db))
+    detail = backup_db.run(Engine())
+    assert "not kept (tried again tomorrow)" in detail and "3 files" in detail
