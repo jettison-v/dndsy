@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app import states
 from app.fft import host, rules
-from app.fft.models import FftIdea, FftIssue, FftLine, FftNote, FftNoteIssue
+from app.fft.models import NoteIssue, NoteIssuePart, NoteLine, SentNote
 
 KIND_SAID = {"problem": "A problem", "idea": "An idea", "question": "A question"}  # (in the window, nothing picked first)
 KIND_ASK = {"problem": "What's wrong?", "idea": "What would be better?", "question": "What would you like to know?"}
@@ -49,9 +49,9 @@ def local_href(url: str) -> str:
 _FETCH = object()  # (not given: sender_says looks it up itself)
 
 
-def sender_says(db: Session, note: FftNote, me_id: int | None, issue=_FETCH, idea=_FETCH, parts=_FETCH) -> dict:
+def sender_says(db: Session, note: SentNote, me_id: int | None, issue=_FETCH, parts=_FETCH) -> dict:
     """What a note's sender reads on Notes you sent: {turn, word, state, sentence, open} (state: its key in app/states.py). Never another sender's words,
-    the issue's title or anything only an admin sees (R2). `issue` and `idea` may be given, already read (`markers`, for
+    the issue's title or anything only an admin sees (R2). `issue` and `parts` may be given, already read (`markers`, for
     many notes at once). A line to them is a new reply, never "asked you something": a line isn't marked a question,
     and its words don't decide (Brett's round, Nov 18, issue 32 on askdnd.ai)."""
     def out(turn, sentence, open_=True, word=None):
@@ -67,20 +67,19 @@ def sender_says(db: Session, note: FftNote, me_id: int | None, issue=_FETCH, ide
     if note.filed_as == "question":  # (sent for Claude to answer, waiting: issue 27)
         return out("claude", "A question for Claude: the answer comes here.")
     if note.filed_as == "idea":
-        idea = (db.get(FftIdea, note.idea_id) if note.idea_id else None) if idea is _FETCH else idea
-        st = idea.state if idea else "new"
+        st = note.idea_state or "new"  # (the idea it joined, as Workshop Vibes wrote it back: none is a new one)
         if st == "shipped":
             return out("closed", "Built: it's in askdnd now.", open_=False, word="Built")
         if st == "declined":
-            return out("closed", "Not taken up as an idea" + (f": {idea.reason}" if idea and idea.reason else "."), open_=False)
+            return out("closed", "Not taken up as an idea" + (f": {note.idea_reason}" if note.idea_reason else "."), open_=False)
         if st == "roadmap":  # (its own word, so the note's marker changes and Notes you sent marks it new: R10's slice 5)
             return out("claude", "Taken up as an idea, and on the Roadmap now: it's built in its turn.", word="On the Roadmap")
         return out("claude", "Taken up as an idea: it waits its turn.", word="An idea")
-    issue = (db.get(FftIssue, note.issue_id) if note.issue_id else None) if issue is _FETCH else issue
+    issue = (db.get(NoteIssue, note.issue_id) if note.issue_id else None) if issue is _FETCH else issue
     if issue is None:
         return out("closed", "Closed.", open_=False)
     if parts is _FETCH:
-        parts = [db.get(FftIssue, x) for x in rules.issues_of_note(db, note)[1:]]
+        parts = [db.get(NoteIssue, x) for x in rules.issues_of_note(db, note)[1:]]
     if parts:  # (Split… into several issues, issue 22: how each part turns out, in order, never their titles: R2)
         each = [_one_issue(x, me_id) for x in [issue, *parts]]
         mine = next((x for x in each if x[0] == "yours"), None)
@@ -110,59 +109,57 @@ def _one_issue(issue, me_id: int | None) -> tuple[str, str, str | None, bool]:
     return ("claude", "Claude is fixing it.", None, True)
 
 
-def _their_lines(note: FftNote):
+def _their_lines(note: SentNote):
     """The lines a sender may read: on their note, and those to every sender on its issue, or on each part it was split
     into (R2, issue 22)."""
-    cond = FftLine.note_id == note.id
+    cond = NoteLine.note_id == note.id
     if note.issue_id:
-        on = FftLine.issue_id.in_(select(FftNoteIssue.issue_id).where(FftNoteIssue.note_id == note.id)) | (FftLine.issue_id == note.issue_id)
-        cond = cond | (on & (FftLine.to == "sender"))
+        on = NoteLine.issue_id.in_(select(NoteIssuePart.issue_id).where(NoteIssuePart.note_id == note.id)) | (NoteLine.issue_id == note.issue_id)
+        cond = cond | (on & (NoteLine.to == "sender"))
     return cond
 
 
-def sender_lines(db: Session, note: FftNote) -> list[FftLine]:
+def sender_lines(db: Session, note: SentNote) -> list[NoteLine]:
     """A note's conversation as its sender reads it: their own lines (approved or not: they wrote them) and the
     lines meant for them; never another sender's, never Brett and Claude's to each other."""
-    rows = db.scalars(select(FftLine).where(_their_lines(note)).order_by(FftLine.id))
+    rows = db.scalars(select(NoteLine).where(_their_lines(note)).order_by(NoteLine.id))
     return [x for x in rows if x.who == "sender" or (x.to == "sender" and x.approved)]  # (Claude's question waits for Brett's Send)
 
 
-def marker(db: Session, note: FftNote, me_id: int | None) -> str:
+def marker(db: Session, note: SentNote, me_id: int | None) -> str:
     """Where a note stands for its sender and the last line they can read: when it differs from `seen`, it's new."""
     return markers(db, [note], me_id)[note.id]
 
 
-def markers(db: Session, notes: list[FftNote], me_id: int | None) -> dict[int, str]:
-    """`marker` for many notes in four reads, not several per note (Notes you sent's badge runs on every page)."""
+def markers(db: Session, notes: list[SentNote], me_id: int | None) -> dict[int, str]:
+    """`marker` for many notes in three reads, not several per note (Notes you sent's badge runs on every page)."""
     if not notes:
         return {}
     split: dict[int, list[int]] = {}  # (a note's split parts, issue 22)
-    for nid, iid in db.execute(select(FftNoteIssue.note_id, FftNoteIssue.issue_id).where(FftNoteIssue.note_id.in_([n.id for n in notes])).order_by(FftNoteIssue.issue_id)):
+    for nid, iid in db.execute(select(NoteIssuePart.note_id, NoteIssuePart.issue_id).where(NoteIssuePart.note_id.in_([n.id for n in notes])).order_by(NoteIssuePart.issue_id)):
         split.setdefault(nid, []).append(iid)
     issue_ids = {n.issue_id for n in notes if n.issue_id} | {i for ids in split.values() for i in ids}
-    idea_ids = {n.idea_id for n in notes if n.idea_id}
-    issues = {i.id: i for i in db.scalars(select(FftIssue).where(FftIssue.id.in_(issue_ids)))} if issue_ids else {}
-    ideas = {i.id: i for i in db.scalars(select(FftIdea).where(FftIdea.id.in_(idea_ids)))} if idea_ids else {}
-    cond = FftLine.note_id.in_([n.id for n in notes])
+    issues = {i.id: i for i in db.scalars(select(NoteIssue).where(NoteIssue.id.in_(issue_ids)))} if issue_ids else {}
+    cond = NoteLine.note_id.in_([n.id for n in notes])
     if issue_ids:
-        cond = cond | (FftLine.issue_id.in_(issue_ids) & (FftLine.to == "sender"))
-    lines = list(db.scalars(select(FftLine).where(cond).order_by(FftLine.id)))
+        cond = cond | (NoteLine.issue_id.in_(issue_ids) & (NoteLine.to == "sender"))
+    lines = list(db.scalars(select(NoteLine).where(cond).order_by(NoteLine.id)))
     out = {}
     for n in notes:
         on = {n.issue_id, *split.get(n.id, [])} if n.issue_id else set()
         mine = [x for x in lines if (x.note_id == n.id or (x.issue_id in on and x.to == "sender"))
                 and (x.who == "sender" or (x.to == "sender" and x.approved))]  # (a question not yet sent isn't theirs: ask back)
         parts = [issues[i] for i in split.get(n.id, []) if i in issues] if n.issue_id else []
-        said = sender_says(db, n, me_id, issue=issues.get(n.issue_id), idea=ideas.get(n.idea_id), parts=parts)
+        said = sender_says(db, n, me_id, issue=issues.get(n.issue_id), parts=parts)
         word = said["word"] + (f"/{sum(1 for p in said['parts'] if p['open'])}of{len(said['parts'])}" if said.get("parts") else "")  # (short: the marker keeps 40 characters)
         out[n.id] = f"{word}:{max((x.id for x in mine if x.who != 'sender'), default=0)}"[:40]
     return out
 
 
-def notes_of(db: Session, user_id: int | None) -> list[FftNote]:
+def notes_of(db: Session, user_id: int | None) -> list[SentNote]:
     if not user_id:
         return []
-    return list(db.scalars(select(FftNote).where(FftNote.user_id == user_id).order_by(FftNote.id.desc()).limit(200)))
+    return list(db.scalars(select(SentNote).where(SentNote.user_id == user_id).order_by(SentNote.id.desc()).limit(200)))
 
 
 # ------------------------------------------------------------------ who's sending, and whether Claude's listening

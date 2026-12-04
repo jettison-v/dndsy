@@ -6,7 +6,7 @@ from datetime import timedelta
 from sqlalchemy import select
 
 from app import config, speed
-from app.fft.models import FftIssue, FftNote
+from app.fft.models import NoteIssue, SentNote
 from app.models import RequestTime, ToolSetting
 
 
@@ -47,9 +47,9 @@ def test_the_weekly_look_sends_the_slow_pages_in_one_note(db, monkeypatch):
     speed.flush(db)
     got = speed.review(db)
     assert sorted(r["route"] for r in got["slow"]) == ["/c/{slug}/campaign/old", "/c/{slug}/party"]
-    note = db.get(FftNote, got["notes"][0])
+    note = db.get(SentNote, got["notes"][0])
     assert note.context["app"] == "speed" and "/c/{slug}/party" in note.text and "/help" not in note.text and "/rare" not in note.text
-    assert note.context[wv.OUTBOX] is True and db.scalar(select(FftIssue)) is None
+    assert note.context[wv.OUTBOX] is True and db.scalar(select(NoteIssue)) is None
 
 
 def test_only_askdnd_ai_sends_its_slow_week(db, monkeypatch):
@@ -61,10 +61,10 @@ def test_only_askdnd_ai_sends_its_slow_week(db, monkeypatch):
     speed.flush(db)
     monkeypatch.setenv("WV_URL", "https://wv.test")
     monkeypatch.delenv("RAILWAY_GIT_COMMIT_SHA", raising=False)  # (your own computer)
-    assert speed.review(db)["notes"] == [] and db.scalar(select(FftNote)) is None
+    assert speed.review(db)["notes"] == [] and db.scalar(select(SentNote)) is None
     monkeypatch.setenv("RAILWAY_GIT_COMMIT_SHA", "abc123")
     monkeypatch.setattr(config, "STAGING", True)
-    assert speed.review(db)["notes"] == [] and db.scalar(select(FftNote)) is None
+    assert speed.review(db)["notes"] == [] and db.scalar(select(SentNote)) is None
 
 
 def test_a_quiet_week_sends_nothing(db):
@@ -72,7 +72,7 @@ def test_a_quiet_week_sends_nothing(db):
     for _ in range(30):
         speed.record("GET", "/help", 30)
     speed.flush(db)
-    assert speed.review(db)["notes"] == [] and db.scalar(select(FftNote)) is None
+    assert speed.review(db)["notes"] == [] and db.scalar(select(SentNote)) is None
 
 
 def test_old_rows_go_and_it_runs_on_mondays_once(db, monkeypatch):

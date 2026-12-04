@@ -14,7 +14,7 @@ from sqlalchemy import select, text
 from app import config, jobs
 from app.db import get_db
 from app.fft import host, rules, wv
-from app.fft.models import FftIssue, FftNote
+from app.fft.models import NoteIssue, SentNote
 from app.main import app
 
 CLAUDE, MINI, GITHUB_KEY = "c" * 40, "m" * 40, "g" * 40
@@ -99,12 +99,12 @@ def _as(key):
     return {"X-Fft-Key": key}
 
 
-def _note(db, **kw) -> FftNote:
+def _note(db, **kw) -> SentNote:
     return rules.send_note(db, **({"user_id": None, "first_name": "Cole Player", "role": "player", "kind": "problem", "text": "The coins",
                                    "url": "/characters/1", "page": "Cole · Battle", "context": {"page": "Cole · Battle"}} | kw))
 
 
-def _old_note(db, **kw) -> FftNote:
+def _old_note(db, **kw) -> SentNote:
     """A note from before the move: copied into Workshop Vibes under its own number, never in the outbox."""
     n = _note(db, **kw)
     n.context = {k: v for k, v in n.context.items() if k != wv.OUTBOX}
@@ -283,8 +283,8 @@ def test_sending_from_a_page_saves_it_and_queues_it(admin, player, db, monkeypat
     body = {"text": "Rest wraps", "kind": "problem", "url": "/party", "html": "<main></main>", "context": {"page": "Party"}, "pictures": []}
     r = admin.post("/feedback", json=body)
     assert r.status_code == 200 and r.json()["said"] == "Sent: it goes straight to Claude."  # (the owner's own)
-    n = db.get(FftNote, r.json()["id"])
-    assert n.state == "waiting" and db.scalar(select(FftIssue)) is None  # (filed there, never here)
+    n = db.get(SentNote, r.json()["id"])
+    assert n.state == "waiting" and db.scalar(select(NoteIssue)) is None  # (filed there, never here)
     set_role(db, "player@example.com", "player")
     admin.post("/manage/accounts/feedback", data={"email": "player@example.com", "on": "1"})
     access.invalidate()
@@ -375,7 +375,7 @@ def test_the_mac_minis_and_githubs_jobs_go_on_with_their_own_keys(api, db, monke
     api.post("/api/fft/jobs/drift", headers=_as(api.github), json={"result": "ok"})
     assert stand_in.calls[-1][3] == "wv_github"
     assert api.post("/api/fft/jobs/drift", headers=_as(MINI), json={"result": "ok"}).status_code == 403  # (still only its own)
-    assert db.execute(text("SELECT count(*) FROM fft_events WHERE kind = 'job_ran'")).scalar() == 0
+    assert db.execute(text("SELECT count(*) FROM note_events WHERE kind = 'job_ran'")).scalar() == 0
     stand_in.down = True
     assert api.post("/api/fft/jobs/nightly", headers=_as(MINI), json={"result": "ok"}).status_code == 502
 
@@ -419,11 +419,11 @@ def test_sentry_and_the_speed_review_send_notes_rather_than_issues(db, monkeypat
 
     monkeypatch.setattr(sentry_in, "FETCH", lambda: [{"id": "9", "title": "KeyError", "count": 3, "permalink": "https://s/9"}])
     made = sentry_in.run(db)
-    n = db.get(FftNote, made[0])
-    assert n.context["app"] == "sentry" and "KeyError" in n.text and db.scalar(select(FftIssue)) is None
+    n = db.get(SentNote, made[0])
+    assert n.context["app"] == "sentry" and "KeyError" in n.text and db.scalar(select(NoteIssue)) is None
     monkeypatch.setattr(speed, "week", lambda db: [{"method": "GET", "route": "/party", "p90_ms": 1500, "avg_ms": 400, "count": 90}])
     got = speed.review(db)
-    note = db.get(FftNote, got["notes"][0])
+    note = db.get(SentNote, got["notes"][0])
     assert note.context["app"] == "speed" and "/party" in note.text and "issues" not in got
     wv._run(db, {"note": note.id})
     assert stand_in.sent("/notes")[-1]["person"] == {"external_id": "app:speed", "first_name": "askdnd"}
@@ -438,10 +438,10 @@ def test_the_dms_tool_corrections_go_as_a_note(admin, db, monkeypatch, stand_in)
     db.flush()
     monkeypatch.setattr("app.tool_corrections_pages._split", lambda db, overrides, sheets: {"open": overrides})
     assert admin.post("/manage/tool-corrections/send", follow_redirects=False).status_code == 303
-    note = db.scalar(select(FftNote).where(FftNote.url == "/manage/tool-corrections"))
+    note = db.scalar(select(SentNote).where(SentNote.url == "/manage/tool-corrections"))
     assert note.issue_id is None and note.state == "waiting" and wv.outbox(db) == [note.id]
     admin.post("/manage/tool-corrections/send")  # (a second press sends nothing more)
-    assert len(list(db.scalars(select(FftNote.id).where(FftNote.url == "/manage/tool-corrections")))) == 1
+    assert len(list(db.scalars(select(SentNote.id).where(SentNote.url == "/manage/tool-corrections")))) == 1
 
 
 def test_badges_digest_and_documents_leave_the_workshop_to_workshop_vibes(admin, db, monkeypatch):
@@ -462,7 +462,7 @@ def test_the_sweep_is_quiet_unless_wv_url_is_set(db, monkeypatch, stand_in):
     assert not wv.enabled() and wv.sweep(db) == 0
     monkeypatch.setenv("WV_URL", WV)
     assert wv.enabled()
-    db.execute(text("UPDATE fft_notes SET created_at = created_at - interval '1 day'"))
+    db.execute(text("UPDATE sent_notes SET created_at = created_at - interval '1 day'"))
     assert rules.now() - timedelta(days=2) < rules.now()  # (no clock: the sweep takes every held note, whenever sent)
     assert wv.sweep(db) == 1
 
@@ -475,11 +475,11 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
 
 def _picture(db, note_id=None, line_id=None, safe=True):
     from app import files
-    from app.fft.models import FftPicture
+    from app.fft.models import NotePicture
 
     full = files.put(db, None, PNG + b"full", "image/png")
     safe_key = files.put(db, None, PNG + b"safe", "image/png") if safe else full
-    pic = FftPicture(note_id=note_id, line_id=line_id, kind="page", key=full, safe_key=safe_key)
+    pic = NotePicture(note_id=note_id, line_id=line_id, kind="page", key=full, safe_key=safe_key)
     db.add(pic)
     db.flush()
     return pic
@@ -506,7 +506,7 @@ def test_a_reply_round_trip(db, monkeypatch, stand_in):
     askdnd brings both back onto the note (Notes you sent shows them), the player answers, and the answer goes forward
     onto the note there. Then the fix is ready: Does it work now? asks them, and their yes goes forward too."""
     from app.fft import views
-    from app.fft.models import FftLine
+    from app.fft.models import NoteLine
     from app.models import User
 
     u = User(email="cole@example.com", name="Cole Player")
@@ -524,13 +524,13 @@ def test_a_reply_round_trip(db, monkeypatch, stand_in):
                   {"on": "issue", "number": 7000, "place": 1, "who": "admin", "text": "We're on it.", "at": "2026-12-04T10:01:00+00:00"}]}]})
     assert wv._replies_run(db, {}) == {"notes": 1, "lines": 2, "unknown": 0, "skipped": 0, "pending": 0}
     db.refresh(n)
-    assert n.state == "filed" and n.issue_id == 7000 and db.get(FftIssue, 7000).state == "fixing"
-    assert db.get(FftIssue, 7000).title == "The coins"  # (the team's title never reaches its sender: R2)
+    assert n.state == "filed" and n.issue_id == 7000 and db.get(NoteIssue, 7000).state == "fixing"
+    assert not hasattr(db.get(NoteIssue, 7000), "title")  # (the team's title is never kept here: R2)
     assert sorted(x.text for x in views.sender_lines(db, n)) == ["We're on it.", "Which coins?"]
     assert wv._replies_run(db, {})["lines"] == 0  # (the same lines again: nothing twice)
     assert stand_in.calls[-1][1].endswith("?since=41")
     # the player answers on Notes you sent: it goes forward onto the note in Workshop Vibes
-    line = rules.add_line(db, f"user:{u.id}", "The gold ones", note=n, user_id=u.id, approved=True)
+    line = rules.add_line(db, f"user:{u.id}", "The gold ones", note=n, approved=True)
     db.commit()
     assert wv.lines_out(db) == [line.id]
     wv._line_run(db, {"line": line.id})
@@ -548,22 +548,22 @@ def test_a_reply_round_trip(db, monkeypatch, stand_in):
         "filed_as": "issue", "issues": [{"number": 7000, "state": "ready", "yours": True, "trying": {"steps": ["Open it."], "expect": "It adds up."}}],
         "lines": []}]})
     wv._replies_run(db, {})
-    issue = db.get(FftIssue, 7000)
+    issue = db.get(NoteIssue, 7000)
     assert issue.state == "ready" and issue.confirm_by == u.id
     from app import your_notes
 
-    shown = your_notes.fft_note(db, db.get(FftNote, n.id), u.id)["trying"]  # (Notes you sent: what to try, from the reply)
+    shown = your_notes.fft_note(db, db.get(SentNote, n.id), u.id)["trying"]  # (Notes you sent: what to try, from the reply)
     assert shown == {"issue": 7000, "steps": ["Open it."], "expect": "It adds up."}
     wv._replies_run(db, {})  # (asked again: confirm_by stays theirs)
-    assert db.get(FftIssue, 7000).confirm_by == u.id
+    assert db.get(NoteIssue, 7000).confirm_by == u.id
     rules.player_confirms(db, f"user:{u.id}", issue, True, user_id=u.id)
     db.commit()
     assert issue.state == "closed" and issue.confirm_by is None  # (theirs no longer, here at once)
-    assert wv._replies_run(db, {})["pending"] == 1 and db.get(FftIssue, 7000).state == "closed"  # (an older reply doesn't undo it)
-    said = db.scalar(select(FftLine).where(FftLine.note_id == n.id, FftLine.who == "sender").order_by(FftLine.id.desc()))
+    assert wv._replies_run(db, {})["pending"] == 1 and db.get(NoteIssue, 7000).state == "closed"  # (an older reply doesn't undo it)
+    said = db.scalar(select(NoteLine).where(NoteLine.note_id == n.id, NoteLine.who == "sender").order_by(NoteLine.id.desc()))
     wv._line_run(db, {"line": said.id})
     assert stand_in.sent(f"/notes/{number}/lines")[-1]["works"] is True
-    assert db.execute(text("SELECT nextval(pg_get_serial_sequence('fft_issues', 'id'))")).scalar() > 7000
+    assert db.execute(text("SELECT pg_get_serial_sequence('note_issues', 'id')")).scalar() is None  # (Workshop Vibes' numbers: none of askdnd's)
 
 
 def test_replies_about_a_note_from_before_the_move_find_it_by_its_own_number(db, monkeypatch, stand_in):
@@ -575,6 +575,145 @@ def test_replies_about_a_note_from_before_the_move_find_it_by_its_own_number(db,
     assert wv._replies_run(db, {}) == {"notes": 1, "lines": 1, "unknown": 1, "skipped": 0, "pending": 0}
     db.refresh(old)
     assert old.state == "declined"
+
+
+def test_two_notes_on_one_issue_both_read_its_lines_to_senders(db, monkeypatch, stand_in):
+    """Two senders' notes filed as one issue in Workshop Vibes: a line on the issue meant for its senders reaches both,
+    once (Notes you sent), and the issue is mirrored once, under Workshop Vibes' number."""
+    from app.fft import views
+    from app.models import User
+
+    cole, lee = User(email="cole@example.com", name="Cole"), User(email="lee@example.com", name="Lee")
+    db.add_all([cole, lee])
+    db.flush()
+    a, b = _old_note(db, user_id=cole.id), _old_note(db, user_id=lee.id, text="The gold coins")
+    db.commit()
+    said = [{"on": "issue", "number": 7300, "place": 1, "who": "claude", "text": "Fixing both of yours."}]
+    stand_in.answers["/v1/products/askdnd/notes"] = (200, {"cursor": 5, "notes": [
+        {"number": n.id, "state": "filed", "filed_as": "issue", "issues": [{"number": 7300, "state": "fixing"}], "lines": said} for n in (a, b)]})
+    assert wv._replies_run(db, {})["lines"] == 1  # (one line on the issue, not one per note)
+    assert [x.text for x in views.sender_lines(db, a)] == [x.text for x in views.sender_lines(db, b)] == ["Fixing both of yours."]
+    assert db.scalar(select(SentNote.issue_id).where(SentNote.id == b.id)) == 7300 and db.get(NoteIssue, 7300).state == "fixing"
+
+
+def test_what_an_older_copy_wrote_during_the_deploy_is_copied_over(db, monkeypatch):
+    """A standing rule (R2; Roadmap item 64 step 3): while a deploy changes over, an older copy of askdnd may still write
+    into the old tables, numbered from MOVED up (the migration moved their numbering on). The 5-minute sweep copies
+    those rows over with their ids, as the migration did, the split parts and keys too: never a line between the team
+    and Claude; a row already here, and anything from before the move, left as it is."""
+    from app import files
+    from app.fft import catch_up
+    from app.fft import old_models as old
+    from app.fft.models import ApiKey, NoteEvent, NoteIssuePart, NoteLine, NotePicture
+
+    key = files.put(db, None, PNG + b"page", "image/png")
+    m = catch_up.MOVED
+    db.add_all([old.FftIssue(id=7200, title="The team's title", state="fixing"), old.FftIssue(id=7201, title="A part", state="ready")])
+    db.flush()
+    db.add_all([old.FftNote(id=m + 5, first_name="Cole", role="player", kind="problem", text="The coins", state="filed", filed_as="issue", issue_id=7200),
+                old.FftNote(id=5, first_name="Lee", role="player", kind="problem", text="From before")])
+    db.flush()
+    db.add_all([old.FftNoteIssue(note_id=m + 5, issue_id=7201),
+                old.FftLine(id=m + 1, note_id=m + 5, who="sender", to="claude", text="On Battle too.", context={wv.HELD: True}),
+                old.FftLine(id=m + 2, issue_id=7200, who="admin", to="claude", text="Check the Wizard.", context={}),
+                old.FftLine(id=m + 3, issue_id=7200, who="claude", to="sender", text="On it.", context={}),
+                old.FftKey(id=m + 1, name="Second Mac", key_hash="b" * 64, actor="mini", scopes=["mini"]),
+                old.FftKey(id=3, name="From before", key_hash="c" * 64, actor="mini", scopes=["mini"])])
+    db.flush()
+    db.add_all([old.FftPicture(id=m + 7, note_id=m + 5, kind="page", key=key, safe_key=None),
+                old.FftEvent(id=m + 9, actor="user:3", kind="note_sent", thing="note", thing_id=m + 5),
+                old.FftEvent(id=m + 10, actor="claude", kind="moved", thing="issue", thing_id=7200)])
+    db.flush()
+    assert catch_up.catch_up(db) == {"note_issues": 2, "sent_notes": 1, "note_issue_parts": 1, "sent_note_lines": 2, "sent_note_pictures": 1,
+                                     "note_events": 1, "api_keys": 1}
+    note = db.get(SentNote, m + 5)
+    assert note.issue_id == 7200 and note.text == "The coins" and db.get(SentNote, 5) is None  # (before the move: the migration's)
+    assert rules.issues_of_note(db, note) == [7200, 7201] and db.get(NoteIssue, 7201).state == "ready"  # (its split part)
+    assert sorted(x.id for x in db.scalars(select(NoteLine))) == [m + 1, m + 3]  # (R2: the team's line to Claude stays behind)
+    assert db.get(NotePicture, m + 7).safe_key is None and db.get(NoteEvent, m + 9).note_id == m + 5
+    assert [k.name for k in db.scalars(select(ApiKey))] == ["Second Mac"]  # (a key from before the move is the migration's)
+    assert wv.lines_out(db) == [m + 1]  # (held: the next sweep sends it on)
+    assert set(catch_up.catch_up(db).values()) == {0}  # (once)
+    assert db.scalar(select(NoteIssuePart.issue_id)) == 7201
+
+
+def test_a_key_the_older_copy_made_is_skipped_when_its_hash_is_here(db):
+    """A key copied over never shares a hash with one already here (api_keys' hash is unique: ON CONFLICT on either)."""
+    from app.fft import catch_up
+    from app.fft import old_models as old
+    from app.fft.models import ApiKey
+
+    db.add(ApiKey(id=7, name="Here", key_hash="d" * 64, actor="mini", scopes=["mini"]))
+    db.add(old.FftKey(id=catch_up.MOVED + 4, name="Same key", key_hash="d" * 64, actor="mini", scopes=["mini"]))
+    db.flush()
+    assert catch_up.catch_up(db)["api_keys"] == 0 and [k.name for k in db.scalars(select(ApiKey))] == ["Here"]
+
+
+def test_a_reply_brought_back_by_both_copies_shows_once(db, monkeypatch, stand_in):
+    """During a deploy both copies of askdnd may bring back the same reply from Workshop Vibes: the older one into the
+    old tables, the new one into the new. The catch-up leaves the older one's behind (the same Workshop Vibes name for
+    it), so its sender reads it once (the review of #628)."""
+    from app.fft import catch_up, views
+    from app.fft import old_models as old
+
+    n = _old_note(db)
+    db.commit()
+    stand_in.answers["/v1/products/askdnd/notes"] = (200, {"cursor": 3, "notes": [{"number": n.id, "state": "filed",
+        "lines": [{"on": "note", "number": n.id, "place": 1, "who": "claude", "text": "Which coins?"}]}]})
+    assert wv._replies_run(db, {})["lines"] == 1  # (the new copy brings it back)
+    db.add(old.FftNote(id=n.id, first_name="Cole", role="player", kind="problem", text="The coins"))  # (the note, as the old tables hold it)
+    db.flush()
+    db.add(old.FftLine(id=catch_up.MOVED + 1, note_id=n.id, who="claude", to="sender", text="Which coins?",
+                       context={wv.KEY: f"note:{n.id}:1"}))  # (the older copy brought it back too)
+    db.flush()
+    assert catch_up.catch_up(db)["sent_note_lines"] == 0
+    assert [x.text for x in views.sender_lines(db, n)] == ["Which coins?"]
+
+
+def test_replies_are_asked_from_the_start_once_for_half_an_hour_after_the_move(db, monkeypatch, stand_in):
+    """What an older copy wrote back onto a note already moved, during the deploy, comes back: for half an hour from
+    the first sweep of a copy with the new tables, each sweep asks Workshop Vibes for every reply again (lines already
+    here are skipped), then from where it left off; a later start or deploy never asks from the start again (the
+    review of #628: once, not after every restart)."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.fft.host import ToolSetting
+
+    db.add(ToolSetting(key=wv.SINCE, value="41"))
+    db.commit()
+    wv.tick(db, 1)  # (not a sweep: left as it is)
+    assert db.get(ToolSetting, wv.SINCE).value == "41" and db.get(ToolSetting, wv.RESET) is None
+    wv.tick(db, 5)
+    assert db.get(ToolSetting, wv.SINCE).value == "" and db.get(ToolSetting, wv.RESET).value  # (the first sweep: kept when)
+    db.get(ToolSetting, wv.SINCE).value = "42"
+    db.commit()
+    wv.tick(db, 10)  # (still within the half hour)
+    assert db.get(ToolSetting, wv.SINCE).value == ""
+    db.get(ToolSetting, wv.SINCE).value = "43"
+    db.get(ToolSetting, wv.RESET).value = (datetime.now(UTC) - timedelta(seconds=wv.FROM_THE_START + 1)).isoformat()
+    db.commit()
+    wv.tick(db, 15)  # (a restart a while later, or the next deploy: never again)
+    assert db.get(ToolSetting, wv.SINCE).value == "43"
+
+
+def test_a_catch_up_that_fails_never_stops_the_replies_or_the_outbox(db, monkeypatch, stand_in):
+    """The catch-up is reported (Sentry) and its transaction undone; the replies are still asked and the outbox still
+    swept, and it's tried again in 5 minutes."""
+    from app.fft import catch_up
+
+    reported = []
+    monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
+
+    def broken(db):
+        db.execute(text("SELECT 1"))
+        raise RuntimeError("the old tables answered oddly")
+
+    monkeypatch.setattr(catch_up, "catch_up", broken)
+    swept = []
+    monkeypatch.setattr(wv, "sweep", lambda db: swept.append(True))
+    wv.tick(db, 5)
+    assert reported == ["the catch-up from the old tables failed"] and swept == [True]
+    assert db.execute(text("SELECT count(*) FROM jobs WHERE kind = 'wv_replies'")).scalar() == 1
 
 
 def test_a_reply_that_doesnt_fit_is_skipped_and_reported_and_the_rest_go_on(db, monkeypatch, stand_in):
@@ -590,7 +729,7 @@ def test_a_reply_that_doesnt_fit_is_skipped_and_reported_and_the_rest_go_on(db, 
     got = wv._replies_run(db, {})
     assert got["skipped"] == 3 and got["notes"] == 1 and len(reported) == 3
     db.refresh(a)
-    assert a.state == "declined" and db.get(FftNote, b.id).state == "waiting" and db.get(FftIssue, 7100) is None
+    assert a.state == "declined" and db.get(SentNote, b.id).state == "waiting" and db.get(NoteIssue, 7100) is None
 
 
 def test_a_line_waits_until_its_note_is_in_workshop_vibes(db, monkeypatch, stand_in):

@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app import config
 from app.fft import rules, sentry_in, wv
-from app.fft.models import FftIssue, FftNote
+from app.fft.models import NoteIssue, SentNote
 
 ERR = {"id": "501", "title": "KeyError: 'hp'", "culprit": "app/hit_points.py in window", "count": "7", "userCount": 2,
        "firstSeen": "2026-11-24T18:02:11Z", "permalink": "https://sentry.example/issues/501/"}
@@ -17,10 +17,10 @@ ERR = {"id": "501", "title": "KeyError: 'hp'", "culprit": "app/hit_points.py in 
 def test_new_errors_are_sent_once_each_as_notes(db, monkeypatch):
     monkeypatch.setattr(sentry_in, "FETCH", lambda: [ERR])
     made = sentry_in.run(db)
-    n = db.get(FftNote, made[0])
+    n = db.get(SentNote, made[0])
     assert n.text.startswith("Error: KeyError: 'hp'") and n.context["app"] == "sentry" and n.page == "Sentry"
     assert "7 times, 2 people" in n.text and ERR["permalink"] in n.text and n.context[wv.OUTBOX] is True
-    assert wv.person(n) == {"external_id": "app:sentry", "first_name": "Sentry"} and db.scalar(select(FftIssue)) is None
+    assert wv.person(n) == {"external_id": "app:sentry", "first_name": "Sentry"} and db.scalar(select(NoteIssue)) is None
     assert sentry_in.run(db) == []  # (once a day)
     assert sentry_in.run(db, now=rules.now() + timedelta(days=1)) == []  # (the same error isn't sent twice)
 
@@ -30,7 +30,7 @@ def test_sentry_not_answering_sends_nothing_and_waits_a_day(db, monkeypatch):
         raise TimeoutError
 
     monkeypatch.setattr(sentry_in, "FETCH", down)
-    assert sentry_in.run(db) == [] and db.scalar(select(FftNote)) is None
+    assert sentry_in.run(db) == [] and db.scalar(select(SentNote)) is None
     monkeypatch.setattr(sentry_in, "FETCH", lambda: [ERR])
     assert sentry_in.run(db) == []  # (its look counted: tomorrow's tries again)
     assert len(sentry_in.run(db, force=True)) == 1

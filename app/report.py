@@ -45,19 +45,19 @@ def _error_kind(err: str | None) -> str:
 def lines(db: Session) -> list[str]:
     """The report, a line each (read only: the caller's transaction is read-only)."""
     from app.fft import wv
-    from app.fft.models import FftLine, FftNote
+    from app.fft.models import NoteLine, SentNote
     from app.models import Job, JobRun, ToolSetting
 
     out = [f"askdnd {config.running_version()[:12] or '(not deployed)'} · {datetime.now(UTC):%Y-%m-%d %H:%M} UTC"]
     out.append("Workshop Vibes: " + ("talks to it" if wv.enabled() else "doesn't talk to it here")
                + "".join(f"; {p}" for p in wv.problems()))
-    held = list(db.scalars(select(FftNote.created_at).where(FftNote.id.in_(wv.outbox(db))).order_by(FftNote.created_at)))
+    held = list(db.scalars(select(SentNote.created_at).where(SentNote.id.in_(wv.outbox(db))).order_by(SentNote.created_at)))
     out.append(f"  notes held to send: {len(held)}" + (f" (oldest {_ago(held[0])})" if held else ""))
-    out.append(f"  notes refused: {db.scalar(select(func.count()).select_from(FftNote).where(FftNote.context.has_key(wv.REFUSED))) or 0}")
-    lines_held = db.scalar(select(func.count()).select_from(FftLine).where(FftLine.context.has_key(wv.HELD), ~FftLine.context.has_key(wv.SENT),
-                                                                          ~FftLine.context.has_key(wv.REFUSED))) or 0
+    out.append(f"  notes refused: {db.scalar(select(func.count()).select_from(SentNote).where(SentNote.context.has_key(wv.REFUSED))) or 0}")
+    lines_held = db.scalar(select(func.count()).select_from(NoteLine).where(NoteLine.context.has_key(wv.HELD), ~NoteLine.context.has_key(wv.SENT),
+                                                                          ~NoteLine.context.has_key(wv.REFUSED))) or 0
     out.append(f"  sender's lines held: {lines_held}; refused: "
-               f"{db.scalar(select(func.count()).select_from(FftLine).where(FftLine.context.has_key(wv.REFUSED))) or 0}")
+               f"{db.scalar(select(func.count()).select_from(NoteLine).where(NoteLine.context.has_key(wv.REFUSED))) or 0}")
     cursor = db.get(ToolSetting, wv.SINCE)
     last_replies = db.scalar(select(func.max(Job.finished_at)).where(Job.kind == wv.REPLIES, Job.state == "done"))
     out.append(f"  replies: last asked {_ago(last_replies)}; cursor {'set' if cursor is not None and cursor.value else 'none'}")

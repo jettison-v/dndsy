@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from app import access, config
 from app.fft import sending, wv
-from app.fft.models import FftIssue, FftLine, FftNote, FftPicture
+from app.fft.models import NoteIssue, NoteLine, NotePicture, SentNote
 from app.importer import import_bundle
 from tests.roles import set_role
 from tests.table_setup import BUNDLE
@@ -49,13 +49,13 @@ def sender(admin, player, db):
     return player
 
 
-def _note(db) -> FftNote:
-    return db.scalar(select(FftNote).order_by(FftNote.id.desc()))
+def _note(db) -> SentNote:
+    return db.scalar(select(SentNote).order_by(SentNote.id.desc()))
 
 
-def _filed(db, n: FftNote, state: str = "to_fix", **issue) -> FftIssue:
+def _filed(db, n: SentNote, state: str = "to_fix", **issue) -> NoteIssue:
     """What Workshop Vibes writes back once an admin files the note there as an issue (app/fft/wv.py `apply_changes`)."""
-    i = FftIssue(id=500 + n.id, title=n.text[:120], from_player=n.role != "admin", source="note", state=state, **issue)
+    i = NoteIssue(id=500 + n.id, state=state, **issue)
     db.add(i)
     db.flush()
     n.state, n.filed_as, n.issue_id = "filed", "issue", i.id
@@ -63,9 +63,9 @@ def _filed(db, n: FftNote, state: str = "to_fix", **issue) -> FftIssue:
     return i
 
 
-def _reply(db, n: FftNote, words: str, place: int = 1) -> FftLine:
+def _reply(db, n: SentNote, words: str, place: int = 1) -> NoteLine:
     """A line Workshop Vibes wrote back for the note's sender."""
-    line = FftLine(note_id=n.id, who="claude", to="sender", text=words, approved=True, context={wv.KEY: f"note:{n.id}:{place}"})
+    line = NoteLine(note_id=n.id, who="claude", to="sender", text=words, approved=True, context={wv.KEY: f"note:{n.id}:{place}"})
     db.add(line)
     db.flush()
     return line
@@ -99,7 +99,7 @@ def test_only_its_sender_sees_the_full_picture(admin, sender, dm, db):
     an admin viewing as them, Workshop Vibes and Claude ever see. A picture they added is theirs to share."""
     send(sender)
     n = _note(db)
-    page, added = db.scalars(select(FftPicture).where(FftPicture.note_id == n.id).order_by(FftPicture.id))
+    page, added = db.scalars(select(NotePicture).where(NotePicture.note_id == n.id).order_by(NotePicture.id))
     assert page.key != page.safe_key and added.key == added.safe_key
     mine = sender.get(f"/your-notes/pictures/{page.id}")
     assert mine.status_code == 200 and mine.content == base64.b64decode(FULL.split(",")[1])
@@ -118,7 +118,7 @@ def test_a_note_sent_viewing_as_someone_keeps_no_full_copy(admin, db):
     assert send(admin).status_code == 200
     admin.post("/view-as/stop")
     n = _note(db)
-    page = db.scalar(select(FftPicture).where(FftPicture.note_id == n.id, FftPicture.kind == "page"))
+    page = db.scalar(select(NotePicture).where(NotePicture.note_id == n.id, NotePicture.kind == "page"))
     assert page.key == page.safe_key and n.context["viewing_as"] and "@" not in n.context["viewing_as"]
 
 
@@ -134,7 +134,7 @@ def test_on_staging_a_note_goes_to_askdnd_ai_with_safe_copies_only(admin, db, mo
     r = send(admin)
     assert r.json() == {"ok": True, "id": 7, "waits": True, "said": "Sent to askdnd.ai: an admin reads it first."}
     assert sent["url"].endswith("/api/fft/relay") and "@" not in str(sent["payload"]) and FULL not in sent["payload"]["pictures"]
-    assert SAFE in sent["payload"]["pictures"] and "html" not in sent["payload"] and db.scalar(select(FftNote)) is None
+    assert SAFE in sent["payload"]["pictures"] and "html" not in sent["payload"] and db.scalar(select(SentNote)) is None
     assert not wv.enabled()
 
 
@@ -144,7 +144,7 @@ def test_on_staging_a_note_askdnd_ai_didnt_take_stays_there_saying_why(admin, db
     r = send(admin)
     n = _note(db)
     assert r.status_code == 200 and n.staging and "FFT_RELAY_KEY" in n.context["not_relayed"]
-    assert db.execute(select(FftNote.id)).all() and not wv.enabled()
+    assert db.execute(select(SentNote.id)).all() and not wv.enabled()
 
 
 def test_the_line_beside_send_is_true(admin, sender, db, monkeypatch):
@@ -211,8 +211,8 @@ def test_lines_to_claude_stay_between_you_and_claude(admin, sender, db):
     send(sender)
     n = _note(db)
     i = _filed(db, n)
-    db.add(FftLine(issue_id=i.id, who="admin", to="claude", text="Check the Wizard too.", approved=True))
-    db.add(FftLine(issue_id=i.id, who="claude", to="sender", text="Thanks: it's being fixed.", approved=True))
+    db.add(NoteLine(issue_id=i.id, who="admin", to="claude", text="Check the Wizard too.", approved=True))
+    db.add(NoteLine(issue_id=i.id, who="claude", to="sender", text="Thanks: it's being fixed.", approved=True))
     db.flush()
     mine = sender.get("/your-notes?tab=askdnd").text
     assert "it&#39;s being fixed" in mine and "Check the Wizard" not in mine
@@ -225,9 +225,9 @@ def test_add_to_it_goes_on_to_workshop_vibes_and_does_it_work_now(admin, sender,
     n = _note(db)
     i = _filed(db, n)
     sender.post(f"/your-notes/notes/{n.id}", data={"text": "It also happens on Battle."})
-    line = db.scalar(select(FftLine).where(FftLine.note_id == n.id, FftLine.who == "sender"))
+    line = db.scalar(select(NoteLine).where(NoteLine.note_id == n.id, NoteLine.who == "sender"))
     assert line is not None and not line.approved and line.context[wv.HELD] is True
-    me = db.scalar(select(FftNote.user_id).where(FftNote.id == n.id))
+    me = db.scalar(select(SentNote.user_id).where(SentNote.id == n.id))
     i.state, i.confirm_by = "ready", me
     n.context = {**n.context, wv.TRYING: {"issue": i.id, "steps": ["Open Battle on a phone."], "expect": "Rest on one line."}}
     db.flush()
@@ -235,7 +235,7 @@ def test_add_to_it_goes_on_to_workshop_vibes_and_does_it_work_now(admin, sender,
     assert 'data-works="yes"' in page and 'data-turn="yours"' in page and "Open Battle on a phone." in page
     sender.post(f"/your-notes/notes/{n.id}/works", data={"answer": "yes"})
     assert i.state == "closed" and i.close_reason == "works"
-    said = db.scalars(select(FftLine).where(FftLine.note_id == n.id).order_by(FftLine.id.desc())).first()
+    said = db.scalars(select(NoteLine).where(NoteLine.note_id == n.id).order_by(NoteLine.id.desc())).first()
     assert said.text == "It works now." and said.context[wv.WORKS] is True
 
 
@@ -256,7 +256,7 @@ def test_someone_elses_note_is_never_yours(admin, sender, db):
     n = _note(db)
     assert "Brett&#39;s own note" not in sender.get("/your-notes?tab=askdnd").text
     assert sender.post(f"/your-notes/notes/{n.id}", data={"text": "x"}).status_code == 404
-    pic = db.scalar(select(FftPicture).where(FftPicture.note_id == n.id))
+    pic = db.scalar(select(NotePicture).where(NotePicture.note_id == n.id))
     assert sender.get(f"/your-notes/pictures/{pic.id}").status_code == 404
 
 
@@ -279,9 +279,9 @@ def test_every_picture_added_to_a_note_shows_and_one_without_a_safe_copy_is_neve
     shots = [("pics", (f"s{i}.png", base64.b64decode(ADDED.split(",")[1]), "image/png")) for i in range(3)]
     assert sender.post(f"/your-notes/notes/{n.id}", data={"text": "Three more"}, files=shots).status_code in (200, 303)
     mine = sender.get(f"/your-notes?tab=askdnd&note=f{n.id}").text
-    line_pics = db.scalars(select(FftPicture).where(FftPicture.line_id.isnot(None))).all()
+    line_pics = db.scalars(select(NotePicture).where(NotePicture.line_id.isnot(None))).all()
     assert len(line_pics) == 3 and all(f"/your-notes/pictures/{p.id}" in mine for p in line_pics)
-    page = db.scalar(select(FftPicture).where(FftPicture.note_id == n.id, FftPicture.kind == "page"))
+    page = db.scalar(select(NotePicture).where(NotePicture.note_id == n.id, NotePicture.kind == "page"))
     page.safe_key = None  # (as the old carry-over kept a player's carried-over page picture)
     db.flush()
     set_role(db, "player@example.com", "player")

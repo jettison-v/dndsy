@@ -32,10 +32,10 @@ def test_backslash_pick_what_it_is_and_send(people, server, browser_db):
     assert win.locator("[data-fb-line]").inner_text()  # (the line beside Send says what happens next)
     page.click("[data-fb-send]")
     page.locator("#cards > .card").first.wait_for(timeout=10000)
-    (words, ctx, html, kind, state), = _rows(browser_db, "SELECT text, context, length(html), kind, state FROM fft_notes ORDER BY id DESC LIMIT 1")
+    (words, ctx, html, kind, state), = _rows(browser_db, "SELECT text, context, length(html), kind, state FROM sent_notes ORDER BY id DESC LIMIT 1")
     assert words == "Speed should show the swim speed too." and html > 1000 and kind == "idea" and state == "waiting"  # (held for Workshop Vibes)
     assert ctx["window"] and ctx["browser"] and "signed_in_as" not in ctx
-    assert _rows(browser_db, "SELECT count(*) FROM fft_pictures")[0][0] == 1
+    assert _rows(browser_db, "SELECT count(*) FROM sent_note_pictures")[0][0] == 1
     page.keyboard.press("\\")  # (again, in a field: typing a backslash there never opens it)
     win.wait_for(state="visible", timeout=5000)
     assert page.locator("[data-fb-kind].on").count() == 0  # (opened again: nothing picked)
@@ -80,11 +80,11 @@ def test_marks_and_words_are_drawn_into_what_is_sent_and_private_parts_covered(p
     page.click("[data-fb-kind=problem]")
     page.click("[data-fb-send]")
     page.locator("#cards > .card").first.wait_for(timeout=10000)
-    (marked,), = _rows(browser_db, "SELECT context->>'marked' FROM fft_notes WHERE text = 'This, marked.'")
+    (marked,), = _rows(browser_db, "SELECT context->>'marked' FROM sent_notes WHERE text = 'This, marked.'")
     assert marked == "2"
-    (full, safe), = _rows(browser_db, "SELECT p.key, p.safe_key FROM fft_pictures p JOIN fft_notes n ON n.id = p.note_id WHERE n.text = 'This, marked.'")
+    (full, safe), = _rows(browser_db, "SELECT p.key, p.safe_key FROM sent_note_pictures p JOIN sent_notes n ON n.id = p.note_id WHERE n.text = 'This, marked.'")
     assert full and safe and full != safe  # (the safe copy, with the private part covered, is its own picture)
-    (html,), = _rows(browser_db, "SELECT html FROM fft_notes WHERE text = 'This, marked.'")
+    (html,), = _rows(browser_db, "SELECT html FROM sent_notes WHERE text = 'This, marked.'")
     assert "My secret plan" not in html and 'data-private="emptied"' in html
     assert not admin.errors, admin.errors
 
@@ -423,8 +423,8 @@ def test_a_picture_you_added_can_be_taken_away_and_the_pages_stays(people, serve
     page.fill("#fb-win textarea[name=text]", "Two pictures, one taken away.")
     page.click("[data-fb-send]")
     page.locator("#cards > .card").first.wait_for(timeout=10000)
-    (nid,), = _rows(browser_db, "SELECT id FROM fft_notes ORDER BY id DESC LIMIT 1")
-    assert sorted(k for (k,) in _rows(browser_db, "SELECT kind FROM fft_pictures WHERE note_id = :n", n=nid)) == ["added", "page"]
+    (nid,), = _rows(browser_db, "SELECT id FROM sent_notes ORDER BY id DESC LIMIT 1")
+    assert sorted(k for (k,) in _rows(browser_db, "SELECT kind FROM sent_note_pictures WHERE note_id = :n", n=nid)) == ["added", "page"]
     assert not admin.errors, admin.errors
 
 
@@ -461,7 +461,7 @@ def test_a_private_part_in_a_scrolled_box_is_covered_where_it_shows(people, serv
     page.fill("#fb-win textarea[name=text]", "Scrolled and private.")
     page.click("[data-fb-send]")
     page.locator("#cards > .card").first.wait_for(timeout=10000)
-    (pid, full, safe), = _rows(browser_db, "SELECT p.id, p.key, p.safe_key FROM fft_pictures p JOIN fft_notes n ON n.id = p.note_id WHERE n.text = 'Scrolled and private.' AND p.kind = 'page'")
+    (pid, full, safe), = _rows(browser_db, "SELECT p.id, p.key, p.safe_key FROM sent_note_pictures p JOIN sent_notes n ON n.id = p.note_id WHERE n.text = 'Scrolled and private.' AND p.kind = 'page'")
     assert safe and safe != full  # (a safe copy was made)
     base = server["base"]
     shown = Image.open(io.BytesIO(page.request.get(f"{base}/your-notes/pictures/{pid}").body())).convert("RGB")  # (its sender's own)
@@ -470,6 +470,6 @@ def test_a_private_part_in_a_scrolled_box_is_covered_where_it_shows(people, serv
     at = (int(r["x"] * sx), int(r["y"] * sy))
     assert shown.getpixel(at)[1] > 120  # (the private part, green, where the screen shows it)
     assert covered.getpixel(at)[1] < 120 or covered.getpixel(at) != shown.getpixel(at)  # (covered there in the safe copy)
-    (html,), = _rows(browser_db, "SELECT html FROM fft_notes WHERE text = 'Scrolled and private.'")
+    (html,), = _rows(browser_db, "SELECT html FROM sent_notes WHERE text = 'Scrolled and private.'")
     assert "Rob the bank" not in html and "My secret plan" not in html  # (nor its title, in the page as drawn)
     assert not admin.errors, admin.errors
