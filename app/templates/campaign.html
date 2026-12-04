@@ -110,15 +110,15 @@
   {# Relationships: a tree per family (R1), the other ties as lists; any name opens its connections (R2) #}
   <div id="t-relationships"{% if tab != "relationships" %} hidden{% endif %}>
     {% macro who(p, fam=none) -%}
-    <a class="ft-p" href="#" data-modal-url="{{ cbase }}/campaign/{{ p.id }}/connections"{{ hidden_mark(p, fam.spouses.get(p.id, []) if fam else [], fam.siblings.get(p.id, []) if fam else []) }}><b>{{ p.name }}</b>
+    <a class="ft-p" href="#" data-modal-url="{{ cbase }}/campaign/{{ p.id }}/connections"{{ hidden_mark(p) }}><b>{{ p.name }}</b>
       {%- if p.status.value != "published" %} <span class="tag faint">Hidden</span>{% endif %}
-      {%- if fam and fam.spouses.get(p.id) %}<span class="note">⚭ {{ fam.spouses[p.id] | map(attribute="name") | join(", ") }}</span>{% endif %}
-      {%- if fam and fam.siblings.get(p.id) %}<span class="note">Sibling of {{ fam.siblings[p.id] | map(attribute="name") | join(", ") }}</span>{% endif %}</a>
+      {%- if fam and fam.spouses.get(p.id) %}<span class="note"{{ hidden_mark(fam.spouses[p.id]) }}>⚭ {{ fam.spouses[p.id] | map(attribute="name") | join(", ") }}</span>{% endif %}
+      {%- if fam and fam.siblings.get(p.id) %}<span class="note"{{ hidden_mark(fam.siblings[p.id]) }}>Sibling of {{ fam.siblings[p.id] | map(attribute="name") | join(", ") }}</span>{% endif %}</a>
     {%- endmacro %}
     {% macro name(p) -%}<a class="tie-name" href="#" data-modal-url="{{ cbase }}/campaign/{{ p.id }}/connections"{{ hidden_mark(p) }}>{{ p.name }}</a>{%- endmacro %}
     {% if families %}<div class="ft-wrap">
       {% for f in families %}
-      <section class="section ft"><h2>{{ f.name }}</h2>
+      <section class="section ft"><h2{{ hidden_mark(f.named) }}>{{ f.name }}</h2>
         {% for row in f.rows %}<div class="ft-gen">
           {% for g in row %}<div class="ft-group">{% if g.parents %}<span class="note"{{ hidden_mark(g.parents) }}>{{ "Children" if g.people | length > 1 else "Child" }} of {{ g.parents | map(attribute="name") | join(" and ") }}</span>{% endif %}
             <div class="ft-people">{% for p in g.people %}{{ who(p, f) }}{% endfor %}</div></div>{% endfor %}

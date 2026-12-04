@@ -34,7 +34,7 @@
     <h2 class="plabel">From the table{{ count_pill(items | length) }}</h2>
     <p class="note">Accept puts it on the page as written; Edit changes it first; Ask Claude works it into a new draft; Dismiss drops it.</p>{# (one plain line: the help tip is only for an unclear choice, Brett's pick AU6) #}
     {% for it in items %}{% set x = it.x %}{% set key = it.type ~ "-" ~ x.id %}
-    <div class="item" id="{{ key }}">
+    <div class="item" id="{{ key }}"{{ hidden_mark(it.entity) }}>
       <p class="item-title"><a href="{{ it.href }}"{% if it.type == "fact" %} data-no-peek{% endif %}>{{ it.label }}</a>
         <span class="tag" data-kind="{{ x.kind }}">{{ x.kind | capitalize }}</span>
         <span class="note">from {{ x.author_name or x.author_email or "someone" }} · {{ x.created_at.strftime("%b %-d") }}</span></p>

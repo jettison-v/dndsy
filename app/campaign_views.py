@@ -119,6 +119,7 @@ class Family:
     rows: list[list[Group]]
     spouses: dict[int, list[Entity]] = field(default_factory=dict)  # who each person is married to
     siblings: dict[int, list[Entity]] = field(default_factory=dict)  # siblings with no parents in the record
+    named: list[Entity] = field(default_factory=list)  # whom its name names (a hidden one's: data-private, issue 323)
 
 
 def families(db: Session, campaign_id: int, visible: Visible) -> list[Family]:
@@ -202,7 +203,7 @@ def families(db: Session, campaign_id: int, visible: Visible) -> list[Family]:
         top = rows[0][0].people
         couple = next(([people[a], people[b]] for a, b in pairs["married_to"] if a in comp and b in comp and gen[a] == gen[top[0].id]), None)
         title = f"{couple[0].name} and {couple[1].name}'s family" if couple else f"{top[0].name}'s family"
-        fam = Family(title, rows)
+        fam = Family(title, rows, named=couple or [top[0]])
         for a, b in pairs["married_to"]:
             if a in comp:
                 fam.spouses.setdefault(a, []).append(people[b])
