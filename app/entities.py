@@ -381,7 +381,9 @@ def mention_suggestions(db: Session, campaign_id: int, q: str, include_drafts: b
                         if _norm(g.term) in _norm(e.name).split():
                             offer(e.name, KIND_LABELS.get(e.kind, ""), r + 5, via=m, order=MENTION_ORDER.get(e.kind, 9))
     ranked = sorted(found.values(), key=lambda d: (d["rank"], d["order"], len(d["name"]), d["name"].casefold()))[:limit]
-    hidden = {key for key, e in by_name.items() if e.status != Status.PUBLISHED}  # (a reviewer's: `p`, drawn data-private)
+    # (a hidden entry's name, for a reviewer: `p`, drawn data-private; by every entry, not by_name, where a published one of
+    # the same name may have taken its place)
+    hidden = {_norm(e.name) for e in entities if e.status != Status.PUBLISHED} if include_drafts else set()
     return [{**{k: d[k] for k in ("name", "kind", "via")}, **({"p": 1} if _norm(d["name"]) in hidden else {})} for d in ranked]
 
 
