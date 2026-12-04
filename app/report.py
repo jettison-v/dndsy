@@ -4,15 +4,16 @@ never a general one): `railway ssh --service askdnd-v2 -- python -m app.report`,
 It prints counts and times only, never what anyone wrote, a name or an email: the notes held for Workshop Vibes and
 those it refused, the sender's lines likewise, the replies' cursor, the background jobs of the last day by queue and
 state (a failed one with its error's kind alone), the worker's last beat and the last backups. Everything is read in a
-transaction the database itself holds read-only (`SET TRANSACTION READ ONLY`), so not even a mistake here can change
+connection whose every transaction the database itself holds read-only, so not even a mistake here can change
 anything; it takes no arguments, so the allowed command can't be bent into another."""
 
 import re
 import sys
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
 from app import config
 
@@ -20,15 +21,25 @@ from app import config
 def _ago(when) -> str:
     if when is None:
         return "never"
-    secs = int((datetime.now(UTC) - when).total_seconds())
+    secs = max(0, int((datetime.now(UTC) - when).total_seconds()))
     return f"{secs // 60} min ago" if secs < 7200 else f"{secs // 3600} h ago" if secs < 172800 else f"{secs // 86400} days ago"
 
 
+FIXED = ("Timed out", "Interrupted", "The worker stopped")  # (the jobs' own words for a failure, app/jobs.py: said whole)
+
+
 def _error_kind(err: str | None) -> str:
-    """A failed job's error as its kind alone ("TimeoutError"): its words may carry an email, a name or an address
-    (the code review of #624), and Sentry holds the rest, scrubbed."""
-    head = (err or "").strip().split(":", 1)[0].strip()
-    return head if re.fullmatch(r"[A-Za-z_][\w.]{0,80}", head) else "an error (its kind not said)" if err else "(no error kept)"
+    """A failed job's error as its kind alone: the jobs' own fixed words, or an exception's class name ("TimeoutError");
+    anything else is "an error". Its words may carry an email, a name or an address (the code review of #624), and Sentry
+    holds the rest, scrubbed."""
+    err = (err or "").strip()
+    if not err:
+        return "(no error kept)"
+    fixed = next((f for f in FIXED if err.startswith(f)), None)
+    if fixed:
+        return fixed
+    head = err.split(":", 1)[0].strip()
+    return head if re.fullmatch(r"(?:[a-z_][\w]*\.)*[A-Z][A-Za-z]*(?:Error|Exception|Timeout|Refused|Unreachable)", head) else "an error (its kind not said)"
 
 
 def lines(db: Session) -> list[str]:
@@ -60,8 +71,13 @@ def lines(db: Session) -> list[str]:
         out.append(f"  failed {kind} {_ago(when)}: {_error_kind(err)}")
     from app.worker import worker_seen
 
-    seen = worker_seen(db) or {}
-    beat = datetime.fromisoformat(seen["at"]) if seen.get("at") else None
+    seen = worker_seen(db)
+    seen = seen if isinstance(seen, dict) else {}
+    try:
+        beat = datetime.fromisoformat(seen["at"]) if seen.get("at") else None
+        beat = beat if beat is None or beat.tzinfo else beat.replace(tzinfo=UTC)
+    except (TypeError, ValueError):
+        beat = None
     out.append(f"Worker: last beat {_ago(beat)}" + (f", version {str(seen.get('version'))[:12]}" if seen.get("version") else "")
                + (f", waiting for {seen['waiting']}" if seen.get("waiting") else ""))
     for run in db.scalars(select(JobRun).where(JobRun.name == "backup").order_by(JobRun.id.desc()).limit(3)):
@@ -78,15 +94,22 @@ def main() -> int:
     if len(sys.argv) > 1:
         print("It takes no arguments: python -m app.report", file=sys.stderr)
         return 2
-    from app.db import SessionLocal
+    from sqlalchemy import create_engine
 
-    with SessionLocal() as db:
-        db.execute(text("SET TRANSACTION READ ONLY"))  # (the database refuses any write from here on)
-        try:
+    # Its own connection, every transaction on it read-only in the database itself (`default_transaction_read_only`),
+    # so not even a commit somewhere inside opens a writable one (the independent review of #624)
+    engine = create_engine(_url(), connect_args={"options": "-c default_transaction_read_only=on"}, poolclass=NullPool)
+    try:
+        with Session(engine) as db:
             print("\n".join(lines(db)))
-        finally:
             db.rollback()
+    finally:
+        engine.dispose()
     return 0
+
+
+def _url() -> str:
+    return config.DATABASE_URL
 
 
 if __name__ == "__main__":
