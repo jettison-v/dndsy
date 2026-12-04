@@ -332,3 +332,24 @@ def test_a_map_too_large_to_read_is_refused_plainly(monkeypatch):
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)  # (so a small picture is "too large" here)
     with pytest.raises(places.MapError, match="too large"):
         places.read_map(_png(), "map.png")
+
+
+def test_a_standing_rule_a_note_sent_from_the_table_never_carries_her_scene_notes(dm, db, table):
+    """A standing rule (Brett, Nov 6: the DM's scene notes are hers alone, not admins, never Claude; issue 323): a note
+    sent from askdnd's table keeps the page as drawn for Workshop Vibes, where admins and Claude read it. Her pin, its
+    name in the Scenes menu and the open scene's window are `[data-private]`, so the copy (app/fft/sending.py
+    `safe_html`) keeps none of their words, while the place's own name stays."""
+    from app.fft.sending import safe_html
+
+    _, p = table
+    dm.post("/c/main/table/scenes", data={"place": str(p.id), "x": "3", "y": "2"})
+    s = db.scalar(select(ScenePin))
+    dm.post(f"/c/main/table/scenes/{s.id}", data={"name": "Pinmark Vault", "intro": "Scenewords drip.", "purpose": "Purposemark"})
+    page = dm.get(f"/c/main/table?place={p.id}").text
+    assert 'class="tmap-pin"' in page and page.count("Pinmark Vault") >= 2  # (her pin and the Scenes menu are drawn)
+    kept = safe_html(page)
+    assert "Pinmark Vault" not in kept and "The ruined chapel" in kept
+    panel = dm.get(f"/c/main/table/scenes/{s.id}").text
+    assert "Scenewords drip." in panel and "Purposemark" in panel
+    kept = safe_html(page.replace("</main>", panel + "</main>"))  # (the scene open in the side panel as she sends it)
+    assert "Pinmark" not in kept and "Scenewords" not in kept and "Purposemark" not in kept

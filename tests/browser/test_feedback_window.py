@@ -473,3 +473,51 @@ def test_a_private_part_in_a_scrolled_box_is_covered_where_it_shows(people, serv
     (html,), = _rows(browser_db, "SELECT html FROM sent_notes WHERE text = 'Scrolled and private.'")
     assert "Rob the bank" not in html and "My secret plan" not in html  # (nor its title, in the page as drawn)
     assert not admin.errors, admin.errors
+
+
+def test_a_standing_rule_the_dms_note_from_the_table_never_carries_her_scene_notes(people, server, browser_db):
+    """A standing rule (issue 323; Brett, Nov 6: the DM's scene notes are hers alone, not admins, never Claude): the DM,
+    on askdnd's table with one of her scenes open in the side panel, sends a note. The page as drawn that's kept (and
+    sent to Workshop Vibes, where admins and Claude read it) has none of the scene's words, nor its name in the Scenes
+    menu, and the safe copy of the picture covers the open scene; the page's own words stay."""
+    import json
+
+    admin, dm = people("admin", "dm")
+    engine = create_engine(browser_db[0])
+    c = server["campaign"]
+    with engine.begin() as conn:
+        was = conn.execute(text("SELECT vtt_pieces FROM campaigns WHERE id = :c"), {"c": c}).scalar()
+        conn.execute(text("""UPDATE campaigns SET vtt_pieces = '["sync", "labs", "vtt", "vtt_table"]' WHERE id = :c"""), {"c": c})
+        place = conn.execute(text("INSERT INTO places (campaign_id, name, position, created_at, updated_at) "
+                                  "VALUES (:c, 'Placemark Chapel', 1, now(), now()) RETURNING id"), {"c": c}).scalar()
+        scene = conn.execute(text("INSERT INTO scene_pins (campaign_id, place_id, name, position, notes, created_at, updated_at) "
+                                  "VALUES (:c, :p, 'Scenemark Vault', 0, CAST(:n AS JSONB), now(), now()) RETURNING id"),
+                             {"c": c, "p": place, "n": json.dumps({"intro": "Scenewords drip.", "purpose": "Purposemark"})}).scalar()
+    try:
+        admin.open("/manage/accounts").evaluate(  # (the DM switched on to send notes, as Accounts does)
+            "() => fetch('/manage/accounts/feedback', {method: 'POST', headers: {'X-Switch': '1'}, body: new URLSearchParams({email: 'dm@example.com', on: '1'})})")
+        page = dm.open(f"/c/main/table?place={place}")
+        page.wait_for_function("() => document.fonts.status === 'loaded'")
+        page.click(".tbl-scenes summary")
+        page.click(f".tbl-scenes [data-panel-url$='/table/scenes/{scene}']")
+        page.locator(".scene-panel").wait_for(state="visible", timeout=10000)
+        page.keyboard.press("\\")
+        win = page.locator("#fb-win")
+        win.locator("[data-fb-wrap]").wait_for(state="visible", timeout=15000)
+        page.click("[data-fb-kind=problem]")
+        page.fill("#fb-win textarea[name=text]", "From the table, a scene open.")
+        page.click("[data-fb-send]")
+        page.locator("#cards > .card").first.wait_for(timeout=10000)
+        (html,), = _rows(browser_db, "SELECT html FROM sent_notes WHERE text = 'From the table, a scene open.'")
+        assert "Scenewords" not in html and "Purposemark" not in html and "Scenemark" not in html  # (the window, the menu)
+        assert "Placemark Chapel" in html and 'data-private="emptied"' in html  # (the page's own words stay)
+        (full, safe), = _rows(browser_db, "SELECT p.key, p.safe_key FROM sent_note_pictures p JOIN sent_notes n ON n.id = p.note_id "
+                                          "WHERE n.text = 'From the table, a scene open.' AND p.kind = 'page'")
+        assert safe and safe != full  # (the open scene covered in the copy others see)
+        assert not dm.errors, dm.errors
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM scene_pins WHERE id = :s"), {"s": scene})
+            conn.execute(text("DELETE FROM places WHERE id = :p"), {"p": place})
+            conn.execute(text("UPDATE campaigns SET vtt_pieces = CAST(:v AS JSONB) WHERE id = :c"), {"v": json.dumps(was), "c": c})
+        engine.dispose()
