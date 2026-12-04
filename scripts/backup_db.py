@@ -59,6 +59,25 @@ def main() -> None:
         record(engine, started, "ok", detail)
 
 
+def keep_workshop(engine, s3, bucket: str, keys: list[str], today) -> str:
+    """Once, while the Workshop tables Roadmap item 64 drops are still there: a copy of them kept 90 days beside the
+    nightly backups (v2/backups/keep/, app/backup.py `workshop_copy`); and a kept copy past its 90 days goes. Its words
+    for the run's line ("" when nothing happened)."""
+    said = ""
+    if not any(k.startswith(backup.KEEP_PREFIX + "workshop-tables-") for k in keys):
+        with engine.connect() as conn:
+            copy = backup.workshop_copy(conn)
+        if copy is not None:
+            key = backup.keep_key(today)
+            s3.put_object(Bucket=bucket, Key=key, Body=backup.to_bytes(copy), ContentType="application/gzip", ServerSideEncryption="AES256")
+            print(f"Kept the Workshop tables at s3://{bucket}/{key}")
+            said = f" · the Workshop tables kept ({sum(len(v) for v in copy['tables'].values()):,} rows)"
+    for old in backup.old_kept(keys, today):
+        s3.delete_object(Bucket=bucket, Key=old)
+        print(f"Removed the kept copy {old}")
+    return said
+
+
 def run(engine) -> str:
     with engine.connect() as conn:
         data = backup.dump(conn)
@@ -84,6 +103,17 @@ def run(engine) -> str:
         s3.delete_object(Bucket=bucket, Key=old)
         print(f"Removed old backup {old}")
     detail = f"{key} · {len(raw) / 1e6:.1f} MB · {rows:,} rows"
+    try:  # (the night's backup is saved already: a copy that fails is said, and tried again the next night)
+        detail += keep_workshop(engine, s3, bucket, [o["Key"] for o in listed], today)
+    except Exception as e:
+        from app import errors
+
+        if errors.on():
+            import sentry_sdk
+
+            sentry_sdk.capture_exception(e)
+        print(f"Couldn't keep the Workshop tables this time: {e}")
+        detail += " · the Workshop tables not kept (tried again tomorrow)"
     with Session(engine) as db:
         swept = files.sweep(db, files.S3(bucket, os.environ.get("AWS_REGION")))
     detail += f" · {swept['files']:,} files" + "".join(f", {n} {what}" for what, n in (("deleted unused", swept["deleted"]),
