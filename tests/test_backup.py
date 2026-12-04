@@ -239,3 +239,13 @@ def test_a_backup_from_before_the_move_is_refused_where_notes_are_read_now(db):
     old = {"format": backup.FORMAT, "alembic": "1ec9037678e7", "tables": {"fft_notes": [{"id": 1, "text": "The coins"}]}}
     with pytest.raises(ValueError, match="alembic upgrade 1ec9037678e7"):
         backup.load(db.connection(), old)
+
+
+def test_a_kept_copy_never_holds_a_phones_push_keys():
+    """A kept copy empties the columns nothing can use once their table is gone (issue 326): a phone's push address and
+    keys; the row stays. A copy written before, scrubbed, says how many it emptied."""
+    data = {"tables": {"fft_push_subs": [{"id": 1, "endpoint": "https://push.example/x", "p256dh": "k", "auth": "a", "device": "iphone"}]}}
+    assert backup.scrub(data) == 3
+    assert data["tables"]["fft_push_subs"] == [{"id": 1, "endpoint": "", "p256dh": "", "auth": "", "device": "iphone"}]
+    assert backup.scrub(data) == 0
+    assert set(backup.NEVER_KEPT) <= set(backup.WORKSHOP_GONE) | set(backup.NOTE_PATH_GONE)

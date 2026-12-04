@@ -171,6 +171,9 @@ WORKSHOP_GONE = ("fft_check_waits", "fft_scopes", "fft_additions", "fft_steps", 
 # (Brett's yes, Dec 4): kept the same way before step 3's second pull request drops them
 NOTE_PATH_GONE = ("fft_notes", "fft_lines", "fft_pictures", "fft_issues", "fft_ideas", "fft_note_issues", "fft_events",
                   "fft_keys", "fft_items", "fft_areas", "fft_tries")
+# Columns a kept copy never holds: secrets nothing can use once their table is gone (a phone's push subscription is
+# its address and keys; issue 326). The row stays, those columns empty.
+NEVER_KEPT = {"fft_push_subs": ("endpoint", "p256dh", "auth")}
 KEPT = {"workshop-tables": WORKSHOP_GONE, "note-path-tables": NOTE_PATH_GONE}  # (each kind of kept copy, by the name it's kept under)
 KEEP_PREFIX = PREFIX + "keep/"  # (never pruned with the nightly ones: `old_keys` reads only askdnd-<day> names)
 KEEP_COPY_DAYS = 90
@@ -192,8 +195,21 @@ def kept_copy(conn: Connection, kind: str) -> dict | None:
         if name in live.tables:
             t = live.tables[name]
             rows = conn.execute(t.select().order_by(*t.primary_key.columns)).mappings()
-            data["tables"][name] = [{k: _json(v) for k, v in r.items()} for r in rows]
+            blank = NEVER_KEPT.get(name, ())
+            data["tables"][name] = [{k: "" if k in blank else _json(v) for k, v in r.items()} for r in rows]
     return data
+
+
+def scrub(data: dict) -> int:
+    """A kept copy written before NEVER_KEPT, with those columns emptied (issue 326): how many values it emptied."""
+    n = 0
+    for name, cols in NEVER_KEPT.items():
+        for row in data.get("tables", {}).get(name) or []:
+            for c in cols:
+                if row.get(c):
+                    row[c] = ""
+                    n += 1
+    return n
 
 
 def keep_key(day: date, kind: str) -> str:
