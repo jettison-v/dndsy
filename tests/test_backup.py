@@ -142,3 +142,38 @@ def test_the_nightly_run_keeps_the_copy_once_and_lets_an_old_one_go(db, monkeypa
     assert backup_db.keep_workshop(Engine(), s3, "b", kept, date(2026, 12, 5)) == "" and s3.put == []  # (once)
     backup_db.keep_workshop(Engine(), s3, "b", kept, date(2027, 3, 10))
     assert s3.gone == kept
+
+
+def test_a_copy_that_fails_leaves_the_night_s_backup_ok(db, monkeypatch, tmp_path):
+    """The night's backup is saved before the copy: a copy that fails is said on its line and tried the next night,
+    and the backup still counts as done (Overview stays green, the files are still swept)."""
+    import sys
+    from types import SimpleNamespace
+
+    from scripts import backup_db
+
+    class S3:
+        def put_object(self, **kw):
+            if "/keep/" in kw["Key"]:
+                raise RuntimeError("refused")
+
+        def list_objects_v2(self, **kw):
+            return {"Contents": []}
+
+        def delete_object(self, **kw):
+            pass
+
+    monkeypatch.setitem(sys.modules, "boto3", SimpleNamespace(client=lambda *a, **k: S3()))
+    monkeypatch.setenv("AWS_S3_BUCKET_NAME", "b")
+    monkeypatch.setattr(backup_db.files, "sweep", lambda db, store: {"files": 3, "deleted": 0, "leftovers": 0, "missing": []})
+    monkeypatch.setattr(backup_db.files, "S3", lambda *a, **k: None)
+    monkeypatch.setattr(sys, "argv", ["backup_db.py"])
+    from contextlib import nullcontext
+
+    class Engine:  # (the test's own connection)
+        def connect(self):
+            return nullcontext(db.connection())
+
+    monkeypatch.setattr(backup_db, "Session", lambda engine: nullcontext(db))
+    detail = backup_db.run(Engine())
+    assert "not kept (tried again tomorrow)" in detail and "3 files" in detail

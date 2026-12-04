@@ -103,7 +103,17 @@ def run(engine) -> str:
         s3.delete_object(Bucket=bucket, Key=old)
         print(f"Removed old backup {old}")
     detail = f"{key} · {len(raw) / 1e6:.1f} MB · {rows:,} rows"
-    detail += keep_workshop(engine, s3, bucket, [o["Key"] for o in listed], today)
+    try:  # (the night's backup is saved already: a copy that fails is said, and tried again the next night)
+        detail += keep_workshop(engine, s3, bucket, [o["Key"] for o in listed], today)
+    except Exception as e:
+        from app import errors
+
+        if errors.on():
+            import sentry_sdk
+
+            sentry_sdk.capture_exception(e)
+        print(f"Couldn't keep the Workshop tables this time: {e}")
+        detail += " · the Workshop tables not kept (tried again tomorrow)"
     with Session(engine) as db:
         swept = files.sweep(db, files.S3(bucket, os.environ.get("AWS_REGION")))
     detail += f" · {swept['files']:,} files" + "".join(f", {n} {what}" for what, n in (("deleted unused", swept["deleted"]),
