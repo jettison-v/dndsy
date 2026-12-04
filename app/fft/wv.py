@@ -41,7 +41,7 @@ from sqlalchemy.orm import Session
 from app import config
 from app.fft import host
 from app.fft.host import ToolSetting
-from app.fft.models import FftIdea, FftIssue, FftLine, FftNote, FftPicture
+from app.fft.models import NoteIssue, NoteLine, NotePicture, SentNote
 
 log = logging.getLogger(__name__)
 
@@ -159,7 +159,7 @@ def report(what: str, e: Exception) -> None:
 # ------------------------------------------------------------------ notes: the outbox
 
 
-def hold(db: Session, note: FftNote) -> None:
+def hold(db: Session, note: SentNote) -> None:
     """A note just sent (rules.send_note): held in the outbox, and queued to go at once (with no WV_URL, it waits there
     for the sweep of a copy that has one)."""
     note.context = {**(note.context or {}), OUTBOX: True}
@@ -171,7 +171,7 @@ def queue(db: Session, note_id: int) -> None:
     host.enqueue(db, KIND, {"note": note_id}, f"wv:note:{note_id}", label=f"Note {note_id} to Workshop Vibes", by="askdnd")
 
 
-def person(note: FftNote) -> dict:
+def person(note: SentNote) -> dict:
     """Who sent it, as Workshop Vibes keeps a product's people: askdnd's id for them and a first name, never an email
     (T2). The owner's id is how Workshop Vibes knows their notes as theirs (trusted). A note askdnd sends itself is
     `app:<what>`; one from staging is staging's own (`staging:<id>`, a person apart from askdnd.ai's), and one with no
@@ -205,7 +205,7 @@ def _bytes(key: str | None) -> dict | None:
     return {"type": kind, "data": base64.b64encode(data).decode()} if data and kind else None
 
 
-def picture(pic: FftPicture) -> dict | None:
+def picture(pic: NotePicture) -> dict | None:
     """One picture as Workshop Vibes takes it with a note or a line (its docs/api.md › Notes): {"type", "data", "kind"},
     and "safe" only when something was covered (its character notes, T5): then the picture is the safe copy and says
     so, and the full one stays in askdnd, its sender's alone; nobody in Workshop Vibes sees it. Nothing covered: the one
@@ -218,12 +218,12 @@ def picture(pic: FftPicture) -> dict | None:
 
 
 def _pictures(db: Session, **where) -> list[dict]:
-    col = FftPicture.note_id if "note_id" in where else FftPicture.line_id
-    rows = db.scalars(select(FftPicture).where(col == next(iter(where.values()))).order_by(FftPicture.id))
+    col = NotePicture.note_id if "note_id" in where else NotePicture.line_id
+    rows = db.scalars(select(NotePicture).where(col == next(iter(where.values()))).order_by(NotePicture.id))
     return [p for p in (picture(x) for x in rows) if p]
 
 
-def payload(db: Session, note: FftNote) -> dict:
+def payload(db: Session, note: SentNote) -> dict:
     """What Workshop Vibes is sent for a note: its words as its sender wrote them, the page, its context with askdnd's
     number for it (`askdnd_note`, what Workshop Vibes de-duplicates on), the safe copy of its pictures, the page as drawn
     (its private parts already emptied, T5), and no email anywhere but what its sender typed themselves (T2)."""
@@ -238,7 +238,7 @@ def payload(db: Session, note: FftNote) -> dict:
     return out | ({"environment": "staging"} if note.staging or config.STAGING else {})
 
 
-def forward(db: Session, note: FftNote) -> int | None:
+def forward(db: Session, note: SentNote) -> int | None:
     """Send one note to Workshop Vibes (once: a note with its number is never sent again). Its number there, or None
     when it refused it (kept on the note with why, and reported). Raises Unreachable."""
     ctx = dict(note.context or {})
@@ -256,7 +256,7 @@ def forward(db: Session, note: FftNote) -> int | None:
 
 def _run(db: Session, job: dict) -> dict:
     """The `wv_note` job: forward one note, if it's still in the outbox."""
-    note = db.get(FftNote, int(job.get("note") or 0))
+    note = db.get(SentNote, int(job.get("note") or 0))
     if note is None or not (note.context or {}).get(OUTBOX):
         return {"skipped": True}
     try:
@@ -272,8 +272,8 @@ host.job_kind(KIND, QUEUE, _run, max_attempts=3, timeout=60, backoff=(30, 120))
 
 def outbox(db: Session) -> list[int]:
     """The notes held and not yet forwarded (nor refused), oldest first."""
-    return list(db.scalars(select(FftNote.id).where(FftNote.context.has_key(OUTBOX), ~FftNote.context.has_key(NUMBER),
-                                                    ~FftNote.context.has_key(REFUSED)).order_by(FftNote.id)))
+    return list(db.scalars(select(SentNote.id).where(SentNote.context.has_key(OUTBOX), ~SentNote.context.has_key(NUMBER),
+                                                    ~SentNote.context.has_key(REFUSED)).order_by(SentNote.id)))
 
 
 def sweep(db: Session) -> int:
@@ -294,18 +294,18 @@ def refused(db: Session) -> int:
     """How many notes and lines Workshop Vibes refused and nobody has sent again (Backstage › Overview counts them)."""
     from sqlalchemy import func
 
-    return (db.scalar(select(func.count()).select_from(FftNote).where(FftNote.context.has_key(REFUSED))) or 0) + \
-        (db.scalar(select(func.count()).select_from(FftLine).where(FftLine.context.has_key(REFUSED))) or 0)
+    return (db.scalar(select(func.count()).select_from(SentNote).where(SentNote.context.has_key(REFUSED))) or 0) + \
+        (db.scalar(select(func.count()).select_from(NoteLine).where(NoteLine.context.has_key(REFUSED))) or 0)
 
 
 def requeue(db: Session) -> int:
     """Send again what Workshop Vibes refused (once what it said is put right): each loses its `wv_refused` and goes in
     the next sweep, now. How many."""
     n = 0
-    for note in db.scalars(select(FftNote).where(FftNote.context.has_key(REFUSED))):
+    for note in db.scalars(select(SentNote).where(SentNote.context.has_key(REFUSED))):
         note.context = {k: v for k, v in note.context.items() if k != REFUSED}
         n += 1
-    for line in db.scalars(select(FftLine).where(FftLine.context.has_key(REFUSED))):
+    for line in db.scalars(select(NoteLine).where(NoteLine.context.has_key(REFUSED))):
         line.context = {k: v for k, v in line.context.items() if k != REFUSED}
         n += 1
     db.flush()
@@ -323,13 +323,27 @@ def enabled() -> bool:
     return bool(host.wv_url()) and bool(config.running_version())
 
 
+STARTED = time.monotonic()  # (when this copy of askdnd started: `tick`'s first half hour)
+FROM_THE_START = 1800  # (seconds: Workshop Vibes' replies asked from the start again, each sweep, after a version starts)
+
+
 def tick(db: Session, n: int) -> None:
-    """Each minute: ask Workshop Vibes what changed on askdnd's notes (a job); every fifth, sweep the outbox."""
+    """Each minute: ask Workshop Vibes what changed on askdnd's notes (a job); every fifth, sweep the outbox. Until the
+    old tables go (Roadmap item 64, step 3), every fifth also copies what an older copy of askdnd wrote there during a
+    deploy (app/fft/catch_up.py), and in a new version's first half hour the replies are asked from the start, so what
+    that older copy wrote back onto a note already moved comes back here too (lines already here are skipped)."""
+    fifth = n % (SWEEP_SECONDS // REPLIES_SECONDS) == 0
+    if fifth:
+        from app.fft import catch_up
+
+        catch_up.catch_up(db)
     if not enabled():
         return
+    if fifth and time.monotonic() - STARTED < FROM_THE_START and (row := db.get(ToolSetting, SINCE)) is not None and row.value:
+        row.value = ""
     host.enqueue(db, REPLIES, {}, "wv:replies", label="Replies from Workshop Vibes", by="askdnd")
     db.commit()
-    if n % (SWEEP_SECONDS // REPLIES_SECONDS) == 0:
+    if fifth:
         sweep(db)
 
 
@@ -350,7 +364,7 @@ async def loop() -> None:
     await single.every(REPLIES_SECONDS, tick_once, "Workshop Vibes' replies and the outbox")
 
 
-def app_note(db: Session, app: str, text: str, page: str = "", kind: str = "problem") -> FftNote:
+def app_note(db: Session, app: str, text: str, page: str = "", kind: str = "problem") -> SentNote:
     """askdnd's own finding (the Sentry look, the speed review) as a note to Workshop Vibes, where an admin files it."""
     from app.fft import rules
 
@@ -361,7 +375,7 @@ def app_note(db: Session, app: str, text: str, page: str = "", kind: str = "prob
 # ------------------------------------------------------------------ a sender's lines, forward
 
 
-def hold_line(db: Session, line: FftLine, works: bool | None = None) -> None:
+def hold_line(db: Session, line: NoteLine, works: bool | None = None) -> None:
     """A sender's own line on their note (an answer to a question, more words, Does it work now?): held on the line
     itself, and sent once its note is in Workshop Vibes."""
     line.context = {**(line.context or {}), HELD: True} | ({WORKS: works} if works is not None else {})
@@ -375,20 +389,20 @@ def queue_line(db: Session, line_id: int) -> None:
 
 
 def _unsent():
-    return FftLine.context.has_key(HELD) & ~FftLine.context.has_key(SENT) & ~FftLine.context.has_key(REFUSED)
+    return NoteLine.context.has_key(HELD) & ~NoteLine.context.has_key(SENT) & ~NoteLine.context.has_key(REFUSED)
 
 
 def lines_out(db: Session) -> list[int]:
     """A sender's lines held and not yet forwarded (nor refused), oldest first."""
-    return list(db.scalars(select(FftLine.id).where(_unsent()).order_by(FftLine.id)))
+    return list(db.scalars(select(NoteLine.id).where(_unsent()).order_by(NoteLine.id)))
 
 
 def has_unsent(db: Session, note_id: int) -> bool:
     """Whether a note has a line of its sender's still on its way (a reply mustn't undo what they just said)."""
-    return db.scalar(select(FftLine.id).where(FftLine.note_id == note_id, _unsent()).limit(1)) is not None
+    return db.scalar(select(NoteLine.id).where(NoteLine.note_id == note_id, _unsent()).limit(1)) is not None
 
 
-def number_of(note: FftNote) -> int | None:
+def number_of(note: SentNote) -> int | None:
     """A note's number in Workshop Vibes: the one it gave a forwarded note; a note from before the move was copied
     under askdnd's own id; one still in the outbox has none yet."""
     ctx = note.context or {}
@@ -398,8 +412,8 @@ def number_of(note: FftNote) -> int | None:
 def _line_run(db: Session, job: dict) -> dict:
     """The `wv_line` job: one sender's line onto its note in Workshop Vibes (once its note has a number there), with
     its askdnd id, which Workshop Vibes de-duplicates on."""
-    line = db.get(FftLine, int(job.get("line") or 0))
-    note = db.get(FftNote, line.note_id) if line is not None and line.note_id else None
+    line = db.get(NoteLine, int(job.get("line") or 0))
+    note = db.get(SentNote, line.note_id) if line is not None and line.note_id else None
     ctx = dict(line.context or {}) if line is not None else {}
     if note is None or ctx.get(SENT) or ctx.get(REFUSED):
         return {"skipped": True}
@@ -484,21 +498,22 @@ def _check(c: dict) -> None:
             raise Bad("a line without its conversation's number and its place")
 
 
-def _note_of(db: Session, c: dict) -> FftNote | None:
-    note = db.get(FftNote, c["askdnd_note"]) if c["askdnd_note"] else None
+def _note_of(db: Session, c: dict) -> SentNote | None:
+    note = db.get(SentNote, c["askdnd_note"]) if c["askdnd_note"] else None
     if note is None:
-        note = db.scalar(select(FftNote).where(FftNote.context[NUMBER].as_integer() == c["number"]))
-    if note is None and (same := db.get(FftNote, c["number"])) is not None and number_of(same) == c["number"]:
+        note = db.scalar(select(SentNote).where(SentNote.context[NUMBER].as_integer() == c["number"]))
+    if note is None and (same := db.get(SentNote, c["number"])) is not None and number_of(same) == c["number"]:
         note = same  # (a note from before the move: copied under its own id)
     return note
 
 
-def _mirror_issue(db: Session, note: FftNote, got: dict) -> FftIssue:
+def _mirror_issue(db: Session, note: SentNote, got: dict) -> NoteIssue:
     """The issue Workshop Vibes filed the note as, kept here under its number (askdnd's ids carry on there), so Notes
-    you sent says where it stands and Does it work now? asks its sender, as before."""
-    issue = db.get(FftIssue, got["number"])
-    if issue is None:  # (its title is the team's, never shown its sender: R2; the note's first words stand in)
-        issue = FftIssue(id=got["number"], title=(note.text or "An issue")[:120], from_player=note.role != "admin", source="note")
+    you sent says where it stands and Does it work now? asks its sender, as before. Its title is the team's and never
+    kept here (R2)."""
+    issue = db.get(NoteIssue, got["number"])
+    if issue is None:
+        issue = NoteIssue(id=got["number"])
         db.add(issue)
         db.flush()
     issue.state = got["state"]
@@ -512,15 +527,15 @@ def _mirror_issue(db: Session, note: FftNote, got: dict) -> FftIssue:
     return issue
 
 
-def _apply_one(db: Session, c: dict, note: FftNote, got: dict) -> None:
+def _apply_one(db: Session, c: dict, note: SentNote, got: dict) -> None:
     pending = has_unsent(db, note.id)  # (their answer is on its way: what it changes isn't undone by an older reply)
     if not pending:
         note.state = c["state"]
         note.filed_as = c["filed_as"] or note.filed_as
         if c["issue"]:
             note.issue_id = _mirror_issue(db, note, c["issue"]).id
-        if c["idea"] and note.idea_id and (idea := db.get(FftIdea, note.idea_id)) is not None:
-            idea.state, idea.reason = c["idea"]["state"], c["idea"].get("reason") or idea.reason
+        if c["idea"] and note.idea_state:  # (only a note that joined an idea before the move has one to write back onto)
+            note.idea_state, note.idea_reason = c["idea"]["state"], c["idea"].get("reason") or note.idea_reason
         ctx = {k: v for k, v in (note.context or {}).items() if k != TRYING}
         if c["issue"] and c["issue"]["confirm"]:  # (theirs to confirm: what to try, as Workshop Vibes' check says)
             ctx[TRYING] = {"issue": c["issue"]["number"], **c["issue"]["trying"]}
@@ -531,10 +546,10 @@ def _apply_one(db: Session, c: dict, note: FftNote, got: dict) -> None:
         if x["who"] == "sender":
             continue  # (their own words: askdnd's already, never overwritten)
         name = f"{x['on']}:{x['number']}:{x['place']}"  # (Workshop Vibes' name for it: its conversation and place, never changing)
-        if db.scalar(select(FftLine.id).where(FftLine.context[KEY].as_string() == name)):
+        if db.scalar(select(NoteLine.id).where(NoteLine.context[KEY].as_string() == name)):
             continue  # (already brought back; the same words again are a new line, at a new place)
-        on = {"issue_id": x["number"]} if x["on"] == "issue" and db.get(FftIssue, x["number"]) else {"note_id": note.id}
-        db.add(FftLine(**on, who=x["who"], to="sender", text=x["text"], approved=True, context={KEY: name}))
+        on = {"issue_id": x["number"]} if x["on"] == "issue" and db.get(NoteIssue, x["number"]) else {"note_id": note.id}
+        db.add(NoteLine(**on, who=x["who"], to="sender", text=x["text"], approved=True, context={KEY: name}))
         db.flush()
         got["lines"] += 1
     if (note.context or {}).get(OUTBOX) and (note.context or {}).get(NUMBER) != c["number"]:
@@ -545,8 +560,6 @@ def apply_changes(db: Session, changes: list[dict]) -> dict:
     """Each change onto its askdnd note: where it stands, the issue it became, and the lines meant for its sender. A
     change that doesn't fit (a value askdnd can't hold, another person's note) is skipped and reported, the rest go on.
     Counts."""
-    from sqlalchemy import text as sql
-
     got = {"notes": 0, "lines": 0, "unknown": 0, "skipped": 0, "pending": 0}
     for c in changes:
         note = _note_of(db, c)
@@ -565,7 +578,6 @@ def apply_changes(db: Session, changes: list[dict]) -> dict:
             continue
         got["notes"] += 1
     db.flush()
-    db.execute(sql("SELECT setval(pg_get_serial_sequence('fft_issues', 'id'), GREATEST(COALESCE((SELECT max(id) FROM fft_issues), 0), 1))"))
     return got
 
 

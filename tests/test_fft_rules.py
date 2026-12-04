@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.fft import lanes, rules, wv
-from app.fft.models import FftEvent, FftIssue, FftLine
+from app.fft.models import NoteEvent, NoteIssue, NoteLine
 from app.fft.rules import RuleError
 from tests.table_setup import plain_id
 
@@ -31,7 +31,7 @@ def test_r1_a_note_is_held_for_workshop_vibes_with_no_email_kept(db):
     assert mine.state == "waiting" and mine.issue_id is None  # (filed in Workshop Vibes, never here)
     relayed = rules.send_note(db, user_id=None, first_name="Brett", role="admin", kind="problem", text="From staging.", staging=True)
     assert relayed.state == "waiting" and relayed.staging  # (T6: the relay can't prove who sent it)
-    assert [e.kind for e in db.scalars(select(FftEvent).where(FftEvent.thing_id == n.id, FftEvent.thing == "note"))] == ["note_sent"]
+    assert [e.kind for e in db.scalars(select(NoteEvent).where(NoteEvent.note_id == n.id))] == ["note_sent"]
     with pytest.raises(RuleError):
         rules.send_note(db, user_id=None, first_name="x", role="player", kind="", text="No kind picked")
     with pytest.raises(RuleError):
@@ -59,14 +59,14 @@ def test_r5_does_it_work_now_is_their_line_with_works_and_the_issue_is_theirs_no
     db.flush()
     pat = u.id
     n = _player_note(db, uid=pat)
-    issue = FftIssue(id=900, title="Coins", state="ready", confirm_by=pat, from_player=True, source="note")
+    issue = NoteIssue(id=900, state="ready", confirm_by=pat)
     db.add(issue)
     db.flush()
     n.issue_id = issue.id
     with pytest.raises(RuleError):
         rules.player_confirms(db, "user:1", issue, True, user_id=pat + 1)  # (not theirs)
     rules.player_confirms(db, f"user:{pat}", issue, False, "Still off by one.", user_id=pat)
-    line = db.scalar(select(FftLine).where(FftLine.note_id == n.id))
+    line = db.scalar(select(NoteLine).where(NoteLine.note_id == n.id))
     assert line.text == "Still broken. Still off by one." and line.who == "sender" and line.context[wv.WORKS] is False
     assert issue.state == "to_fix" and issue.confirm_by is None
     with pytest.raises(RuleError):
@@ -74,7 +74,7 @@ def test_r5_does_it_work_now_is_their_line_with_works_and_the_issue_is_theirs_no
     issue.state, issue.confirm_by = "ready", pat
     rules.player_confirms(db, f"user:{pat}", issue, True, user_id=pat)
     assert issue.state == "closed" and issue.close_reason == "works"
-    assert db.scalars(select(FftLine).where(FftLine.note_id == n.id).order_by(FftLine.id.desc())).first().context[wv.WORKS] is True
+    assert db.scalars(select(NoteLine).where(NoteLine.note_id == n.id).order_by(NoteLine.id.desc())).first().context[wv.WORKS] is True
 
 
 # ------------------------------------------------------------------ lanes (feedback.py picks with Workshop Vibes' rules)

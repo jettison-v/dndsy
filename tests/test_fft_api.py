@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app import config
 from app.db import get_db
 from app.fft import keys, wv
-from app.fft.models import FftKey, FftNote
+from app.fft.models import ApiKey, SentNote
 from app.main import app
 from tests.table_setup import plain_id
 
@@ -47,7 +47,7 @@ def test_keys_each_do_only_their_own_job(api, db):
 def test_a_key_made_in_the_app_is_kept_only_hashed_and_can_be_revoked(api, db):
     key = keys.make(db, "Second Mac", "mini")
     db.flush()
-    row = db.scalar(select(FftKey).where(FftKey.name == "Second Mac"))
+    row = db.scalar(select(ApiKey).where(ApiKey.name == "Second Mac"))
     assert key not in (row.key_hash, row.name) and row.key_hash == keys.digest(key)
     assert keys.actor_for(db, key).name == "mini"
     row.revoked = True
@@ -64,7 +64,7 @@ def test_a_note_relayed_from_staging_always_waits_whoever_it_names(api, db):
     r = api.post("/api/fft/relay", headers=_as(RELAY), json={"first_name": "Brett Full", "role": "admin", "kind": "problem",
                                                               "text": "From staging", "context": {"who": "admin@example.com"}})
     assert r.status_code == 200 and r.json()["waits"]
-    n = db.get(FftNote, r.json()["id"])
+    n = db.get(SentNote, r.json()["id"])
     assert n.state == "waiting" and n.staging and n.first_name == "Brett" and "who" not in n.context
     assert n.context[wv.OUTBOX] is True and wv.person(n)["external_id"] == f"staging:note-{n.id}"
     assert api.post("/api/fft/relay", headers=_as(RELAY), json={"kind": "problem", "text": ""}).status_code == 400

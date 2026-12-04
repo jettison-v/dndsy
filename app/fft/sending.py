@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from app import config, files, web
 from app.db import get_db
 from app.fft import host, rules, views
-from app.fft.models import FftPicture
+from app.fft.models import NotePicture
 from app.templating import templates
 
 router = APIRouter()
@@ -152,7 +152,7 @@ def store_pictures(db: Session, pics: list[dict], safe_only: bool = False) -> li
 def attach_pictures(db: Session, stored: list[tuple[str, str, str]], *, note_id: int | None = None, line_id: int | None = None) -> None:
     """`key` the full copy (its sender's), `safe_key` the one everyone else sees."""
     for full, safe, kind in stored:
-        db.add(FftPicture(note_id=note_id, line_id=line_id, kind=kind, key=full, safe_key=safe))
+        db.add(NotePicture(note_id=note_id, line_id=line_id, kind=kind, key=full, safe_key=safe))
 
 
 @router.post("/feedback")

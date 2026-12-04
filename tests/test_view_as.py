@@ -88,7 +88,7 @@ def test_viewing_as_a_player_shows_their_notes_only_and_marks_nothing_seen(setup
     changes nothing for them: their badge and cards stay theirs (View as is read-only)."""
     from app import picks
     from app.fft import rules
-    from app.fft.models import FftNote
+    from app.fft.models import SentNote
 
     db = setup
     admin = client_for(monkeypatch, db, "brett@example.com")
@@ -105,7 +105,7 @@ def test_viewing_as_a_player_shows_their_notes_only_and_marks_nothing_seen(setup
     assert news["count"] == 1 and news["cards"] == []  # (his count; his cards stay his)
     assert admin.get("/your-notes/seen?tab=askdnd").json()["count"] == 1  # (opening his tab clears nothing for him)
     db.expire_all()
-    assert db.scalar(select(FftNote).where(FftNote.user_id == mark.id)).seen == ""  # (nothing marked seen for him)
+    assert db.scalar(select(SentNote).where(SentNote.user_id == mark.id)).seen == ""  # (nothing marked seen for him)
 
 
 def test_the_workshops_old_pages_stay_the_admins_while_viewing_as_someone(setup, monkeypatch):
