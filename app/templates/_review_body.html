@@ -202,7 +202,7 @@
           <h3>New in the World{{ count_pill(new_entries | length) }}</h3>
           <ul class="plain">
             {% for e in new_entries %}{% set pic = new_pictures.get(e.id) %}
-            <li class="new-entry"><span class="roll-av hue{{ e.id % 6 }}" aria-hidden="true">{{ e.name[:1] }}{% if pic %}<img src="{{ pic.thumb }}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>{% endif %}</span>
+            <li class="new-entry"{{ hidden_mark(e) }}><span class="roll-av hue{{ e.id % 6 }}" aria-hidden="true">{{ e.name[:1] }}{% if pic %}<img src="{{ pic.thumb }}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>{% endif %}</span>
               <a href="{{ entry_url(e.id) }}" class="grow">{{ e.name }}</a><span class="tag">{{ {"npc": "NPC"}.get(e.kind.value, e.kind.value | capitalize) }}</span>
               {% if can_draw %}<button type="button" class="btn small{{ ' primary' if not pic }}" data-modal-url="/pictures?for=entity:{{ e.id }}&amp;tab=draw">✦ Draw</button>{% endif %}
               <button type="button" class="btn small" data-modal-url="/pictures?for=entity:{{ e.id }}">{{ "Change" if pic else "Upload" }}</button></li>
@@ -318,13 +318,13 @@
         <p class="note">Shown under the recap. Theories appear as open threads, never as facts. ★ marks the major ones, which Story shows first (a draft marks up to 8); the rest are behind <b>Show the other</b>.</p>
         <ul class="events">
           {% for ev in events %}
-          <li class="ev {{ 'theory' if ev.kind.value == 'theory' }}" id="ev{{ ev.id }}-view">
+          <li class="ev {{ 'theory' if ev.kind.value == 'theory' }}" id="ev{{ ev.id }}-view"{{ hidden_mark(ev.entities | list) }}>
             <form class="ev-major" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/events/{{ ev.id }}/major" {{ hx | safe }}><button type="submit" class="btn link{{ ' on' if ev.major }}" aria-pressed="{{ 'true' if ev.major else 'false' }}" title="{{ 'Major: Story shows it first' if ev.major else 'Mark major: Story shows it first' }}">{{ "★" if ev.major else "☆" }}</button></form>
             <span class="kind {{ ev.kind.value }}">{{ ev.kind.value }}</span>
             <div class="ev-text">{{ ln.text(ev.text) }}{% if ev.entities %}<small>{% for x in ev.entities %}<a href="{{ entry_url(x.id) }}">{{ x.name }}</a>{{ " · " if not loop.last }}{% endfor %}</small>{% endif %}</div>
             <button type="button" class="btn link" data-show="ev{{ ev.id }}-form" data-hide="ev{{ ev.id }}-view">Edit</button>
           </li>
-          <li class="ev" id="ev{{ ev.id }}-form" hidden>
+          <li class="ev" id="ev{{ ev.id }}-form"{{ hidden_mark(ev.entities | list) }} hidden>
             <form class="composer" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/events" {{ hx | safe }}>
               <input type="hidden" name="event_id" value="{{ ev.id }}">
               {% call field("Kind", size="mid") %}<select name="kind">{% for k in event_kinds %}<option value="{{ k }}" {% if k == ev.kind.value %}selected{% endif %}>{{ k | capitalize }}</option>{% endfor %}</select>{% endcall %}

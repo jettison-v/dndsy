@@ -94,7 +94,7 @@
     <h2 class="plabel">Claude's drafts to check{{ count_pill(drafts | length) }}</h2>
     <p class="note">New descriptions Claude wrote from an entry's facts and key moments; nothing changes until you use one.</p>
     {% for e in drafts %}
-    <div class="item">
+    <div class="item"{{ hidden_mark(e) }}>
       <p class="item-title"><a href="{{ entry_url(e.id) }}" data-no-peek>{{ e.name }}</a> {{ state_word("new description") }}</p>
       <div class="answer clamp markup">{% if e.summary %}{{ e.summary | diff(e.draft_summary) }}{% else %}{{ e.draft_summary }}{% endif %}</div>
       <div class="row"><a class="btn" href="{{ entry_url(e.id) }}" data-modal-url="/campaign/{{ e.id }}/edit" data-modal-size="large">Check it</a>

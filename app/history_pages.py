@@ -24,7 +24,7 @@ from app import roll_recipes as rr
 from app.admin import _guard
 from app.auth import can_see_character_notes, can_set_house_rules, is_admin, is_reviewer
 from app.db import get_db
-from app.models import CampaignCharacter, Character, Revision, User
+from app.models import CampaignCharacter, Character, Entity, EventEntity, Revision, Status, User
 from app.templating import templates
 
 router = APIRouter(prefix="/manage/history")
@@ -152,6 +152,9 @@ def history_page(request: Request, show: str = "", table: str = "", row: int | N
     for i, (_, entries) in enumerate(days.items()):  # (the newest week shows; older days wait behind the list's fold, in place: AU5)
         for e in entries:
             e["later"] = i >= DAYS_SHOWN
+    private = _private_rows(db, campaign, known)
+    for e in entries_of(days):
+        e["private"] = any(private(x["r"]) for x in e["items"])
     rows = [timeline_row(e) for e in entries_of(days)]
     keys = ([k for k, v in FILTERS.items() if k and set(v[1]) & set(allowed)] if in_campaign else ["people", "characters"])
     toggled = lambda k: ",".join(x for x in keys if (x in picked) != (x == k))  # (this chip's press: the set with it turned over)
@@ -262,6 +265,30 @@ def group_changes(items: list[dict]) -> list[dict]:
     return out
 
 
+def _private_rows(db: Session, campaign, known: dict):
+    """Which changes a line is drawn `data-private` for (issue 323), so a note sent from History never carries them: a
+    player's notes and marks (T5), and anything about a hidden World entry, its names, facts and ties, and a key moment
+    that names one (CLAUDE.md › Hidden is as if it didn't exist)."""
+    hidden: set[int] = set()
+    naming: set[int] = set()
+    if campaign is not None:
+        hidden = set(db.scalars(select(Entity.id).where(Entity.campaign_id == campaign.id, Entity.status != Status.PUBLISHED)))
+        if hidden:
+            naming = set(db.scalars(select(EventEntity.event_id).where(EventEntity.entity_id.in_(hidden))))
+
+    def private(r: Revision) -> bool:
+        if r.table in NOTES:
+            return True
+        if r.table == "entities":
+            return r.row_id in hidden
+        if r.table == "story_events":
+            return r.row_id in naming
+        obj = known.get((r.table, r.row_id))
+        return obj is not None and bool({getattr(obj, a, None) for a in ("entity_id", "from_entity_id", "to_entity_id")} & hidden)
+
+    return private
+
+
 def entries_of(days: dict) -> list[dict]:
     return [e for entries in days.values() for e in entries]
 
@@ -287,7 +314,8 @@ def timeline_row(e: dict) -> dict:
         sub = f"{sub} · {x['source']}" if sub else x["source"]
     person = "@" in (r.actor or "")
     return web.timeline_row(e["at"], e["title"], who=e["who"] or "askdnd", mine=person, event=f"history-{e['kind']}", sub=sub,
-                            later=e["later"], opens=True, e=e, attrs=f' data-kind="{e["kind"]}" data-revs="{",".join(str(i) for i in e["ids"])}"')
+                            later=e["later"], opens=True, e=e,
+                            attrs=f' data-kind="{e["kind"]}" data-revs="{",".join(str(i) for i in e["ids"])}"' + (" data-private" if e.get("private") else ""))
 
 
 def _cut(words, n: int = 140) -> str:

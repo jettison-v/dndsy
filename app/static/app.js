@@ -618,6 +618,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       opt.dataset.i = i;
       opt.setAttribute('role', 'option');
       opt.setAttribute('aria-selected', i === mention.active ? 'true' : 'false');
+      if (item.p) opt.setAttribute('data-private', '');  // (a hidden entry, for the DM: never in a note's copy; issue 323)
       opt.textContent = item.name;
       const small = document.createElement('small');
       small.textContent = [item.kind, item.via && 'matches \u201c' + item.via + '\u201d'].filter(Boolean).join(' \u00b7 ');
@@ -2476,7 +2477,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       at = Math.min(at, Math.max(0, shown.length - 1));
       let i = 0;
       list.innerHTML = shown.length ? order.filter(g => shown.some(r => r.g === g)).map(g => '<div class="search-grp">' + (t ? g : 'Your character') + '</div>'
-        + shown.filter(r => r.g === g).map(r => { const k = i++; return '<div class="search-res' + (k === at ? ' on' : '') + '" role="option" id="sr-' + k + '" aria-selected="' + (k === at) + '" data-i="' + k + '">'
+        + shown.filter(r => r.g === g).map(r => { const k = i++; return '<div class="search-res' + (k === at ? ' on' : '') + '" role="option" id="sr-' + k + '" aria-selected="' + (k === at) + '" data-i="' + k + '"' + (r.p ? ' data-private' : '') + '>'
           + '<b>' + esc(r.n) + '</b><span class="search-act">' + esc(r.a) + ' ↵</span><small>' + esc(r.s || '') + '</small></div>'; }).join('')).join('')
         : '<p class="note search-none">' + (data.failed ? 'Search can\'t reach askdnd right now. Type again in a moment.'
           : t ? 'Nothing by that name. ' + findKey + ' again finds it on this page.' : data.rows ? 'Type a rule, an entry in the story or a page.' : 'Loading…') + '</p>';

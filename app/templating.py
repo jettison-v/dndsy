@@ -177,6 +177,22 @@ def _entry_url(entity_id) -> str:
 templates.env.globals["entry_url"] = _entry_url
 
 
+def hidden_mark(*things) -> Markup:
+    """` data-private` on what draws a hidden World entry (status draft), or names one: one entry, or any of a list of
+    them (a key moment's). Hidden is as if it didn't exist (CLAUDE.md › Privacy): only the DM, reviewers and admins see
+    it, never Claude, so a note's picture covers it and the page as drawn is sent without it (app/fft/sending.py,
+    issue 323). Nothing changes how the page looks."""
+    for x in things:
+        for e in x if isinstance(x, (list, tuple, set)) else [x]:
+            status = getattr(e, "status", None)
+            if e is not None and status is not None and str(getattr(status, "value", status)) != "published":
+                return Markup(" data-private")
+    return Markup("")
+
+
+templates.env.globals["hidden_mark"] = hidden_mark
+
+
 def _outcome(status: str) -> dict:
     from app.suggestions import outcome
 
