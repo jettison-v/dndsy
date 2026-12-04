@@ -21,7 +21,7 @@
   --book-phb: #2f4f7a; --book-phb-lo: #18273d; --book-dmg: #4c3a72; --book-dmg-lo: #241a38; --book-mm: #7a2f2a; --book-mm-lo: #3d1715; --book-ink: #fff;  /* a rule book's drawn cover (issue 117) */
   --map-bg: #101214; --map-grid: rgba(255, 255, 255, .14); --pin: #c7aaff; --readaloud-bg: #2b2620; --readaloud-line: #5a4b3a; --readaloud-ink: #e9dcc4; --fog: #0b0c0e; --terrain: #d39b48; --area: #ff7a59; --ruler: #ffd166;  /* askdnd's table (the map is always dark) */
   /* Shadows and dimming behind panels; the lift is for anything that floats over the page (a menu, a window, a card) */
-  --lift: var(--lift);
+  --lift: 0 12px 30px var(--shadow);  /* (it once named itself, which empties it: no menu, window or card had a shadow from Oct 31, issue 250) */
   --shadow: rgba(0, 0, 0, .45); --backdrop: rgba(0, 0, 0, .45); --backdrop-strong: rgba(0, 0, 0, .55); --backdrop-soft: rgba(0, 0, 0, .35);
   --backdrop-dark: #000;  /* thrown dice: Dice tuning's Darkness mixes it in (app/dice.py) */
   /* Player colors in table rolls (background, then text), one per character */
