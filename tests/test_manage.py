@@ -30,7 +30,10 @@ def test_admin_sees_both_groups_in_the_menu(monkeypatch, db):
     import_bundle(db, {"campaign": {"slug": "main", "name": "The Lost Mine"}})
     import_bundle(db, {"campaign": {"slug": "second", "name": "Second Wind"}})
     admin = client_for(monkeypatch, db, "brett@example.com")
+    assert 'data-item="workshop"' not in admin.get("/c/main/manage").text  # (no Workshop Vibes address: no link, never a dead one)
+    monkeypatch.setenv("WV_URL", "https://wv.example")
     page = admin.get("/c/main/manage").text  # opens Needs you at the campaign's address
+    assert '<a href="/manage/workshop" data-item="workshop">Workshop Vibes</a>' in page  # (the phone's Backstage bar too)
     assert "<h1>Needs you</h1>" in page and "What's waiting in The Lost Mine" in page
     menu = half(page, "campaign")
     assert "The Lost Mine" in menu and "This campaign" in menu  # whose it is, at its head
@@ -209,6 +212,7 @@ def test_round_one_overview_backups_usage_and_rule_books(monkeypatch, db):
     now = datetime.now(UTC)
     db.add(JobRun(name="backup", status="ok", detail="v2/backups/a.json.gz · 4.8 MB · 10,682 rows · 236 files", started_at=now, finished_at=now - timedelta(days=3)))
     db.flush()
+    monkeypatch.setenv("WV_URL", "https://wv.example")
     ov = admin.get("/manage/askdnd").text
     heads = [h.split("</h2>")[0] for h in ov.split('data-ov-head')[1:]]
     assert [h.split(">", 1)[1] for h in heads] == ["General", "People", "Tuning"]

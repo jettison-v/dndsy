@@ -57,7 +57,9 @@ PAGES = (
     ("guide", "DM guide", "/manage/dm-guide", "How the campaign record works, and getting through the backlog", CAMPAIGN, TABLE, "moderate", ()),
     # (askdnd's Workshop is Workshop Vibes' since Dec 3: one link there, Brett, Dec 4: For you, Feedback, the Roadmap,
     # Development, Product areas and Documents open from it; their old addresses still forward, app/fft/host.py)
-    ("workshop", "Workshop Vibes", "/manage/workshop", "For you, Feedback, the Roadmap, Development and Documents, for askdnd", ASKDND, GENERAL, "admin", ()),
+    # (listed only where askdnd knows Workshop Vibes' address: never a dead link on staging, the independent review of #626)
+    ("workshop", "Workshop Vibes", "/manage/workshop", "For you, Feedback, the Roadmap, Development and Documents, for askdnd", ASKDND, GENERAL,
+     lambda user: _wv_known() and is_admin(user), ()),
     ("overview", "Overview", "/manage/askdnd", "How askdnd stands: spending, backups, accounts, tools", ASKDND, GENERAL, "admin", ()),
     ("usage", "Usage", "/manage/usage", "Claude spending and balance", ASKDND, GENERAL, "admin", ()),
     ("features", "Feature use", "/manage/features", "Which features the table uses, and on which page", ASKDND, GENERAL, "admin", ()),  # (in General as Feature use: Brett's pick FE2, Nov 25)
@@ -80,6 +82,12 @@ IN_MENU = ("needs", "inbox", "sessions", "dm-tools", "scene-notes", "places", "t
 NEEDS = {"scene-notes": "vtt_table", "places": "vtt_table"}  # (a page that comes with a feature: listed only where it's on)
 UNLISTED = ("guide",)  # (a page of the list that no menu or list down the left shows: the DM guide is the account menu's)
 COUNTED = ("needs", "inbox")  # with a count of what's waiting (filled in by /manage/counts as the menu opens)
+
+
+def _wv_known() -> bool:
+    from app.fft import host
+
+    return bool(host.wv_url())
 
 
 def may(user: dict | None, allowed) -> bool:

@@ -1,7 +1,7 @@
 """Backstage on a phone (Roadmap item 49, Brett's picks on docs/mockups/workshop-phone/, scope v1, Nov 27): an admin's
-Backstage pages on a phone have Workshop's own bottom bar (For you, Development, the Roadmap, Feedback: each the same page
-in Workshop Vibes since Dec 3) in place of the table's, and no Table rolls or Live pill; a laptop and the table's own
-pages are as they were."""
+Backstage pages on a phone have their own bottom bar in place of the table's (since Dec 4 one Workshop Vibes link, where
+askdnd knows its address, and More), and no Table rolls or Live pill; a laptop and the table's own pages are as they
+were."""
 
 SHOWN = "el => !!el && el.checkVisibility()"
 
@@ -16,8 +16,7 @@ def test_an_admins_backstage_on_a_phone_has_workshops_bar_and_no_table_rolls(peo
     page = admin.open("/manage/accounts")
     assert _shown(page, ".backstage-nav") and not _shown(page, ".bottom-nav:not(.backstage-nav)")
     items = page.evaluate("[...document.querySelectorAll('.backstage-nav [data-item]')].map(a => a.dataset.item)")
-    assert items == ["workshop", "more"]  # (More: Help, Sign out, the way back to play)
-    assert page.evaluate("document.querySelector('.backstage-nav [data-item=\"workshop\"]').getAttribute('href')") == "/manage/workshop"  # (it forwards)
+    assert items == ["more"]  # (More: Help, Sign out, the way back to play; the Workshop Vibes link only where askdnd knows its address: tests/test_manage.py)
     assert not _shown(page, "#table-rolls") and not _shown(page, ".bar-end > .live")
     assert page.evaluate("parseFloat(getComputedStyle(document.body).paddingBottom) < 100")  # (no room kept for Table rolls)
     page.locator('.backstage-nav [data-item="more"]').click()
@@ -58,37 +57,6 @@ def test_a_backstage_table_is_a_card_per_row_on_a_phone(people, server):
     page = admin.open("/manage/documents")
     assert page.locator('.tbx .dtable tbody tr:not([hidden])').first.evaluate("tr => getComputedStyle(tr).display") == "table-row"
     assert not admin.errors, admin.errors
-
-
-def _walk_one_step_at_a_time(people, cid):
-    admin = people("admin")
-    admin.page.set_viewport_size({"width": 375, "height": 800})
-    page = admin.open(f"/manage/for-you?open=c{cid}")
-    page.locator(f'#peek [data-item-panel="c{cid}"]').wait_for()
-    page.locator('#peek [data-do="try-it"]').click()
-    page.wait_for_url("**/help**")
-    card = page.locator(f'[data-check-card="{cid}"]')
-    card.wait_for()
-    steps, at = card.locator(".walk > li"), lambda: card.get_attribute("data-step")
-    assert steps.nth(0).is_visible() and not steps.nth(1).is_visible() and at() == "1"
-    box = card.bounding_box()
-    assert box["x"] >= 0 and box["x"] + box["width"] <= 375  # (it spans the screen, inside it)
-    card.locator("[data-cc-next]").click()
-    assert not steps.nth(0).is_visible() and steps.nth(1).is_visible() and at() == "2"
-    assert card.locator("[data-cc-next]").is_disabled()  # (the last: Next stops there, the step stays on show)
-    card.locator("[data-cc-back]").click()
-    assert steps.nth(0).is_visible() and at() == "1" and card.locator("[data-cc-back]").is_disabled()
-    card.locator('.walk [data-tick="1"]').evaluate("t => { t.checked = true; t.dispatchEvent(new Event('change', {bubbles: true})); }")
-    assert steps.nth(0).is_visible() and at() == "1"  # (a later step ticked elsewhere: still on the first not ticked)
-    passed, wrong, cant = (card.locator(f'[data-do="{k}"]').bounding_box() for k in ("passed", "wrong", "cant"))
-    assert passed["width"] > wrong["width"] * 1.8 and abs(wrong["y"] - cant["y"]) < 2  # (big Passed; the other two side by side)
-    assert card.locator('[data-do="cant"]').evaluate("b => getComputedStyle(b).borderTopStyle") == "solid"
-    assert not card.locator(".fft-keys").is_visible()  # (no keyboard on a phone)
-    card.locator(".cc-see").click()
-    assert card.locator(".cc-pill").is_visible() and not card.locator(".cc-body").is_visible()  # (folded: the page in view)
-    card.locator(".cc-pill").click()
-    admin.page.set_viewport_size({"width": 1280, "height": 800})
-    assert steps.nth(0).is_visible() and steps.nth(1).is_visible() and not card.locator("[data-cc-stepper]").is_visible()
 
 
 def test_dm_tools_is_backstage_on_a_phone_and_a_tables_search_fills_its_row(people, server):

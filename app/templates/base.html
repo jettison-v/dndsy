@@ -149,7 +149,7 @@
 {# Backstage on a phone (Roadmap item 49, Brett's pick N1): an admin's Backstage pages have the Workshop in place of the
    table's bar, and no Table rolls (it's for play): one link to Workshop Vibes since Dec 4 (app/fft/host.py) #}
 {% if backstage and is_admin %}<nav class="bottom-nav backstage-nav" aria-label="Workshop">
-  <a href="/manage/workshop" data-item="workshop">Workshop Vibes</a>
+  {% if manage_pages | selectattr("key", "equalto", "workshop") | first %}<a href="/manage/workshop" data-item="workshop">Workshop Vibes</a>{% endif %}
   <button type="button" data-menu="more-menu" aria-haspopup="true" data-item="more">More</button>{# (Help, Sign out, the campaign and the way back to play: the review of Nov 27) #}
 </nav>{% endif %}
 {{ party_menu("party-menu-m", tn, "sheet-menu") }}
