@@ -17,7 +17,7 @@ report() {
     -H "Content-Type: application/json" -H "User-Agent: askdnd-mini" -d "{\"result\": \"$1\", \"words\": \"$2\"}" || true
 }
 RUNS=(closed-sheet hit-points condition cast)
-now=$(curl -s -m 15 -A askdnd-live-test https://beta.askdnd.ai/health | .venv/bin/python -c 'import json, sys; print(json.load(sys.stdin).get("version", ""))' 2>/dev/null)
+now=$(curl -s -m 15 -A askdnd-live-test https://askdnd.ai/health | .venv/bin/python -c 'import json, sys; print(json.load(sys.stdin).get("version", ""))' 2>/dev/null)
 [ -n "$now" ] && [ "$now" != local ] || exit 0  # (beta down or restarting: the next check sees it)
 last=$(cat "$T/logs/after-deploy-version" 2>/dev/null)
 [ "$now" = "$last" ] && exit 0

@@ -56,7 +56,7 @@ Each seat needs its own Chrome profile, or its own computer, because the bridge 
 
 1. Sign in to Chrome with that seat's account.
 2. Add the [askdnd bridge](https://chromewebstore.google.com/detail/askdnd-bridge/obpgemimnhngpcckodjkcihiahoaefpl).
-3. Sign in to [beta](https://beta.askdnd.ai) with the same account, and switch to VTT test.
+3. Sign in to [askdnd.ai](https://askdnd.ai) with the same account, and switch to VTT test.
 4. Sign in to D&D Beyond with the same account.
 5. Players: open your character's sheet. The Live pill should say **Connected to D&D Beyond**.
 6. DM: open the VTT from the [campaign page](https://www.dndbeyond.com/campaigns/8224496).
