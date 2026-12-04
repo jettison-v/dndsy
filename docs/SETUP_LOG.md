@@ -1222,7 +1222,7 @@ What was set up:
 ## 2026-12-04 — Rewinding the database (Railway's point-in-time recovery)
 
 **What was set up**
-- Railway's **point-in-time recovery** on askdnd.ai's Postgres (`railway postgres pitr enable`): every change the database makes is archived to Railway's own storage as it happens, and a full copy is taken each week (`pitr schedule set --weekly`; the first one by hand when it was turned on). Railway keeps about 4 weeks, so the database can be rewound to any minute in that time.
+- Railway's **point-in-time recovery** on askdnd.ai's Postgres (`railway postgres pitr enable`): every change the database makes is archived to Railway's own storage as it happens, and a full copy is taken each day (kept 6 days) and each week (kept 27; `pitr schedule set --daily --weekly`, matching Workshop Vibes; the first one by hand when it was turned on). Railway keeps about 4 weeks, so the database can be rewound to any minute in that time.
 - A rewind restores into a **new** database service beside the live one (`railway postgres pitr restore`), so the live one is never overwritten by accident; switching askdnd over to it is a separate, deliberate step.
 - Cost: no fee of its own; Railway bills the archive's storage (about $0.015 per GB a month) and the uploads to it ($0.05 per GB). askdnd's database is small (its nightly copy is about 17 MB), so it should be a few dollars a month or less; checked after a week.
 - The nightly copy to S3 stays: it's what makes a local copy and refreshes staging, it proves every night that a backup restores, and it sits outside Railway.
