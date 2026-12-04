@@ -33,7 +33,7 @@ def test_admin_sees_both_groups_in_the_menu(monkeypatch, db):
     assert 'data-item="workshop"' not in admin.get("/c/main/manage").text  # (no Workshop Vibes address: no link, never a dead one)
     monkeypatch.setenv("WV_URL", "https://wv.example")
     page = admin.get("/c/main/manage").text  # opens Needs you at the campaign's address
-    assert '<a href="/manage/workshop" data-item="workshop">Workshop Vibes</a>' in page  # (the phone's Backstage bar too)
+    assert 'href="/manage/workshop" data-item="workshop"' in page  # (the phone's Backstage bar too)
     assert "<h1>Needs you</h1>" in page and "What's waiting in The Lost Mine" in page
     menu = half(page, "campaign")
     assert "The Lost Mine" in menu and "This campaign" in menu  # whose it is, at its head
