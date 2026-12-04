@@ -106,6 +106,19 @@ def test_the_workshop_tables_step_2_drops_are_copied_as_the_database_holds_them(
     assert copy["kind"] == "workshop-tables" and set(copy["tables"]) == set(backup.WORKSHOP_GONE)
     assert [r["words"] for r in copy["tables"]["fft_chats"]] == ["Keep going"]
     assert "fft_notes" not in copy["tables"]  # (the note path's tables stay: step 3)
+    try:
+        backup.load(db.connection(), copy)
+        raise AssertionError("a kept copy loaded as a whole backup")
+    except ValueError as e:
+        assert "kept copy" in str(e)  # (never restored over a database: it's for reading)
+
+
+def test_the_newest_backup_is_never_a_kept_copy():
+    """The review of #623: the copy is uploaded after the night's backup, so by time alone it's newer; refreshing staging
+    or the local copy from it would load 23 tables and nothing else."""
+    assert backup.is_nightly("v2/backups/askdnd-2026-12-04.json.gz")
+    assert not backup.is_nightly("v2/backups/keep/workshop-tables-2026-12-04.json.gz")
+    assert not backup.is_nightly("v2/files/askdnd-2026-12-04.json.gz")
 
 
 def test_a_kept_copy_goes_after_90_days_and_only_inside_keep():

@@ -75,7 +75,10 @@ def load(conn: Connection, data: dict) -> dict[str, int]:
 
     The database may be built at the backup's own (older) version, `alembic upgrade <data["alembic"]>`, and
     upgraded to head afterwards, so data changes in later migrations run too (scripts/pull_beta.sh does this).
-    So the tables as they are in the database are used, not as they are in today's code."""
+    So the tables as they are in the database are used, not as they are in today's code. A kept copy of some tables
+    (`workshop_copy`) is never one to load: refused."""
+    if data.get("kind"):
+        raise ValueError(f"This is a kept copy ({data['kind']}), not a whole backup: read it as JSON, never restore it.")
     live = MetaData()
     live.reflect(conn)
     order = [live.tables[t.name] for t in tables() if t.name in live.tables]
@@ -127,7 +130,9 @@ KEEP_COPY_DAYS = 90
 
 def workshop_copy(conn: Connection) -> dict | None:
     """Every row of the Workshop tables step 2 drops, read as the database holds them (not through today's models, which
-    lose them): None once none of them is left."""
+    lose them): None once none of them is left. It's for reading, never restoring (`load` refuses it): gzip'd JSON,
+    {"kind": "workshop-tables", "alembic", "tables": {name: [row, …]}}, a time as {"$dt"} and bytes as {"$b64"}
+    (`_back` reads them); to put rows back into a table, check out a commit from before the drop."""
     live = MetaData()
     live.reflect(conn, only=lambda name, _: name in WORKSHOP_GONE)
     if not live.tables:
@@ -163,6 +168,12 @@ def old_kept(keys: list[str], today: date) -> list[str]:
 
 def key_for(day: date) -> str:
     return f"{PREFIX}askdnd-{day.isoformat()}.json.gz"
+
+
+def is_nightly(key: str) -> bool:
+    """A whole-database backup (askdnd-<day>), never a kept copy beside them (keep/): "the newest backup" is only ever
+    one of these (scripts/fetch_backup.py; the review of #623: a kept copy made the same night is newer)."""
+    return key.startswith(PREFIX + "askdnd-") and key.endswith(".json.gz")
 
 
 def old_keys(keys: list[str], today: date) -> list[str]:
