@@ -1,6 +1,6 @@
 #!/bin/bash
 # The nightly canary (docs/live-test-plan.md › Every night): launchd runs this on the Mac Mini at 4:00
-# (scripts/ai.askdnd.live-test.plist). It opens the test seats, runs part 1 of the live test against beta (then again
+# (scripts/ai.askdnd.live-test.plist). It opens the test seats, runs part 1 of the live test against askdnd.ai (then again
 # through the DM, --via-dm), and closes
 # them, then checks the seats' pages in real iPhone and iPad Safari. A miss, or seats that won't open, goes to Sentry (askdnd-v2), which alerts Brett like the app's own errors.
 # SENTRY_DSN is in ~/askdnd-tests/.env on the Mini only (scripts/set-secret.sh SENTRY_DSN --mini), never in git.

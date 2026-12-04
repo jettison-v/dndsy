@@ -41,7 +41,7 @@ BACKUP_WATCH = ["scripts/backup_db.py", "app/__init__.py", "app/fft/__init__.py"
 APP_WATCH = ["app/**", "migrations/**", "scripts/**", "extension/**", "transcript_filter/**", "pyproject.toml", "uv.lock",
              ".python-version", "Procfile", "alembic.ini"]
 NOT_RUN = ["docs/", "tests/", "tools/", ".github/", ".claude/", "CLAUDE.md", "README.md", ".gitignore", ".gitattributes", ".env.example"]
-BETA = "https://beta.askdnd.ai/login"
+BETA = "https://askdnd.ai/login"  # (askdnd.ai since Dec 4, Roadmap item 54; the name kept from before)
 DONE = {"SUCCESS", "SLEEPING", "FAILED", "CRASHED", "REMOVED", "SKIPPED"}
 # Railway's build machines failing, not our code: worth building again
 GLITCH = re.compile(r"build daemon returned an error|failed to solve: frontend grpc|buildkitd\.sock|failed to list workers"

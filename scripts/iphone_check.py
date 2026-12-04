@@ -36,7 +36,7 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).parent
-BASE = "https://beta.askdnd.ai"
+BASE = "https://askdnd.ai"
 CAMPAIGN = "/c/vtt-test"
 SEATS = {"dm": 9231, "player2": 9232}  # (the seats' Chrome, real_table.SEATS: only their askdnd sign-in is read)
 SHOTS = HERE / "logs" / "iphone"

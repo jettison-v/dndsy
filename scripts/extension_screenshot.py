@@ -39,7 +39,7 @@ def main() -> None:
         page.goto('https://shot.example/')
         page.add_script_tag(content=stub)
         page.add_script_tag(content=ddb_js)
-        page.evaluate("s => window.__listen({type: 'panel-state', state: s, askdnd: 'https://beta.askdnd.ai'}, {}, () => {})", state)
+        page.evaluate("s => window.__listen({type: 'panel-state', state: s, askdnd: 'https://askdnd.ai'}, {}, () => {})", state)
         page.wait_for_timeout(300)
         page.screenshot(path=str(out))
         b.close()

@@ -22,7 +22,8 @@ from html import unescape
 from playwright.sync_api import Page, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-BETA = "https://beta.askdnd.ai/c/vtt-test"
+SITE = "https://askdnd.ai"  # (askdnd.ai since Dec 4, Roadmap item 54: beta.askdnd.ai retires)
+BETA = f"{SITE}/c/vtt-test"  # (the test campaign's pages; the name kept from before)
 SEATS = {"dm": 9231, "player2": 9232, "player3": 9233, "player4": 9234}
 SHEETS = {"player2": 172986165, "player3": 172992073, "player4": 173148163}  # Cathartic, the new Vi and Levi; never the first Vi or Spurt
 CAMPAIGN = "https://www.dndbeyond.com/campaigns/8224496"  # (VTT test on D&D Beyond: the DM's page for --via-dm)
@@ -103,7 +104,7 @@ class Table:
     def _battle(self, seat: str, cid: str) -> Page:
         """A character's Battle, with the seat's other characters' pages closed: each open page asks askdnd for its pill
         whenever anyone changes, and the twins' runs left twelve open (Nov 8: three times the night's requests)."""
-        page = self.page(seat, f"https://beta.askdnd.ai/characters/{cid}/battle")
+        page = self.page(seat, f"{SITE}/characters/{cid}/battle")
         for x in [x for x in self.contexts[seat].pages if x is not page and re.search(r"askdnd\.ai/characters/\d+(/|$)", x.url)]:
             x.close()
         page.wait_for_selector(save("Dex"), timeout=20000)
@@ -783,7 +784,7 @@ def item(data: dict, iid: int) -> dict:
 
 def item_panel(page: Page, cid: str, iid: int) -> None:
     """Sheet › Items, then the item's own panel."""
-    page.goto(f"https://beta.askdnd.ai/characters/{cid}", wait_until="domcontentloaded")
+    page.goto(f"{SITE}/characters/{cid}", wait_until="domcontentloaded")
     tab = page.locator('[data-tab="t-items"]:visible').first
     tab.wait_for(timeout=15000)
     if tab.get_attribute("aria-selected") != "true":  # (the page may open on it: it remembers your last tab)
@@ -846,7 +847,7 @@ def inventory(t: Table, seat: str = "player2") -> None:
     hp_window(page, "damage", 5)  # (so the potion's healing shows)
     hurt = start["removedHitPoints"] + 5
     t.expect("D&D Beyond has the damage", lambda: record(sheet)["removedHitPoints"] == hurt, SLOW)
-    page.goto(f"https://beta.askdnd.ai/characters/{cid}/battle", wait_until="domcontentloaded")
+    page.goto(f"{SITE}/characters/{cid}/battle", wait_until="domcontentloaded")
     see = page.locator('[data-econ-col="bonus"] .seeall [data-panel-url$="/all/bonus"]')  # (every potion is a Bonus Action: in its See all, issue 52)
     page.locator('[data-econ-col="bonus"]').first.wait_for(timeout=8000)
     if see.count():
@@ -882,7 +883,7 @@ def cid_of(page: Page) -> str:
 
 def sheet_tab(page: Page, cid: str, tab: str) -> None:
     """The character's Sheet on one of its tabs (Spells, Items), as a player opens it."""
-    page.goto(f"https://beta.askdnd.ai/characters/{cid}", wait_until="domcontentloaded")
+    page.goto(f"{SITE}/characters/{cid}", wait_until="domcontentloaded")
     t = page.locator(f'[data-tab="{tab}"]:visible').first
     t.wait_for(timeout=15000)
     if t.get_attribute("aria-selected") != "true":
@@ -1025,7 +1026,7 @@ def loot(t: Table, seat: str = "player2") -> None:
     connects(t, page)
     cid, start = cid_of(page), record(sheet)
     gp = lambda d: (d.get("currencies") or {}).get("gp") or 0
-    dm = t.page("dm", f"https://beta.askdnd.ai/characters/{cid}")
+    dm = t.page("dm", f"{SITE}/characters/{cid}")
     browse(dm, cid, "Torch")
     dm.fill("[data-ib-amount]", "1")
     dm.click("[data-ib-go]", timeout=8000)
@@ -1505,19 +1506,19 @@ def unreachable(t: Table, seat: str = "player2") -> None:
     if not t.expect("nothing can reach the sheet", lambda: tone(page) not in ("step", "via"), 150):
         raise RuntimeError("the sheet can still be reached: the pill says " + repr(pill(page)) + " (a sheet or the DM's D&D Beyond open in another browser?)")
     print("  pill:", pill(page), flush=True)
-    page.goto(f"https://beta.askdnd.ai/characters/{cid}/battle", wait_until="domcontentloaded")
+    page.goto(f"{SITE}/characters/{cid}/battle", wait_until="domcontentloaded")
     page.locator("details.cond-add > summary").click(timeout=8000)
     t.expect("+ Condition says so at the top", lambda: CANT in page.locator("details.cond-add .unreached").first.inner_text(timeout=3000), 8)
     chips = page.locator("details.cond-add .ls-chip")
     t.expect("D&D Beyond's conditions can't be pressed, askdnd's effects can",
              lambda: chips.first.is_disabled() and page.locator("details.cond-add .ls-chip:not([disabled])").count() > 0, 5)
-    page.goto(f"https://beta.askdnd.ai/characters/{cid}/battle", wait_until="domcontentloaded")
+    page.goto(f"{SITE}/characters/{cid}/battle", wait_until="domcontentloaded")
     mode(page, "damage")
     t.expect("the Damage window says so, and its button is off",
              lambda: CANT in page.locator(".peek.open .hp-blocked").first.inner_text(timeout=3000)
              and page.locator('.peek.open .hp-form button[type="submit"]').first.is_disabled(), 10)
     page.keyboard.press("Escape")
-    page.goto(f"https://beta.askdnd.ai/characters/{cid}/battle", wait_until="domcontentloaded")
+    page.goto(f"{SITE}/characters/{cid}/battle", wait_until="domcontentloaded")
     page.locator('[data-panel-url$="/vital/hp"]').first.click()
     page.locator('[data-use-url$="/rest?kind=short"]').first.click(timeout=8000)  # (no Take a Short Rest to wait for: that's the point)
     page.wait_for_selector(".use-said:visible", timeout=8000)
@@ -1541,7 +1542,7 @@ def unreachable(t: Table, seat: str = "player2") -> None:
     t.expect("and nothing reached D&D Beyond", lambda: after["conditions"] == start["conditions"] and after["removedHitPoints"] == start["removedHitPoints"], 1)
     t.sheet(seat)
     t.expect("the sheet open again: Connected", lambda: tone(page) == "step", 40)
-    page.goto(f"https://beta.askdnd.ai/characters/{cid}/battle", wait_until="domcontentloaded")
+    page.goto(f"{SITE}/characters/{cid}/battle", wait_until="domcontentloaded")
     page.locator("details.cond-add > summary").click(timeout=8000)
     t.expect("and + Condition offers them again", lambda: page.locator("details.cond-add .unreached").count() == 0 and not chips.first.is_disabled(), 10)
 
@@ -1814,7 +1815,7 @@ def initiative(t: Table, seat: str = "player4") -> None:
     It starts as after Chrome restarts (extension 0.12.1, Nov 5): the extension's memory of askdnd cleared and the VTT
     opened before askdnd, which 0.12.0 never heard until the VTT was reloaded."""
     ctx = t.contexts["dm"]
-    for page in [x for x in ctx.pages if x.url.startswith(("https://beta.askdnd.ai", VTT))]:
+    for page in [x for x in ctx.pages if x.url.startswith((SITE, VTT))]:
         page.close()
     for worker in [w for w in ctx.service_workers if EXTENSION in w.url]:
         worker.evaluate("chrome.storage.session.clear()")  # (where askdnd is and its key: kept only until Chrome restarts)
