@@ -4,7 +4,7 @@
    mode "reader": a name opens that entry in the Reader (app.js); "window": a name moves it to the middle. #}
 {% macro connections_diagram(cx, mode="reader") -%}
 {%- set kinds = {"pc": "Player character", "npc": "Person", "place": "Place", "faction": "Faction", "quest": "Quest", "item": "Item", "creature": "Creature", "other": "Other"} -%}
-<div class="cx">
+<div class="cx"{{ hidden_mark(cx.e) }}>
   <div class="cx-diagram" style="aspect-ratio: {{ cx.w }} / {{ cx.h }}; width: min(100%, {{ cx.w }}px)">
     <svg viewBox="0 0 {{ cx.w }} {{ cx.h }}" preserveAspectRatio="none" aria-hidden="true">
       {%- for n in cx.nodes %}<line class="e-{{ n.group }}" x1="{{ cx.cx }}" y1="{{ cx.cy }}" x2="{{ n.x }}" y2="{{ n.y }}" vector-effect="non-scaling-stroke"/>{% endfor -%}
@@ -13,7 +13,7 @@
     {%- for n in cx.nodes %}{% set p = cx.pct((cx.cx + n.x) / 2, (cx.cy + n.y) / 2) %}<span class="cx-label" style="left: {{ p[0] }}%; top: {{ p[1] }}%">{{ n.label }}</span>{% endfor %}
     {%- for n in cx.nodes %}{% set p = cx.pct(n.x, n.y) %}
     {%- set pic = (cx.pics or {}).get(n.entity.id) %}
-    <a class="cx-node {{ n.entity.kind.value }}{{ ' has-pic' if pic }}" style="left: {{ p[0] }}%; top: {{ p[1] }}%" {% if mode == "window" %}href="#" hx-get="{{ cbase }}/campaign/{{ n.entity.id }}/connections" hx-target="closest .peek" hx-swap="innerHTML"{% else %}href="{{ entry_url(n.entity.id) }}"{% endif %} title="{{ n.label | capitalize }} {{ n.entity.name }}">
+    <a class="cx-node {{ n.entity.kind.value }}{{ ' has-pic' if pic }}" style="left: {{ p[0] }}%; top: {{ p[1] }}%" {% if mode == "window" %}href="#" hx-get="{{ cbase }}/campaign/{{ n.entity.id }}/connections" hx-target="closest .peek" hx-swap="innerHTML"{% else %}href="{{ entry_url(n.entity.id) }}"{% endif %} title="{{ n.label | capitalize }} {{ n.entity.name }}"{{ hidden_mark(n.entity) }}>
       {% if pic %}<img class="cx-pic" src="{{ pic }}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken><span class="cx-words">{% endif %}<b>{{ n.entity.name }}</b><small>{{ kinds.get(n.entity.kind.value, "") }}{% if n.entity.status.value != "published" %} · Hidden{% endif %}</small>{% if pic %}</span>{% endif %}</a>
     {%- endfor %}
     {% set p = cx.pct(cx.cx, cx.cy) %}{% set pic = (cx.pics or {}).get(cx.e.id) %}<div class="cx-node cx-hub{{ ' has-pic' if pic }}" style="left: {{ p[0] }}%; top: {{ p[1] }}%">{% if pic %}<img class="cx-pic" src="{{ pic }}" alt="" referrerpolicy="no-referrer" data-hide-broken><span class="cx-words">{% endif %}<b>{{ cx.e.name }}</b><small>{{ cx.nodes | length }} tie{{ "s" if cx.nodes | length != 1 }}</small>{% if pic %}</span>{% endif %}</div>
@@ -22,6 +22,6 @@
     {%- for g, t in [("family", "Family"), ("allegiance", "Factions and service"), ("ally", "Allies"), ("enemy", "Enemies"), ("quest", "Quests")] %}{% if cx.nodes | selectattr("group", "equalto", g) | first %}
     <span><svg width="24" height="6"><line class="e-{{ g }}" x1="0" y1="3" x2="24" y2="3"/></svg>{{ t }}</span>{% endif %}{% endfor %}
   </div>
-  <ul class="plain cx-list">{% for t, mine, o, label in cx.lines %}<li><span class="muted">{{ label | capitalize }}</span> <a class="ent" {% if mode == "window" %}href="#" hx-get="{{ cbase }}/campaign/{{ o.id }}/connections" hx-target="closest .peek" hx-swap="innerHTML"{% else %}href="{{ entry_url(o.id) }}"{% endif %}>{{ o.name }}</a></li>{% endfor %}</ul>
+  <ul class="plain cx-list">{% for t, mine, o, label in cx.lines %}<li{{ hidden_mark(o) }}><span class="muted">{{ label | capitalize }}</span> <a class="ent" {% if mode == "window" %}href="#" hx-get="{{ cbase }}/campaign/{{ o.id }}/connections" hx-target="closest .peek" hx-swap="innerHTML"{% else %}href="{{ entry_url(o.id) }}"{% endif %}>{{ o.name }}</a></li>{% endfor %}</ul>
 </div>
 {%- endmacro %}

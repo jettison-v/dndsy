@@ -618,6 +618,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       opt.dataset.i = i;
       opt.setAttribute('role', 'option');
       opt.setAttribute('aria-selected', i === mention.active ? 'true' : 'false');
+      if (item.p) opt.setAttribute('data-private', '');  // (a hidden entry, for the DM: never in a note's copy; issue 323)
       opt.textContent = item.name;
       const small = document.createElement('small');
       small.textContent = [item.kind, item.via && 'matches \u201c' + item.via + '\u201d'].filter(Boolean).join(' \u00b7 ');
@@ -784,7 +785,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       const typed = [...panel.querySelectorAll('input, textarea, select')].some(f => (f.type === 'checkbox' || f.type === 'radio') ? f.checked !== f.defaultChecked
         : f.tagName === 'SELECT' ? [...f.options].some(o => o.selected !== o.defaultSelected) : f.type !== 'hidden' && f.value !== f.defaultValue);
       layer.history.push({ url: panel.dataset.url, modal: panel.classList.contains('full') ? 'full' : panel.classList.contains('large') ? 'large' : panel.classList.contains('modal'), scroll: (panel.querySelector('.peek-body') || {}).scrollTop || 0,
-                           title: title ? title.textContent.trim() : '', layer, nodes: typed ? [...panel.childNodes] : null });
+                           title: title ? title.textContent.trim() : '', layer, nodes: typed ? [...panel.childNodes] : null,
+                           // (a private window's title: a player's note, the DM's scene, a hidden entry; Back names it privately too, issue 323)
+                           private: !!(title && title.closest('[data-private]')) });
     } else layer.history = [];
     if (!inside && !back) { if (layer.name === 'top') layer.focus = opener; else lastFocus = opener; }
     panel.classList.toggle('modal', !!modal);
@@ -820,6 +823,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'btn link peek-back';
     b.textContent = '← Back' + (prev.title ? ' to ' + prev.title : '');
+    if (prev.private) b.setAttribute('data-private', '');  // (never in a note's copy of the page or its safe picture)
     b.addEventListener('click', () => {
       const p = layer.history.pop();
       openPanel(p.url, null, null, p.modal, p);
@@ -2476,7 +2480,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       at = Math.min(at, Math.max(0, shown.length - 1));
       let i = 0;
       list.innerHTML = shown.length ? order.filter(g => shown.some(r => r.g === g)).map(g => '<div class="search-grp">' + (t ? g : 'Your character') + '</div>'
-        + shown.filter(r => r.g === g).map(r => { const k = i++; return '<div class="search-res' + (k === at ? ' on' : '') + '" role="option" id="sr-' + k + '" aria-selected="' + (k === at) + '" data-i="' + k + '">'
+        + shown.filter(r => r.g === g).map(r => { const k = i++; return '<div class="search-res' + (k === at ? ' on' : '') + '" role="option" id="sr-' + k + '" aria-selected="' + (k === at) + '" data-i="' + k + '"' + (r.p ? ' data-private' : '') + '>'
           + '<b>' + esc(r.n) + '</b><span class="search-act">' + esc(r.a) + ' ↵</span><small>' + esc(r.s || '') + '</small></div>'; }).join('')).join('')
         : '<p class="note search-none">' + (data.failed ? 'Search can\'t reach askdnd right now. Type again in a moment.'
           : t ? 'Nothing by that name. ' + findKey + ' again finds it on this page.' : data.rows ? 'Type a rule, an entry in the story or a page.' : 'Loading…') + '</p>';
@@ -5411,7 +5415,7 @@ document.addEventListener('click', e => {
 // and More's, and pressing and holding the askdnd logo. What it is is picked each time. The page's picture is drawn just
 // after the window shows (html-to-image, vendored; the window left out), only what's on screen, and comes as two copies:
 // the full one, its sender's alone, and the safe copy with every [data-private] part on screen (a player's character
-// notes) covered, which an admin, the DM and Claude see (T5). More pictures are pasted (⌘V), dropped or chosen. Each
+// notes; the DM's scene notes and hidden World entries, issue 323) covered, which an admin, the DM and Claude see (T5). More pictures are pasted (⌘V), dropped or chosen. Each
 // picture is marked with Box, Arrow, Draw and Text; Undo and Clear sit apart. Take a screenshot puts the window away,
 // keeping everything, until Back to it (or a paste) brings it back; Cancel closes it (Brett's pick 3A, issue 18).
 (function () {
@@ -5444,7 +5448,7 @@ document.addEventListener('click', e => {
     return (r.width || r.height) && (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth);
   };
   const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-  // The parts of the page that are a player's own (their character's notes): where they are on screen, to cover
+  // The parts of the page that are private (a player's character notes, the DM's scene notes, a hidden World entry): where they are on screen, to cover
   const privateRects = () => [...document.querySelectorAll('[data-private]')].map(el => el.getBoundingClientRect())
     .filter(r => r.width && r.height && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth);
   function cover(c, rects) {  // the safe copy: each private part painted over, hatched, saying what it was
@@ -5456,7 +5460,7 @@ document.addEventListener('click', e => {
       g.strokeStyle = 'rgba(128,128,128,.35)'; g.lineWidth = 2;
       for (let x = r.left - r.height; x < r.right; x += 14) { g.beginPath(); g.moveTo(x, r.bottom); g.lineTo(x + r.height, r.top); g.stroke(); }
       g.fillStyle = 'rgba(128,128,128,.9)'; g.font = '600 13px system-ui, sans-serif';
-      g.fillText('Private notes', r.left + 10, r.top + 22);
+      g.fillText('Private', r.left + 10, r.top + 22);
       g.restore();
     });
   }
@@ -5640,16 +5644,26 @@ document.addEventListener('click', e => {
       blanked.forEach(([im, src, srcset, w, hgt]) => { if (srcset !== null) im.setAttribute('srcset', srcset); if (src !== null) im.setAttribute('src', src); else im.removeAttribute('src'); im.style.width = w; im.style.height = hgt; });
     }
   }
-  // The page as drawn, with its private parts emptied (only ever shown to an admin as text, and to Claude on request)
+  // The page as drawn, with its private parts emptied (only ever shown to an admin as text, and to Claude on request):
+  // [data-private] (a player's character notes, the DM's scene notes, a hidden World entry and what names it), and
+  // what isn't on screen at all, a <template> (a closed window's) and anything [hidden] (a closed menu, another tab),
+  // whose words the sender never saw, and the corner cards (issue 323; app/fft/sending.py `safe_html` makes sure)
+  const emptied = (el, keep) => {  // (its words, and any attribute that could carry them: a title, a value)
+    el.replaceChildren();
+    if (el.tagName === 'TEMPLATE') el.content.replaceChildren();  // (a <template>'s words are in its content)
+    [...el.attributes].forEach(a => { if (!keep.includes(a.name)) el.removeAttribute(a.name); });
+    el.setAttribute('data-private', 'emptied');
+  };
   function drawn() {
     const copy = document.documentElement.cloneNode(true);
-    copy.querySelectorAll('[data-private]').forEach(el => {  // (its words, and any attribute that could carry them: a title)
-      el.replaceChildren();
-      [...el.attributes].forEach(a => { if (a.name !== 'class' && a.name !== 'data-private') el.removeAttribute(a.name); });
-      el.setAttribute('data-private', 'emptied');
+    copy.querySelectorAll('[data-private]').forEach(el => {
+      emptied(el, ['class', 'data-private']);
       // (a window holding it is labelled with its title, a player's note's own: never in the copy; the review of #417)
       for (let up = el.parentElement; up; up = up.parentElement) ['aria-label', 'title'].forEach(n => up.removeAttribute(n));
     });
+    copy.querySelectorAll('template, [hidden]').forEach(el => emptied(el, ['class', 'hidden', 'data-private']));
+    // (the corner cards: "<a scene> is gone.", a merge's or a delete's word, never what a note is about)
+    copy.querySelectorAll('#cards').forEach(el => emptied(el, ['class', 'id', 'data-private']));
     copy.querySelectorAll('#fb-win, script').forEach(el => el.remove());
     return copy.outerHTML.slice(0, 3000000);
   }

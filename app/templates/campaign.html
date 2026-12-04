@@ -42,7 +42,7 @@
         </div>
         <div class="reader-rows" data-ls-rows>
           {% for title, rows in groups %}{% set gi = loop.index %}{% for e in rows %}{% set s = seen.get(e.id) %}{% set recent = latest and s and s.session_id == latest %}
-          <a class="rd-item{{ ' sel' if selected and selected.id == e.id }}" data-ls-row data-rd-id="{{ e.id }}" data-views="{{ 'recent ' if recent }}all"
+          <a class="rd-item{{ ' sel' if selected and selected.id == e.id }}" data-ls-row data-rd-id="{{ e.id }}"{{ hidden_mark(e) }} data-views="{{ 'recent ' if recent }}all"
              data-name="{{ ([e.name] + (e.aliases | map(attribute='alias') | list) + [e.summary]) | join(' ') | lower }}" data-group-label="{{ title }}" data-sort-default="{{ gi * 10000 + loop.index }}"
              data-f='{{ {"kind": title, "status": "Hidden" if e.status.value != "published" else ""} | tojson }}'
              href="{{ cbase }}/campaign?open={{ e.id }}" hx-get="{{ cbase }}/campaign/{{ e.id }}/read" hx-target="#reader-article" hx-swap="outerHTML" hx-push-url="{{ cbase }}/campaign?open={{ e.id }}">
@@ -72,7 +72,7 @@
         </div>
         <div class="reader-rows">
           {% for c in board %}{% set q = c.q %}{% set state = "done" if q.quest_open == false else "open" %}
-          <a class="ql-item {{ state }}{{ ' sel' if open_quest == q.id }}" data-ql-id="{{ q.id }}" data-ql-state="{{ state }}" href="{{ cbase }}/campaign?tab=quests&amp;open={{ q.id }}"{% if state != ("done" if shown_done else "open") %} hidden{% endif %}>
+          <a class="ql-item {{ state }}{{ ' sel' if open_quest == q.id }}" data-ql-id="{{ q.id }}"{{ hidden_mark(q, c.givers, c.moments[-1].e.entities if c.moments else []) }} data-ql-state="{{ state }}" href="{{ cbase }}/campaign?tab=quests&amp;open={{ q.id }}"{% if state != ("done" if shown_done else "open") %} hidden{% endif %}>
             <b>{{ q.name }}{% if q.status.value != "published" %} <span class="tag faint" title="Only the DM, reviewers and admins see it">Hidden</span>{% endif %}</b>
             <span class="note">{% if c.moments %}{{ c.moments[-1].short }} · {{ c.moments | length }} update{{ "s" if c.moments | length != 1 }}{% else %}No progress yet{% endif %}
               {%- if c.givers %} · from {{ c.givers | map(attribute="name") | join(" and ") }}{% endif %}</span></a>
@@ -83,14 +83,14 @@
         {% if editor %}<a class="btn link small ql-new" href="#" data-modal-url="/campaign/new?kind=quest">+ New quest</a>{% endif %}
       </aside>
       {% for c in board %}{% set q = c.q %}{% set done = q.quest_open == false %}
-      <article class="reader-article quest-journal" id="quest-{{ q.id }}" data-ql-journal="{{ q.id }}"{% if open_quest != q.id %} hidden{% endif %}>
+      <article class="reader-article quest-journal" id="quest-{{ q.id }}" data-ql-journal="{{ q.id }}"{{ hidden_mark(q) }}{% if open_quest != q.id %} hidden{% endif %}>
         <div class="ql-head"><h2>{{ q.name }}</h2> <span class="tag {{ 'done' if done else 'draft' }}">{{ "Done" if done else "Open" }}</span>
           {%- if q.status.value != "published" %} <span class="tag faint" title="Only the DM, reviewers and admins see it">Hidden</span>{% endif %}
           {% if editor %}<span class="row">
             <a class="btn small" href="#" data-modal-url="/campaign/{{ q.id }}/edit" data-modal-size="large">Edit</a>
             <form method="post" action="/campaign/{{ q.id }}/quest"><input type="hidden" name="open" value="{{ '1' if done else '0' }}"><button type="submit" class="btn small">{{ "Reopen" if done else "Mark done" }}</button></form>
           </span>{% endif %}</div>
-        {% if c.givers or c.moments %}<p class="note">{% if c.givers %}Given by {% for g in c.givers %}<a class="ent" href="{{ entry_url(g.id) }}">{{ g.name }}</a>{{ " and " if not loop.last }}{% endfor %}{% endif %}
+        {% if c.givers or c.moments %}<p class="note">{% if c.givers %}Given by {% for g in c.givers %}<a class="ent" href="{{ entry_url(g.id) }}"{{ hidden_mark(g) }}>{{ g.name }}</a>{{ " and " if not loop.last }}{% endfor %}{% endif %}
           {%- if c.givers and c.moments %} · {% endif %}{% if c.moments %}{{ "since" if c.givers else "Since" }} {{ c.moments[0].short }}{% endif %}</p>{% endif %}
         {% if q.summary %}<div class="story">{{ qln.text(q.summary) }}</div>{% endif %}
         <div class="reader-cols">
@@ -98,7 +98,7 @@
             {{ moment_list(c.moments | reverse | list, qln, skip=q.id, latest=not done, empty="No progress yet.") }}{# (the one look; an open quest's newest dot is amber) #}
             {% if c.quiet %}<p class="note">No key moments since {{ c.quiet }}.</p>{% endif %}</div>
           <div><h3>Who and where</h3>
-            {% if c.who %}<div class="part-of">{% for e in c.who %}<a class="chip-link" href="{{ entry_url(e.id) }}">{{ e.name }}</a>{% endfor %}</div>
+            {% if c.who %}<div class="part-of">{% for e in c.who %}<a class="chip-link" href="{{ entry_url(e.id) }}"{{ hidden_mark(e) }}>{{ e.name }}</a>{% endfor %}</div>
             {% else %}{{ empty_state("No one named in it yet.") }}{% endif %}
             {% with facts = c.facts %}{% include "_quest_knows.html" %}{% endwith %}</div>
         </div>
@@ -110,17 +110,17 @@
   {# Relationships: a tree per family (R1), the other ties as lists; any name opens its connections (R2) #}
   <div id="t-relationships"{% if tab != "relationships" %} hidden{% endif %}>
     {% macro who(p, fam=none) -%}
-    <a class="ft-p" href="#" data-modal-url="{{ cbase }}/campaign/{{ p.id }}/connections"><b>{{ p.name }}</b>
+    <a class="ft-p" href="#" data-modal-url="{{ cbase }}/campaign/{{ p.id }}/connections"{{ hidden_mark(p) }}><b>{{ p.name }}</b>
       {%- if p.status.value != "published" %} <span class="tag faint">Hidden</span>{% endif %}
-      {%- if fam and fam.spouses.get(p.id) %}<span class="note">⚭ {{ fam.spouses[p.id] | map(attribute="name") | join(", ") }}</span>{% endif %}
-      {%- if fam and fam.siblings.get(p.id) %}<span class="note">Sibling of {{ fam.siblings[p.id] | map(attribute="name") | join(", ") }}</span>{% endif %}</a>
+      {%- if fam and fam.spouses.get(p.id) %}<span class="note"{{ hidden_mark(fam.spouses[p.id]) }}>⚭ {{ fam.spouses[p.id] | map(attribute="name") | join(", ") }}</span>{% endif %}
+      {%- if fam and fam.siblings.get(p.id) %}<span class="note"{{ hidden_mark(fam.siblings[p.id]) }}>Sibling of {{ fam.siblings[p.id] | map(attribute="name") | join(", ") }}</span>{% endif %}</a>
     {%- endmacro %}
-    {% macro name(p) -%}<a class="tie-name" href="#" data-modal-url="{{ cbase }}/campaign/{{ p.id }}/connections">{{ p.name }}</a>{%- endmacro %}
+    {% macro name(p) -%}<a class="tie-name" href="#" data-modal-url="{{ cbase }}/campaign/{{ p.id }}/connections"{{ hidden_mark(p) }}>{{ p.name }}</a>{%- endmacro %}
     {% if families %}<div class="ft-wrap">
       {% for f in families %}
-      <section class="section ft"><h2>{{ f.name }}</h2>
+      <section class="section ft"><h2{{ hidden_mark(f.named) }}>{{ f.name }}</h2>
         {% for row in f.rows %}<div class="ft-gen">
-          {% for g in row %}<div class="ft-group">{% if g.parents %}<span class="note">{{ "Children" if g.people | length > 1 else "Child" }} of {{ g.parents | map(attribute="name") | join(" and ") }}</span>{% endif %}
+          {% for g in row %}<div class="ft-group">{% if g.parents %}<span class="note"{{ hidden_mark(g.parents) }}>{{ "Children" if g.people | length > 1 else "Child" }} of {{ g.parents | map(attribute="name") | join(" and ") }}</span>{% endif %}
             <div class="ft-people">{% for p in g.people %}{{ who(p, f) }}{% endfor %}</div></div>{% endfor %}
         </div>{% endfor %}
       </section>

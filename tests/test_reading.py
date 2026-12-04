@@ -13,11 +13,12 @@ its own, and every page is asked, at its real address about rows that exist, by 
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app import vtt
 from app.db import get_db
 from app.main import app
-from app.models import Campaign, Entity, EntityKind, Place, PlayerNote, ScenePin, Status, Token
+from app.models import Campaign, Entity, EntityKind, EntityRelation, Fact, Place, PlayerNote, ScenePin, Status, Token
 from tests.table_setup import address, char, sign_in, two_campaigns
 
 pytestmark = pytest.mark.usefixtures("no_network")
@@ -56,10 +57,14 @@ def table(db):
     db.add_all([note, draft, place])
     main.name = MAIN
     db.flush()
-    pin = ScenePin(campaign_id=main.id, place_id=place.id, name="The docks", notes={"intro": SCENE})
+    pin = ScenePin(campaign_id=main.id, place_id=place.id, name=f"{SCENE} Docks", notes={"intro": SCENE}, x=1, y=1)  # (on its map)
     token = Token(campaign_id=main.id, place_id=place.id, kind="monster", monster={"name": TOKEN, "source": "SRD"},
                   name=TOKEN, hidden=True)
-    db.add_all([pin, token])
+    spouse = Entity(campaign_id=main.id, kind=EntityKind.NPC, name="Spouse One", status=Status.PUBLISHED)  # (married to the hidden one)
+    db.add_all([pin, token, spouse])
+    db.flush()
+    db.add_all([EntityRelation(from_entity_id=spouse.id, type="married_to", to_entity_id=draft.id),  # (a family tree names it)
+                Fact(entity_id=draft.id, text=f"{DRAFT} hides the key.", author_email="admin@example.com")])  # (waiting in the inbox)
     db.flush()
     yield ids | {"note_id": note.id, "place_id": place.id, "scene_id": pin.id, "token_id": token.id}
     app.dependency_overrides.clear()
@@ -110,3 +115,28 @@ def test_the_dm_never_reads_a_players_character_notes(db, table, monkeypatch):
     pages = read_all(sign_in(monkeypatch, db, "dm@example.com"), table)
     assert not shows(pages, NOTE)
     assert shows(pages, SCENE) and shows(pages, DRAFT) and shows(pages, TOKEN) and shows(pages, MAIN)  # (hers to see: the sweep reached them)
+
+
+def test_a_standing_rule_the_dms_pages_as_a_notes_copy_never_carry_a_scene_note_or_a_hidden_entry(db, table, monkeypatch):
+    """A standing rule (the DM's scene notes are hers alone, Brett Nov 6: not admins, never Claude; CLAUDE.md › Hidden is
+    as if it didn't exist: never sent to Claude). A note sent from a page keeps the page as drawn, which goes to Workshop
+    Vibes, where admins and Claude read it (issue 323). Every page Main's DM reads, kept as a note keeps it
+    (app/fft/sending.py `safe_html`: what's `[data-private]`, a `<template>` or `[hidden]` emptied), carries neither her
+    scene note nor the hidden entry, while what anyone may read stays."""
+    from app.fft.sending import safe_html
+
+    c = sign_in(monkeypatch, db, "dm@example.com")
+    pages = read_all(c, table)
+    hid = db.scalar(select(Entity.id).where(Entity.name == DRAFT))
+    for path in (f"/c/main/campaign?open={hid}", f"/c/main/campaign/{hid}/peek", f"/c/main/campaign/{hid}/read", f"/c/main/campaign/{hid}/edit",  # (the entry)
+                 f"/c/main/campaign/{hid}/connections", f"/c/main/table?place={table['place_id']}",  # (and her table)
+                 "/c/main/campaign?tab=relationships", "/c/main/manage/inbox"):  # (its family; a fact on it waiting)
+        r = c.get(path)
+        pages.append((path, r.status_code, r.text))
+    html = [(path, body) for path, status, body in pages if status == 200 and body.lstrip().startswith("<")]
+    kept = [(path, safe_html(body)) for path, body in html]
+    assert shows([(p, 200, b) for p, b in html], SCENE) and shows([(p, 200, b) for p, b in html], DRAFT)  # (hers to see: reached)
+    raw = dict(html)
+    assert DRAFT in raw["/c/main/campaign?tab=relationships"] and f"{DRAFT} hides the key." in raw["/c/main/manage/inbox"]
+    assert not shows([(p, 200, b) for p, b in kept], SCENE, DRAFT)
+    assert shows([(p, 200, b) for p, b in kept], MAIN)  # (the campaign's name, anyone's to read, stays)

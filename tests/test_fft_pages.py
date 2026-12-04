@@ -176,6 +176,60 @@ def test_a_standing_rule_the_page_as_drawn_never_keeps_a_players_private_parts(a
     assert "My secret plan" not in wv.payload(db, n)["html"]
 
 
+def test_a_standing_rule_the_page_as_drawn_keeps_nothing_that_wasnt_on_screen():
+    """A standing rule (issue 323: the DM's scene notes are hers alone, Brett Nov 6; hidden World entries are as if they
+    didn't exist, CLAUDE.md): what the person never saw on screen isn't kept either, a <template> (a closed window's)
+    and anything [hidden] (a closed menu, another tab), however deep, with no attribute that could carry its words;
+    and a DM's scene note, drawn [data-private], is emptied as a player's note is. What was on screen stays."""
+    page = ('<html><body><main><h1>Shownmark</h1>'
+            '<template id="w-x" data-window-tpl><div class="peek-head"><h2>Templatemark</h2></div><p>Tplwords</p></template>'
+            '<div class="tab" hidden data-name="Hidattrmark"><section><p>Hiddenmark</p><img src="x" alt="Altmark"></section></div>'
+            '<details class="tbl-scenes"><summary>Scenes</summary><div class="menu"><button type="button" data-private>Scenemenumark</button>'
+            '<button type="button">+ A scene with no pin</button></div></details>'
+            '<button type="button" class="tmap-pin" data-pin="1" title="Pintitlemark" data-private><span>Pinmark</span></button>'
+            '<div class="peek-head" data-window data-private><h2 id=peek-title>Scenetitlemark</h2></div>'
+            '<div class="peek-body scene-panel" data-private><div class=readaloud>Readaloudmark</div></div>'
+            '<input type="hidden" name="place" value="1"><p>Aftermark</p></main></body></html>')
+    kept = sending.safe_html(page)
+    for gone in ("Templatemark", "Tplwords", "Hidattrmark", "Hiddenmark", "Altmark", "Scenemenumark", "Pintitlemark",
+                 "Pinmark", "Scenetitlemark", "Readaloudmark"):
+        assert gone not in kept, gone
+    assert "Shownmark" in kept and "Aftermark" in kept and "+ A scene with no pin" in kept
+    assert '<template data-private="emptied"></template>' in kept and '<div hidden data-private="emptied"></div>' in kept
+    assert kept.count('data-private="emptied"') == 6  # (the template, the hidden tab, the menu's scene, the pin, the window's head and body)
+    assert '<input type="hidden" name="place" value="1">' in kept  # (a form's hidden field is no [hidden] part)
+
+
+def test_a_standing_rule_the_page_as_drawn_keeps_no_windows_label_and_no_corner_card():
+    """A standing rule (issue 323, the reviews of #630): a side panel and a window's head are labelled with the window's
+    title (app.js), which may be a scene's or a hidden entry's, so the copy keeps neither their `aria-label` nor their
+    `title`, whatever an older app.js sent; and the corner cards ("<a scene> is gone.", a merge's word) are never what a
+    note is about, so the copy keeps none. Every other label stays, and what's in the window stays."""
+    page = ('<html><body><main><p title="Keptmark">a</p></main>'
+            '<aside class="peek open" id="peek" aria-label="Labelmark Vault" tabindex="-1" data-url="/x">'
+            '<div class="peek-head" data-window title="Titlemark &amp; co"><div><h2 id=peek-title>Windowmark</h2></div></div></aside>'
+            '<div class="cards" id="cards" aria-live="polite"><div class=card><p>Cardmark Vault is gone.</p></div></div></body></html>')
+    kept = sending.safe_html(page)
+    assert "Labelmark" not in kept and "Titlemark" not in kept and "Cardmark" not in kept
+    assert 'title="Keptmark"' in kept and "Windowmark" in kept  # (any other label; the window's own words)
+    assert '<aside class="peek open" id="peek" tabindex="-1" data-url="/x">' in kept and '<div id="cards" data-private="emptied"></div>' in kept
+
+
+def test_hidden_mark_marks_a_hidden_entry_and_nothing_a_page_doesnt_have():
+    """`hidden_mark` (issue 323): an entry not published, or any in a list, is marked; a published one, None and what a
+    template doesn't have (Jinja's Undefined: an inbox item that's no entry's) are not."""
+    from types import SimpleNamespace
+
+    from app.models import Status
+    from app.templating import hidden_mark, templates
+
+    hid, shown = SimpleNamespace(status=Status.DRAFT), SimpleNamespace(status=Status.PUBLISHED)
+    assert hidden_mark(hid) == " data-private" and hidden_mark([shown, hid]) == " data-private"
+    assert hidden_mark(shown) == hidden_mark(None) == hidden_mark([]) == ""
+    tpl = templates.env.from_string("<i{{ hidden_mark(it.entity) }}>")
+    assert tpl.render(it={"type": "session"}) == "<i>" and tpl.render(it={"entity": hid}) == "<i data-private>"
+
+
 # ------------------------------------------------------------------ Notes you sent (screen 15)
 
 

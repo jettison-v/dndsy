@@ -32,7 +32,7 @@
 </figure>
 {% endmacro %}
 {% set beside = shape in ("portrait", "square", "item") %}
-<article class="reader-article ep" data-shape="{{ shape }}" id="reader-article" data-reader-id="{{ e.id }}" aria-labelledby="reader-title">
+<article class="reader-article ep" data-shape="{{ shape }}" id="reader-article" data-reader-id="{{ e.id }}" aria-labelledby="reader-title"{{ hidden_mark(e) }}>
 {% if shape == "banner" %}{% if picture %}{{ pic("ep-banner") }}{% elif can_picture %}{{ slot("ep-banner") }}{% endif %}{% endif %}
 <div class="ep-top{{ ' has-pic' if beside and (picture or can_picture) }}">
   {% if beside %}{% if picture %}{{ pic("ep-side") }}{% elif can_picture %}{{ slot("ep-side") }}{% endif %}{% endif %}
@@ -63,7 +63,7 @@
     {% if moments | length > 1 %}<dt>{{ "Last seen" if e.kind.value in ("npc", "pc", "creature") else "Latest" }}</dt><dd>{{ moments[-1].label }}</dd>{% endif %}
     {% endif %}
     {% if moments %}<dt>Key moments</dt><dd>{{ moments | length }}</dd>{% endif %}{# (none: the list below says so once) #}
-    {% if part_of %}<dt>Part of</dt><dd class="part-of">{% for q in part_of %}<a class="chip-link" href="{{ cbase }}/campaign?tab=quests&amp;open={{ q.id }}" data-goto-quest="{{ q.id }}" data-no-peek>{{ q.name }} <span class="tag {{ 'done' if q.quest_open == false else 'draft' }}">{{ "Done" if q.quest_open == false else "Open" }}</span></a>{% endfor %}</dd>{% endif %}
+    {% if part_of %}<dt>Part of</dt><dd class="part-of">{% for q in part_of %}<a class="chip-link" href="{{ cbase }}/campaign?tab=quests&amp;open={{ q.id }}" data-goto-quest="{{ q.id }}" data-no-peek{{ hidden_mark(q) }}>{{ q.name }} <span class="tag {{ 'done' if q.quest_open == false else 'draft' }}">{{ "Done" if q.quest_open == false else "Open" }}</span></a>{% endfor %}</dd>{% endif %}
     {% if map_marker %}<dt>On the map</dt><dd><a href="{{ map_href }}" data-map-src="{{ map_src }}" data-map-at="{{ map_marker }}" data-no-peek>Show it</a></dd>{% endif %}
     {% if sheet %}<dt>Its sheet</dt><dd><a href="/characters/{{ sheet }}" data-no-peek>{{ e.name }}'s sheet</a></dd>{% endif %}{# (↗ only when leaving for D&D Beyond: the UI review) #}
   </dl>
@@ -78,7 +78,7 @@
   <div>
     <h3>Connections</h3>
     <div class="ep-links">
-      {% if relations %}<ul class="plain">{% for r in relations %}<li><span class="muted">{{ r.label | capitalize }}</span> <a class="ent" href="{{ entry_url(r.other.id) }}" data-entity="{{ r.other.id }}">{{ r.other.name }}</a>{% if r.note %} <span class="note">· {{ r.note }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+      {% if relations %}<ul class="plain">{% for r in relations %}<li{{ hidden_mark(r.other) }}><span class="muted">{{ r.label | capitalize }}</span> <a class="ent" href="{{ entry_url(r.other.id) }}" data-entity="{{ r.other.id }}">{{ r.other.name }}</a>{% if r.note %} <span class="note">· {{ r.note }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
       {% if cx.nodes %}<a class="ep-map-link" href="#" data-modal-url="{{ cbase }}/campaign/{{ e.id }}/connections">See the connections map →</a>{% endif %}
     </div>
   </div>

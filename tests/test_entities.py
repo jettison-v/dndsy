@@ -225,6 +225,24 @@ def test_mention_suggestions(db):
     assert entities.mention_suggestions(db, cid, "zzz") == []
 
 
+def test_a_standing_rule_a_hidden_entrys_mention_is_always_marked(db):
+    """A standing rule (CLAUDE.md › Hidden is as if it didn't exist; issue 323): a reviewer's @-suggestion naming a
+    hidden entry carries `p` (drawn data-private), even when a published entry has the same name; the table's never
+    offers it, and a published one alone isn't marked."""
+    from app.models import Entity, EntityKind, Status
+
+    import_bundle(db, BUNDLE)
+    cid = db.scalar(select(Campaign)).id
+    db.add_all([Entity(campaign_id=cid, kind=EntityKind.NPC, name="Twinmark Vale", status=Status.DRAFT),
+                Entity(campaign_id=cid, kind=EntityKind.NPC, name="Twinmark Vale", status=Status.PUBLISHED),
+                Entity(campaign_id=cid, kind=EntityKind.NPC, name="Twinmark Solo", status=Status.DRAFT)])
+    db.flush()
+    got = {m["name"]: m.get("p") for m in entities.mention_suggestions(db, cid, "twinmark", include_drafts=True)}
+    assert got == {"Twinmark Vale": 1, "Twinmark Solo": 1}
+    assert [m.get("p") for m in entities.mention_suggestions(db, cid, "twinmark")] == [None]  # (the table's: the published one)
+    assert entities.mention_suggestions(db, cid, "lil", include_drafts=True)[0].get("p") is None
+
+
 def test_mentions_endpoint(player, db):
     import_bundle(db, BUNDLE)
     assert player.get("/campaign/mentions", params={"q": "salt"}).json()[0]["name"] == "Saltmarsh"

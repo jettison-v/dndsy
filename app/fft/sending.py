@@ -3,9 +3,11 @@ note"): `\\` on any page, for admins and the accounts switched on for it (`host.
 
 What it carries: what it is (a problem, an idea or a question: picked each time, never for you), the words, the page's
 picture and any added, each marked with Box, Arrow, Draw and Text, and the page as drawn. The page's picture comes as
-two copies: the full one, which only its sender ever sees, and the safe copy with the sender's character notes covered
-(`[data-private]`, painted over in the browser before it's sent), which approvers, the DM and Claude see (T5). The
-page as drawn is sent with those parts already emptied. A picture the sender added themselves is theirs to share.
+two copies: the full one, which only its sender ever sees, and the safe copy with the private parts covered
+(`[data-private]`: the sender's character notes, and on a DM's page her scene notes and hidden World entries; painted
+over in the browser before it's sent), which approvers, the DM and Claude see (T5, issue 323). The page as drawn is
+sent with those parts already emptied, and what wasn't on screen too (a <template>, anything [hidden]). A picture the
+sender added themselves is theirs to share.
 
 The note is saved here, askdnd's outbox, and forwarded to Workshop Vibes, where the Workshop lives (app/fft/wv.py). On
 staging it goes to askdnd.ai's relay instead (`/api/fft/relay`, its own key) with safe copies only, and on from there
@@ -18,6 +20,7 @@ import os
 import re
 import urllib.error
 import urllib.request
+from html import escape
 from html.parser import HTMLParser
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -74,8 +77,36 @@ def _pictures(body: dict) -> list[dict]:
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
 
+def _emptied(tag: str, attrs: list) -> str | None:
+    """How a part that's kept empty starts (None: a part kept as it is): one marked [data-private] (a player's
+    character notes, the DM's scene notes, a hidden World entry and what names it), and what wasn't on screen at all, a
+    <template> (a closed window's) and anything [hidden] (a closed menu, another tab), whose words its sender never saw
+    (issue 323); and the corner cards (`#cards`: "<a scene> is gone.", a merge's or a delete's word), never what a note
+    is about. Only its tag stays, `hidden` if it had it, and the mark; never an attribute that could carry words."""
+    names = {k for k, _ in attrs}
+    if ("id", "cards") in attrs:
+        return f'<{tag} id="cards" data-private="emptied">'
+    if "data-private" in names or tag == "template" or "hidden" in names:
+        return f'<{tag}{" hidden" if "hidden" in names else ""} data-private="emptied">'
+    return None
+
+
+UNLABELLED = {"peek", "peek-head"}  # a side panel and a window's head: labelled with the window's title
+
+
+def _kept(tag: str, attrs: list, text: str) -> str:
+    """A part kept as it is, but a side panel or window (`.peek`, `.peek-head`, `[data-window]`) without `aria-label`
+    or `title`: app.js labels the panel with its window's title, which may be a scene's or a hidden entry's (an older
+    app.js sends it; drawn() takes it off a private part's parents; issue 323)."""
+    classes = set(next((v or "" for k, v in attrs if k == "class"), "").split())
+    if not (classes & UNLABELLED or any(k == "data-window" for k, _ in attrs)) or not any(k in ("aria-label", "title") for k, _ in attrs):
+        return text
+    kept = "".join(f" {k}" if v is None else f' {k}="{escape(v, quote=True)}"' for k, v in attrs if k not in ("aria-label", "title"))
+    return f"<{tag}{kept}{'/' if text.endswith('/>') else ''}>"
+
+
 class _Private(HTMLParser):
-    """The page as drawn, re-written with every [data-private] part emptied."""
+    """The page as drawn, re-written with every private part, and every part not on screen, emptied (`_emptied`)."""
 
     def __init__(self):
         super().__init__(convert_charrefs=False)
@@ -84,15 +115,15 @@ class _Private(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if self.skip:
             self.skip += int(tag not in VOID)
-        elif any(k == "data-private" for k, _ in attrs):
-            self.out.append(f'<{tag} data-private="emptied">')
+        elif (start := _emptied(tag, attrs)) is not None:
+            self.out.append(start)
             self.skip = int(tag not in VOID)
         else:
-            self.out.append(self.get_starttag_text())
+            self.out.append(_kept(tag, attrs, self.get_starttag_text()))
 
     def handle_startendtag(self, tag, attrs):
         if not self.skip:
-            self.out.append(f'<{tag} data-private="emptied">' if any(k == "data-private" for k, _ in attrs) else self.get_starttag_text())
+            self.out.append(_emptied(tag, attrs) or _kept(tag, attrs, self.get_starttag_text()))
 
     def handle_endtag(self, tag):
         if self.skip:
@@ -120,8 +151,8 @@ class _Private(HTMLParser):
 
 
 def safe_html(html: str) -> str:
-    """The page as drawn, kept only with every private part emptied (a player's character notes: T5), whatever the
-    browser sent: app.js empties them first, and this makes sure (an older app.js in a tab left open, a part it
+    """The page as drawn, kept only with every private part emptied (a player's character notes: T5; the DM's scene
+    notes, hidden World entries, and what wasn't on screen: issue 323), whatever the browser sent: app.js empties them first, and this makes sure (an older app.js in a tab left open, a part it
     missed; the review of PR #417). Anything it can't read whole is dropped from where it went wrong."""
     p = _Private()
     try:
