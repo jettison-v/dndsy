@@ -30,7 +30,10 @@ def test_admin_sees_both_groups_in_the_menu(monkeypatch, db):
     import_bundle(db, {"campaign": {"slug": "main", "name": "The Lost Mine"}})
     import_bundle(db, {"campaign": {"slug": "second", "name": "Second Wind"}})
     admin = client_for(monkeypatch, db, "brett@example.com")
+    assert 'data-item="workshop"' not in admin.get("/c/main/manage").text  # (no Workshop Vibes address: no link, never a dead one)
+    monkeypatch.setenv("WV_URL", "https://wv.example")
     page = admin.get("/c/main/manage").text  # opens Needs you at the campaign's address
+    assert 'href="/manage/workshop" data-item="workshop"' in page  # (the phone's Backstage bar too)
     assert "<h1>Needs you</h1>" in page and "What's waiting in The Lost Mine" in page
     menu = half(page, "campaign")
     assert "The Lost Mine" in menu and "This campaign" in menu  # whose it is, at its head
@@ -41,9 +44,10 @@ def test_admin_sees_both_groups_in_the_menu(monkeypatch, db):
     assert "guide" in items(page, "account") and "guide" not in items(page, "manage")  # (read, not run: Help in your menu)
     assert 'href="/c/main/manage/inbox"' in menu and "/manage/askdnd" not in menu
     assert "Global" in half(page, "askdnd")
-    assert half_items(page, "askdnd") == ["for-you", "feedback", "roadmap", "work", "overview", "product-areas", "documents", "usage", "backups", "features", "books", "accounts", "campaigns",
+    assert half_items(page, "askdnd") == ["workshop", "overview", "usage", "backups", "features", "books", "accounts", "campaigns",
                                     "askdnd-history", "corrections", "dice", "sync", "design"]  # (Sync, beside the bridge: Roadmap item 44)
-    assert [g.split("<")[0] for g in half(page, "askdnd").split('class="menu-group">')[1:]] == ["Workshop", "General", "People", "Tuning"]
+    assert [g.split("<")[0] for g in half(page, "askdnd").split('class="menu-group">')[1:]] == ["General", "People", "Tuning"]
+    assert 'href="/manage/askdnd" data-item="admin"' in page  # (a phone's More › Global opens Overview, not Workshop Vibes: Dec 4)
 
     band = page.split('class="manage-band')[1].split("</div>")[0]
     assert band.startswith(' camp"') and "The Lost Mine" in band and "manage-cross" not in band  # (the way across is Backstage in the bar: issue 23)
@@ -208,12 +212,13 @@ def test_round_one_overview_backups_usage_and_rule_books(monkeypatch, db):
     now = datetime.now(UTC)
     db.add(JobRun(name="backup", status="ok", detail="v2/backups/a.json.gz · 4.8 MB · 10,682 rows · 236 files", started_at=now, finished_at=now - timedelta(days=3)))
     db.flush()
+    monkeypatch.setenv("WV_URL", "https://wv.example")
     ov = admin.get("/manage/askdnd").text
     heads = [h.split("</h2>")[0] for h in ov.split('data-ov-head')[1:]]
-    assert [h.split(">", 1)[1] for h in heads] == ["Workshop", "General", "People", "Tuning"]
+    assert [h.split(">", 1)[1] for h in heads] == ["General", "People", "Tuning"]
     assert 'data-card="backups" data-state="trouble"' in ov and "No backup for 3 nights" in ov
     assert 'data-card="usage" data-state="needs you"' in ov and "No monthly limit set" in ov
-    for key in ("feedback", "roadmap", "work", "books", "features", "askdnd-history", "dice"):  # (every card a state: OV2 B)
+    for key in ("workshop", "books", "features", "askdnd-history", "dice"):  # (every card a state: OV2 B)
         card = ov.split(f'data-card="{key}"')[1].split("</a>")[0]
         assert 'data-ov-says' in card, key
     bk = admin.get("/manage/backups").text

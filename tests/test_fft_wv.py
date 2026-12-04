@@ -126,8 +126,9 @@ def test_nothing_reads_the_old_setting():
 
 def test_each_workshop_page_has_its_page_in_workshop_vibes(monkeypatch):
     monkeypatch.setenv("WV_URL", WV + "/")
-    assert host.wv_page("/manage/for-you") == WV + "/for-you"
-    assert host.wv_page("/manage/testing/round") == WV + "/for-you"
+    assert host.wv_page("/manage/for-you") == WV + "/p/askdnd/for-you"
+    assert host.wv_page("/manage/workshop") == WV + "/p/askdnd/for-you"  # (Backstage's one link, Dec 4)
+    assert host.wv_page("/manage/testing/round") == WV + "/p/askdnd/for-you"
     assert host.wv_page("/manage/feedback") == WV + "/p/askdnd/feedback"
     assert host.wv_page("/c/main/manage/work/12") == WV + "/p/askdnd/development/plans/12"
     assert host.wv_page("/manage/work") == WV + "/p/askdnd/development"
@@ -146,7 +147,7 @@ def test_in_workshop_vibes_each_workshop_page_opens_there(admin, db, monkeypatch
     """askdnd's old Workshop pages are gone: each address, Documents too, sends the admin to the same page in Workshop
     Vibes (Brett, Dec 3: the old pages confused him), under a campaign's address too."""
     monkeypatch.setenv("WV_URL", WV)
-    for path, there in (("/manage/for-you", "/for-you"), ("/manage/feedback", "/p/askdnd/feedback"),
+    for path, there in (("/manage/for-you", "/p/askdnd/for-you"), ("/manage/workshop", "/p/askdnd/for-you"), ("/manage/feedback", "/p/askdnd/feedback"),
                         ("/manage/product-areas", "/p/askdnd/feedback"), ("/manage/work", "/p/askdnd/development"),
                         ("/manage/work/12", "/p/askdnd/development/plans/12"), ("/manage/roadmap", "/p/askdnd/roadmap"),
                         ("/manage/roadmap/14", "/p/askdnd/roadmap/14"), ("/manage/item/i7", "/p/askdnd/item/i7"),
@@ -451,6 +452,7 @@ def test_badges_digest_and_documents_leave_the_workshop_to_workshop_vibes(admin,
     _note(db)
     db.commit()
     assert "feedback" not in admin.get("/c/main/manage/counts").json() and "for-you" not in admin.get("/c/main/manage/counts").json()
+    monkeypatch.setenv("WV_URL", WV)  # (Overview's Workshop Vibes card shows where askdnd knows its address)
     assert "In Workshop Vibes" in admin.get("/manage/askdnd").text
 
 
@@ -727,3 +729,21 @@ def test_your_own_computer_never_talks_to_workshop_vibes_even_with_its_address(d
     assert note.context[wv.OUTBOX] is True and not wv.enabled() and wv.sweep(db) == 0
     wv.tick(db, 5)
     assert db.execute(text("SELECT count(*) FROM jobs WHERE queue = 'wv'")).scalar() == 0 and not stand_in.calls
+
+
+def test_overviews_one_workshop_vibes_card_turns_red_on_a_refusal(admin, db, monkeypatch, stand_in):
+    """Overview's one Workshop Vibes card (Dec 4, in place of four): a note or line Workshop Vibes refused turns it red,
+    with how many (the independent review of #626)."""
+    monkeypatch.setenv("WV_URL", WV)
+    monkeypatch.setattr(wv, "problems", list)  # (nothing missing: only the refusal can turn it red)
+    card = admin.get("/manage/askdnd").text.split('data-card="workshop"')[1].split("</a>")[0]
+    assert "data-state" not in card.split(">")[0] and "it refused" not in card
+    n = _old_note(db, user_id=None)
+    db.commit()
+    line = rules.add_line(db, "askdnd", "More words", note=n)
+    db.commit()
+    stand_in.answers[f"/v1/products/askdnd/notes/{n.id}/lines"] = (422, {"message": "text: needed"})
+    wv._line_run(db, {"line": line.id})
+    db.commit()
+    card = admin.get("/manage/askdnd").text.split('data-card="workshop"')[1].split("</a>")[0]
+    assert 'data-state="trouble"' in card and "1 note or line it refused" in card

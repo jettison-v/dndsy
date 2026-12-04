@@ -65,9 +65,10 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // the piece yet, a line made after the box. Empty words clear it.
   // A page or window fetched with HX-Request, as HTMX itself would read it: an answer that says the page is elsewhere
   // (HX-Redirect: a Workshop page now in Workshop Vibes, app/fft/host.py `forward`) goes there; an error is refused.
+  const MOVED = 'moved';  // (pageText's refusal when it's already on its way to the page's new home: no fallback after it, issue 328)
   function pageText(r) {
     const there = r.headers.get('HX-Redirect');
-    if (there) { location.href = there; return Promise.reject(r.status); }
+    if (there) { location.href = there; return Promise.reject(MOVED); }
     return r.ok ? r.text() : Promise.reject(r.status);
   }
 
@@ -811,7 +812,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         panel.focus({ preventScroll: true });  // focus the dialog itself, so no focus ring sits on ✕
         panel.dispatchEvent(new CustomEvent('panel:loaded', { bubbles: true }));
       })
-      .catch(() => { if (fallback) location.href = fallback; });
+      .catch(e => { if (fallback && e !== MOVED) location.href = fallback; });  // (moved: already going there, issue 328)
   }
   function addBack(layer) {  // "← Back" to what the layer showed before
     const prev = layer.history[layer.history.length - 1], head = layer.panel.querySelector('.peek-head > div');
