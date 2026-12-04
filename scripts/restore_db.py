@@ -42,10 +42,29 @@ def alembic(url: str, version: str) -> None:
                    cwd=Path(__file__).resolve().parent.parent)
 
 
+def known(version: str) -> bool:
+    """Whether this code's migrations include `version`: a backup made by newer code than staging runs can't be built
+    here, and finding that out after staging was emptied left it empty (Dec 4)."""
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    from alembic.util import CommandError
+
+    root = Path(__file__).resolve().parent.parent
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "migrations"))
+    try:
+        return ScriptDirectory.from_config(cfg).get_revision(version) is not None
+    except CommandError:
+        return False
+
+
 def empty(url: str, version: str) -> None:
     """Staging's database emptied and its tables built as they were at `version` (the backup's)."""
     from sqlalchemy import text
 
+    if not known(version):
+        sys.exit(f"The backup was made at database version {version}, which this code doesn't know: staging runs older "
+                 "code than prod. Put a current branch on staging first (scripts/staging.sh main). Nothing was emptied.")
     with create_engine(url).begin() as conn:
         conn.execute(text("DROP SCHEMA public CASCADE"))
         conn.execute(text("CREATE SCHEMA public"))
