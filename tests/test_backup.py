@@ -193,3 +193,23 @@ def test_a_copy_that_fails_leaves_the_night_s_backup_ok(db, monkeypatch, tmp_pat
     monkeypatch.setattr(backup_db, "Session", lambda engine: nullcontext(db))
     detail = backup_db.run(Engine())
     assert "not kept (tried again tomorrow)" in detail and "3 files" in detail
+
+
+def test_a_table_todays_code_dropped_loads_before_what_points_at_it():
+    """A backup from before a table was dropped, restored at its own version (refresh staging, pull_beta.sh, the restore
+    drill): the database has tables today's code doesn't, and each goes in before the first table pointing at it, its
+    own parents before it (Dec 4: fft_tries named checks that were never loaded, Roadmap item 64)."""
+    from sqlalchemy import Column, ForeignKeyConstraint, Integer, MetaData, Table
+
+    live = MetaData()
+    for t in backup.tables():
+        t.to_metadata(live)
+    Table("gone_areas", live, Column("id", Integer, primary_key=True))
+    Table("gone_checks", live, Column("id", Integer, primary_key=True), Column("area_id", Integer),
+          ForeignKeyConstraint(["area_id"], ["gone_areas.id"]))
+    Table("gone_alone", live, Column("id", Integer, primary_key=True))
+    live.tables["fft_tries"].append_constraint(ForeignKeyConstraint(["check_id"], ["gone_checks.id"]))
+    names = [t.name for t in backup.load_order(live)]
+    assert names.index("gone_areas") < names.index("gone_checks") < names.index("fft_tries")
+    assert "gone_alone" in names and len(names) == len(set(names)) == len(live.tables)
+    assert [n for n in names if not n.startswith("gone_")] == [t.name for t in backup.tables()]

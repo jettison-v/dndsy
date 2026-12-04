@@ -70,6 +70,43 @@ def from_bytes(raw: bytes) -> dict:
     return data
 
 
+def load_order(live: MetaData) -> list:
+    """The database's tables in the order a backup goes in: today's code's order, and a table the database has that
+    today's code doesn't (a backup from before a table was dropped, restored at its own version and then upgraded:
+    Roadmap item 64's 23 Workshop tables, Dec 4) just before the first table that points at it, so a row naming it
+    (fft_tries' check) finds it loaded."""
+    known = [live.tables[t.name] for t in tables() if t.name in live.tables]
+    names = {t.name for t in known}
+    extra = {n: t for n, t in live.tables.items() if n not in names and n != "alembic_version"}
+    at = {t.name: i for i, t in enumerate(known)}
+    need = dict.fromkeys(extra, len(known))  # (the place of the first known table that needs it, directly or through another)
+    changed = True
+    while changed:
+        changed = False
+        for t in [*known, *extra.values()]:
+            mine = at.get(t.name, need.get(t.name))
+            for fk in t.foreign_keys:
+                parent = fk.column.table.name
+                if parent in extra and parent != t.name and mine < need[parent]:
+                    need[parent], changed = mine, True
+    placed: set[str] = set()
+
+    def place(name: str) -> list:  # its own extra parents first
+        if name in placed:
+            return []
+        placed.add(name)
+        parents = sorted({fk.column.table.name for fk in extra[name].foreign_keys} & extra.keys() - {name})
+        return [*(t for p in parents for t in place(p)), extra[name]]
+
+    order = []
+    for i, t in enumerate([*known, None]):
+        for name in sorted(n for n in extra if need[n] == i):
+            order += place(name)
+        if t is not None:
+            order.append(t)
+    return order
+
+
 def load(conn: Connection, data: dict) -> dict[str, int]:
     """Insert a backup into a database whose tables are empty. Returns rows per table.
 
@@ -81,7 +118,7 @@ def load(conn: Connection, data: dict) -> dict[str, int]:
         raise ValueError(f"This is a kept copy ({data['kind']}), not a whole backup: read it as JSON, never restore it.")
     live = MetaData()
     live.reflect(conn)
-    order = [live.tables[t.name] for t in tables() if t.name in live.tables]
+    order = load_order(live)
     counts = {}
     for t in order:
         if conn.execute(t.select().limit(1)).first() is not None:

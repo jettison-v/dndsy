@@ -1,7 +1,9 @@
 """The 23 Workshop tables nothing in askdnd reads any more go (Roadmap item 64, step 2; Brett's yes, Dec 3). Pull
 request #620 (merge commit 32db2bf) stopped every use of them; a copy of each is kept 90 days beside the nightly backups
 (v2/backups/keep/, app/backup.py `workshop_copy`). fft_tries stays (the note path's, step 3): its links to the checks
-and rounds go first and its numbers stay. Undone, the tables come back empty (their rows are in the kept copy).
+and rounds go first and its numbers stay. Undone, the tables come back empty (their rows are in the kept copy), and
+fft_tries' two links come back unchecked (NOT VALID), since its rows name checks and rounds the empty tables haven't
+(the independent review, Dec 4).
 
 Revision ID: 1ec9037678e7
 Revises: f4c8a1d6e927
@@ -435,5 +437,5 @@ def downgrade() -> None:
     )
     op.create_index(op.f('ix_fft_additions_workspace_id'), 'fft_additions', ['workspace_id'], unique=False)
     op.create_index(op.f('ix_fft_additions_item_id'), 'fft_additions', ['item_id'], unique=False)
-    op.create_foreign_key("fft_tries_check_id_fkey", "fft_tries", "fft_checks", ["check_id"], ["id"], ondelete="CASCADE")
-    op.create_foreign_key("fft_tries_round_id_fkey", "fft_tries", "fft_rounds", ["round_id"], ["id"], ondelete="SET NULL")
+    op.create_foreign_key("fft_tries_check_id_fkey", "fft_tries", "fft_checks", ["check_id"], ["id"], ondelete="CASCADE", postgresql_not_valid=True)
+    op.create_foreign_key("fft_tries_round_id_fkey", "fft_tries", "fft_rounds", ["round_id"], ["id"], ondelete="SET NULL", postgresql_not_valid=True)
