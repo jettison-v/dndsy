@@ -74,8 +74,8 @@
    {"key": "send", "title": "Sending a note", "map": [], "use": ["Feedback for Claude"]},
    {"key": "feedback", "title": "Feedback", "map": ["Found, Fixed, Tried", "The Workshop in Workshop Vibes"]},
    {"key": "testing", "title": "Testing", "map": []},
-   {"key": "stands", "title": "Where it stands", "map": ["Handoffs", "Usage Limit Awareness"]},
-   {"key": "roadmap", "title": "The Roadmap", "map": []}, {"key": "reviews", "title": "Reviews", "map": ["Reviews"]}
+   {"key": "stands", "title": "Where it stands", "map": []},
+   {"key": "roadmap", "title": "The Roadmap", "map": []}, {"key": "reviews", "title": "Reviews", "map": []}
   ]},
   {"key": "behind", "title": "Behind the scenes", "what": "What no one sees until it breaks", "features": [
    {"key": "speed", "title": "Speed", "map": ["Where a slow request's time went", "Pages stay quick as the campaign grows"]},

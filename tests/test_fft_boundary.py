@@ -1,6 +1,6 @@
-"""One door between Found, Fixed, Tried and askdnd (app/fft/host.py; the backend look-back's LB3, Brett's pick A,
-Nov 25; "FFT is a product", Nov 20): the tool's modules use askdnd only through host.py, besides the platform every host
-has. A new need of askdnd is added to host.py, never imported beside it."""
+"""One door between app/fft/ (askdnd's side of Workshop Vibes: the note path) and the rest of askdnd (app/fft/host.py;
+the backend look-back's LB3, Brett's pick A, Nov 25): its modules use askdnd only through host.py, besides the platform
+every host has. A new need of askdnd is added to host.py, never imported beside it."""
 
 import ast
 from pathlib import Path
@@ -9,7 +9,6 @@ FFT = Path(__file__).resolve().parent.parent / "app" / "fft"
 PLATFORM = {"app.db", "app.templating", "app.web", "app.config", "app.realtime", "app.files", "app.errors", "app.timing",
             "app.single", "app.mail", "app.states"}  # (app.states: the design system's one table of states, Dec 1)
 DOOR = {"host.py"}  # (the door itself)
-MOVED_ONCE = {"carry.py"}  # (askdnd's old Feedback and Testing, carried into the tool once by a migration: askdnd's by nature)
 
 
 def _outside(tree: ast.AST) -> list[str]:
@@ -26,7 +25,7 @@ def _outside(tree: ast.AST) -> list[str]:
 
 
 def test_the_tool_uses_askdnd_only_through_its_door():
-    found = {f.name: _outside(ast.parse(f.read_text())) for f in sorted(FFT.glob("*.py")) if f.name not in DOOR | MOVED_ONCE}
+    found = {f.name: _outside(ast.parse(f.read_text())) for f in sorted(FFT.glob("*.py")) if f.name not in DOOR}
     assert {name: mods for name, mods in found.items() if mods} == {}
 
 

@@ -111,7 +111,7 @@
     {% set admin_pages = manage_pages | selectattr("group", "equalto", "askdnd") | list %}
     {% if camp_pages or admin_pages %}{% set on_camp = camp_pages | selectattr("here") | list %}{% set on_admin = admin_pages | selectattr("here") | list %}
     <div class="manage">
-      <button type="button" class="door{{ ' active' if on_camp or on_dm or on_admin }}" data-menu="manage-menu" aria-haspopup="true" aria-label="Backstage">Backstage ▾{% if admin_pages %}<span class="notes-dot-badge for-you-badge" data-for-you-count hidden></span>{% endif %}</button>
+      <button type="button" class="door{{ ' active' if on_camp or on_dm or on_admin }}" data-menu="manage-menu" aria-haspopup="true" aria-label="Backstage">Backstage ▾</button>
       <div class="menu manage-menu{{ ' halves' if camp_pages and admin_pages }}" id="manage-menu" data-door="manage" hidden{% if cbase %} data-manage-counts="{{ cbase }}/manage/counts"{% endif %}>
         {% if camp_pages %}<div class="menu-half" data-half="campaign">
           <div class="menu-head camp"><b>This campaign</b><span>{{ here.name if here else "Running this campaign" }}</span></div>
@@ -144,12 +144,12 @@
   <a href="{{ cbase }}/campaign" class="{{ 'active' if path.startswith('/campaign') or path.startswith('/sessions/') }}">Campaign</a>
   {% if tn.mine %}<a href="/characters/{{ tn.mine.id }}{{ tn.suffix }}" class="bn-char{{ ' active' if mine_here }}" aria-label="Your character: {{ tn.mine.name }}{% if tn.mine.conditions %} ({{ tn.mine.conditions | join(', ') }}){% endif %}">{{ avatar(tn.mine) }}<span>{{ tn.mine.name }}</span><span class="cond-dots" data-cond-dots data-character="{{ tn.mine.id }}"{% if tn.mine.conditions %} title="{{ tn.mine.conditions | join(', ') }}"{% endif %}>{% for n in (tn.mine.conditions or [])[:4] %}<i data-cond="{{ cond_slug(n) }}"></i>{% endfor %}</span></a>{% endif %}
   <button type="button" data-menu="party-menu-m" aria-haspopup="true" aria-controls="party-menu-m" class="{{ 'active' if path.startswith('/party') or (tn.here and not mine_here) }}">Party</button>
-  <button type="button" data-menu="more-menu" aria-haspopup="true" class="{{ 'active' if backstage or path == '/your-notes' }}"><span class="notes-dot-badge" data-notes-count hidden></span>{% if is_admin %}<span class="notes-dot-badge for-you-badge" data-manage-count="for-you" hidden></span>{% endif %}More</button>
+  <button type="button" data-menu="more-menu" aria-haspopup="true" class="{{ 'active' if backstage or path == '/your-notes' }}"><span class="notes-dot-badge" data-notes-count hidden></span>More</button>
 </nav>
 {# Backstage on a phone (Roadmap item 49, Brett's pick N1): an admin's Backstage pages have Workshop's own four in place
-   of the table's bar, and no Table rolls (it's for play) #}
+   of the table's bar, and no Table rolls (it's for play); each opens the same page in Workshop Vibes (app/fft/host.py) #}
 {% if backstage and is_admin %}<nav class="bottom-nav backstage-nav" aria-label="Workshop">
-  <a href="/manage/for-you" data-item="for-you" class="{{ 'active' if path.startswith('/manage/for-you') }}"><span class="notes-dot-badge for-you-badge" data-manage-count="for-you" hidden></span>For you</a>
+  <a href="/manage/for-you" data-item="for-you" class="{{ 'active' if path.startswith('/manage/for-you') }}">For you</a>
   <a href="/manage/work" data-item="work" class="{{ 'active' if path.startswith('/manage/work') }}">Development</a>
   <a href="/manage/roadmap" data-item="roadmap" class="{{ 'active' if path.startswith('/manage/roadmap') }}">Roadmap</a>
   <a href="/manage/feedback" data-item="feedback" class="{{ 'active' if path.startswith('/manage/feedback') }}">Feedback</a>
@@ -171,7 +171,6 @@
 {% include "_table_rolls.html" %}
 {% if feedback_send(request) %}{% include "_feedback_window.html" %}{% endif %}
 {% include "_confirm_window.html" %}
-{% if fft_round(request) %}<div class="check-card-slot" id="check-card" hx-get="/manage/testing/card?at={{ request.url.path | urlencode }}" hx-trigger="load" hx-swap="innerHTML"></div>{% endif %}{# (a round of checks is open: its card, app/fft/testing_page.py, on every page; issue 130) #}
 {% endif %}
 {% block content %}{% endblock %}
 {% endblock %}

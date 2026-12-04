@@ -105,7 +105,7 @@ def test_the_roadmaps_tags_all_close():
 def test_every_document_has_its_state_and_one_plain_line():
     """Brett's picks S2 and D3 (docs/mockups/backstage-design-review/, Nov 24): a document's state is a fixed key, its
     colour and word come from it, and it says what it is in one plain line (no item numbers or paths)."""
-    for e in documents.repo_library():
+    for e in documents.library():
         assert e.get("state") in documents.STATES, f"{e['title']}: state {e.get('state')!r}"
         line = e.get("line") or ""
         assert line and len(line) <= 90, f"{e['title']}: its line is missing or longer than one line"

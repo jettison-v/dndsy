@@ -1,7 +1,7 @@
-"""A key per actor and place, each allowed only what it does (T6). Today's keys come from the environment (Railway
-variables; `.env` locally): FEEDBACK_KEY is Claude's on askdnd.ai, FFT_RELAY_KEY staging's relay (it may only send
-notes, which always wait for an admin), FFT_MINI_KEY the Mac Mini's runs (it may only record its own tries). Keys made
-in the app later live hashed in `fft_keys`. No key of Claude's can confirm a fix: only a person does (R16)."""
+"""A key per actor and place, each allowed only what it does (T6), for what still answers at /api/fft (app/fft/api.py).
+Today's keys come from the environment (Railway variables; `.env` locally): FEEDBACK_KEY is Claude's on askdnd.ai (it
+asks where the Workshop lives), FFT_RELAY_KEY staging's relay (it may only send notes, which always wait for an admin),
+FFT_MINI_KEY the Mac Mini's job reports. GitHub's key was made in the app and lives hashed in `fft_keys`."""
 
 import hashlib
 import os
@@ -19,10 +19,9 @@ SCOPES = {
     "claude": frozenset({"read", "write", "ask", "check", "deploy"}),
     "relay": frozenset({"relay"}),
     "mini": frozenset({"mini"}),
-    "github": frozenset({"jobs", "pulls"}),  # (GitHub's runs: its own jobs (the jobs audit, Brett's pick 1, Nov 21) and the pull
-    # requests it sees (scripts/github_report.py; item 39, Nov 24), nothing else
+    "github": frozenset({"jobs"}),  # (GitHub's runs: its own jobs (the jobs audit, Brett's pick 1, Nov 21), nothing else
 }
-# The jobs each reporter that isn't Claude may report (POST /api/fft/jobs/<key>; app/data/jobs.json)
+# The jobs each reporter that isn't Claude may report (POST /api/fft/jobs/<key>, forwarded to Workshop Vibes)
 JOBS_OF = {"mini": ("nightly", "iphone", "after_deploy"), "github": ("drift",)}
 
 

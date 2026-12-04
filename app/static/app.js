@@ -64,7 +64,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // issue 131 had one beside the box and the next under it): the field piece's [data-field-error], or, in a form not on
   // the piece yet, a line made after the box. Empty words clear it.
   // A page or window fetched with HX-Request, as HTMX itself would read it: an answer that says the page is elsewhere
-  // (HX-Redirect: a Workshop page now in Workshop Vibes, app/fft/host.py `writable`) goes there; an error is refused.
+  // (HX-Redirect: a Workshop page now in Workshop Vibes, app/fft/host.py `forward`) goes there; an error is refused.
   function pageText(r) {
     const there = r.headers.get('HX-Redirect');
     if (there) { location.href = there; return Promise.reject(r.status); }
@@ -88,10 +88,6 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // done 4 seconds, for your information and someone's roll 6, refused 10, an error until closed; one with a button
   // (Undo, Keep going) 20. Hovering a card keeps it. The server says which kind (web.notice: its text alone is "done").
   const CARD = { ok: ['✓', 4000], info: ['i', 6000], roll: ['', 6000], warn: ['!', 10000], error: ['✕', 0], heal: ['+', 0] };
-  // (a round's card, app/fft/testing_page.py, sits at the foot of the screen too: its height is kept in --cc-h so the corner
-  // cards stack just above it where they share a corner, never over it; Brett's round, Nov 18, issue 28)
-  const ccSlot = document.getElementById('check-card');
-  if (ccSlot && window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--cc-h', ccSlot.offsetHeight + 'px')).observe(ccSlot);
   function card(content, { kind = 'ok', action, actions, icon, stay } = {}) {
     const box = $('#cards');
     if (!box || !content) return null;
@@ -452,63 +448,8 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     else if (e.target.matches('[data-hb-name]')) form.querySelectorAll('[data-hb-piece]').forEach(hbDraw);
   }));
 
-  // The round's card (Testing, app/fft/testing_page.py; Brett's 2A, and his 6A, Nov 17): — folds it to a pill and the pill
-  // brings it back; its top bar drags it to any corner, where it settles. Both kept in a cookie (testing_page.card_prefs), so the
-  // server draws it as it was left on the next page: never open and then folding (note 85).
-  const ccPrefs = cc => { document.cookie = 'askdnd-cc=' + (cc.classList.contains('folded') ? 'folded.' : '') + (cc.dataset.corner || 'br') + '; path=/; max-age=31536000; samesite=lax'; };
-  const ccFold = cc => {
-    const folded = !cc.classList.contains('folded');
-    cc.classList.toggle('folded', folded);
-    cc.querySelectorAll('.cc-top, .cc-body').forEach(el => { el.hidden = folded; });
-    cc.querySelector('.cc-pill').hidden = !folded;
-    ccPrefs(cc);
-  };
-  document.addEventListener('click', e => {
-    const f = e.target.closest('[data-check-card] [data-cc-fold]');
-    if (f) ccFold(f.closest('[data-check-card]'));
-  });
-  document.addEventListener('pointerdown', e => {
-    const bar = e.target.closest('[data-check-card] [data-cc-drag]');
-    if (!bar || e.button !== 0 || e.target.closest('button, a, input')) return;
-    const cc = bar.closest('[data-check-card]'), x0 = e.clientX, y0 = e.clientY;
-    let moved = false;
-    bar.setPointerCapture(e.pointerId);
-    const move = ev => {
-      const dx = ev.clientX - x0, dy = ev.clientY - y0;
-      if (!moved && Math.hypot(dx, dy) < 4) return;
-      moved = true;
-      cc.classList.add('dragging');
-      cc.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
-    };
-    const end = ev => {
-      bar.removeEventListener('pointermove', move);
-      bar.removeEventListener('pointerup', end);
-      bar.removeEventListener('pointercancel', end);
-      cc.classList.remove('dragging');
-      cc.style.transform = '';
-      if (!moved || ev.type === 'pointercancel') return;
-      const r = cc.getBoundingClientRect();  // (where it sat; plus how far it was dragged: its middle where it was let go)
-      const px = r.left + r.width / 2 + (ev.clientX - x0), py = r.top + r.height / 2 + (ev.clientY - y0);
-      cc.dataset.corner = (py < innerHeight / 2 ? 't' : 'b') + (px < innerWidth / 2 ? 'l' : 'r');
-      ccPrefs(cc);
-    };
-    bar.addEventListener('pointermove', move);
-    bar.addEventListener('pointerup', end);
-    bar.addEventListener('pointercancel', end);
-  });
-
-  // The round's card keys (Found, Fixed, Tried, screen 2): P passed, F something's wrong, C can't try, S skip for now
-  // (issue 171); never while typing or with a window open, and only while the card is open
-  document.addEventListener('keydown', e => {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || !/^[pfcs]$/i.test(e.key)) return;
-    const a = document.activeElement;
-    if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || document.querySelector('dialog[open], .peek.open')) return;
-    const b = document.querySelector('[data-fft-card]:not(.folded) [data-key="' + e.key.toLowerCase() + '"]');
-    if (b) { e.preventDefault(); b.click(); }
-  });
-
   // An action bar's ⋯ (_admin_bits.html more_menu): a choice in it, a click elsewhere or Escape closes it; a choice that
-  // opens more of the menu ([data-show]: Deploys' Paused asks why) keeps it open
+  // opens more of the menu ([data-show]) keeps it open
   document.addEventListener('click', e => {
     document.querySelectorAll('details.act-more[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('.act-menu button:not([data-show])')) d.open = false; });
   });
@@ -547,94 +488,6 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   const followMenus = () => document.querySelectorAll('.table-scroll details.act-more[open]').forEach(placeMenu);
   document.addEventListener('scroll', followMenus, true);
   window.addEventListener('resize', followMenus);
-
-  // Pushes to this phone (For you; Roadmap item 49, step 6; app/fft/push.py): on a phone, once askdnd is on its home
-  // screen, Turn on asks the phone, subscribes with askdnd's key and tells askdnd; Turn off undoes both. The box's state
-  // (home, off, on, blocked) picks what it says; the words are the page's.
-  (() => {
-    const box = document.querySelector('[data-push]');
-    if (!box || !('serviceWorker' in navigator) || !matchMedia('(pointer: coarse)').matches) return;
-    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    const show = state => { box.dataset.state = state; box.hidden = false; };
-    if (!standalone || !('PushManager' in window)) { show('home'); return; }
-    const key = Uint8Array.from(atob(box.dataset.key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - box.dataset.key.length % 4) % 4)), c => c.charCodeAt(0));
-    const ready = navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready);
-    const tell = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) })
-      .then(r => r.json().then(d => { if (!r.ok) throw new Error(d.detail || ''); return d; }));
-    // (on: askdnd is told again, so its record matches the phone's after a failure, a gone phone, or a restored backup)
-    ready.then(reg => reg.pushManager.getSubscription())
-      .then(sub => (sub ? tell('/manage/for-you/push', { subscription: sub.toJSON() }).then(() => show('on'), () => show('off'))
-        : show(Notification.permission === 'denied' ? 'blocked' : 'off'))).catch(() => { box.hidden = true; });
-    box.addEventListener('click', async e => {
-      const on = e.target.closest('[data-push-on]'), off = e.target.closest('[data-push-off]');
-      if (!on && !off) return;
-      try {
-        if (on) {
-          if (await Notification.requestPermission() !== 'granted') { show('blocked'); return; }  // (asked first, straight from the tap: WebKit's rule)
-          const reg = await ready;
-          const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-          const d = await tell('/manage/for-you/push', { subscription: sub.toJSON() }).catch(err => sub.unsubscribe().then(() => { throw err; }));
-          show('on'); toast(d.said, null, 'ok');
-        } else {
-          const reg = await ready;
-          const sub = await reg.pushManager.getSubscription();
-          const d = await tell('/manage/for-you/push/off', { endpoint: sub ? sub.endpoint : '' });
-          if (sub) await sub.unsubscribe();
-          show('off'); toast(d.said, null, 'ok');
-        }
-      } catch (err) { toast(err.message || 'Not done: try again.', null, 'error'); }
-    });
-  })();
-
-  // The walkthrough's ticks (Brett's 3A, Nov 17): only to keep your place, kept on this device for the check you're on
-  // and cleared once you're on another
-  const ticksKept = () => { try { return JSON.parse(sessionStorage.getItem('askdnd-ticks') || '{}'); } catch (e) { return {}; } };
-  const ticksShow = root => root.querySelectorAll('[data-ticks]').forEach(list => {
-    const kept = ticksKept()[list.dataset.ticks] || [];
-    list.querySelectorAll('[data-tick]').forEach(t => { t.checked = kept.includes(+t.dataset.tick); });
-  });
-  document.addEventListener('change', e => {
-    const t = e.target.closest('[data-tick]');
-    if (!t) return;
-    const list = t.closest('[data-ticks]');
-    const on = [...list.querySelectorAll('[data-tick]')].filter(x => x.checked).map(x => +x.dataset.tick);
-    try { sessionStorage.setItem('askdnd-ticks', JSON.stringify({ [list.dataset.ticks]: on })); } catch (err) { /* no storage: ticks last the page */ }
-    document.querySelectorAll('[data-ticks="' + list.dataset.ticks + '"] [data-tick="' + t.dataset.tick + '"]').forEach(x => { x.checked = t.checked; });
-  });
-  ticksShow(document);
-  document.addEventListener('htmx:afterSettle', e => { if (e.target.querySelector) ticksShow(e.target); });
-  // On a phone, the round's card walks its steps one at a time (Roadmap item 49): the step you're on is the first not
-  // ticked; Next step ticks it and Back takes the last tick off, kept as the ticks are
-  // (the last step stays on show once it's ticked: Next stops there, and Back goes to the step before the one you're
-  // on, whatever was ticked elsewhere; the review of #575)
-  const stepOn = ticks => { const at = ticks.findIndex(t => !t.checked); return at < 0 ? ticks.length - 1 : at; };
-  const stepAt = cc => {
-    const list = cc.querySelector('[data-ticks]');
-    if (!list) return;
-    const ticks = [...list.querySelectorAll('[data-tick]')], at = stepOn(ticks);
-    ticks.forEach((t, i) => t.closest('li').classList.toggle('at', i === at));
-    const n = cc.querySelector('[data-cc-at]'), bar = cc.querySelector('[data-cc-bar]');
-    if (n) n.textContent = String(at + 1);
-    if (bar) bar.value = at + 1;  // (the one progress line's bar: Workshop's design system, Dec 1)
-    cc.dataset.step = String(at + 1);  // (the step it's on, as a marker: tests read it, never its words)
-    const next = cc.querySelector('[data-cc-next]'), back = cc.querySelector('[data-cc-back]');
-    if (next) next.disabled = at >= ticks.length - 1;
-    if (back) back.disabled = at <= 0;
-  };
-  const stepsShow = root => root.querySelectorAll('.check-card').forEach(stepAt);
-  document.addEventListener('click', e => {
-    const b = e.target.closest('.check-card [data-cc-next], .check-card [data-cc-back]');
-    if (!b) return;
-    const ticks = [...b.closest('.check-card').querySelectorAll('[data-ticks] [data-tick]')], at = stepOn(ticks);
-    const forward = b.matches('[data-cc-next]'), t = forward ? ticks[at] : ticks[at - 1];
-    if (!t || (forward && at >= ticks.length - 1)) return;
-    if (!forward) ticks.slice(at - 1).forEach(x => { x.checked = false; });  // (back to the step before: it and those after untick)
-    else t.checked = true;
-    t.dispatchEvent(new Event('change', { bubbles: true }));  // (kept as a tick is)
-  });
-  document.addEventListener('change', e => { const cc = e.target.closest && e.target.closest('.check-card'); if (cc && e.target.matches('[data-tick]')) stepAt(cc); });
-  stepsShow(document);
-  document.addEventListener('htmx:afterSwap', e => { if (e.target.querySelector) { ticksShow(e.target); stepsShow(e.target); } });  // (on the swap: no moment showing every step)
 
   // Key moments' Show fewer (feedback 79): folds the rest away again, keeping the list's top in view
   document.addEventListener('click', e => {
@@ -706,43 +559,6 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (toggle && (!toggle.checkVisibility || toggle.checkVisibility())) toggle.focus();
     }
   });
-  // A decision's answers are one choice (Brett, Dec 1): Something else… is one of them, and its words go only while it's
-  // the one picked (a box hidden by another pick keeps what was typed, sent only if it's picked again)
-  const wordsFollow = form => {
-    const box = form.querySelector('.rm-else-body textarea'), words = form.querySelector('input[data-dec-pick][value="words"]');
-    if (!box || !words) return;
-    box.disabled = !words.checked;
-    if (words.checked) box.focus();
-  };
-  document.addEventListener('change', e => { if (e.target.matches && e.target.matches('.rm-dec-pick input[data-dec-pick]')) wordsFollow(e.target.form); });
-  document.addEventListener('reset', e => { if (e.target.matches && e.target.matches('.rm-dec-pick')) setTimeout(() => wordsFollow(e.target)); });
-  // A press that opens and folds what it names (data-toggle="<id>", aria-expanded: a scope line's comments, Dec 1)
-  document.addEventListener('click', e => {
-    const t = e.target.closest && e.target.closest('[data-toggle]');
-    const box = t && document.getElementById(t.dataset.toggle);
-    if (!box) return;
-    box.hidden = !box.hidden;
-    t.setAttribute('aria-expanded', String(!box.hidden));
-  });
-  // Words folded to a few lines (data-clamp: Claude's answer in a Roadmap item's thread, piece 3): a press opens them, another folds them
-  document.addEventListener('click', e => {
-    const c = e.target.closest && e.target.closest('[data-clamp]');
-    if (c && !e.target.closest('a, button')) c.setAttribute('aria-expanded', String(c.getAttribute('aria-expanded') !== 'true'));
-  });
-  // A submit button that needs a field filled only for itself (data-require="<field name>"; Your review's Needs changes,
-  // Roadmap item 55: the other buttons of the form send without it)
-  document.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('button[type=submit]');
-    if (!b || !b.form) return;
-    b.form.querySelectorAll('[data-required-by-press]').forEach(f => { f.required = false; delete f.dataset.requiredByPress; });  // (another button sends without it)
-    const field = b.dataset.require && b.form.elements[b.dataset.require];
-    if (!field || field.value.trim()) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    field.required = true;
-    field.dataset.requiredByPress = '';
-    field.reportValidity();
-  }, true);
   // A folded form (Change…, Rename…, Decline with why…): Escape inside it is its Cancel (Brett's round, Nov 18: only
   // Save closed Change…). Caught first, so it closes the form and not the window or page around it.
   document.addEventListener('keydown', e => {
@@ -926,16 +742,6 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const shown = document.getElementById('reader-article');
     if (id && /^\d+$/.test(id) && !(shown && shown.dataset.readerId === id) && !document.getElementById('quest-' + id)) { history.replaceState(null, '', location.pathname + location.hash); openPanel('/campaign/' + id + '/peek', null, null); } }
 
-  // The item window (Nov 20): an old link to one item (?open=) opens it over its list; ↑ ↓ walk the list it came from
-  { const at = document.querySelector('[data-open-item]'); if (at) openPanel(at.dataset.openItem, null, null); }
-  document.addEventListener('keydown', e => {
-    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.metaKey || e.ctrlKey || e.altKey) return;
-    const layer = layers.base;
-    if (!layer || !isOpen(layer) || !layer.panel.querySelector('[data-item-panel]') || (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'))) return;
-    const b = layer.panel.querySelector(e.key === 'ArrowUp' ? '[data-item-prev]' : '[data-item-next]');
-    if (b) { e.preventDefault(); b.click(); }
-  });
-
   // Any element with data-panel-url opens that fragment in a side panel (Battle: "See all", an
   // option's details). data-modal-url opens a centered modal; data-modal-size="large" makes it wide, "full" nearly the whole window
   // (a Wild Shape form, the Spell Book). A side panel opened from inside a modal goes on the top
@@ -950,12 +756,8 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const base = layers.base;
     const fromModal = !modal && opener && isOpen(base) && base.panel.classList.contains('modal') && base.panel.contains(opener);
     const fromTop = opener && isOpen(layers.top) && layers.top.panel.contains(opener);
-    // (a window opened from inside Backstage's item window goes over it, and closing it leaves the item window as it was:
-    // Same as…, Split…, Close with a reason…, Can't try…, Change result…; issue 108, Brett: "should not close the
-    // sidebar". Elsewhere a window from a side panel still takes its place with ← Back, as the table's flows expect)
-    const fromSide = modal && opener && isOpen(base) && !base.panel.classList.contains('modal') && base.panel.contains(opener)
-      && !!base.panel.querySelector('[data-item-panel]');
-    const layer = back ? back.layer : peekPanel(fromModal || fromTop || fromSide ? 'top' : 'base');
+    // (a window from a side panel takes its place with ← Back, as the table's flows expect)
+    const layer = back ? back.layer : peekPanel(fromModal || fromTop ? 'top' : 'base');
     const { panel, backdrop } = layer;
     if (layer.name === 'base' && !back && layers.top) closeLayer(layers.top);
     const inside = isOpen(layer) && opener && panel.contains(opener);
@@ -1312,25 +1114,6 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // before, its card carried over. Refused: its words in a card, nothing redrawn, unless the answer is the form drawn
   // again with its errors (its window's markup, or this page with that form), which goes in the same way. Opt out with data-reload on the form
   // (or a box around it) where the change reaches outside main: the menu bar, the page's settings on body.
-  // The item window (app/fft/item_page.py; Brett, Nov 20, issue 44): after a press in it, the page underneath draws
-  // again and the window moves on to the next item of its list, or closes at the end; a conversation, a rename or a
-  // Feature stays on the item (what you're doing is still there).
-  function itemNext(panel, form) {
-    const doing = new FormData(form).get('do');
-    const stay = form.hasAttribute('data-stay') || ['line', 'tell', 'title', 'feature'].includes(doing);
-    const body = panel.querySelector('[data-next-url]');
-    const to = stay ? panel.dataset.url : body && body.dataset.nextUrl;
-    if (to) openPanel(to, null, null); else closeLayer(layers.base);
-  }
-  function itemDone(panel, form, said) {
-    fetch(location.href, { headers: { Accept: 'text/html' }, credentials: 'same-origin' }).then(r => r.text()).then(html => {
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      if (doc.querySelector('main')) swapMain(doc, true);
-      itemNext(panel, form);
-      if (said) { try { toast(JSON.parse(said)); } catch (err) { /* not a message */ } }
-      document.dispatchEvent(new CustomEvent('askdnd:changed'));
-    });
-  }
   function unbusy(form) {
     form.querySelectorAll('input[data-kept]').forEach(i => i.remove());
     form.querySelectorAll('button.busy').forEach(b => { b.classList.remove('busy'); b.disabled = false; if (b.dataset.label) b.textContent = b.dataset.label; });
@@ -1367,15 +1150,6 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         }
         const url = new URL(r.url), page = (r.headers.get('content-type') || '').includes('text/html');
         const doc = page ? new DOMParser().parseFromString(html, 'text/html') : null, said = doc && doc.body.dataset.toast;
-        const item = panel && panel.querySelector('[data-item-panel]');
-        // (a window opened over the item window, issue 108: done, it closes and the item window moves on, as after any press in it)
-        const under = !item && panel && panel.classList.contains('top') && layers.base && layers.base.panel.querySelector('[data-item-panel]') ? layers.base.panel : null;
-        if (under && doc) { closeLayer(layers.top); itemDone(under, form, said); return; }
-        if (item && doc) {  // (the item window: whatever page answered, this one stays where it is and draws again for what
-          // changed: For you loses what you just did, To sort the note you filed; the window moves on)
-          itemDone(panel, form, said);
-          return;
-        }
         if (!doc || !doc.querySelector('main') || (r.redirected && url.pathname !== location.pathname)) {
           if (said) { try { sessionStorage.setItem('askdnd-card', said); } catch (err) { /* no storage */ } }
           location.assign(r.redirected ? url.href : location.href);
@@ -1527,18 +1301,10 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     // there (Nov 9: your own change landing on D&D Beyond closed the Exhaustion pill you had just opened)
     const POPS = 'details.cond-pill, details.conc-pop', pops = [...box.querySelectorAll(POPS)];
     const opened = pops.filter(d => d.open).map(d => d.classList.contains('cond-add') ? ['add'] : d.dataset.mark ? ['mark', d.dataset.mark] : ['at', pops.indexOf(d)]);
-    // (and a row's ⋯ or lane menu, by its row and which menu it is: issue 166, a redraw just after a lane was picked
-    // closed the ⋯ opened next)
-    const ROW = '[data-row], [data-area]', menuOf = d => { const row = d.closest(ROW); return row ? [row.dataset.row || '', row.dataset.area || '', d.classList.contains('fft-lane')] : null; };
-    const menus = [...box.querySelectorAll('details.act-more[open]')].map(menuOf).filter(Boolean);
     return () => {
       const now = [...box.querySelectorAll(POPS)];
       opened.forEach(([how, k]) => {
         const d = how === 'add' ? now.find(x => x.classList.contains('cond-add')) : how === 'mark' ? now.find(x => x.dataset.mark === k) : now[k];
-        if (d) d.open = true;
-      });
-      menus.forEach(([row, area, lane]) => {
-        const d = [...box.querySelectorAll('details.act-more')].find(x => { const m = menuOf(x); return m && m[0] === row && m[1] === area && m[2] === lane; });
         if (d) d.open = true;
       });
       tabs.forEach(id => { const t = box.querySelector('[role=tab][data-tab="' + id + '"]'); if (t) selectTab(t); });
@@ -1725,13 +1491,11 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   document.addEventListener('askdnd:live', e => {
     const t = e.detail.type;
     if (t === 'game') { showInPlace(); return; }
-    if (t === 'fft') {  // (Found, Fixed, Tried changed: Feedback, Testing and Notes you sent show their new copy; a round's card too)
-      // (never over something half done: words typed but not sent, a fold opened, a row being dragged; the next change catches up)
+    if (t === 'fft') {  // (a note changed: Notes you sent shows its new copy)
+      // (never over something half done: words typed but not sent, a fold opened; the next change catches up)
       const drafting = [...document.querySelectorAll('main textarea, main input[type=text], main input[type=search]')].some(el => el.value !== el.defaultValue)
-        || document.querySelector('main form.composer[id]:not([hidden]), main .sortable-chosen, main details.act-more[open], main details.fft-hands[open]');
-      if (document.querySelector('[data-fft-page], [data-fft-yours]') && !drafting) showInPlace();
-      const slot = document.getElementById('check-card');
-      if (slot && window.htmx && !slot.contains(document.activeElement)) htmx.ajax('GET', '/manage/testing/card?at=' + encodeURIComponent(location.pathname), { target: slot, swap: 'innerHTML' });
+        || document.querySelector('main form.composer[id]:not([hidden])');
+      if (document.querySelector('[data-fft-yours]') && !drafting) showInPlace();
       return;
     }
     if (t === 'sync') {  // (a job or a change for D&D Beyond moved on: Backstage › Sync shows its new copy, its search and place kept; issue 195)
@@ -1757,9 +1521,6 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   document.body.addEventListener('openScene', e => { const url = e.detail && (e.detail.value || e.detail); if (typeof url === 'string') openPanel(url, null, null); });
   // Something on askdnd's table changed (a place, a token, the fight): this page shows its new copy at once
   document.body.addEventListener('tableChanged', () => showInPlace(true));
-  // (picks saved in a mockup's window answer its question: For you, Feedback or a plan redraws once the window closes,
-  // without waiting on the live connection; issue 115, Brett: Q19 stayed in Decide until he reloaded)
-  document.addEventListener('doc:picks-saved', () => { if (document.querySelector('[data-fft-page], [data-fft-yours]')) showInPlace(); });
   document.body.addEventListener('characterChanged', () => showInPlace(true));
   // Pop-ups made of <details> (Concentration, conditions, + Condition): a click anywhere else closes them
   document.addEventListener('click', e => {
@@ -2192,7 +1953,6 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
 
   // Flash message from a full page load
   if (document.body.dataset.toast) { try { toast(JSON.parse(document.body.dataset.toast)); } catch (e) { /* not a message */ } }
-  try { const said = sessionStorage.getItem('askdnd-said'); if (said) { sessionStorage.removeItem('askdnd-said'); toast(said); } } catch (e) { /* no storage */ }
   try { const carried = sessionStorage.getItem('askdnd-card'); if (carried) { sessionStorage.removeItem('askdnd-card'); if (!document.body.dataset.toast) toast(JSON.parse(carried)); } } catch (e) { /* no storage, or not a message */ }
 })();
 
@@ -5401,34 +5161,6 @@ document.addEventListener('click', e => {
   document.addEventListener('askdnd:swapped', () => { try { show(JSON.parse(sessionStorage.getItem(KEY) || '{}')); } catch (e) { /* (no storage) */ } });
 })();
 
-// ---------------------------------------------------------------- For you's count on Backstage
-// (Brett, Nov 19, the work flow's slice 2: a count on the gear, For you first in its menu; on Backstage since Nov 20) Everything waiting on him,
-// asked for once the page has shown (no page waits for it) and again when Found, Fixed, Tried changes; hidden at zero
-(function () {
-  const badge = document.querySelector('[data-for-you-count]');
-  if (!badge) return;
-  const btn = badge.closest('button'), said = btn.getAttribute('aria-label');
-  const KEY = 'askdnd-for-you-count';  // (the last count, shown at once so it never blinks between pages: issue 46)
-  let tick = null;
-  function put(n) {
-    document.querySelectorAll('[data-for-you-count], [data-manage-count="for-you"]').forEach(el => { el.textContent = n || ''; el.hidden = !n; });
-    btn.setAttribute('aria-label', n ? said + ', ' + n + ' waiting on you' : said);
-  }
-  try { const was = sessionStorage.getItem(KEY); if (was !== null) put(Number(was)); } catch (e) { /* (no storage: it comes with the answer) */ }
-  function ask(shown) {
-    fetch('/manage/for-you/count' + (shown === true ? '?seen=1' : ''), { headers: { Accept: 'application/json' }, cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(j => {
-      if (!j) return;
-      put(j.n);
-      try { sessionStorage.setItem(KEY, String(j.n || 0)); } catch (e) { /* (fine) */ }
-    }).catch(() => {});
-  }
-  const seen = () => ask(true);  // (a page of his just showed: Available's quiet signal reads it)
-  if (document.readyState === 'complete') setTimeout(seen, 300); else addEventListener('load', () => setTimeout(seen, 300));
-  document.addEventListener('askdnd:live', e => { if (e.detail.type === 'fft') { clearTimeout(tick); tick = setTimeout(ask, 400); } });
-  document.addEventListener('askdnd:changed', seen);  // (a press redrawn in place: his count may have moved)
-  document.addEventListener('askdnd:swapped', () => { try { const was = sessionStorage.getItem(KEY); if (was !== null) put(Number(was)); } catch (e) { /* (no storage) */ } });  // (the redrawn side list: its count at once, issue 40)
-})();
-
 // ---------------------------------------------------------------- Changing spells and forms
 // (app/choosing.py, _change_window.html; Brett, Nov 16: the wide window, D on docs/mockups/changing-spells/) Sheet's own
 // list in a large modal. A row's button changes nothing yet: the counts, each rule's Now or Not now, the warnings and Your
@@ -5672,153 +5404,6 @@ document.addEventListener('click', e => {
   document.addEventListener('panel:loaded', e => { const root = e.target.querySelector('[data-ib]'); if (root) start(root); });
 })();
 
-// ---------------------------------------------------------------- picks from a mockup
-// A mockup opened inside askdnd (Documents, For you's Open mockup) sits in a sealed frame that can't save anything
-// itself, so its Save my picks hands its picks here, which saves them as the answer to the question asking about it,
-// and opening it again shows them (Brett's round, Nov 18: his picks were lost). The frame names nothing: askdnd knows
-// which document each of its frames holds (`data-doc`), and answers only a frame of its own.
-(() => {
-  const frameOf = src => [...document.querySelectorAll('iframe.doc-frame[data-doc]')].find(f => f.contentWindow === src);
-  addEventListener('message', async e => {
-    const d = e.data, f = frameOf(e.source);
-    if (!f || !d || typeof d !== 'object' || !/^picks-(load|save)$/.test(d.askdnd || '')) return;
-    const reply = msg => e.source.postMessage({ askdnd: 'picks', ...msg }, '*');
-    try {
-      if (d.askdnd === 'picks-load') {
-        const r = await fetch('/manage/testing/picks?doc=' + encodeURIComponent(f.dataset.doc), { headers: { Accept: 'application/json' } });
-        if (r.ok) reply({ ...(await r.json()), loaded: true });
-        return;
-      }
-      const r = await fetch('/manage/testing/picks', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ doc: f.dataset.doc, picks: Array.isArray(d.picks) ? d.picks : [], notes: String(d.notes || '') }) });
-      const j = await r.json().catch(() => ({}));
-      reply(r.ok ? { saved: true, at: j.at, picks: d.picks, notes: d.notes, draft: !!j.draft } : { saved: false, said: j.detail || "Couldn't save them. Try again." });
-      if (r.ok && j.draft && window.askdndToast) window.askdndToast('In your review as a draft: Claude reads your picks when you send it');  // (a review open on its item: piece 2)
-      if (r.ok) document.dispatchEvent(new CustomEvent('doc:picks-saved', { detail: { doc: f.dataset.doc } }));  // (its comments went with them)
-    } catch (err) { reply({ saved: false, said: "Couldn't reach askdnd. Try again." }); }
-  });
-})();
-
-// ---------------------------------------------------------------- comments on a mockup
-// (issue 24, Brett's picks Nov 21, docs/mockups/mockup-comments/) Beside a mockup in its sealed frame (For you's Open
-// mockup, a Documents page), a column of its pinned comments (_doc_comments.html). Comment turns the mockup into a pin
-// board: the frame's layer (app/static/doc-layer.js, which askdnd adds to every mockup) says where a click landed and the
-// words nearest it; the comment is written here, kept as his until Save my picks sends it with his answer. The frame is
-// answered only when it's one of this page's own (as the picks are), and pins go back to it to draw.
-(() => {
-  const frameOf = src => [...document.querySelectorAll('iframe.doc-frame[data-doc]')].find(f => f.contentWindow === src);
-  const boxOf = f => (f.closest('.doc-with-comments') || document).querySelector('[data-comments-slot]');
-  const buttonOf = f => (f.closest('.peek, main') || document).querySelector('[data-comment-mode]');
-  const sendOf = f => (f.closest('.peek, main') || document).querySelector('[data-comments-send]');
-  const pageOf = f => { try { return new URL(f.src, location.href).pathname.split('/').slice(5).join('/'); } catch (err) { return ''; } };  // (/manage/documents/f/<key>/<page>)
-  const pending = new WeakMap();  // (a frame's click waiting for its words)
-  const send = (f, msg) => { try { f.contentWindow.postMessage(msg, '*'); } catch (err) { /* frame gone */ } };
-  const pinsOf = f => { const rail = boxOf(f) && boxOf(f).querySelector('[data-pins]'); try { return rail ? JSON.parse(rail.dataset.pins) : []; } catch (err) { return []; } };
-  const sendPins = f => send(f, { askdnd: 'pins', pins: pinsOf(f).filter(p => !p.page || p.page === pageOf(f)) });
-  const mode = (f, on) => {
-    const b = buttonOf(f);
-    if (b) { b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.textContent = on ? 'Commenting · Esc to stop' : 'Comment'; }
-    send(f, { askdnd: 'comment-mode', on });
-  };
-  async function load(f, html) {
-    const slot = boxOf(f);
-    if (!slot) return;
-    if (html === undefined) {
-      const r = await fetch('/manage/testing/comments?doc=' + encodeURIComponent(f.dataset.doc)).catch(() => null);
-      if (!r || !r.ok) return;
-      html = await r.text();
-    }
-    slot.innerHTML = html;
-    const open = slot.querySelector('[data-doc-comments]') && slot.querySelector('[data-doc-comments]').dataset.open === 'yes';
-    const b = buttonOf(f);
-    if (b) b.hidden = !open;
-    const go = sendOf(f), rail = slot.querySelector('[data-doc-comments]');
-    if (go) go.hidden = !(open && rail && Number(rail.dataset.held) > 0);  // (only while yours wait to be sent: issue 116)
-    sendPins(f);
-  }
-  async function post(f, url, body) {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).catch(() => null);
-    if (!r) { window.askdndCard("Couldn't reach askdnd. Try again.", { kind: 'warn' }); return false; }
-    if (!r.ok) { const j = await r.json().catch(() => ({})); window.askdndCard(j.detail || "Couldn't save it. Try again.", { kind: 'warn' }); return false; }
-    await load(f, await r.text());
-    return true;
-  }
-  const start = root => root.querySelectorAll('iframe.doc-frame[data-doc]').forEach(f => { if (boxOf(f) && !f.dataset.commentsOn) { f.dataset.commentsOn = '1'; load(f); } });
-  start(document);
-  document.addEventListener('panel:loaded', e => start(e.target));
-  document.addEventListener('doc:picks-saved', e => document.querySelectorAll('iframe.doc-frame[data-doc]').forEach(f => { if (f.dataset.doc === e.detail.doc) load(f); }));
-  document.addEventListener('click', e => {
-    const b = e.target.closest('[data-comment-mode]');
-    const f = b && [...document.querySelectorAll('iframe.doc-frame[data-doc]')].find(x => buttonOf(x) === b);
-    if (f) { mode(f, b.getAttribute('aria-pressed') !== 'true'); return; }
-    const go = e.target.closest('[data-comments-send]');
-    const gf = go && [...document.querySelectorAll('iframe.doc-frame[data-doc]')].find(x => sendOf(x) === go);
-    if (gf) {  // Send now (issue 116): your comments to Claude before your picks; the question stays open for them
-      if (go.dataset.sending) return;
-      go.dataset.sending = '1';
-      post(gf, '/manage/testing/comments/send', { doc: gf.dataset.doc }).then(ok => {
-        delete go.dataset.sending;
-        if (ok) window.askdndCard('Sent to Claude. Your picks are still to come.');
-      });
-      return;
-    }
-    const drop = e.target.closest('[data-comment-drop]');
-    const row = e.target.closest('[data-comment]');
-    const rail = e.target.closest('[data-comments-slot]');
-    const frame = rail && rail.closest('.doc-with-comments') && rail.closest('.doc-with-comments').querySelector('iframe.doc-frame');
-    if (!frame) return;
-    if (drop) { post(frame, `/manage/testing/comments/${drop.dataset.commentDrop}/drop`); return; }
-    if (e.target.closest('[data-comment-cancel]')) { const form = rail.querySelector('[data-comment-composer]'); if (form) form.hidden = true; pending.delete(frame); send(frame, { askdnd: 'draft', pin: null }); return; }
-    if (row) send(frame, { askdnd: 'show-pin', n: Number(row.dataset.pin) });
-  });
-  document.addEventListener('keydown', e => {  // (Escape stops commenting wherever the focus is, not only in the mockup)
-    if (e.key !== 'Escape') return;
-    document.querySelectorAll('iframe.doc-frame[data-doc]').forEach(f => { const b = buttonOf(f); if (b && b.getAttribute('aria-pressed') === 'true') mode(f, false); });
-  });
-  document.addEventListener('submit', e => {
-    const form = e.target.closest('[data-comment-composer]');
-    if (!form) return;
-    e.preventDefault();
-    const frame = form.closest('.doc-with-comments') && form.closest('.doc-with-comments').querySelector('iframe.doc-frame');
-    const at = frame && pending.get(frame);
-    if (!at || form.dataset.saving) return;  // (one press, one comment)
-    form.dataset.saving = '1';
-    // (kept, the pin too, until it's saved: a save that fails can be tried again as it stands; the review of #472)
-    post(frame, '/manage/testing/comments', { doc: frame.dataset.doc, page: pageOf(frame), ...at, words: form.elements.words.value }).then(saved => {
-      delete form.dataset.saving;
-      if (!saved || pending.get(frame) !== at) return;
-      pending.delete(frame);
-      send(frame, { askdnd: 'draft', pin: null });  // (the saved pin took its place as the rail came back)
-    });
-  });
-  addEventListener('message', e => {
-    const d = e.data, f = frameOf(e.source);
-    if (!f || !d || typeof d !== 'object') return;
-    if (d.askdnd === 'comments-ready') sendPins(f);
-    else if (d.askdnd === 'comment-stop') mode(f, false);
-    else if (d.askdnd === 'pin-click') {
-      const row = boxOf(f) && boxOf(f).querySelector(`[data-pin="${Number(d.n)}"]`);
-      if (row) { row.scrollIntoView({ block: 'nearest' }); row.classList.add('lit'); setTimeout(() => row.classList.remove('lit'), 1200); }
-    } else if (d.askdnd === 'comment-at') {
-      const form = boxOf(f) && boxOf(f).querySelector('[data-comment-composer]');
-      if (!form) return;
-      const near = String(d.near || '').slice(0, 200);
-      const at = { x: Number(d.x) || 0, y: Number(d.y) || 0, near };
-      pending.set(f, at);
-      // (its pin shows where you clicked while you write, marked as not sent; Cancel takes it away: issue 102)
-      const n = pinsOf(f).reduce((m, p) => Math.max(m, Number(p.n) || 0), 0) + 1;
-      send(f, { askdnd: 'draft', pin: { n, x: at.x, y: at.y } });
-      const where = form.querySelector('[data-comment-where]');
-      const badge = Object.assign(document.createElement('span'), { className: 'doc-pin-n draft', textContent: String(n) });
-      badge.dataset.n = String(n);
-      where.replaceChildren(badge, Object.assign(document.createElement('span'), { textContent: near ? `Near “${near}”` : 'Where you clicked' }));
-      form.hidden = false;
-      form.elements.words.focus();
-      mode(f, false);
-    }
-  });
-})();
-
 // ---------------------------------------------------------------- send a note
 // (Found, Fixed, Tried: app/fft/sending.py; screen 9 of docs/mockups/found-fixed-tried/) A note from any page, for
 // whoever the page lets send one (body[data-feedback]). \ opens it (never while typing), as do the account menu's item
@@ -5834,48 +5419,8 @@ document.addEventListener('click', e => {
   const form = win.querySelector('form'), said = win.querySelector('[data-fb-said]'), send = win.querySelector('[data-fb-send]');
   const chips = win.querySelector('[data-fb-chips]'), addChip = win.querySelector('.fb-add-pic'), shotChip = win.querySelector('[data-fb-shot]'), stageNote = win.querySelector('[data-fb-stage-note]');
   const wrap = win.querySelector('[data-fb-wrap]'), canvas = win.querySelector('[data-fb-canvas]'), tools = win.querySelector('[data-fb-tools]'), edits = win.querySelector('[data-fb-edits]');
-  const covered = win.querySelector('[data-fb-covered]'), lineEl = win.querySelector('[data-fb-line]'), titleEl = win.querySelector('[data-fb-title]');
-  const wrongParts = [...win.querySelectorAll('[data-fb-wrong]')], stillBox = win.querySelector('[data-fb-still]'), kindRow = win.querySelector('[data-fb-kind-row]');
-  const blockChips = [...win.querySelectorAll('[data-fb-block]')], stopsBox = win.querySelector('[data-fb-stops]');
-  let pics = [], reading = 0, at = -1, html = '', ctx = {}, lib = null, taking = null, round = 0, why = '', kind = '', checking = null, blocking = null, hidden = false, hideCard = null;
-  // Something's wrong… on a check (Testing, screen 3): whether it stops the check, picked each time like what it is
-  const pickBlock = v => {
-    blocking = v === 'yes' ? true : v === 'no' ? false : null;
-    blockChips.forEach(c => { const on = c.dataset.fbBlock === v; c.classList.toggle('on', on); c.setAttribute('aria-checked', on ? 'true' : 'false'); });
-    stopsBox.disabled = blocking !== true;
-    if (blocking !== true) stopsBox.checked = false;
-  };
-  blockChips.forEach(c => c.addEventListener('click', () => { pickBlock(c.dataset.fbBlock); say(''); }));
-  function checkMode(c) {  // the window as What's wrong? for a check, or back to Send a note
-    checking = c;
-    wrongParts.forEach(el => { el.hidden = !c; });
-    kindRow.hidden = !!c;
-    titleEl.textContent = c ? "What's wrong?" : 'Send a note';
-    pickBlock('');
-    stillBox.replaceChildren();
-    if (!c) return;
-    win.querySelector('[data-fb-wrong-where]').textContent = 'On ' + c.title;
-    fetch('/manage/testing/checks/' + c.id + '/wrong', { headers: { Accept: 'application/json' } }).then(r => (r.ok ? r.json() : null)).then(j => {
-      if (!j || checking !== c) return;
-      c.try = c.another ? j.try : null;  // (✗ Another… adds to the try just failed; Something's wrong… starts a new one)
-      win.querySelector('[data-fb-wrong-where]').textContent = 'On ' + j.title + ' · ' + j.device + ' · v' + j.version + ' · askdnd' + (j.where === 'live' ? '.ai' : ' (' + j.where + ')') + ' as of ' + j.app_version
-        + (j.elsewhere ? '. The picture below is of this screen: paste or drop one from ' + j.device + ' too.' : '');  // (a check tried on another device; issue 104)
-      const opt = (value, label, small) => {
-        const l = Object.assign(document.createElement('label'), { className: 'fft-opt' });
-        const i = Object.assign(document.createElement('input'), { type: 'radio', name: 'fb-still', value });
-        if (value === '') i.checked = true;
-        l.dataset.still = value;
-        const words = document.createElement('span');  // (opt_row's row: its name, then its mark at the right)
-        words.append(Object.assign(document.createElement('b'), { textContent: label }));
-        const mark = Object.assign(document.createElement('small'), { className: 'note', textContent: small });
-        mark.dataset.mark = '';
-        l.append(i, words, mark);
-        stillBox.append(l);
-      };
-      j.issues.forEach(i => opt(String(i.id), i.title, i.said));  // (fixed since and still happening, or sent from this check already: issue 16)
-      if (j.issues.length) opt('', 'Something new', 'describe it below');
-    }).catch(() => { /* the window works without the list: it's something new */ });
-  }
+  const covered = win.querySelector('[data-fb-covered]'), lineEl = win.querySelector('[data-fb-line]');
+  let pics = [], reading = 0, at = -1, html = '', ctx = {}, lib = null, taking = null, round = 0, why = '', kind = '', hidden = false, hideCard = null;
   const kindChips = [...win.querySelectorAll('[data-fb-kind]')], ask = win.querySelector('[data-fb-ask]'), askFirst = ask.textContent;
   const pickKind = k => {
     kind = k;
@@ -5947,25 +5492,10 @@ document.addEventListener('click', e => {
     }));
     return inline.join('\n');
   })().catch(() => ''));
-  // A mockup in its sealed frame can't be read from here: its own layer (app/static/doc-layer.js) draws what it shows and
-  // hands the picture back, and it's laid over the frame while the page is drawn (issue 103: the mockup came out blank)
-  const framePicture = f => new Promise(ok => {
-    const id = Math.random().toString(36).slice(2);
-    const done = png => { removeEventListener('message', heard); clearTimeout(late); ok(png); };
-    const heard = e => { const d = e.data; if (e.source === f.contentWindow && d && d.askdnd === 'picture' && d.id === id) done(typeof d.png === 'string' && d.png.startsWith('data:image/') ? d.png : ''); };
-    const late = setTimeout(() => done(''), 3000);  // (a frame already drawn answers in well under a second)
-    addEventListener('message', heard);
-    try { f.contentWindow.postMessage({ askdnd: 'picture', id }, '*'); } catch (e) { done(''); }
-  });
-  async function framesShown() {
-    const frames = [...document.querySelectorAll('iframe.doc-frame')].filter(f => { const r = f.getBoundingClientRect(); return r.width && r.height && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && !f.closest('#fb-win'); });
-    return (await Promise.all(frames.map(async f => [f, await framePicture(f)]))).filter(([, png]) => png);
-  }
   async function picture() {  // what's on screen, drawn again as an image (the 3D dice may differ)
     let h;
     try { h = await loadLib(); } catch (e) { why = "the picture's code didn't load"; return null; }
     const fonts = await embedFonts();
-    const framed = await framesShown();
     const options = {
       quality: 0.8, pixelRatio: 1, width: innerWidth, height: innerHeight, skipFonts: true, imagePlaceholder: BLANK, ...(fonts ? { fontEmbedCSS: fonts } : {}),
       backgroundColor: getComputedStyle(document.body).backgroundColor,
@@ -5973,7 +5503,7 @@ document.addEventListener('click', e => {
       style: { margin: '0', marginTop: -scrollY + 'px', marginLeft: -scrollX + 'px' },
       // (not this window, the corner cards or Battle's condition edge; nothing below the screen, so a long list costs
       // what its rows down to the screen's foot cost)
-      filter: n => !(n.id === 'fb-win' || n.id === 'cards' || n.id === 'check-card' || (n.classList && n.classList.contains('cond-halo')) || n.hidden || gone.has(n)),
+      filter: n => !(n.id === 'fb-win' || n.id === 'cards' || (n.classList && n.classList.contains('cond-halo')) || n.hidden || gone.has(n)),
     };
     // True to what's on screen (Brett's round, Nov 18: parts of the page came out blank). The picture is drawn from the
     // page with nothing scrolled. Only what's below or right of the screen is left out (what's above it holds up what's
@@ -6052,17 +5582,6 @@ document.addEventListener('click', e => {
     });
     // (the 3D dice keep no copy of their last frame: each box on screen draws once more into a picture over its canvas)
     const stills = [];
-    framed.forEach(([f, png]) => {  // (each mockup's own picture, over its frame)
-      const box = f.parentElement, fr = f.getBoundingClientRect(), br = box.getBoundingClientRect();
-      if (getComputedStyle(box).position === 'static') hold(box, { position: 'relative' });
-      const im = document.createElement('img');
-      im.src = png;
-      Object.assign(im.style, { position: 'absolute', left: (fr.left - br.left - box.clientLeft + box.scrollLeft) + 'px', top: (fr.top - br.top - box.clientTop + box.scrollTop) + 'px',
-                                width: fr.width + 'px', height: fr.height + 'px', pointerEvents: 'none', zIndex: '1' });
-      im.className = 'fb-still';
-      box.append(im);
-      stills.push(im);
-    });
     (window.askdndDice || []).forEach(b => {
       const c = b.renderer && b.renderer.domElement, r = c && c.getBoundingClientRect();
       if (!c || !c.isConnected || !r.width || !r.height || offscreen(c)) return;
@@ -6313,26 +5832,19 @@ document.addEventListener('click', e => {
   stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('over'); take(e.dataTransfer.files[0]); });
   win.querySelector('[data-fb-file]').addEventListener('change', e => { take(e.target.files[0]); e.target.value = ''; });
   // ---- opening, hiding for a screenshot, closing
-  async function open(opts) {
+  async function open() {
     if (win.open) return;
-    if (hidden) {  // (the note put away for a screenshot comes back, unless this is for another check or none: then it's a new one)
-      const want = opts && opts.check ? opts.check.id : null, have = checking ? checking.id : null;
-      if (want === have) return back();
-      hidden = false;
-      if (hideCard && hideCard._close) hideCard._close();
-      hideCard = null;
-    }
+    if (hidden) return back();  // (the note put away for a screenshot comes back)
     const mine = ++round;
     pics = []; at = -1;
     ctx = gather(); html = drawn();
     form.reset(); say(''); send.disabled = false; pickKind('');
-    checkMode((opts && opts.check) || null);
     show(-1); stageNote.textContent = "Taking the page's picture…";
     drawCtx();
     lineEl.textContent = '';
     fetch('/feedback/line', { headers: { Accept: 'application/json' } }).then(r => (r.ok ? r.json() : null)).then(j => {
       if (!j) return;
-      lineEl.textContent = j.line; lineEl.classList.toggle('fb-listening', !!j.listening);
+      lineEl.textContent = j.line;
     }).catch(() => { /* the line stays empty */ });
     win.showModal();
     form.text.focus();
@@ -6367,33 +5879,18 @@ document.addEventListener('click', e => {
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const text = form.text.value.trim();
-    if (checking && blocking === null) return say('Say whether it stops this check passing.');
-    if (!checking && !kind) return say('Say what it is first: a problem, an idea or a question.');
-    const already = checking && (stillBox.querySelector('input:checked') || {}).value;  // (an issue it named already: no words needed again, issue 16)
-    if (!text && !(already && blocking && !pics.some(p => p.kind !== 'page'))) return say(checking ? "Say what's wrong first." : "Say what it's about first.");
+    if (!kind) return say('Say what it is first: a problem, an idea or a question.');
+    if (!text) return say("Say what it's about first.");
     send.disabled = true; say('');
     if (text && taking && !pics.some(p => p.kind === 'page')) { say("Finishing the page's picture…"); await taking; say(''); }
     try {
-      const pictures = text ? await outgoing() : [];  // (no words, an issue named already: nothing new to show with it)
-      const common = { text, url: location.href, context: { ...ctx, marked: pictures.reduce((n, p) => n + p.marks, 0) }, html, pictures: pictures.map(({ kind: k, full, safe }) => ({ kind: k, full, safe })) };
-      const still = checking && stillBox.querySelector('input:checked');
-      const r = await fetch(checking ? '/manage/testing/checks/' + checking.id + '/wrong' : '/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(checking ? { ...common, blocking, stops_round: stopsBox.checked, issue: still && still.value ? +still.value : null, try: (checking.another && checking.try) || null } : { ...common, kind }) });
+      const pictures = await outgoing();
+      const r = await fetch('/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ text, kind, url: location.href, context: { ...ctx, marked: pictures.reduce((n, p) => n + p.marks, 0) }, html,
+                               pictures: pictures.map(({ kind: k, full, safe }) => ({ kind: k, full, safe })) }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.detail || "Couldn't send it: askdnd answered " + r.status + '.');
-      const was = checking;
       close();
-      if (was) {  // (from a check: the card shows what was sent, in place; on Testing, the page shows it)
-        const slot = document.getElementById('check-card');
-        if (slot && slot.querySelector('[data-fft-card]') && window.htmx) {
-          htmx.ajax('GET', '/manage/testing/card?at=' + encodeURIComponent(location.pathname), { target: slot, swap: 'innerHTML' });
-          if (window.askdndToast) window.askdndToast(j.said || 'Sent');
-        } else {  // (the page shows what was sent: its card comes after the reload)
-          try { sessionStorage.setItem('askdnd-said', j.said || 'Sent'); } catch (err) { /* no storage: the page says it */ }
-          location.reload();
-        }
-        return;
-      }
       if (window.askdndToast) window.askdndToast(j.said || 'Sent', { label: 'Notes you sent', run: () => { location.href = '/your-notes?tab=askdnd'; } });
     } catch (err) { send.disabled = false; say(err.message || "Couldn't send it."); }
   });
@@ -6406,7 +5903,7 @@ document.addEventListener('click', e => {
     const b = e.target.closest('[data-fb-open]');
     if (!b) return;
     e.preventDefault();
-    open(b.dataset.fbCheck ? { check: { id: +b.dataset.fbCheck, title: b.dataset.fbCheckTitle || '', another: 'fbAnother' in b.dataset } } : null);
+    open();
   });
   window.askdndSendNote = open;
   const logo = document.querySelector('.brand');

@@ -16,8 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-CORE = ("access", "roll_plan", "hit_points", "rules_book", "measure", "areas", "fog", "coins", "initiative", "conditions", "death_saves",
-        "fft.reviews")  # (a Workshop module by its dotted name: app/fft/reviews.py, Roadmap item 46)
+CORE = ("access", "roll_plan", "hit_points", "rules_book", "measure", "areas", "fog", "coins", "initiative", "conditions", "death_saves")
 
 
 def main() -> int:

@@ -5,8 +5,8 @@ on screen, step by step, without guessing. His example of what not to write: *"N
 type lots in Or type it, then Save."* It packs five actions into one line, and nothing says that `lots` is a word to
 type on purpose.
 
-`app/fft/steps.py` (`walk` draws a step, `step_problems` refuses one) holds every check to these rules when it's written
-or given a new version (`feedback.py check new … --step …`, `feedback.py check <id> version … --why …`). Found, Fixed,
+Workshop Vibes, where checks live since Dec 3 (askdnd's own `app/fft/steps.py` left with Roadmap item 64), holds every
+check to these rules when it's written or given a new version (`feedback.py check new … --step …`, `feedback.py check <id> version … --why …`). Found, Fixed,
 Tried (Nov 17) adds three: **try it yourself first** (`feedback.py check <id> preflight pass`, R18: it reaches Brett's
 For you only then, and again after each new version); **tie it to the issues it tries the fix of** (`--issue`, so it
 comes back to him once they're live); and **name the devices it must pass on** (`--device laptop --device iphone`; the

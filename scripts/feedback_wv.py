@@ -1,12 +1,12 @@
-"""feedback.py once askdnd's Workshop is in Workshop Vibes (Roadmap item 14, step 7): a shim to the workshop-vibes
-plugin's own tool, `wv`, so every command, the hooks in .claude/settings.json and the scheduled tasks keep working
-unchanged while askdnd's own Workshop is read-only.
+"""feedback.py's every command, in Workshop Vibes, where askdnd's Workshop lives (Roadmap item 14, step 7; item 64:
+askdnd keeps no Workshop of its own): a shim to the workshop-vibes plugin's own tool, `wv`, so every command, the hooks
+in .claude/settings.json and the scheduled tasks keep working unchanged.
 
-feedback.py asks askdnd where the Workshop lives (`GET /api/fft/home`, kept 5 minutes in private/fft/home.json). While
-it's askdnd (or moving), feedback.py behaves exactly as before. Once it's "wv", each command runs as `wv …` with
-WV_PRODUCT=askdnd, WV_URL from askdnd's answer, and Brett's claude key for Workshop Vibes (WV_KEY, from the environment
-or .env), with these renames: `--whose brett` and `--to brett` say owner; `mini --area N` is `run done N`; `lane --area`
-reads the lane rules with `wv lanes`, picks as before, then runs `wv lane` (and `wv run wanted` for the Mac Mini's run);
+feedback.py asks askdnd where Workshop Vibes is (`GET /api/fft/home`, kept 5 minutes in private/fft/home.json). Each
+command runs as `wv …` with WV_PRODUCT=askdnd, WV_URL from askdnd's answer (or the environment), and Brett's claude key
+for Workshop Vibes (WV_KEY, from the environment or .env), with these renames: `--whose brett` and `--to brett` say
+owner; `mini --area N` is `run done N`; `lane --area` reads the lane rules with `wv lanes`, picks as before, then runs
+`wv lane` (and `wv run wanted` for the Mac Mini's run);
 a Product Area's key becomes its plan's number; `sync` says nothing is in play (Workshop Vibes keeps the pages now);
 `live` does nothing (askdnd posts each deploy itself); `features` reads the repo's list, as always.
 
@@ -39,9 +39,8 @@ def _dotenv(root: Path, name: str) -> str:
 
 
 def home(base: str, key: str, out: Path, now: float | None = None, timeout: float = 5, fresh: bool = False) -> dict:
-    """Where the Workshop lives ({"home", "wv_url", "product"}), asked of askdnd at most every 5 minutes, or at once
-    with `fresh` (askdnd said "moved": the switch happened since). An askdnd that can't be reached keeps the last
-    answer; one that doesn't know the question (before step 7) is askdnd."""
+    """Where Workshop Vibes is ({"home", "wv_url", "product"}), asked of askdnd at most every 5 minutes, or at once with
+    `fresh`. An askdnd that can't be reached keeps the last answer; with none, WV_URL comes from the environment."""
     now = time.time() if now is None else now
     kept = out / "home.json"
     try:
@@ -55,13 +54,9 @@ def home(base: str, key: str, out: Path, now: float | None = None, timeout: floa
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             got = json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        if e.code != 404:
-            return old if isinstance(old, dict) else {"home": "askdnd"}
-        got = {"home": "askdnd"}
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
-        return old if isinstance(old, dict) else {"home": "askdnd"}
-    got = {"home": got.get("home") or "askdnd", "wv_url": got.get("wv_url") or "", "product": got.get("product") or "askdnd",
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):  # (an HTTPError too: a key askdnd doesn't know)
+        return old if isinstance(old, dict) else {"home": "wv"}
+    got = {"home": got.get("home") or "wv", "wv_url": got.get("wv_url") or "", "product": got.get("product") or "askdnd",
            "base": base, "at": now}
     try:
         out.mkdir(parents=True, exist_ok=True)
@@ -82,26 +77,12 @@ def running(base: str) -> str:
         return ""
 
 
-CHATS = "chat-moving.json"  # (in private/fft: Brett's words in chat saved while the Workshop was moving)
-
-
-def remember_chat(out: Path, chat_id: int | None, words: str, session: str) -> None:
-    """A message askdnd didn't take (it answered 409 "moved", or couldn't be reached) while the Workshop is moving or
-    moved: kept here, to say in Workshop Vibes once it's there. One askdnd saved is never kept (it's in the backup the
-    copy is made from, or askdnd's own: kept here too, it would be copied twice)."""
-    try:
-        f = out / CHATS
-        kept = json.loads(f.read_text()) if f.exists() else []
-        kept.append({"askdnd_chat": chat_id, "words": words, "session": session})
-        out.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps(kept))
-    except (OSError, ValueError):
-        pass  # (a hook never fails his message)
+CHATS = "chat-moving.json"  # (in private/fft: Brett's words in chat kept while the Workshop was moving to Workshop Vibes, Dec 3)
 
 
 def replay_chats(w, out: Path) -> int:
-    """Once home is wv: each message kept while moving, said again through `wv chat said` (its number there is new,
-    and filed from there). How many."""
+    """Each message kept while the Workshop was moving, said again through `wv chat said` (its number there is new, and
+    filed from there): what's left of the move, once. How many."""
     f = out / CHATS
     try:
         kept = json.loads(f.read_text()) if f.exists() else []

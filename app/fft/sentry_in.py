@@ -1,10 +1,10 @@
-"""Errors at the table, filed (Roadmap item 42, Brett's pick 4A on docs/mockups/talking-both-ways/, Nov 24): Sentry
+"""Errors at the table, sent on (Roadmap item 42, Brett's pick 4A on docs/mockups/talking-both-ways/, Nov 24): Sentry
 records every error, but it reached Claude only when Claude looked. Once a day askdnd asks Sentry for new unresolved
-errors and files each as an issue in Behind the scenes › Errors, so it's on the Board and Claude's to take up.
+errors and sends each to Workshop Vibes as a note from askdnd (app/fft/wv.py `app_note`), where an admin files it.
 
 Reads Sentry with a read-only key (SENTRY_READ_TOKEN, a Railway variable; SENTRY_ORG and SENTRY_PROJECT say which
-project); off without it and never on staging. Each Sentry issue is filed once (its id kept), with a line saying how
-often it happened and its link; its run is a scheduled job (app/data/jobs.json "sentry") on Development › Scheduled."""
+project); off without it and never on staging. Each Sentry issue is sent once (its id kept), with a line saying how
+often it happened and its link."""
 
 import json
 import logging
@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app import config
-from app.fft import host, rules, wv
+from app.fft import rules, wv
 from app.fft.host import ToolSetting
 
 log = logging.getLogger(__name__)
@@ -33,10 +33,7 @@ def _token() -> str:
 
 
 def enabled() -> bool:
-    from app.fft import host
-
-    return (bool(_token() and os.getenv("SENTRY_ORG") and os.getenv("SENTRY_PROJECT")) and not config.STAGING
-            and host.home() != "moving")  # (paused while the Workshop moves; in Workshop Vibes, filed there as notes: step 7)
+    return bool(_token() and os.getenv("SENTRY_ORG") and os.getenv("SENTRY_PROJECT")) and not config.STAGING
 
 
 def _fetch() -> list[dict]:
@@ -59,10 +56,8 @@ def _state(db: Session) -> dict:
 
 
 def run(db: Session, now: datetime | None = None, force: bool = False) -> list[int]:
-    """One look, if a day has passed since the last: each new Sentry error filed as an issue. Returns the issues made
-    (while the Workshop is in Workshop Vibes: each sent there as a note, and the notes made)."""
-    from app.fft import work_page
-
+    """One look, if a day has passed since the last: each new Sentry error sent to Workshop Vibes as a note. Returns the
+    notes made."""
     now = now or rules.now()
     state = _state(db)
     if not force and state.get("ran_at") and now - datetime.fromisoformat(state["ran_at"]) < EVERY:
@@ -70,7 +65,7 @@ def run(db: Session, now: datetime | None = None, force: bool = False) -> list[i
     try:
         found = FETCH()
     except Exception as e:
-        work_page.report_job(db, "askdnd", "sentry", "failed", f"Sentry didn't answer: {type(e).__name__}")
+        log.warning("Sentry didn't answer: %s", type(e).__name__)
         state["ran_at"] = now.isoformat()
         _save(db, state)
         return []
@@ -83,17 +78,10 @@ def run(db: Session, now: datetime | None = None, force: bool = False) -> list[i
         title = " ".join(str(s.get("title") or "An error").split())
         said = (f"From Sentry: {s.get('count', '?')} times, {s.get('userCount', 0)} people, first {str(s.get('firstSeen', ''))[:16]} UTC"
                 f"{' · ' + str(s.get('culprit')) if s.get('culprit') else ''} · {s.get('permalink', '')}")
-        if host.home() == "wv":  # (a note to Workshop Vibes, through the product key: an admin files it there; step 7)
-            made.append(wv.app_note(db, "sentry", f"Error: {title}\n\n{said}", page="Sentry").id)
-            seen.append(sid)
-            continue
-        i = rules.new_issue(db, "askdnd", f"Error: {title}"[:120], feature="errors", kind="fix", source="sentry")
-        rules.add_line(db, "askdnd", said, issue=i, to="claude")
+        made.append(wv.app_note(db, "sentry", f"Error: {title}\n\n{said}", page="Sentry").id)  # (an admin files it there)
         seen.append(sid)
-        made.append(i.id)
     state.update({"ran_at": now.isoformat(), "seen": seen[-SEEN_KEEP:]})
     _save(db, state)
-    work_page.report_job(db, "askdnd", "sentry", "ok", f"{len(made)} new error{'s' if len(made) != 1 else ''} filed" if made else "No new errors")
     return made
 
 

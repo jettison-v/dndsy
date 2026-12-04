@@ -10,7 +10,7 @@ T=$HOME/askdnd-tests
 cd "$T" || exit 1
 set -a; [ -f "$T/.env" ] && . "$T/.env"; set +a
 mkdir -p "$T/logs"
-# Each run reports to Work › Scheduled on askdnd.ai (The Work Pages, Nov 20; app/data/jobs.json): ok or failed, a line of
+# Each run reports through askdnd.ai to Workshop Vibes' Development › Scheduled (app/fft/api.py, forwarded): ok or failed, a line of
 # what happened. FFT_MINI_KEY (the Mini's own key, in ~/askdnd-tests/.env) may report only the Mini's jobs.
 report() {
   [ -n "$FFT_MINI_KEY" ] || return 0

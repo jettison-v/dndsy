@@ -45,8 +45,7 @@ DM = (f"/c/{CAMPAIGN}/manage", f"/c/{CAMPAIGN}/manage/inbox", f"/c/{CAMPAIGN}/ma
       f"/c/{CAMPAIGN}/manage/house-rules", f"/c/{CAMPAIGN}/manage/history", f"/c/{CAMPAIGN}/manage/settings",
       f"/c/{CAMPAIGN}/manage/places", f"/c/{CAMPAIGN}/dm", f"/c/{CAMPAIGN}/manage/counts", "/party", "/rolls", "/hp/now?ids={ids}")
 ADMIN = tuple(f"/manage/{p}" for p in ("askdnd", "campaigns", "accounts", "tool-corrections", "usage", "features", "backups",
-                                       "history", "design", "dice", "for-you", "for-you/count", "feedback", "roadmap", "work",
-                                       "work?tab=checks", "work?tab=scheduled", "product-areas", "documents")) \
+                                       "history", "design", "dice", "documents")) \
         + (f"/c/{CAMPAIGN}/manage/counts", "/your-notes/news", "/live/pill")
 
 

@@ -319,7 +319,6 @@ td { min-width: 0; }
         <tr><td>Raw transcripts</td><td>Your Mac</td><td>You</td><td>Yours to keep</td></tr>
         <tr><td>Filtered game text</td><td>Sent to Claude once, to draft</td><td>Not stored</td><td>—</td></tr>
         <tr><td>Errors</td><td>Sentry</td><td>You (and Claude, through its connection)</td><td>—</td></tr>
-        <tr><td>Pushes to your iPhone</td><td>Passed through Apple's push service (Web Push, askdnd's own keys)</td><td>You: counts and a link to For you, never anyone's words</td><td>Not stored</td></tr>
         <tr><td>The nightly live test's results</td><td>The Mac Mini (<code>~/askdnd-tests/logs</code>); a miss also in Sentry</td><td>You (and Claude)</td><td>No</td></tr>
         <tr><td>Code, docs, SRD data</td><td>GitHub</td><td>You and Claude (private; kept fit to be public)</td><td>GitHub and your Mac</td></tr>
         <tr><td>Test copies of sheets</td><td>GitHub</td><td>You and Claude; <b>their rules text must come out before the repo is public</b></td><td>GitHub and your Mac</td></tr>
@@ -342,7 +341,6 @@ td { min-width: 0; }
           <tbody>
             <tr><td>Code, tests, docs</td><td>GitHub</td><td>On a short branch, opened as a pull request with what to try.</td></tr>
             <tr><td>Checks</td><td>GitHub Actions</td><td>The workflow file in the repo. Railway waits for them before deploying.</td></tr>
-            <tr><td>Report to askdnd</td><td>GitHub Actions</td><td>After each pull request event, test run and push to main, GitHub tells askdnd every open pull request (item 39, Nov 24). It only reads: one waiting to merge that falls behind main is Claude's to bring up to date. askdnd holds no GitHub key.</td></tr>
             <tr><td>askdnd-v2's code</td><td>Railway</td><td>Deploys itself when <code>main</code> changes. Claude follows it with <code>scripts/deploy_check.py</code> and reads its logs.</td></tr>
             <tr><td>Postgres</td><td>Railway</td><td>Its shape changes through migrations that ship with the code. Claude can look inside beta (<code>railway ssh</code>), and changes data there only with your OK.</td></tr>
             <tr><td>askdnd-backup</td><td>Railway (cron)</td><td>Same code as the website; rebuilt when a file it runs changes.</td></tr>
@@ -405,13 +403,12 @@ td { min-width: 0; }
         <tr><td><code>SENTRY_DSN</code></td><td>website and backup (Railway), and the Mac Mini's nightly live test (<code>~/askdnd-tests/.env</code>, through <code>scripts/set-secret.sh --mini</code>); never your Mac's <code>.env</code></td><td>Sentry › askdnd-v2 › Client Keys</td><td>Brett made it; Claude copied it to the Mini</td></tr>
         <tr><td><code>SENTRY_READ_TOKEN</code> (with <code>SENTRY_ORG</code>, <code>SENTRY_PROJECT</code>)</td><td>website (Railway) only: askdnd reads new Sentry errors once a day and files each as an issue (app/fft/sentry_in.py)</td><td>Sentry › Settings › Account › API › Personal Tokens: read-only (Project, Issue &amp; Event, Organization: Read)</td><td>Brett made it (Nov 24, set with <code>scripts/set-secret.sh --railway-only</code>); Claude set the org and project</td></tr>
         <tr><td><code>SESSION_SECRET</code>, <code>UPLOAD_TOKEN</code></td><td>website (the token also in your <code>.env</code> for the Processor)</td><td>Random, generated on the Mac</td><td>Either</td></tr>
-        <tr><td><code>VAPID_PUBLIC_KEY</code>, <code>VAPID_PRIVATE_KEY</code></td><td>website on prod only (Railway; not staging, not your <code>.env</code>: no keys, no pushes): askdnd's own key pair for pushes to your iPhone when something new reaches For you (app/fft/push.py; Roadmap item 49). Made by askdnd itself, no outside account; a new pair means turning pushes on again on the phone</td><td><code>scripts/vapid_keys.py</code> makes the pair</td><td>Claude, with <code>scripts/set-secret.sh</code></td></tr>
         <tr><td><code>RESEND_API_KEY</code></td><td>website on prod only (Railway; not staging, not your <code>.env</code>: no key, no email): the Inbox digest (app/digest.py)</td><td>Resend › API Keys (sending access, askdnd.ai)</td><td>Brett, with <code>scripts/set-secret.sh</code></td></tr>
         <tr><td><code>OPENAI_API_KEY</code></td><td>website (Railway) and your <code>.env</code>: the Picture window's Describe it (app/drawing.py) and Listen to the recap (app/narration.py)</td><td>OpenAI Platform › API keys (<code>askdnd-v2</code>)</td><td>Brett, with <code>scripts/set-secret.sh --clipboard</code></td></tr>
         <tr><td><code>FEEDBACK_KEY</code></td><td>website, and your <code>.env</code> for Claude's <code>scripts/feedback.py</code> (Found, Fixed, Tried: Claude's key)</td><td>Random, generated on the Mac</td><td>Brett, with <code>scripts/set-secret.sh</code></td></tr>
         <tr><td><code>FFT_RELAY_KEY</code></td><td>website and staging: staging's notes reach askdnd.ai with it, and only notes (they always wait for an admin)</td><td>Random, generated on the Mac</td><td>Claude, with <code>scripts/set-secret.sh</code> (and <code>--staging</code>)</td></tr>
         <tr><td><code>FFT_MINI_KEY</code></td><td>website and the Mac Mini: the Mini records its own runs of checks with it, and reports its own scheduled jobs (the live test, iPhone Safari, After each deploy), nothing else</td><td>Random, generated on the Mac</td><td>Claude, with <code>scripts/set-secret.sh</code> and on the Mini</td></tr>
-        <tr><td><code>FFT_GITHUB_KEY</code></td><td>GitHub's runs: the D&amp;D Beyond drift run reports that job to Development › Scheduled, and Report to askdnd (<code>scripts/github_report.py</code>) sends the pull requests it sees, nothing else. In the repository's secrets and Dependabot's (Dependabot's runs read only their own)</td><td>Made by askdnd (<code>POST /api/fft/keys</code> with Claude's key), kept there only as its hash</td><td>Claude: a GitHub secret, set with <code>gh secret set</code> (and <code>--app dependabot</code>)</td></tr>
+        <tr><td><code>FFT_GITHUB_KEY</code></td><td>GitHub's runs: the D&amp;D Beyond drift run reports that job (askdnd forwards it to Workshop Vibes), nothing else. In the repository's secrets and Dependabot's (Dependabot's runs read only their own)</td><td>Made by askdnd (<code>POST /api/fft/keys</code> with Claude's key), kept there only as its hash</td><td>Claude: a GitHub secret, set with <code>gh secret set</code> (and <code>--app dependabot</code>)</td></tr>
         <tr><td><code>DATABASE_URL</code></td><td>website, backup and worker (the worker's keys are all references to the website's)</td><td>A Railway reference to Postgres, never copied</td><td>Automatic</td></tr>
       </tbody>
     </table></div>
@@ -436,5 +433,5 @@ td { min-width: 0; }
   </section>
 
   <p class="foot">Kept in the repo at <code>docs/stack.html</code> and updated whenever a service, a key or who does
-    what changes; published privately at <code>claude.ai/artifact/AYYGdebsBtPND4HoTq5uyr</code>. Last updated 2026-11-30 (VAPID keys: askdnd pushes to your iPhone when something new reaches For you).</p>
+    what changes; published privately at <code>claude.ai/artifact/AYYGdebsBtPND4HoTq5uyr</code>. Last updated 2026-12-03 (Roadmap item 64: the Workshop is Workshop Vibes' alone; askdnd's pushes, its VAPID keys and Report to askdnd are gone).</p>
 </main>

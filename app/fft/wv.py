@@ -1,12 +1,12 @@
-"""Workshop Vibes, from askdnd's side (Roadmap item 14, step 7: askdnd's Workshop moves to Workshop Vibes behind one
-setting, WORKSHOP, read only by host.py `home`; Workshop Vibes' docs/move-askdnd.md and docs/api.md). While home is
-"wv", askdnd keeps what only it can make and forwards it:
+"""Workshop Vibes, from askdnd's side (Roadmap item 14, step 7; item 64: the only home of askdnd's Workshop since
+Dec 3; Workshop Vibes' docs/move-askdnd.md and docs/api.md). askdnd keeps what only it can make and forwards it, while
+WV_URL is set and it isn't staging (`enabled`; your own computer and the tests leave WV_URL unset):
 
 - **notes**: a note anyone sends is still saved here (the outbox) and forwarded, with the safe copy of each picture, to
   `POST /v1/products/askdnd/notes` with the product key (WV_PRODUCT_KEY), as a person's id and first name only, never an
   email (T2), with `context.askdnd_note` (Workshop Vibes de-duplicates on it). Its number there is kept in the note's
-  context (`wv_number`). A note sent while home is "moving" is held (`wv_outbox`) and goes once home is "wv". Each is a
-  background job (app/jobs.py, kind `wv_note`), and a sweep every 5 minutes queues any not yet forwarded;
+  context (`wv_number`). Each is held (`wv_outbox`) and sent by a background job (app/jobs.py, kind `wv_note`), and a
+  sweep every 5 minutes queues any not yet forwarded;
 - **a sender's lines**: their own line on their note (an answer to a question, more words, Does it work now?) goes to
   `POST …/notes/<n>/lines` with its askdnd id (de-duplicated there), each line keeping its own state in its context;
 - **replies**: each minute askdnd asks what changed on its notes (`GET …/notes?since=`) and writes it back onto them
@@ -20,7 +20,7 @@ setting, WORKSHOP, read only by host.py `home`; Workshop Vibes' docs/move-askdnd
 A refusal (a 4xx Workshop Vibes means) is kept on its note or line with why, reported to Sentry and counted on
 Backstage's Overview, and `python -m app.fft.wv requeue` sends them again; 401, 403, 408, 409, 425 and 429 are tried
 again like no answer. Keys and address are Railway variables (WV_URL, WV_PRODUCT_KEY, WV_GITHUB_KEY, WV_RUNNER_KEY,
-WV_DEPLOYS_PUBLIC_KEY, WV_COMPANY); askdnd-worker needs them too when it runs the jobs. Nothing here reads WORKSHOP."""
+WV_DEPLOYS_PUBLIC_KEY, WV_COMPANY); askdnd-worker needs them too when it runs the jobs."""
 
 import base64
 import json
@@ -160,10 +160,10 @@ def report(what: str, e: Exception) -> None:
 
 
 def hold(db: Session, note: FftNote) -> None:
-    """A note sent while the Workshop has moved (rules.send_note): held in the outbox, and queued to go at once when
-    home is "wv" (while "moving", the sweep sends it once home is "wv")."""
+    """A note just sent (rules.send_note): held in the outbox, and queued to go at once (with no WV_URL, it waits there
+    for the sweep of a copy that has one)."""
     note.context = {**(note.context or {}), OUTBOX: True}
-    if host.home() == "wv":
+    if enabled():
         queue(db, note.id)
 
 
@@ -255,9 +255,9 @@ def forward(db: Session, note: FftNote) -> int | None:
 
 
 def _run(db: Session, job: dict) -> dict:
-    """The `wv_note` job: forward one note, if home is still "wv" and it's still in the outbox."""
+    """The `wv_note` job: forward one note, if it's still in the outbox."""
     note = db.get(FftNote, int(job.get("note") or 0))
-    if note is None or host.home() != "wv" or not (note.context or {}).get(OUTBOX):
+    if note is None or not (note.context or {}).get(OUTBOX):
         return {"skipped": True}
     try:
         n = forward(db, note)
@@ -279,7 +279,7 @@ def outbox(db: Session) -> list[int]:
 def sweep(db: Session) -> int:
     """Queue every note in the outbox and every sender's line not yet forwarded (one already waiting or being sent
     isn't queued twice): how many notes."""
-    if host.home() != "wv":
+    if not enabled():
         return 0
     ids = outbox(db)
     for nid in ids:
@@ -315,17 +315,19 @@ def requeue(db: Session) -> int:
 
 
 def enabled() -> bool:
-    return host.home() == "wv"
+    """Whether this copy of askdnd talks to Workshop Vibes: askdnd.ai alone, deployed (Railway's commit,
+    `config.running_version`, which staging and your own computer don't have) with WV_URL set (`problems` says what
+    else is missing). Staging's notes go through askdnd.ai's relay (app/fft/sending.py `relay`); your own computer's
+    stay in its outbox, even with WV_URL in its .env (the shim's), so a local copy of beta never sends test notes or
+    real players' ids to Workshop Vibes, nor writes its replies here (the review of #620)."""
+    return bool(host.wv_url()) and bool(config.running_version())
 
 
 def tick(db: Session, n: int) -> None:
     """Each minute: ask Workshop Vibes what changed on askdnd's notes (a job); every fifth, sweep the outbox."""
-    if host.home() != "wv":
+    if not enabled():
         return
     host.enqueue(db, REPLIES, {}, "wv:replies", label="Replies from Workshop Vibes", by="askdnd")
-    if (pending := db.get(ToolSetting, PENDING)) is not None:  # (a deploy that ran while moving)
-        deploy_live(db, pending.value)
-        db.delete(pending)
     db.commit()
     if n % (SWEEP_SECONDS // REPLIES_SECONDS) == 0:
         sweep(db)
@@ -342,7 +344,7 @@ def tick_once() -> None:
 
 
 async def loop() -> None:
-    """Started with the app (app/main.py) while home is "wv": replies asked for every minute, the outbox swept every 5."""
+    """Started with the app (app/main.py) while WV_URL is set: replies asked for every minute, the outbox swept every 5."""
     from app import single
 
     await single.every(REPLIES_SECONDS, tick_once, "Workshop Vibes' replies and the outbox")
@@ -360,11 +362,11 @@ def app_note(db: Session, app: str, text: str, page: str = "", kind: str = "prob
 
 
 def hold_line(db: Session, line: FftLine, works: bool | None = None) -> None:
-    """A sender's own line on their note, written while the Workshop has moved (an answer to a question, more words,
-    Does it work now?): held on the line itself, and sent once its note is in Workshop Vibes."""
+    """A sender's own line on their note (an answer to a question, more words, Does it work now?): held on the line
+    itself, and sent once its note is in Workshop Vibes."""
     line.context = {**(line.context or {}), HELD: True} | ({WORKS: works} if works is not None else {})
     db.flush()
-    if host.home() == "wv":
+    if enabled():
         queue_line(db, line.id)
 
 
@@ -399,7 +401,7 @@ def _line_run(db: Session, job: dict) -> dict:
     line = db.get(FftLine, int(job.get("line") or 0))
     note = db.get(FftNote, line.note_id) if line is not None and line.note_id else None
     ctx = dict(line.context or {}) if line is not None else {}
-    if note is None or host.home() != "wv" or ctx.get(SENT) or ctx.get(REFUSED):
+    if note is None or ctx.get(SENT) or ctx.get(REFUSED):
         return {"skipped": True}
     number = number_of(note)
     if not number:
@@ -569,8 +571,6 @@ def apply_changes(db: Session, changes: list[dict]) -> dict:
 
 def _replies_run(db: Session, job: dict) -> dict:
     """The `wv_replies` job: what changed on askdnd's notes since the last ask, written back."""
-    if host.home() != "wv":
-        return {"skipped": True}
     row = db.get(ToolSetting, SINCE)
     since = row.value.strip() if row is not None and row.value else ""
     since = since if MERGED.fullmatch(since) else ""  # (an event's number or a time, as Workshop Vibes gives it)
@@ -598,18 +598,6 @@ host.job_kind(REPLIES, QUEUE, _replies_run, max_attempts=2, timeout=60, backoff=
 # ------------------------------------------------------------------ the deploy, the pause, jobs
 
 
-PENDING = "wv_deploy_pending"  # (a ToolSetting: the commit a deploy ran while moving, for Workshop Vibes once it's home)
-
-
-def deploy_later(db: Session, commit: str) -> None:
-    """A deploy while the Workshop is moving: its commit kept, and reported once home is wv (`tick`), never released
-    here (it would come after the backup the copy is made from, and be lost)."""
-    if commit:
-        row = db.get(ToolSetting, PENDING) or ToolSetting(key=PENDING)
-        row.value = commit[:40]
-        db.merge(row)
-
-
 def deploy_live(db: Session, commit: str) -> None:
     """After a deploy: the commit askdnd runs, as a job (tried again; once per commit), for Workshop Vibes to release
     what it carries."""
@@ -619,7 +607,7 @@ def deploy_live(db: Session, commit: str) -> None:
 
 def _deploy_run(db: Session, job: dict) -> dict:
     commit = str(job.get("commit") or "")[:40]
-    if not commit or host.home() != "wv":
+    if not commit:
         return {"skipped": True}
     try:
         return call("POST", DEPLOY, {"commit": commit})  # (a product key says the commit alone: no pull requests, no rollback)
@@ -689,9 +677,10 @@ def report_hourly(what: str, e: Exception) -> None:
 
 
 def problems() -> list[str]:
-    """What's missing for askdnd to work with Workshop Vibes, while home is wv (`GET /api/fft/home` and Backstage's
-    Overview say it, so the runbook's check catches it)."""
-    if host.home() != "wv":
+    """What's missing for askdnd to work with Workshop Vibes (`GET /api/fft/home` and Backstage's Overview say it, so
+    the runbook's check catches it). Nothing on staging, which never talks to Workshop Vibes (its notes go through
+    askdnd.ai's relay), nor on your own computer (`enabled`)."""
+    if not config.running_version():  # (staging and your own computer: they never talk to Workshop Vibes)
         return []
     out = [f"{k} isn't set" for k in ("WV_URL", "WV_PRODUCT_KEY", "WV_GITHUB_KEY", "WV_RUNNER_KEY") if not os.getenv(k, "").strip()]
     if not os.getenv("WV_DEPLOYS_PUBLIC_KEY", "").strip():

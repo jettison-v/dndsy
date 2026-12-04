@@ -1,4 +1,4 @@
-{# Send a note (screen 9 of docs/mockups/found-fixed-tried/; app/fft/sending.py): only on the page for someone who can
+{# Send a note (screen 9 of docs/mockups/found-fixed-tried/; app/fft/sending.py, then on to Workshop Vibes): only on the page for someone who can
    send one (feedback_send). app.js "send a note" opens it with \ (or the account menu, More, pressing and holding the
    logo), takes the page's picture (with your character's notes covered in the copy others see), and sends what's
    filled in here with where, when and how the page was. What it is is picked each time, never for you.
@@ -10,14 +10,8 @@
 {% from "_form_bits.html" import field %}
 <dialog class="win-modal" id="fb-win" aria-labelledby="fb-title">
   {% set w_foot %}<button type="submit" class="btn primary" data-fb-send>Send</button><button type="button" class="btn link" data-fb-cancel>Cancel</button><span class="note fb-line" data-fb-line></span>{% endset %}
-  {% call window("", "Send a note", foot=w_foot, form='method="dialog"', form_class="fb-form", title_id="fb-title", title_attrs=" data-fb-title") %}
-    {# Something's wrong… on a check (Testing, screen 3): what's wrong there, still happening or new, and whether it stops
-       the check and your round (app/fft/testing_page.py `wrong`) #}
-    <div class="stack" data-fb-wrong hidden>
-      <p class="note" data-fb-wrong-where></p>
-      <div class="fft-options" role="radiogroup" aria-label="Still happening, or new?" data-fb-still></div>
-    </div>
-    {% call field("What is it?", tag="div", attrs=' role="radiogroup" aria-label="What is it?" data-fb-kind-row') %}
+  {% call window("", "Send a note", foot=w_foot, form='method="dialog"', form_class="fb-form", title_id="fb-title") %}
+    {% call field("What is it?", tag="div", attrs=' role="radiogroup" aria-label="What is it?"') %}
       {%- for k, said in feedback_kinds.items() %}<button type="button" class="chip" role="radio" aria-checked="false" data-fb-kind="{{ k }}" data-ask="{{ feedback_asks[k] }}">{{ said }}</button>{% endfor %}{% endcall %}
     <div class="fb-pic-chips row tight" role="tablist" aria-label="Pictures" data-fb-chips>
       {# (screenshot first, Brett's pick 3A, issue 18: Take a screenshot steps the window aside and says how, a paste brings it back
@@ -38,11 +32,6 @@
     </div>
     {% set ask_name %}<span data-fb-ask>What's it about?</span>{% endset %}
     {% call field(ask_name) %}<textarea name="text" rows="3" required maxlength="4000"></textarea>{% endcall %}
-    <div class="stack" data-fb-wrong hidden>
-      {% call field("Does it stop this check passing?", tag="div", attrs=' role="radiogroup" aria-label="Does it stop this check passing?"') %}
-        <button type="button" class="chip" role="radio" aria-checked="false" data-fb-block="yes">It stops it</button><button type="button" class="chip" role="radio" aria-checked="false" data-fb-block="no">It doesn't (send it on its own)</button>{% endcall %}
-      <label class="check"><input type="checkbox" data-fb-stops> It stops my round: Claude may fix it now</label>
-    </div>
     <details class="fold"><summary class="note">Sent with it, so Claude can see what you saw</summary>{{ facts([], attrs=" data-fb-ctx") }}</details>
     <p class="use-said" role="alert" hidden data-fb-said></p>
   {% endcall %}

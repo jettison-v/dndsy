@@ -3,7 +3,7 @@
    On the one window (_window.html). #}
 {% from "_window.html" import window %}
 {% from "_admin_bits.html" import facts %}
-{% from "_fft_bits.html" import timeline with context %}
+{% from "_timeline.html" import timeline with context %}
 {% set foot %}
   {% if s.retry %}<form method="post" action="/manage/sync/{{ s.key }}/retry" class="inline"><button class="btn primary" type="submit" data-do="sync-retry">Retry</button></form>{% endif %}
   {% if s.cancel %}<form method="post" action="/manage/sync/{{ s.key }}/cancel" class="inline"><button class="btn" type="submit" data-do="sync-cancel" data-confirm-go="Cancel it" data-confirm="Cancel it?" data-confirm-words="askdnd won't {{ 'send this change' if s.kind == 'change' else 'run it' }}.">Cancel it…</button></form>{% endif %}

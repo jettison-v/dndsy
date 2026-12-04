@@ -43,14 +43,10 @@ from app.documents import router as documents_router
 from app.entity_pages import router as entity_router
 from app.errors import router as errors_router
 from app.feature_use import router as feature_use_router
-from app.fft import live as _fft_live  # noqa: F401  (Found, Fixed, Tried's changes reach every open page)
+from app.fft import live as _fft_live  # noqa: F401  (a note's changes reach every open page: Notes you sent)
 from app.fft.api import router as fft_router
-from app.fft.feedback_page import router as fft_feedback_router
-from app.fft.item_page import router as fft_item_router
-from app.fft.roadmap_page import router as fft_roadmap_router
+from app.fft.host import moved_router as fft_moved_router
 from app.fft.sending import router as fft_sending_router
-from app.fft.testing_page import router as fft_testing_router
-from app.fft.work_page import router as fft_work_router
 from app.fog import router as fog_router
 from app.giving import router as giving_router
 from app.heals import router as heals_router
@@ -121,22 +117,16 @@ async def lifespan(app: FastAPI):
     from app import digest  # the Inbox digest, once a day where email is set up (app/digest.py)
 
     mailing = asyncio.create_task(digest.loop()) if digest.enabled() and listener is not None else None
-    from app.fft import nudge  # an email to the admins when nobody's listening (app/fft/nudge.py; item 42)
-
-    nudging = asyncio.create_task(nudge.loop()) if nudge.enabled() and listener is not None else None
-    from app.fft import push  # a push to a phone when something new reaches For you (app/fft/push.py; item 49)
-
-    pushing = asyncio.create_task(push.loop()) if push.enabled() and listener is not None else None
-    from app.fft import sentry_in  # new Sentry errors filed as issues, once a day (app/fft/sentry_in.py; item 42)
+    from app.fft import sentry_in  # new Sentry errors sent to Workshop Vibes as notes, once a day (app/fft/sentry_in.py; item 42)
 
     filing = asyncio.create_task(sentry_in.loop()) if sentry_in.enabled() and listener is not None else None
     from app import speed  # each page's time, saved; the weekly look at the slowest (app/speed.py)
 
     timing_saved = asyncio.create_task(speed.loop()) if listener is not None else None
-    from app.fft import wv  # notes held for Workshop Vibes, swept every 5 minutes while the Workshop is there (step 7)
+    from app.fft import wv  # notes held for Workshop Vibes, swept every 5 minutes, and its replies (app/fft/wv.py)
 
     forwarding = asyncio.create_task(wv.loop()) if wv.enabled() and listener is not None else None
-    releasing = asyncio.create_task(release_when_live()) if config.running_version() and listener is not None else None
+    releasing = asyncio.create_task(release_when_live()) if config.running_version() and wv.enabled() and listener is not None else None
     # Background jobs (app/jobs.py, Roadmap item 43): run here on threads unless the separate worker runs them
     from app import jobs, worker
 
@@ -153,7 +143,7 @@ async def lifespan(app: FastAPI):
     yield
     jobs_stop.set()
     await reparsing
-    for task in (listener, reading, mailing, nudging, pushing, filing, timing_saved, releasing, forwarding):
+    for task in (listener, reading, mailing, filing, timing_saved, releasing, forwarding):
         if task:
             task.cancel()
 
@@ -162,38 +152,10 @@ RELEASE_AFTER = 60  # seconds a new version runs before it counts as live (Railw
 
 
 async def release_when_live() -> None:
-    """Deploys mark themselves live (item 39, 2 of 4): a minute after this version starts, every pull request merged into
-    it is released: its issues ready to try, its waiting checks to For you (app/fft/rules.py `release_live`). GitHub's
-    next report asks again, so one it hasn't told askdnd about yet is caught then."""
+    """Deploys mark themselves live (item 39, 2 of 4): a minute after this version starts, its commit goes to Workshop
+    Vibes, which releases what it carries (`release_to_wv`)."""
     await asyncio.sleep(RELEASE_AFTER)
-    await asyncio.to_thread(release_now)
-
-
-def release_now() -> dict:
-    from app.fft import host as fft_host
-    from app.fft import rules as fft_rules
-
-    if fft_host.home() == "wv":  # (the Workshop is in Workshop Vibes: the running commit goes there, which releases what it carries; step 7)
-        return release_to_wv()
-    if fft_host.home() == "moving":  # (released there once it's home: a release here comes after the copy's backup, and is lost)
-        from app.fft import wv
-
-        with SessionLocal() as db:
-            wv.deploy_later(db, config.running_version())
-            db.commit()
-        return {"later": config.running_version()}
-    try:
-        with SessionLocal() as db:
-            got = fft_rules.release_live(db, "askdnd", config.running_version())
-            got["pages_landed"] = fft_rules.prune_landed_pages(db)  # (pages Claude sent that this deploy carries: item 39, 5 of 6)
-            db.commit()
-            return got
-    except Exception:  # (never stops the server: GitHub's next report asks again)
-        if errors.on():
-            import sentry_sdk
-
-            sentry_sdk.capture_exception()
-        return {}
+    await asyncio.to_thread(release_to_wv)
 
 
 def release_to_wv() -> dict:
@@ -379,13 +341,9 @@ app.include_router(fog_router)
 app.include_router(areas_router)
 app.include_router(initiative_router)  # the DM changes the fight's order (Labs: Initiative from askdnd)
 app.include_router(shifting_router)  # Wild Shape: shifting and leaving
-app.include_router(fft_sending_router)  # Found, Fixed, Tried: sending a note from any page (\\)
-app.include_router(fft_feedback_router)  # Found, Fixed, Tried: Backstage › Global › Feedback
-app.include_router(fft_testing_router)  # Found, Fixed, Tried: Backstage › Global › Testing and the round's card
-app.include_router(fft_item_router)  # Found, Fixed, Tried: the one item window, from For you, Feedback and Work
-app.include_router(fft_roadmap_router)  # Found, Fixed, Tried: the Roadmap, its ideas and their scope (Nov 20)
-app.include_router(fft_work_router)  # Found, Fixed, Tried: Work, the plans in Brett's order, and each plan's page
-app.include_router(fft_router)  # Found, Fixed, Tried: Claude's side, the staging relay and the Mac Mini, each by its own key
+app.include_router(fft_sending_router)  # sending a note from any page (\\), to Workshop Vibes
+app.include_router(fft_moved_router)  # the Workshop's old pages, forwarded to Workshop Vibes
+app.include_router(fft_router)  # /api/fft: where the Workshop lives, the pause, job reports and staging's relay, each by its own key
 app.include_router(your_notes_router)  # Your notes: what each person sent, about the story and about askdnd
 
 LOGIN_ERRORS = {

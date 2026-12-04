@@ -8,7 +8,7 @@
   <p class="doc-back"><a href="/manage/documents">← Documents</a></p>
   <div class="title-row"><h1>{{ e.title }}</h1><span class="tag">{{ e.status }}</span></div>
   <p class="subtitle">{{ e.what }}{% if e.date %} · {{ e.date }}{% endif %}</p>
-  <p class="doc-meta note" data-copy="{{ "sent" if e.sent else "repo" }}">{{ "Sent by Claude, ahead of its pull request" if e.sent else "From the repo" }}: {{ e.source }}{% if e.link %} · <a href="{{ e.link }}" target="_blank" rel="noopener noreferrer">On claude.ai ↗</a>{% endif %}{% if frame %} · <a href="{{ frame }}" target="_blank" rel="noopener noreferrer">Open on its own ↗</a>{% endif %}{% if versions | length > 1 %} · {% if versions | length > 1 %}<span class="doc-versions" data-versions>{% for n, at, has in versions %}{% if has and n != versions[-1][0] %}<a href="/manage/documents/{{ e.id }}?v={{ n }}" class="{{ 'on' if v == n }}" data-version="{{ n }}" data-no-peek>v{{ n }}</a>{% else %}<a href="/manage/documents/{{ e.id }}" class="{{ 'on' if not v and n == versions[-1][0] }}" data-version="{{ n }}" data-no-peek>v{{ n }}</a>{% endif %}{% endfor %}</span>{% endif %}{% if v %} <span data-earlier-shown>· an earlier version: comments and picks are on the latest</span>{% endif %}{% endif %}</p>
+  <p class="doc-meta note" data-copy="repo">From the repo: {{ e.source }}{% if e.link %} · <a href="{{ e.link }}" target="_blank" rel="noopener noreferrer">On claude.ai ↗</a>{% endif %}{% if frame %} · <a href="{{ frame }}" target="_blank" rel="noopener noreferrer">Open on its own ↗</a>{% endif %}</p>
   {% if pages | length > 1 %}
   <nav class="tabbar doc-boards" aria-label="Its pages" data-in-place>
     {% for p in pages %}<a href="/manage/documents/{{ e.id }}?page={{ p | urlencode }}" class="{{ 'on' if p == current }}"{% if p == current %} aria-current="page"{% endif %}>{{ label(p) }}</a>{% endfor %}
@@ -17,11 +17,7 @@
   {% if body %}
   <article class="section doc-text">{{ body }}</article>
   {% else %}
-  <p class="row tight doc-comment-bar"><button class="btn small" type="button" data-comment-mode aria-pressed="false" hidden>Comment</button><button class="btn primary small" type="button" data-comments-send hidden>Send now</button>{# (your unsent comments to Claude before your picks: issue 116) #}</p>
-  <div class="doc-with-comments">
-    <iframe class="doc-frame" src="{{ frame }}" data-doc="{{ e.source }}" title="{{ e.title }}" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" loading="lazy"></iframe>
-    <div data-comments-slot="{{ e.source }}"></div>{# (its comments, beside it: issue 24) #}
-  </div>
+  <iframe class="doc-frame" src="{{ frame }}" data-doc="{{ e.source }}" title="{{ e.title }}" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" loading="lazy"></iframe>
   {% endif %}
 </main>
 {% endblock %}

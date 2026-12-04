@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import access, config, documents, review, states, vtt, web
+from app import access, config, documents, review, vtt, web
 from app.auth import (
     _allows,
     can_moderate,
@@ -41,7 +41,7 @@ CAMPAIGN, ASKDND = "campaign", "askdnd"
 # the permission structure is robust and flexible", since what an admin may see may need narrowing): changing who sees
 # a page is one line there, and the Table's access chart, the menus and the pages' own checks all follow it.
 AFTER, NEXT, TABLE = "After the game", "The next game", "The table"
-OUR_WORK, GENERAL, PEOPLE, TUNING = "Workshop", "General", "People", "Tuning"  # (Global's groups; Brett named General, Nov 20; Workshop, his name for the tool, Nov 25 (Our work, Nov 20): For you, Work and Feedback together, the one way between them)
+OUR_WORK, GENERAL, PEOPLE, TUNING = "Workshop", "General", "People", "Tuning"  # (Global's groups; Brett named General, Nov 20; Workshop, his name for the tool, Nov 25 (Our work, Nov 20): For you, Work and Feedback together, in Workshop Vibes since Dec 3, their old addresses forwarding there: app/fft/host.py)
 PAGES = (
     ("needs", "Needs you", "/manage", "What's waiting, and what you're preparing", CAMPAIGN, AFTER, "moderate", ()),
     ("inbox", "Inbox", "/manage/inbox", "Suggestions from the table and Claude's drafts, waiting for your OK", CAMPAIGN, AFTER, "moderate", ()),
@@ -55,7 +55,7 @@ PAGES = (
     ("history", "History", "/manage/history", "This campaign's changes, with Restore", CAMPAIGN, TABLE, "review", ()),
     # (the DM guide is read, not run: it's in the account menu's Help, not Manage's list; UNLISTED)
     ("guide", "DM guide", "/manage/dm-guide", "How the campaign record works, and getting through the backlog", CAMPAIGN, TABLE, "moderate", ()),
-    # (For you: everything waiting on Brett, its count on Backstage; Brett, Nov 19, the work flow's slice 2)
+    # (the Workshop's pages, in Workshop Vibes since Dec 3: each opens the same page there, app/fft/host.py `forward`)
     ("for-you", "For you", "/manage/for-you", "Everything waiting on you: checks to try, questions, notes and ideas", ASKDND, OUR_WORK, "admin", ()),
     ("feedback", "Feedback", "/manage/feedback", "Every note and issue, and what became of it", ASKDND, OUR_WORK, "admin", ()),
     ("roadmap", "Roadmap", "/manage/roadmap", "The ideas that need discussion, their scope and steps, in your order", ASKDND, OUR_WORK, "admin", ()),
@@ -83,7 +83,7 @@ IN_MENU = ("needs", "inbox", "sessions", "dm-tools", "scene-notes", "places", "t
            "for-you", "feedback", "roadmap", "work", "overview", "product-areas", "documents", "usage", "backups", "accounts", "campaigns")  # a group's rows; the rest on its line
 NEEDS = {"scene-notes": "vtt_table", "places": "vtt_table"}  # (a page that comes with a feature: listed only where it's on)
 UNLISTED = ("guide",)  # (a page of the list that no menu or list down the left shows: the DM guide is the account menu's)
-COUNTED = ("needs", "inbox", "feedback", "for-you")  # with a count of what's waiting (filled in by /manage/counts as the menu opens)
+COUNTED = ("needs", "inbox")  # with a count of what's waiting (filled in by /manage/counts as the menu opens)
 
 
 def may(user: dict | None, allowed) -> bool:
@@ -144,17 +144,6 @@ def backup_status(db: Session) -> dict:
 
 def _plural(n: int, one: str, many: str | None = None) -> str:
     return f"{n} {one if n == 1 else (many or one + 's')}"
-
-
-def _product_areas(db: Session) -> str:
-    """The Overview card for Product areas: the list's size, and how many issues are open with no Feature yet."""
-    from app.fft import taxonomy
-    from app.fft.models import FftIssue
-
-    areas = taxonomy.areas()
-    loose = db.scalar(select(func.count()).select_from(FftIssue).where(FftIssue.state != "closed", FftIssue.feature == "")) or 0
-    return (f"{_plural(len(areas), 'Product Area')}, {_plural(sum(len(a.features) for a in areas), 'Feature')}"
-            + (f" · {loose} open with no Feature yet" if loose else ""))
 
 
 def needs(db: Session, user: dict) -> list[dict]:
@@ -224,13 +213,6 @@ def needs(db: Session, user: dict) -> list[dict]:
         if n:
             out.append({"text": f"{n} tool correction{'s' if n != 1 else ''} to build into askdnd", "admin": True,
                         "sub": "Each is a patch until askdnd's code is fixed", "href": "/manage/tool-corrections", "go": "Send them to Claude"})
-        from app.fft import host as fft_host
-        from app.fft import views as fft_views
-
-        notes = fft_views.to_approve(db) if not fft_host.moved() else 0  # (in Workshop Vibes, its notes wait there: step 7)
-        if notes:  # (the table's notes for Claude wait for an admin's approval, Brett, Nov 6)
-            out.append({"text": f"{notes} note{'s' if notes != 1 else ''} from the table to approve", "admin": True,
-                        "sub": "Claude sees none of it until you approve it", "href": "/manage/feedback?tab=approve", "go": "Approve them"})
         b = backup_status(db)
         if b["attention"]:
             last = b["good"].finished_at.astimezone(config.TABLE_TIME).strftime("%b %-d") if b.get("good") else ""
@@ -270,19 +252,12 @@ def needs_you(request: Request, db: Session = Depends(get_db)):
 def counts(request: Request, db: Session = Depends(get_db)):
     """What's waiting, for the counts beside Needs you and Inbox (asked for when the Manage menu opens, and by Manage
     pages, so no other page waits for them)."""
-    from app.fft import host as fft_host
-    from app.fft import testing_page
-    from app.fft import views as fft_views
     from app.suggestions import waiting_count
 
     user = current_user(request)
-    # (Feedback: notes waiting for your approval; For you: everything that's your turn; none once the Workshop is in
-    # Workshop Vibes, which counts them there: step 7)
-    mine = ({"feedback": fft_views.to_approve(db), "for-you": testing_page.your_turn(db, testing_page.device_of(request))["n"]}
-            if is_admin(user) and not fft_host.moved() else {})
     if not user or not can_moderate(user) or web.campaign(db) is None:
-        return JSONResponse(mine, headers={"Cache-Control": "no-store"})
-    return JSONResponse({"needs": len(needs(db, user)), "inbox": waiting_count(db), **mine}, headers={"Cache-Control": "no-store"})
+        return JSONResponse({}, headers={"Cache-Control": "no-store"})
+    return JSONResponse({"needs": len(needs(db, user)), "inbox": waiting_count(db)}, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/manage/askdnd")
@@ -312,10 +287,8 @@ def overview(request: Request, db: Session = Depends(get_db)):
         "campaigns": (f"{_plural(len(camps), 'campaign')}" + (f", {sum(1 for c in camps if c.is_test)} test" if any(c.is_test for c in camps) else ""), ""),
         "corrections": (f"{fixes} to build into askdnd" if fixes else "Nothing to build in", "needs you" if fixes else ""),
         "documents": (_plural(len(documents.library()), "document"), ""),
-        "product-areas": (_product_areas(db), ""),
-        "for-you": _for_you_state(db, request),
         **_more_states(db),
-        **_moved_states(db),
+        **_workshop_states(db),
         "sync": sync_page.card_state(db),  # (its needs-you line here too: Brett's pick SQ5)
     }
     if config.DDB_BRIDGE:
@@ -335,25 +308,14 @@ def overview(request: Request, db: Session = Depends(get_db)):
 def _more_states(db: Session) -> dict:
     """Overview's cards that said nothing about how their page stands (Brett's pick OV2 B, Nov 25: every card a state)."""
     from app import dice
-    from app.fft import rules
-    from app.fft.models import FftIssue, FftItem
     from app.models import Revision
 
-    open_n = db.scalar(select(func.count()).select_from(FftIssue).where(FftIssue.state != "closed")) or 0
-    ready_n = db.scalar(select(func.count()).select_from(FftIssue).where(FftIssue.state == "ready")) or 0
-    items = list(db.scalars(select(FftItem).where(FftItem.section.in_(("now", "next")), FftItem.standing.is_(False))))
-    scope_waits = len(rules.scope_asked(db))  # (a scope that asks for his OK)
-    mode = "Deploys: " + states.word("deploys:" + rules.mode_of(db))
     week = datetime.now(UTC) - timedelta(days=7)
     from app import usage as feature_use
 
     used = len(feature_use.families_used(feature_use.counted(db, None, week)))  # (as Feature use counts them: one rule)
     last = db.scalar(select(func.max(Revision.created_at)))
     return {
-        "feedback": (_plural(open_n, "issue") + " open" + (f" · {ready_n} ready to try" if ready_n else ""), ""),
-        "roadmap": (f"{sum(1 for it in items if it.section == 'now')} now · {sum(1 for it in items if it.section == 'next')} next"
-                    + (f" · {_plural(scope_waits, 'scope')} wait on you" if scope_waits else ""), "needs you" if scope_waits else ""),
-        "work": (mode, "needs you" if mode.endswith("Paused") else ""),
         "features": (f"{_plural(used, 'feature')} used this week", ""),
         "askdnd-history": (f"Last change {_ago(last)}" if last else "No changes yet", ""),
         "dice": ("askdnd's own timings" if dice.tuning_from(db) == dice.clean_tuning({}) else "Tuned for everyone", ""),
@@ -361,15 +323,12 @@ def _more_states(db: Session) -> dict:
     }
 
 
-def _moved_states(db: Session) -> dict:
-    """Overview's Workshop cards once the Workshop is in Workshop Vibes (step 7): where it is, nothing to count here."""
-    from app.fft import host as fft_host
-
-    if not fft_host.moved():
-        return {}
+def _workshop_states(db: Session) -> dict:
+    """Overview's Workshop cards: in Workshop Vibes, which counts what waits there (Roadmap item 64), with what's missing
+    for askdnd to work with it, or what it refused."""
     from app.fft import wv
 
-    said = ("Moving to Workshop Vibes" if fft_host.home() == "moving" else "In Workshop Vibes", "")
+    said = ("In Workshop Vibes", "")
     out = dict.fromkeys(("for-you", "feedback", "roadmap", "work", "product-areas"), said)
     if trouble := wv.problems():  # (a variable missing: the pause can't be read, or nothing can be sent)
         out["work"] = ("In Workshop Vibes · " + "; ".join(trouble), "trouble")
@@ -386,15 +345,6 @@ def _books_state(db: Session) -> tuple[str, str]:
     loaded = [k for k in have if sum(have[k].values())]
     n = sum(sum(v.values()) for v in have.values())
     return (f"{len(loaded)} of {len(books.BOOKS)} books · {n:,} entries" if loaded else "No books loaded yet", "" if loaded else "needs you")
-
-
-def _for_you_state(db: Session, request: Request) -> tuple[str, str]:
-    """For you's card on Overview: how much waits on you (its summary line), amber while anything does (Brett's pick
-    OV1 C on docs/mockups/backstage-round-1/, Nov 25: what needs you amber where it sits)."""
-    from app.fft import testing_page
-
-    s = testing_page.your_turn(db, testing_page.device_of(request))
-    return (f"{s["n"]} waiting on you: {s["line"]}", "needs you") if s["n"] else ("Nothing waiting on you", "")
 
 
 # ------------------------------------------------------------------ old addresses (Manage layout, 2026-10-23)
@@ -446,28 +396,12 @@ def _design(request: Request, page: str):
                                        "notes": {"spell:Shield": "Save it for the big hit"}}}
     return templates.TemplateResponse(request, page, {"colors": COLOR_TOKENS, "sizes": TEXT_SIZES, "space": SPACE,
                                                       "corners": CORNERS, "sample_moments": sample_moments(),
-                                                      "plain": Linker(None, {}), "timeline_sample": timeline_sample(), "report_sample": report_sample(),
-                                                      **demo, **board_sample()})
-
-
-def report_sample() -> dict:
-    """Evidence's sample on the design system page (Workshop's design system, Dec 1): a made-up note as `report()` draws
-    it, its safe copy said, two pictures (askdnd's own icons, so the sample asks nothing of Feedback)."""
-    from types import SimpleNamespace
-
-    n = SimpleNamespace(id=0, first_name="Cole", created_at=datetime.now(UTC) - timedelta(hours=3), page="Cole · Battle", url="", html=False,
-                        context={}, text="After a Short Rest my 2nd-level slots were full again.")
-    pics = [{"id": 0, "kind": "page", "src": "/static/icons/android-chrome-192x192.png"}, {"id": 1, "kind": "added", "src": "/static/icons/apple-touch-icon.png"}]
-    return {"n": n, "mine": False, "covered": True, "pics": pics}
+                                                      "plain": Linker(None, {}), "timeline_sample": timeline_sample(), **demo})
 
 
 def timeline_sample() -> list[dict]:
     """The one timeline's sample on the design system page (Brett's pick B, Dec 1): made-up events, two days, one fold."""
-    from datetime import timedelta
-
-    from app.fft import rules
-
-    now = rules.now()
+    now = datetime.now(UTC)
     ev = lambda mins, mine, who, kind, words, more=0: {"at": now - timedelta(minutes=mins), "mine": mine, "who": who, "kind": kind,
                                                       "words": words, "event": "sample", "more": more}
     rows = [ev(5, False, "Claude", "build", "Pull request 12 opened"), ev(20, False, "Claude", "build", "Pull request 12's tests passed"),
@@ -479,27 +413,6 @@ def timeline_sample() -> list[dict]:
     for r in rows:
         r["day"] = web.timeline_day(r["at"])
     return rows
-
-
-def board_sample() -> dict:
-    """The Board's sample on the design system page: made-up cards, one in each column, each kind and a stuck one."""
-    from datetime import timedelta
-
-    from app.fft import rules, work_page
-
-    c = work_page._card
-    cols = {"waiting": [c("roadmap", "s1", "A new idea", "Roadmap item", "#board", "Your OK on its scope (version 2)")],
-            "ready": [c("feedback", "s2", "Corner cards", "Product Area", "#board", "Your order: 1", lane="careful"),
-                      c("upkeep", "s3", "The nightly test's leftovers", "Upkeep", "#board", "Your order: 2", lane="ship")],
-            "building": [c("roadmap", "s4", "A sturdier loop: the build", "A sturdier loop", "#board", "Claude is building it", lane="ship",
-                           since=rules.now() - timedelta(minutes=2))],
-            "shipping": [c("feedback", "s5", "Feedback and Testing", "Product Area", "#board", "Pull request #12", lane="look", pr=12,
-                           stage="merging", stage_said="Merging"),
-                         c("upkeep", "s6", "Package updates", "Dependabot", "#board", "Pull request #13", pr=13, stage="red",
-                           stage_said="Tests failed", stuck=True)],
-            "yours": []}
-    return {"board_sample": [(k, label, who, cols[k]) for k, label, who in work_page.COLUMNS], "lane_said": rules.LANE_SAID,
-            "board_empty": work_page.BOARD_EMPTY}
 
 
 def sample_moments() -> list[dict]:
