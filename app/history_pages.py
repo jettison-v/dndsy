@@ -33,6 +33,7 @@ STORY = ("entities", "glossary_terms", "game_sessions", "campaigns", "story_even
 ADMIN_ONLY = ("characters", "campaign_characters", "users", "campaign_members")
 NOTES = ("player_notes", "character_picks")
 HOUSE = ("house_rules",)
+ENTRY_TABLES = ("entities", "entity_aliases", "relationships", "facts", "story_events")  # (about World entries)
 FILTERS = {"": ("Everything", None), "entries": ("Entries", ("entities", "entity_aliases", "relationships", "facts")),
            "moments": ("Key moments", ("story_events",)), "glossary": ("Glossary", ("glossary_terms",)),
            "sessions": ("Sessions", ("game_sessions",)), "characters": ("Characters", ("characters", "campaign_characters")),
@@ -152,7 +153,7 @@ def history_page(request: Request, show: str = "", table: str = "", row: int | N
     for i, (_, entries) in enumerate(days.items()):  # (the newest week shows; older days wait behind the list's fold, in place: AU5)
         for e in entries:
             e["later"] = i >= DAYS_SHOWN
-    private = _private_rows(db, campaign, known)
+    private = _private_rows(db, campaign, revs, known)
     for e in entries_of(days):
         e["private"] = any(private(x["r"]) for x in e["items"])
     rows = [timeline_row(e) for e in entries_of(days)]
@@ -265,26 +266,52 @@ def group_changes(items: list[dict]) -> list[dict]:
     return out
 
 
-def _private_rows(db: Session, campaign, known: dict):
+def _private_rows(db: Session, campaign, revs: list[Revision], known: dict):
     """Which changes a line is drawn `data-private` for (issue 323), so a note sent from History never carries them: a
     player's notes and marks (T5), and anything about a hidden World entry, its names, facts and ties, and a key moment
-    that names one (CLAUDE.md › Hidden is as if it didn't exist)."""
-    hidden: set[int] = set()
+    that names one (CLAUDE.md › Hidden is as if it didn't exist). An entry deleted or merged away counts as hidden when
+    its saved content (the `deleted` revision's) says it wasn't published; a fact, name, tie or key moment whose row is
+    gone, when what it saved names an entry that isn't a published one (or it saved none)."""
+    # (askdnd's own History, no campaign, is where a deleted entry's changes go: its campaign can't be found any more)
+    here = [Entity.campaign_id == campaign.id] if campaign is not None else []
     naming: set[int] = set()
-    if campaign is not None:
-        hidden = set(db.scalars(select(Entity.id).where(Entity.campaign_id == campaign.id, Entity.status != Status.PUBLISHED)))
-        if hidden:
-            naming = set(db.scalars(select(EventEntity.event_id).where(EventEntity.entity_id.in_(hidden))))
+    saved: dict[tuple[str, int], dict] = {}  # (table, row id): the content a gone row's deletion kept
+    published, hidden = set(), set()
+    if any(r.table in ENTRY_TABLES for r in revs):
+        for i, status in db.execute(select(Entity.id, Entity.status).where(*here)):
+            (published if status == Status.PUBLISHED else hidden).add(i)
+    if hidden:
+        naming = set(db.scalars(select(EventEntity.event_id).where(EventEntity.entity_id.in_(hidden))))
+    gone: dict[str, set[int]] = {}
+    for r in revs:
+        if r.table in ENTRY_TABLES and known.get((r.table, r.row_id)) is None:
+            gone.setdefault(r.table, set()).add(r.row_id)
+    for table, ids in gone.items():
+        for d in db.scalars(select(Revision).where(Revision.table == table, Revision.field == "deleted", Revision.row_id.in_(ids))):
+            if isinstance(d.old, dict):
+                saved[(d.table, d.row_id)] = d.old
+
+    def names(content: dict) -> set:
+        ids = {content.get(a) for a in ("entity_id", "from_entity_id", "to_entity_id")} | set(content.get("entity_ids") or [])
+        return ids - {None}
 
     def private(r: Revision) -> bool:
         if r.table in NOTES:
             return True
-        if r.table == "entities":
-            return r.row_id in hidden
-        if r.table == "story_events":
-            return r.row_id in naming
+        if r.table not in ENTRY_TABLES:
+            return False
         obj = known.get((r.table, r.row_id))
-        return obj is not None and bool({getattr(obj, a, None) for a in ("entity_id", "from_entity_id", "to_entity_id")} & hidden)
+        if r.table == "entities":
+            if obj is not None:
+                return obj.status != Status.PUBLISHED
+            content = r.old if r.field == "deleted" and isinstance(r.old, dict) else saved.get((r.table, r.row_id))
+            return not content or content.get("status") != Status.PUBLISHED.value
+        if obj is not None:
+            if r.table == "story_events":
+                return r.row_id in naming
+            return bool({getattr(obj, a, None) for a in ("entity_id", "from_entity_id", "to_entity_id")} - {None} - published)
+        content = r.old if r.field == "deleted" and isinstance(r.old, dict) else saved.get((r.table, r.row_id))
+        return not content or bool(names(content) - published)
 
     return private
 
