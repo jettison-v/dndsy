@@ -452,6 +452,7 @@ def test_badges_digest_and_documents_leave_the_workshop_to_workshop_vibes(admin,
     _note(db)
     db.commit()
     assert "feedback" not in admin.get("/c/main/manage/counts").json() and "for-you" not in admin.get("/c/main/manage/counts").json()
+    monkeypatch.setenv("WV_URL", WV)  # (Overview's Workshop Vibes card shows where askdnd knows its address)
     assert "In Workshop Vibes" in admin.get("/manage/askdnd").text
 
 
@@ -728,3 +729,21 @@ def test_your_own_computer_never_talks_to_workshop_vibes_even_with_its_address(d
     assert note.context[wv.OUTBOX] is True and not wv.enabled() and wv.sweep(db) == 0
     wv.tick(db, 5)
     assert db.execute(text("SELECT count(*) FROM jobs WHERE queue = 'wv'")).scalar() == 0 and not stand_in.calls
+
+
+def test_overviews_one_workshop_vibes_card_turns_red_on_a_refusal(admin, db, monkeypatch, stand_in):
+    """Overview's one Workshop Vibes card (Dec 4, in place of four): a note or line Workshop Vibes refused turns it red,
+    with how many (the independent review of #626)."""
+    monkeypatch.setenv("WV_URL", WV)
+    monkeypatch.setattr(wv, "problems", list)  # (nothing missing: only the refusal can turn it red)
+    card = admin.get("/manage/askdnd").text.split('data-card="workshop"')[1].split("</a>")[0]
+    assert "data-state" not in card.split(">")[0] and "it refused" not in card
+    n = _old_note(db, user_id=None)
+    db.commit()
+    line = rules.add_line(db, "askdnd", "More words", note=n)
+    db.commit()
+    stand_in.answers[f"/v1/products/askdnd/notes/{n.id}/lines"] = (422, {"message": "text: needed"})
+    wv._line_run(db, {"line": line.id})
+    db.commit()
+    card = admin.get("/manage/askdnd").text.split('data-card="workshop"')[1].split("</a>")[0]
+    assert 'data-state="trouble"' in card and "1 note or line it refused" in card
