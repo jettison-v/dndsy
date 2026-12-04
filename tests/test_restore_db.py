@@ -62,3 +62,18 @@ def test_the_codes_own_versions_are_known():
     mod = load()
     head = ScriptDirectory.from_config(Config(str(SCRIPT.parent.parent / "alembic.ini"))).get_current_head()
     assert mod.known(head) and mod.known("f4c8a1d6e927")
+
+
+def test_a_kept_copy_is_refused_before_staging_is_emptied(monkeypatch, tmp_path):
+    """A kept copy of some tables (backup.workshop_copy) given to a refresh: refused before staging is emptied (issue 325)."""
+    from app import backup
+
+    f = tmp_path / "kept.json.gz"
+    f.write_bytes(backup.to_bytes({"format": backup.FORMAT, "kind": "workshop-tables", "alembic": "f4c8a1d6e927", "tables": {}}))
+    mod = load()
+    monkeypatch.setattr(mod, "empty", lambda *a: pytest.fail("staging was emptied"))
+    monkeypatch.setattr(sys, "argv", ["restore_db.py", "--into-staging", "--fresh", "--file", str(f)])
+    monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "staging")
+    with pytest.raises(SystemExit) as stop:
+        mod.main()
+    assert "kept copy" in str(stop.value) and "Nothing was emptied" in str(stop.value)

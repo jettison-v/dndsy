@@ -100,6 +100,8 @@ def main() -> None:
     else:
         sys.exit("Give --file, --url or --s3-key.")
     data = backup.from_bytes(raw)
+    if data.get("kind"):  # (a kept copy of some tables, never a whole backup: refused before anything is emptied, issue 325)
+        sys.exit(f"This is a kept copy ({data['kind']}), not a whole backup: read it as JSON, never restore it. Nothing was emptied.")
     if fresh:
         empty(into, data["alembic"])
     with create_engine(into).begin() as conn:
