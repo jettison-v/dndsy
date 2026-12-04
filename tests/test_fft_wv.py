@@ -126,8 +126,9 @@ def test_nothing_reads_the_old_setting():
 
 def test_each_workshop_page_has_its_page_in_workshop_vibes(monkeypatch):
     monkeypatch.setenv("WV_URL", WV + "/")
-    assert host.wv_page("/manage/for-you") == WV + "/for-you"
-    assert host.wv_page("/manage/testing/round") == WV + "/for-you"
+    assert host.wv_page("/manage/for-you") == WV + "/p/askdnd/for-you"
+    assert host.wv_page("/manage/workshop") == WV + "/p/askdnd/for-you"  # (Backstage's one link, Dec 4)
+    assert host.wv_page("/manage/testing/round") == WV + "/p/askdnd/for-you"
     assert host.wv_page("/manage/feedback") == WV + "/p/askdnd/feedback"
     assert host.wv_page("/c/main/manage/work/12") == WV + "/p/askdnd/development/plans/12"
     assert host.wv_page("/manage/work") == WV + "/p/askdnd/development"
@@ -146,7 +147,7 @@ def test_in_workshop_vibes_each_workshop_page_opens_there(admin, db, monkeypatch
     """askdnd's old Workshop pages are gone: each address, Documents too, sends the admin to the same page in Workshop
     Vibes (Brett, Dec 3: the old pages confused him), under a campaign's address too."""
     monkeypatch.setenv("WV_URL", WV)
-    for path, there in (("/manage/for-you", "/for-you"), ("/manage/feedback", "/p/askdnd/feedback"),
+    for path, there in (("/manage/for-you", "/p/askdnd/for-you"), ("/manage/workshop", "/p/askdnd/for-you"), ("/manage/feedback", "/p/askdnd/feedback"),
                         ("/manage/product-areas", "/p/askdnd/feedback"), ("/manage/work", "/p/askdnd/development"),
                         ("/manage/work/12", "/p/askdnd/development/plans/12"), ("/manage/roadmap", "/p/askdnd/roadmap"),
                         ("/manage/roadmap/14", "/p/askdnd/roadmap/14"), ("/manage/item/i7", "/p/askdnd/item/i7"),
