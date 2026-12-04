@@ -93,3 +93,52 @@ def test_a_backup_rows_numbers_survive_a_night_that_swept_files():
     run = SimpleNamespace(status="ok", detail="v2/backups/x.json.gz · 4.8 MB · 10,682 rows · 236 files, 3 deleted unused, 1 leftovers deleted")
     row = backup_row(run)
     assert (row["size"], row["rows"], row["files"]) == ("4.8 MB", "10,682", "236")
+
+
+def test_the_workshop_tables_step_2_drops_are_copied_as_the_database_holds_them(db):
+    """Roadmap item 64 (Brett's yes, Dec 3): before its step 2 drops them, the Workshop tables nothing reads are copied
+    whole, read from the database itself (the models go with them), and the copy restores like a backup."""
+    from app.fft.models import FftChat
+
+    db.add(FftChat(words="Keep going", session="s1"))
+    db.flush()
+    copy = backup.from_bytes(backup.to_bytes(backup.workshop_copy(db.connection())))
+    assert copy["kind"] == "workshop-tables" and set(copy["tables"]) == set(backup.WORKSHOP_GONE)
+    assert [r["words"] for r in copy["tables"]["fft_chats"]] == ["Keep going"]
+    assert "fft_notes" not in copy["tables"]  # (the note path's tables stay: step 3)
+
+
+def test_a_kept_copy_goes_after_90_days_and_only_inside_keep():
+    keys = ["v2/backups/keep/workshop-tables-2026-12-04.json.gz", "v2/backups/keep/workshop-tables-2026-08-01.json.gz",
+            "v2/backups/askdnd-2026-08-01.json.gz", "v2/files/keep/workshop-tables-2026-01-01.json.gz"]
+    assert backup.old_kept(keys, date(2027, 1, 1)) == ["v2/backups/keep/workshop-tables-2026-08-01.json.gz"]
+    assert backup.old_keys(keys, date(2027, 1, 1)) == ["v2/backups/askdnd-2026-08-01.json.gz"]  # (the nightly cleanup never takes a kept copy)
+    assert backup.keep_key(date(2026, 12, 4)) == "v2/backups/keep/workshop-tables-2026-12-04.json.gz"
+
+
+def test_the_nightly_run_keeps_the_copy_once_and_lets_an_old_one_go(db, monkeypatch):
+    from scripts import backup_db
+
+    class S3:
+        def __init__(self):
+            self.put, self.gone = [], []
+
+        def put_object(self, **kw):
+            self.put.append(kw["Key"])
+
+        def delete_object(self, **kw):
+            self.gone.append(kw["Key"])
+
+    class Engine:  # (the test's own connection, so the copy reads this test's rows)
+        def connect(self):
+            from contextlib import nullcontext
+            return nullcontext(db.connection())
+
+    s3 = S3()
+    said = backup_db.keep_workshop(Engine(), s3, "b", ["v2/backups/askdnd-2026-12-03.json.gz"], date(2026, 12, 4))
+    assert s3.put == ["v2/backups/keep/workshop-tables-2026-12-04.json.gz"] and "Workshop tables kept" in said
+    s3 = S3()
+    kept = ["v2/backups/keep/workshop-tables-2026-12-04.json.gz"]
+    assert backup_db.keep_workshop(Engine(), s3, "b", kept, date(2026, 12, 5)) == "" and s3.put == []  # (once)
+    backup_db.keep_workshop(Engine(), s3, "b", kept, date(2027, 3, 10))
+    assert s3.gone == kept
