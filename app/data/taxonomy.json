@@ -81,7 +81,7 @@
    {"key": "speed", "title": "Speed", "map": ["Where a slow request's time went", "Pages stay quick as the campaign grows"]},
    {"key": "errors", "title": "Errors", "map": ["Error reporting"]},
    {"key": "jobs", "title": "Background jobs", "map": ["Background jobs", "The Sync page"]},
-   {"key": "backups", "title": "Backups and staging", "map": ["Backups", "Local data"]},
+   {"key": "backups", "title": "Backups and staging", "map": ["The live report", "Backups", "Local data"]},
    {"key": "deploys", "title": "Deploys and tests", "map": []}
   ]}
  ]

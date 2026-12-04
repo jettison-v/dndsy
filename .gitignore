@@ -59,3 +59,6 @@ scratchpad/
 
 # mutation testing's working copy (foundations F8)
 mutants/
+
+# Each person's own Claude Code permissions (never shared: Brett, Dec 3, the live report's one allowed command)
+.claude/settings.local.json
