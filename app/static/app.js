@@ -785,7 +785,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       const typed = [...panel.querySelectorAll('input, textarea, select')].some(f => (f.type === 'checkbox' || f.type === 'radio') ? f.checked !== f.defaultChecked
         : f.tagName === 'SELECT' ? [...f.options].some(o => o.selected !== o.defaultSelected) : f.type !== 'hidden' && f.value !== f.defaultValue);
       layer.history.push({ url: panel.dataset.url, modal: panel.classList.contains('full') ? 'full' : panel.classList.contains('large') ? 'large' : panel.classList.contains('modal'), scroll: (panel.querySelector('.peek-body') || {}).scrollTop || 0,
-                           title: title ? title.textContent.trim() : '', layer, nodes: typed ? [...panel.childNodes] : null });
+                           title: title ? title.textContent.trim() : '', layer, nodes: typed ? [...panel.childNodes] : null,
+                           // (a private window's title: a player's note, the DM's scene, a hidden entry; Back names it privately too, issue 323)
+                           private: !!(title && title.closest('[data-private]')) });
     } else layer.history = [];
     if (!inside && !back) { if (layer.name === 'top') layer.focus = opener; else lastFocus = opener; }
     panel.classList.toggle('modal', !!modal);
@@ -821,6 +823,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'btn link peek-back';
     b.textContent = '← Back' + (prev.title ? ' to ' + prev.title : '');
+    if (prev.private) b.setAttribute('data-private', '');  // (never in a note's copy of the page or its safe picture)
     b.addEventListener('click', () => {
       const p = layer.history.pop();
       openPanel(p.url, null, null, p.modal, p);
@@ -5644,7 +5647,7 @@ document.addEventListener('click', e => {
   // The page as drawn, with its private parts emptied (only ever shown to an admin as text, and to Claude on request):
   // [data-private] (a player's character notes, the DM's scene notes, a hidden World entry and what names it), and
   // what isn't on screen at all, a <template> (a closed window's) and anything [hidden] (a closed menu, another tab),
-  // whose words the sender never saw (issue 323; app/fft/sending.py `safe_html` makes sure)
+  // whose words the sender never saw, and the corner cards (issue 323; app/fft/sending.py `safe_html` makes sure)
   const emptied = (el, keep) => {  // (its words, and any attribute that could carry them: a title, a value)
     el.replaceChildren();
     if (el.tagName === 'TEMPLATE') el.content.replaceChildren();  // (a <template>'s words are in its content)
@@ -5659,6 +5662,8 @@ document.addEventListener('click', e => {
       for (let up = el.parentElement; up; up = up.parentElement) ['aria-label', 'title'].forEach(n => up.removeAttribute(n));
     });
     copy.querySelectorAll('template, [hidden]').forEach(el => emptied(el, ['class', 'hidden', 'data-private']));
+    // (the corner cards: "<a scene> is gone.", a merge's or a delete's word, never what a note is about)
+    copy.querySelectorAll('#cards').forEach(el => emptied(el, ['class', 'id', 'data-private']));
     copy.querySelectorAll('#fb-win, script').forEach(el => el.remove());
     return copy.outerHTML.slice(0, 3000000);
   }

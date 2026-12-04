@@ -20,6 +20,7 @@ import os
 import re
 import urllib.error
 import urllib.request
+from html import escape
 from html.parser import HTMLParser
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -80,11 +81,28 @@ def _emptied(tag: str, attrs: list) -> str | None:
     """How a part that's kept empty starts (None: a part kept as it is): one marked [data-private] (a player's
     character notes, the DM's scene notes, a hidden World entry and what names it), and what wasn't on screen at all, a
     <template> (a closed window's) and anything [hidden] (a closed menu, another tab), whose words its sender never saw
-    (issue 323). Only its tag stays, `hidden` if it had it, and the mark; never an attribute that could carry words."""
+    (issue 323); and the corner cards (`#cards`: "<a scene> is gone.", a merge's or a delete's word), never what a note
+    is about. Only its tag stays, `hidden` if it had it, and the mark; never an attribute that could carry words."""
     names = {k for k, _ in attrs}
+    if ("id", "cards") in attrs:
+        return f'<{tag} id="cards" data-private="emptied">'
     if "data-private" in names or tag == "template" or "hidden" in names:
         return f'<{tag}{" hidden" if "hidden" in names else ""} data-private="emptied">'
     return None
+
+
+UNLABELLED = {"peek", "peek-head"}  # a side panel and a window's head: labelled with the window's title
+
+
+def _kept(tag: str, attrs: list, text: str) -> str:
+    """A part kept as it is, but a side panel or window (`.peek`, `.peek-head`, `[data-window]`) without `aria-label`
+    or `title`: app.js labels the panel with its window's title, which may be a scene's or a hidden entry's (an older
+    app.js sends it; drawn() takes it off a private part's parents; issue 323)."""
+    classes = set(next((v or "" for k, v in attrs if k == "class"), "").split())
+    if not (classes & UNLABELLED or any(k == "data-window" for k, _ in attrs)) or not any(k in ("aria-label", "title") for k, _ in attrs):
+        return text
+    kept = "".join(f" {k}" if v is None else f' {k}="{escape(v, quote=True)}"' for k, v in attrs if k not in ("aria-label", "title"))
+    return f"<{tag}{kept}{'/' if text.endswith('/>') else ''}>"
 
 
 class _Private(HTMLParser):
@@ -101,11 +119,11 @@ class _Private(HTMLParser):
             self.out.append(start)
             self.skip = int(tag not in VOID)
         else:
-            self.out.append(self.get_starttag_text())
+            self.out.append(_kept(tag, attrs, self.get_starttag_text()))
 
     def handle_startendtag(self, tag, attrs):
         if not self.skip:
-            self.out.append(_emptied(tag, attrs) or self.get_starttag_text())
+            self.out.append(_emptied(tag, attrs) or _kept(tag, attrs, self.get_starttag_text()))
 
     def handle_endtag(self, tag):
         if self.skip:

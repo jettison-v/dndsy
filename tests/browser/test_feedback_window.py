@@ -475,12 +475,34 @@ def test_a_private_part_in_a_scrolled_box_is_covered_where_it_shows(people, serv
     assert not admin.errors, admin.errors
 
 
+def _dm_sends_notes(admin, on: bool):
+    """The DM switched on (or off again) to send notes, as Backstage › Accounts does."""
+    admin.open("/manage/accounts").evaluate(
+        "on => fetch('/manage/accounts/feedback', {method: 'POST', headers: {'X-Switch': '1'}, body: new URLSearchParams({email: 'dm@example.com', on: on ? '1' : ''})})",
+        on)
+
+
+def _send(page, words: str):
+    page.wait_for_function("() => document.fonts.status === 'loaded'")
+    page.keyboard.press("\\")
+    win = page.locator("#fb-win")
+    win.locator("[data-fb-wrap]").wait_for(state="visible", timeout=15000)
+    page.click("[data-fb-kind=problem]")
+    page.fill("#fb-win textarea[name=text]", words)
+    page.click("[data-fb-send]")
+    page.locator("#cards > .card").first.wait_for(timeout=10000)
+
+
 def test_a_standing_rule_the_dms_note_from_the_table_never_carries_her_scene_notes(people, server, browser_db):
     """A standing rule (issue 323; Brett, Nov 6: the DM's scene notes are hers alone, not admins, never Claude): the DM,
     on askdnd's table with one of her scenes open in the side panel, sends a note. The page as drawn that's kept (and
     sent to Workshop Vibes, where admins and Claude read it) has none of the scene's words, nor its name in the Scenes
-    menu, and the safe copy of the picture covers the open scene; the page's own words stay."""
+    menu, its window emptied; and the safe copy of the picture is covered where the scene's window was. The page's own
+    words stay."""
+    import io
     import json
+
+    from PIL import Image, ImageChops
 
     admin, dm = people("admin", "dm")
     engine = create_engine(browser_db[0])
@@ -494,30 +516,69 @@ def test_a_standing_rule_the_dms_note_from_the_table_never_carries_her_scene_not
                                   "VALUES (:c, :p, 'Scenemark Vault', 0, CAST(:n AS JSONB), now(), now()) RETURNING id"),
                              {"c": c, "p": place, "n": json.dumps({"intro": "Scenewords drip.", "purpose": "Purposemark"})}).scalar()
     try:
-        admin.open("/manage/accounts").evaluate(  # (the DM switched on to send notes, as Accounts does)
-            "() => fetch('/manage/accounts/feedback', {method: 'POST', headers: {'X-Switch': '1'}, body: new URLSearchParams({email: 'dm@example.com', on: '1'})})")
+        _dm_sends_notes(admin, True)
         page = dm.open(f"/c/main/table?place={place}")
-        page.wait_for_function("() => document.fonts.status === 'loaded'")
         page.click(".tbl-scenes summary")
         page.click(f".tbl-scenes [data-panel-url$='/table/scenes/{scene}']")
         page.locator(".scene-panel").wait_for(state="visible", timeout=10000)
-        page.keyboard.press("\\")
-        win = page.locator("#fb-win")
-        win.locator("[data-fb-wrap]").wait_for(state="visible", timeout=15000)
-        page.click("[data-fb-kind=problem]")
-        page.fill("#fb-win textarea[name=text]", "From the table, a scene open.")
-        page.click("[data-fb-send]")
-        page.locator("#cards > .card").first.wait_for(timeout=10000)
+        page.wait_for_function("() => { const p = document.querySelector('.peek.open'); return p && !p.getAnimations().length; }")  # (slid in)
+        box = page.locator(".scene-panel").bounding_box()
+        _send(page, "From the table, a scene open.")
         (html,), = _rows(browser_db, "SELECT html FROM sent_notes WHERE text = 'From the table, a scene open.'")
         assert "Scenewords" not in html and "Purposemark" not in html and "Scenemark" not in html  # (the window, the menu)
-        assert "Placemark Chapel" in html and 'data-private="emptied"' in html  # (the page's own words stay)
-        (full, safe), = _rows(browser_db, "SELECT p.key, p.safe_key FROM sent_note_pictures p JOIN sent_notes n ON n.id = p.note_id "
-                                          "WHERE n.text = 'From the table, a scene open.' AND p.kind = 'page'")
-        assert safe and safe != full  # (the open scene covered in the copy others see)
+        assert html.split('id="peek"', 1)[1].count('<div data-private="emptied"></div>') == 2  # (its window, head and body, emptied)
+        assert "Placemark Chapel" in html  # (the page's own words stay)
+        (pid, safe), = _rows(browser_db, "SELECT p.id, p.safe_key FROM sent_note_pictures p JOIN sent_notes n ON n.id = p.note_id "
+                                         "WHERE n.text = 'From the table, a scene open.' AND p.kind = 'page'")
+        full = Image.open(io.BytesIO(page.request.get(f"{server['base']}/your-notes/pictures/{pid}").body())).convert("RGB")  # (hers)
+        covered = Image.open(server["files"] / safe).convert("RGB")  # (what others see)
+        sx, sy = full.size[0] / page.viewport_size["width"], full.size[1] / page.viewport_size["height"]
+        inside = (int((box["x"] + 20) * sx), int((box["y"] + 20) * sy), int((box["x"] + box["width"] - 20) * sx), int((box["y"] + min(box["height"], 200) - 20) * sy))
+        assert ImageChops.difference(full.crop(inside), covered.crop(inside)).getbbox()  # (covered where the scene was)
         assert not dm.errors, dm.errors
     finally:
+        _dm_sends_notes(admin, False)
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM scene_pins WHERE id = :s"), {"s": scene})
             conn.execute(text("DELETE FROM places WHERE id = :p"), {"p": place})
             conn.execute(text("UPDATE campaigns SET vtt_pieces = CAST(:v AS JSONB) WHERE id = :c"), {"v": json.dumps(was), "c": c})
+        engine.dispose()
+
+
+def test_a_standing_rule_back_to_a_hidden_entry_never_names_it_in_a_note(people, server, browser_db):
+    """A standing rule (CLAUDE.md › Hidden is as if it didn't exist; issue 323, the reviews of #630): the DM goes from a
+    hidden entry's side panel to a published one it's tied to, whose "← Back to …" names the hidden one; she sends a
+    note. The page as drawn keeps neither the hidden entry's name nor its words, and the Back button is emptied."""
+    from sqlalchemy.orm import Session
+
+    from app.models import Entity, EntityKind, EntityRelation, Status
+
+    admin, dm = people("admin", "dm")
+    engine = create_engine(browser_db[0])
+    with Session(engine) as db:
+        hid = Entity(campaign_id=server["campaign"], kind=EntityKind.NPC, name="Hiddenmark Wren", summary="Hidwords lurk.", status=Status.DRAFT)
+        pub = Entity(campaign_id=server["campaign"], kind=EntityKind.NPC, name="Openmark Fen", summary="Pubwords sing.", status=Status.PUBLISHED)
+        db.add_all([hid, pub])
+        db.flush()
+        db.add(EntityRelation(from_entity_id=hid.id, type="ally_of", to_entity_id=pub.id))
+        db.commit()
+        ids = hid.id, pub.id
+    try:
+        _dm_sends_notes(admin, True)
+        page = dm.open("/party")
+        page.evaluate("id => window.askdndPanel('/campaign/' + id + '/peek')", ids[0])
+        page.locator(f".peek a.ent[data-entity='{ids[1]}']").click()
+        page.locator(".peek .peek-back").wait_for(state="visible", timeout=10000)
+        assert page.locator(".peek .peek-back[data-private]").count() == 1  # (it names a hidden entry)
+        _send(page, "Back from a hidden one.")
+        (html,), = _rows(browser_db, "SELECT html FROM sent_notes WHERE text = 'Back from a hidden one.'")
+        assert "Pubwords sing." in html  # (the published one, on screen, stays)
+        assert "Hiddenmark" not in html and "Hidwords" not in html
+        assert "peek-back\"" not in html  # (no Back button kept as it was)
+        assert "<button data-private=\"emptied\"></button>" in html  # (Back, emptied)
+        assert not dm.errors, dm.errors
+    finally:
+        _dm_sends_notes(admin, False)
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM entities WHERE id IN (:a, :b)"), {"a": ids[0], "b": ids[1]})
         engine.dispose()
