@@ -739,11 +739,14 @@ def freeze(db: Session, merged: str = "") -> dict:
     own = bool(merged and body.get("frozen") and body.get("merged") != merged and age >= OWN_GAP)
     if got is not None and age < FREEZE_SECONDS and not own:
         return _answer(got, merged)
-    if not (_fetching.acquire(timeout=6) if got is None else _fetching.acquire(blocking=False)):
+    # (a commit's own question waits its turn too: answered from another's answer it could get No though it goes, issue 327)
+    if not (_fetching.acquire(timeout=6) if got is None or own else _fetching.acquire(blocking=False)):
         return _answer(_last["got"], merged)  # (another asks now: the last answer)
     try:
         if _last["got"] is not None and time.monotonic() - _last["at"] < FREEZE_SECONDS and not own and got is None:
             return _answer(_last["got"], merged)  # (the first answer came while this one waited)
+        if own and ((_last["got"] or {}).get("body") or {}).get("merged") == merged and time.monotonic() - _last["at"] < OWN_GAP:
+            return _answer(_last["got"], merged)  # (the same commit's own question, answered while this one waited)
         got = _fetch(db, merged if own else "")
         _last.update(at=time.monotonic(), got=got)
         return _answer(got, merged)
