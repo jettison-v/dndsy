@@ -53,6 +53,7 @@ TRYING = "wv_trying"  # (in a note's context: {"issue", "steps", "expect"}, what
 KEPT = "wv_deploys"  # (a ToolSetting: the last valid signed Deploys answer, {"signed", "signature", "kept_at"})
 SINCE = "wv_replies_since"  # (a ToolSetting: the cursor Workshop Vibes last gave)
 USES_SENT = "wv_uses_sent"  # (a ToolSetting: the table's day the use totals were last sent on)
+USES_TRIED = "wv_uses_tried"  # (a ToolSetting: when the use totals were last queued, ISO time: once an hour at most)
 USES_DAYS, USES_ROWS = 7, 400  # (the days each sending covers, ending yesterday; Workshop Vibes takes up to 400 rows a call)
 SWEEP_SECONDS, REPLIES_SECONDS = 300, 60
 LOCK = 72_042_050
@@ -666,11 +667,22 @@ host.job_kind(DEPLOY_JOB, QUEUE, _deploy_run, max_attempts=5, timeout=60, backof
 
 
 def uses_due(db: Session) -> None:
-    """Once a table's day: the use totals as a job (`_uses_run`), unless today's were sent (or refused)."""
+    """Once a table's day: the use totals as a job (`_uses_run`), unless today's were sent (or refused); while Workshop
+    Vibes doesn't answer, queued again once an hour, not every sweep (the review of #632: no pile of failed jobs)."""
     today = config.table_today().isoformat()
-    row = db.get(ToolSetting, USES_SENT)
-    if row is None or row.value != today:
-        host.enqueue(db, USES_JOB, {"day": today}, f"wv:uses:{today}", label="Use totals to Workshop Vibes", by="askdnd")
+    sent = db.get(ToolSetting, USES_SENT)
+    if sent is not None and sent.value >= today:
+        return
+    tried = db.get(ToolSetting, USES_TRIED) or ToolSetting(key=USES_TRIED, value="")
+    now = datetime.now(UTC)
+    try:
+        if now - datetime.fromisoformat(tried.value) < timedelta(hours=1):
+            return
+    except ValueError:
+        pass
+    tried.value = now.isoformat()
+    db.merge(tried)
+    host.enqueue(db, USES_JOB, {"day": today}, f"wv:uses:{today}", label="Use totals to Workshop Vibes", by="askdnd")
 
 
 def _uses_run(db: Session, job: dict) -> dict:
@@ -693,8 +705,8 @@ def _uses_run(db: Session, job: dict) -> dict:
     except Refused as e:
         report("refused the use totals", e)
         got["refused"] = str(e)
-    row = db.get(ToolSetting, USES_SENT) or ToolSetting(key=USES_SENT)
-    row.value = today.isoformat()
+    row = db.get(ToolSetting, USES_SENT) or ToolSetting(key=USES_SENT, value="")
+    row.value = max(row.value or "", today.isoformat())  # (a late retry of an older day never sets it back)
     db.merge(row)
     db.commit()
     return got

@@ -5,7 +5,7 @@ while WV_URL isn't set (the rest of the suite runs that way). A stand-in Worksho
 internet)."""
 
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -929,8 +929,27 @@ def test_the_use_totals_go_once_a_day_as_a_job_and_cover_the_last_week(db, monke
     assert stand_in.sent("/v1/products/askdnd/uses") == [{"days": [{"feature": "cast", "day": first.isoformat(), "count": 2},
                                                                     {"feature": "cast", "day": last.isoformat(), "count": 0}]}]
     db.execute(text("DELETE FROM jobs WHERE kind = 'wv_uses'"))
+    db.execute(text("DELETE FROM tool_settings WHERE key = :k"), {"k": wv.USES_TRIED})
     wv.tick(db, 15)
     assert not db.execute(text("SELECT 1 FROM jobs WHERE kind = 'wv_uses'")).all()  # (sent today: not again till tomorrow)
+    db.get(host.ToolSetting, wv.USES_SENT).value = (today - timedelta(days=1)).isoformat()  # (the next day)
+    wv.tick(db, 20)
+    assert len(db.execute(text("SELECT 1 FROM jobs WHERE kind = 'wv_uses'")).all()) == 1
+    wv._uses_run(db, {"day": (today - timedelta(days=3)).isoformat()})  # (a late retry of an older day)
+    assert db.get(host.ToolSetting, wv.USES_SENT).value == (today - timedelta(days=1)).isoformat()  # (never set back)
+
+
+def test_while_workshop_vibes_is_down_the_use_totals_are_queued_once_an_hour(db, monkeypatch, stand_in):
+    from app.fft import catch_up
+
+    monkeypatch.setattr(catch_up, "catch_up", lambda db: None)
+    wv.tick(db, 5)
+    db.execute(text("UPDATE jobs SET state = 'failed' WHERE kind = 'wv_uses'"))  # (its tries used up)
+    wv.tick(db, 10)
+    assert len(db.execute(text("SELECT 1 FROM jobs WHERE kind = 'wv_uses'")).all()) == 1  # (not every 5 minutes)
+    db.get(host.ToolSetting, wv.USES_TRIED).value = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
+    wv.tick(db, 15)
+    assert len(db.execute(text("SELECT 1 FROM jobs WHERE kind = 'wv_uses'")).all()) == 2  # (an hour on: tried again)
 
 
 def test_use_totals_a_refusal_waits_for_tomorrow_and_many_rows_go_400_at_a_time(db, monkeypatch, stand_in):

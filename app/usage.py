@@ -417,7 +417,7 @@ def wv_totals(db, first: date, last: date) -> list[dict]:
     for e in counted(db, None, since=start):
         if e.at >= end:
             continue
-        names = {_family(e.feature), f"page:{e.page}"}
+        names = {_family(e.feature)} | ({f"page:{e.page}"} if e.page else set())
         day = e.at.astimezone(TABLE_TIME).date()
         for key, uses in features:
             if names & uses:
