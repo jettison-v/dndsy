@@ -1,5 +1,6 @@
-"""Which features get used (Brett, Nov 9; docs/mockups/feature-use/, he chose A and A): askdnd's own counts, never sent
-anywhere. A use is doing something (a roll, a cast, an item used, a change made), not opening a page, and each is tagged
+"""Which features get used (Brett, Nov 9; docs/mockups/feature-use/, he chose A and A): askdnd's own counts. Only a
+total per Feature per day ever leaves askdnd, to Workshop Vibes (`wv_totals`, Roadmap item 65): no people, pages or
+campaigns. A use is doing something (a roll, a cast, an item used, a change made), not opening a page, and each is tagged
 with the page it was done on (Battle, Sheet, askdnd's table…), to see both what's used and where, for UX decisions.
 
 - **Recorded in one place**: `Recorder`, in front of the app, notes every action route that succeeded (POST, PUT,
@@ -15,6 +16,9 @@ with the page it was done on (Battle, Sheet, askdnd's table…), to see both wha
 import logging
 import os
 import re
+from datetime import date, datetime, time, timedelta
+from functools import cache
+from pathlib import Path
 from urllib.parse import urlparse
 
 from starlette.concurrency import run_in_threadpool
@@ -381,3 +385,43 @@ def feature_window(request: Request, feature: str = "", days: int = 30, campaign
     days = days if days in (7, 30, 90) else 30
     here = db.scalar(select(Campaign).where(Campaign.id == campaign, Campaign.is_test.is_(False))) if campaign else web.campaign(db)
     return templates.TemplateResponse(request, "_feature_use_window.html", {"d": feature_detail(db, here.id if here else None, days, feature[:200]), "days": days})
+
+
+# ------------------------------------------------------------------ the day's totals, for Workshop Vibes (Roadmap item 65)
+
+TAXONOMY = Path(__file__).resolve().parent / "data" / "taxonomy.json"
+
+
+@cache
+def _wv_features() -> list[tuple[str, frozenset[str]]]:
+    """Each Feature of the Product Taxonomy (app/data/taxonomy.json) with the use names that count for it: a feature as
+    Backstage › Feature use names it, or "page:<name>" for whatever was done on that page. A Feature with none is
+    never counted (its 0 would read as never used)."""
+    import json
+
+    return [(f["key"], frozenset(f["use"])) for a in json.loads(TAXONOMY.read_text())["areas"] for f in a["features"] if f.get("use")]
+
+
+def wv_totals(db, first: date, last: date) -> list[dict]:
+    """The table's uses (`counted`) per Feature per day, `first` to `last` (the table's days), each Feature on each day,
+    0 included, so a day sent again is exact: [{"feature", "day", "count"}]. A use counts for the Feature its name
+    names and for the one its page names (a cast on Battle: Casting, and Battle's own), at most once for each."""
+    from collections import Counter
+
+    from app.config import TABLE_TIME
+
+    start = datetime.combine(first, time(), TABLE_TIME)
+    end = datetime.combine(last + timedelta(days=1), time(), TABLE_TIME)
+    features = _wv_features()
+    counts: Counter = Counter()
+    for e in counted(db, None, since=start):
+        if e.at >= end:
+            continue
+        names = {_family(e.feature), f"page:{e.page}"}
+        day = e.at.astimezone(TABLE_TIME).date()
+        for key, uses in features:
+            if names & uses:
+                counts[(key, day)] += 1
+    days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+    return [{"feature": key, "day": d.isoformat(), "count": counts[(key, d)]} for d in days for key, _ in features]
+

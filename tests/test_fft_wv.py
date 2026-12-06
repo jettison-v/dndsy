@@ -902,3 +902,57 @@ def test_a_commits_own_question_waits_its_turn_while_another_is_asked(db, stand_
     threading.Timer(0.3, wv._fetching.release).start()  # (another question in flight, a moment)
     assert wv.freeze(db, "1764700002")["goes"] is True
     assert stand_in.calls[-1][1].endswith("?merged=1764700002")
+
+
+# ------------------------------------------------------------------ use totals (Roadmap item 65)
+
+
+def test_the_use_totals_go_once_a_day_as_a_job_and_cover_the_last_week(db, monkeypatch, stand_in):
+    from app.fft import catch_up
+
+    monkeypatch.setattr(catch_up, "catch_up", lambda db: None)
+    monkeypatch.setattr(host, "use_totals", lambda db, first, last: [{"feature": "cast", "day": first.isoformat(), "count": 2},
+                                                                     {"feature": "cast", "day": last.isoformat(), "count": 0}])
+    wv.tick(db, 5)
+    wv.tick(db, 10)  # (one waiting job, not two)
+    job = db.execute(text("SELECT payload FROM jobs WHERE kind = 'wv_uses'")).scalars().all()
+    today = config.table_today()
+    assert job == [{"day": today.isoformat()}]
+    stand_in.down = True
+    with pytest.raises(jobs.Expected):  # (no answer: tried again)
+        wv._uses_run(db, job[0])
+    assert db.get(host.ToolSetting, wv.USES_SENT) is None
+    stand_in.down = False
+    stand_in.answers["/v1/products/askdnd/uses"] = (200, {"added": 1, "replaced": 1})
+    assert wv._uses_run(db, job[0]) == {"rows": 2, "added": 1, "replaced": 1}
+    first, last = today - timedelta(days=7), today - timedelta(days=1)
+    assert stand_in.sent("/v1/products/askdnd/uses") == [{"days": [{"feature": "cast", "day": first.isoformat(), "count": 2},
+                                                                    {"feature": "cast", "day": last.isoformat(), "count": 0}]}]
+    db.execute(text("DELETE FROM jobs WHERE kind = 'wv_uses'"))
+    wv.tick(db, 15)
+    assert not db.execute(text("SELECT 1 FROM jobs WHERE kind = 'wv_uses'")).all()  # (sent today: not again till tomorrow)
+
+
+def test_use_totals_a_refusal_waits_for_tomorrow_and_many_rows_go_400_at_a_time(db, monkeypatch, stand_in):
+    reported = []
+    monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
+    monkeypatch.setattr(host, "use_totals", lambda db, first, last: [{"feature": "cast", "day": "2026-12-01", "count": i} for i in range(900)])
+    day = {"day": config.table_today().isoformat()}
+    assert wv._uses_run(db, day)["rows"] == 900
+    assert [len(b["days"]) for b in stand_in.sent("/v1/products/askdnd/uses")] == [400, 400, 100]
+    stand_in.answers["/v1/products/askdnd/uses"] = (422, {"message": "unknown feature"})
+    db.execute(text("DELETE FROM tool_settings WHERE key = :k"), {"k": wv.USES_SENT})
+    got = wv._uses_run(db, day)
+    assert got["refused"].startswith("422") and reported == ["refused the use totals"]
+    assert db.get(host.ToolSetting, wv.USES_SENT).value == day["day"]  # (reported once, not every 5 minutes)
+    assert wv._uses_run(db, {"day": "nonsense"}) == {"skipped": True}
+
+
+def test_no_use_totals_leave_a_copy_that_doesnt_talk_to_workshop_vibes(db, monkeypatch, stand_in):
+    from app.fft import catch_up
+
+    monkeypatch.setattr(catch_up, "catch_up", lambda db: None)
+    monkeypatch.delenv("RAILWAY_GIT_COMMIT_SHA")  # (staging's or your own computer's)
+    monkeypatch.setattr(config, "running_version", lambda: "")
+    wv.tick(db, 5)
+    assert not db.execute(text("SELECT 1 FROM jobs WHERE kind = 'wv_uses'")).all()

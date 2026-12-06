@@ -33,7 +33,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -46,19 +46,22 @@ from app.fft.models import NoteIssue, NoteLine, NotePicture, SentNote
 log = logging.getLogger(__name__)
 
 QUEUE = "wv"
-KIND, LINE, REPLIES, DEPLOY_JOB = "wv_note", "wv_line", "wv_replies", "wv_deploy"  # (its background jobs)
+KIND, LINE, REPLIES, DEPLOY_JOB, USES_JOB = "wv_note", "wv_line", "wv_replies", "wv_deploy", "wv_uses"  # (its background jobs)
 OUTBOX, NUMBER, REFUSED = "wv_outbox", "wv_number", "wv_refused"  # (in a note's context: held, its number there, why it refused)
 HELD, SENT, WORKS, KEY = "wv_held", "wv_sent", "wv_works", "wv_key"  # (in a line's context; KEY: a line written back's name there)
 TRYING = "wv_trying"  # (in a note's context: {"issue", "steps", "expect"}, what its sender tries when the fix is theirs)
 KEPT = "wv_deploys"  # (a ToolSetting: the last valid signed Deploys answer, {"signed", "signature", "kept_at"})
 SINCE = "wv_replies_since"  # (a ToolSetting: the cursor Workshop Vibes last gave)
+USES_SENT = "wv_uses_sent"  # (a ToolSetting: the table's day the use totals were last sent on)
+USES_DAYS, USES_ROWS = 7, 400  # (the days each sending covers, ending yesterday; Workshop Vibes takes up to 400 rows a call)
 SWEEP_SECONDS, REPLIES_SECONDS = 300, 60
 LOCK = 72_042_050
 NOTES = f"/v1/products/{host.WV_PRODUCT}/notes"
 DEPLOY = f"/v1/products/{host.WV_PRODUCT}/deploy"  # (a product key's `deploy` scope: the commit only)
 DEPLOYS = f"/v1/products/{host.WV_PRODUCT}/deploys"
+USES = f"/v1/products/{host.WV_PRODUCT}/uses"  # (a server key's `uses` scope: totals per Feature per day, nothing else)
 KEYS = {"product": "WV_PRODUCT_KEY", "github": "WV_GITHUB_KEY", "runner": "WV_RUNNER_KEY"}
-PATH = re.compile(rf"/v1/products/{host.WV_PRODUCT}/(?:notes(?:/\d+/lines)?|deploys?|jobs/[a-z][a-z0-9_]{{0,39}})(?:\?[A-Za-z0-9_.%+=:-]*)?")
+PATH = re.compile(rf"/v1/products/{host.WV_PRODUCT}/(?:notes(?:/\d+/lines)?|deploys?|uses|jobs/[a-z][a-z0-9_]{{0,39}})(?:\?[A-Za-z0-9_.%+=:-]*)?")
 MERGED = re.compile(r"\d{1,12}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})")  # (when main's commit reached main)
 JOB = re.compile(r"[a-z][a-z0-9_]{0,39}")
 # A sender's line, refused for good: 409, the note was declined or there's no fix of theirs to confirm; 403, not its
@@ -347,7 +350,8 @@ def _ask_from_the_start(db: Session) -> None:
 
 
 def tick(db: Session, n: int) -> None:
-    """Each minute: ask Workshop Vibes what changed on askdnd's notes (a job); every fifth, sweep the outbox. Until the
+    """Each minute: ask Workshop Vibes what changed on askdnd's notes (a job); every fifth, sweep the outbox and, once a
+    day, send the use totals (`uses_due`). Until the
     old tables go (Roadmap item 64, step 3), every fifth also copies what an older copy of askdnd wrote there during a
     deploy (app/fft/catch_up.py; a failure is reported and never stops the rest), and for half an hour after the move
     the replies are asked from the start (`_ask_from_the_start`)."""
@@ -365,6 +369,8 @@ def tick(db: Session, n: int) -> None:
     if fifth:
         _ask_from_the_start(db)
     host.enqueue(db, REPLIES, {}, "wv:replies", label="Replies from Workshop Vibes", by="askdnd")
+    if fifth:
+        uses_due(db)
     db.commit()
     if fifth:
         sweep(db)
@@ -654,6 +660,47 @@ def _deploy_run(db: Session, job: dict) -> dict:
 
 
 host.job_kind(DEPLOY_JOB, QUEUE, _deploy_run, max_attempts=5, timeout=60, backoff=(30, 120, 300, 900))
+
+
+# ------------------------------------------------------------------ use totals (Roadmap item 65)
+
+
+def uses_due(db: Session) -> None:
+    """Once a table's day: the use totals as a job (`_uses_run`), unless today's were sent (or refused)."""
+    today = config.table_today().isoformat()
+    row = db.get(ToolSetting, USES_SENT)
+    if row is None or row.value != today:
+        host.enqueue(db, USES_JOB, {"day": today}, f"wv:uses:{today}", label="Use totals to Workshop Vibes", by="askdnd")
+
+
+def _uses_run(db: Session, job: dict) -> dict:
+    """The `wv_uses` job: each Feature's uses on each of the last USES_DAYS days, ending yesterday, sent whole (Workshop
+    Vibes replaces a Feature's day it already has, so a day missed or sent again comes out right). Only totals: no
+    people, pages or campaigns. A refusal is reported and waits for tomorrow; no answer is tried again."""
+    try:
+        today = date.fromisoformat(str(job.get("day") or ""))
+    except ValueError:
+        return {"skipped": True}
+    rows = host.use_totals(db, today - timedelta(days=USES_DAYS), today - timedelta(days=1))
+    got = {"rows": len(rows), "added": 0, "replaced": 0}
+    try:
+        for i in range(0, len(rows), USES_ROWS):
+            answer = call("POST", USES, {"days": rows[i:i + USES_ROWS]})
+            for k in ("added", "replaced"):
+                got[k] += n if isinstance(n := answer.get(k), int) else 0
+    except Unreachable as e:
+        raise host.job_expected(f"Workshop Vibes didn't take the use totals: {e}") from None
+    except Refused as e:
+        report("refused the use totals", e)
+        got["refused"] = str(e)
+    row = db.get(ToolSetting, USES_SENT) or ToolSetting(key=USES_SENT)
+    row.value = today.isoformat()
+    db.merge(row)
+    db.commit()
+    return got
+
+
+host.job_kind(USES_JOB, QUEUE, _uses_run, max_attempts=3, timeout=60, backoff=(60, 300))
 
 
 def _unb64(text: str) -> bytes:
