@@ -48,117 +48,84 @@ td.s{white-space:nowrap;width:6em;color:var(--mute)}
 .small{font-size:14px;color:var(--mute)}
 @media(max-width:760px){.top{grid-template-columns:1fr}.tally div{font-size:12px;padding:0 4px}}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0;width:auto}.stack td::before{content:attr(data-l);color:var(--mute);font-size:12px}}
+.st{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border:1px solid;white-space:nowrap}
+.st.done{color:var(--c1);border-color:var(--c1)}
+.st.wait{color:var(--mute);border-color:var(--line)}
+.st.next{color:var(--ink);border-color:var(--ink)}
+.prog{display:flex;height:22px;margin-top:8px;border:1px solid var(--line)}
+.prog div{display:flex;align-items:center;padding:0 8px;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden}
 </style>
 
 <div class="band"><div class="wrap">
   <div class="top">
     <div>
       <h1>askdnd's loose ends</h1>
-      <p class="lede">91 issues are open in askdnd's part of Workshop Vibes, and 3 Roadmap items are half built. In the order you set: Workshop Vibes work first, then what's half built, then the quick fixes. More than half of the open issues are automatic "Slow:" reports, and I'd fold those into one speed pass. Six decisions are yours, at the end.</p>
-      <p class="small">From Workshop Vibes' lists on Dec 4 (feedback.py issues, checks, roadmap, notes, pulls).</p>
+      <p class="lede">Lane 1, the Workshop Vibes work, is done but for two pieces each waiting on something else. Lane 2 has started: item 54's first steps are live, and check 138 is met. All six decisions are made. Usage is the limit now, with about 15% of the week left before your cap, so the larger pieces wait for the reset on Dec 8.</p>
+      <p class="small">Updated Dec 4, evening. Started from Workshop Vibes' lists that morning (91 open issues, 3 half-built Roadmap items).</p>
     </div>
     <div class="figs">
-      <div class="fig-box"><div class="fig-n">91</div><div class="fig-l">open issues</div></div>
-      <div class="fig-box"><div class="fig-n">48</div><div class="fig-l">of them "Slow:" reports</div></div>
-      <div class="fig-box"><div class="fig-n">5</div><div class="fig-l">fixes waiting on your try</div></div>
-      <div class="fig-box"><div class="fig-n">3</div><div class="fig-l">Roadmap items half built</div></div>
+      <div class="fig-box"><div class="fig-n">7</div><div class="fig-l">pull requests merged today (625–631)</div></div>
+      <div class="fig-box"><div class="fig-n">7</div><div class="fig-l">issues fixed today, waiting on your try</div></div>
+      <div class="fig-box"><div class="fig-n">4</div><div class="fig-l">speed reports closed</div></div>
+      <div class="fig-box"><div class="fig-n">6 of 6</div><div class="fig-l">decisions made</div></div>
     </div>
   </div>
-  <div class="tally" id="tally" role="img" aria-label="The 91 open issues by group"></div>
-  <div class="key" id="key"></div>
   <div class="lanes">
-    <div class="lane"><b>1 · Workshop Vibes first</b><span>6 issues (2 fixed in pull request 626), and Roadmap items 64 and 65</span></div>
-    <div class="lane" style="border-color:var(--c2)"><b>2 · Half built</b><span>Roadmap items 19, 54 and 18; 5 fixes and 2 checks waiting on your try</span></div>
-    <div class="lane" style="border-color:var(--c3)"><b>3 · Quick fixes</b><span>16 small fixes in one area each, then 14 for tests and background jobs</span></div>
-    <div class="lane" style="border-color:var(--c4)"><b>4 · One speed pass</b><span>48 "Slow:" reports, 4 about pages that left askdnd</span></div>
+    <div class="lane"><b>1 · Workshop Vibes first</b><span><span class="st done">Done</span> but item 64's drop (after tonight's backup) and item 65 (waiting on WV)</span></div>
+    <div class="lane" style="border-color:var(--c2)"><b>2 · Half built</b><span><span class="st next">Under way</span> item 54's first steps live; 18 and the rest of 54 after the reset</span></div>
+    <div class="lane" style="border-color:var(--c3)"><b>3 · Quick fixes</b><span><span class="st wait">Not started</span> 16 small fixes, then 14 for tests and jobs</span></div>
+    <div class="lane" style="border-color:var(--c4)"><b>4 · One speed pass</b><span><span class="st wait">Not started</span> now Roadmap item 66, 44 reports</span></div>
   </div>
 </div></div>
 
 <section class="band"><div class="wrap">
-  <h2>1. Workshop Vibes work comes first</h2>
-  <p>Issue 323 matters most here: a note's picture of a DM's page could carry something hidden.</p>
+  <h2>1. Workshop Vibes work</h2>
   <div class="scroll"><table class="stack">
-    <thead><tr><th>Issue</th><th>What's wrong</th><th>What I'd do</th><th>Size</th></tr></thead>
+    <thead><tr><th>What</th><th>What happened</th><th>Status</th></tr></thead>
     <tbody>
-      <tr><td class="n" data-l="Issue">328</td><td data-l="Wrong">A window whose page moved to Workshop Vibes could land on the wrong page</td><td data-l="Do"><span class="done">Fixed in 626</span>, with a browser test</td><td class="s" data-l="Size">Done</td></tr>
-      <tr><td class="n" data-l="Issue">325</td><td data-l="Wrong">A staging refresh given the kept copy of the old tables emptied staging before refusing it</td><td data-l="Do"><span class="done">Fixed in 626</span>, with a test</td><td class="s" data-l="Size">Done</td></tr>
-      <tr><td class="n" data-l="Issue">323</td><td data-l="Wrong">A note's "page as drawn" can carry content hidden from the sender on a DM's page</td><td data-l="Do">Empty every private part before it's kept, and test it per page</td><td class="s" data-l="Size">Small</td></tr>
-      <tr><td class="n" data-l="Issue">326</td><td data-l="Wrong">The 90-day copy of the old tables holds phone-push keys nobody can use</td><td data-l="Do">Write the copy again without them; the rest stays</td><td class="s" data-l="Size">Small</td></tr>
-      <tr><td class="n" data-l="Issue">327</td><td data-l="Wrong">While paused, a commit's own question about the pause can get the wrong answer when another question is in flight</td><td data-l="Do">Let a commit's own question wait its turn instead of taking the last answer</td><td class="s" data-l="Size">Small</td></tr>
-      <tr><td class="n" data-l="Issue">246</td><td data-l="Wrong">Paused may not stop a merge: GitHub doesn't require the Game-night freeze check on main</td><td data-l="Do">Make it a required check (a GitHub setting: decision 4)</td><td class="s" data-l="Size">Quick</td></tr>
-      <tr><td class="n" data-l="Issue">Item 64</td><td data-l="Wrong">Step 3: notes, their lines and pictures still live in the old Workshop tables</td><td data-l="Do">Give notes askdnd tables of their own, then drop the last 11 old tables (decision 3)</td><td class="s" data-l="Size">Medium</td></tr>
-      <tr><td class="n" data-l="Issue">Item 65</td><td data-l="Wrong">Daily use totals to Workshop Vibes</td><td data-l="Do">Waits for Workshop Vibes' contract, then about a day</td><td class="s" data-l="Size">Small</td></tr>
+      <tr><td data-l="What"><b>328</b> · a moved window could land on the wrong page</td><td data-l="Happened">Fixed in pull request 626, with a browser test</td><td data-l="Status"><span class="st done">Your try</span></td></tr>
+      <tr><td data-l="What"><b>325</b> · a staging refresh emptied staging before refusing a kept copy</td><td data-l="Happened">Fixed in 626</td><td data-l="Status"><span class="st done">Your try</span></td></tr>
+      <tr><td data-l="What"><b>323</b> · a note's page copy carried what only the DM sees</td><td data-l="Happened">Fixed in 630 after your local try: scene notes, hidden entries and whatever names them, and anything not on screen, left out; a standing-rule test over every DM page</td><td data-l="Status"><span class="st done">Your try</span></td></tr>
+      <tr><td data-l="What"><b>326</b> · the kept copy held a phone's push keys</td><td data-l="Happened">Fixed in 629; the copy in S3 scrubbed (3 values). The nightly backups from before the drop age out by about Jan 3</td><td data-l="Status"><span class="st done">Your try</span></td></tr>
+      <tr><td data-l="What"><b>327</b> · a commit's pause question could get the wrong answer</td><td data-l="Happened">Fixed in 629: it waits its turn</td><td data-l="Status"><span class="st done">Your try</span></td></tr>
+      <tr><td data-l="What"><b>246</b> · Paused might not stop a merge</td><td data-l="Happened">The Game-night freeze is now a required check on GitHub (decision 4)</td><td data-l="Status"><span class="st done">Done</span></td></tr>
+      <tr><td data-l="What"><b>Item 64</b> · notes on askdnd's own tables</td><td data-l="Happened">Step 3's first half live (628, after your local try): every note, reply, picture and key copied, nothing lost. The drop of the last 11 old tables waits for tonight's kept copy and a staging restore, then your OK</td><td data-l="Status"><span class="st wait">Drop: Dec 5</span></td></tr>
+      <tr><td data-l="What"><b>Item 65</b> · daily use totals to Workshop Vibes</td><td data-l="Happened">Scope agreed; Help › About and Feature use already say what will go</td><td data-l="Status"><span class="st wait">Waiting on WV</span></td></tr>
+      <tr><td data-l="What">One Workshop Vibes link in Backstage</td><td data-l="Happened">Your ask, in 626: one link in place of six, and For you's new address there</td><td data-l="Status"><span class="st done">Done</span></td></tr>
+      <tr><td data-l="What">Railway's health check (issue 330)</td><td data-l="Happened">From WV's deploy lesson: you set it on both services; the next deploy switched over with no error at all</td><td data-l="Status"><span class="st done">Your try</span></td></tr>
+      <tr><td data-l="What">Railway's rewind of the database</td><td data-l="Happened">Point-in-time recovery on, with daily and weekly full backups; cost checked around Dec 11</td><td data-l="Status"><span class="st done">Done</span></td></tr>
     </tbody>
   </table></div>
 </div></section>
 
 <section class="band"><div class="wrap">
-  <h2>2. Finish what's half built</h2>
+  <h2>2. Finishing what's half built</h2>
   <div class="scroll"><table class="stack">
-    <thead><tr><th>What</th><th>Where it stands</th><th>What's left</th></tr></thead>
+    <thead><tr><th>What</th><th>Where it stands</th><th>Status</th></tr></thead>
     <tbody>
-      <tr><td data-l="What"><b>Item 19</b> · the next bridge update</td><td data-l="Stands">4 of 9 steps; held at your word on Nov 25 while you tested</td><td data-l="Left">Aid raising maximum hit points, giving a homebrew item, the faster ↻ mark, your OK, one Web Store update, then Change a mastery's gate off (decision 5)</td></tr>
-      <tr><td data-l="What"><b>Item 54</b> · retire beta.askdnd.ai</td><td data-l="Stands">1 of 6 steps (you signed the seats in); 7 questions to answer</td><td data-l="Left">The Mini's tests and deploy check onto askdnd.ai, old forwards retired, the extension drops beta, then beta's domain and DNS record (yours, with links)</td></tr>
-      <tr><td data-l="What"><b>Item 18</b> · the Use window from data</td><td data-l="Stands">2 of 5 steps (your Convert picks are in)</td><td data-l="Left">A plan per feature from data with a coverage check, the Convert features as data, then the other action windows one at a time</td></tr>
-      <tr><td data-l="What"><b>Your tries</b></td><td data-l="Stands">Fixes live and waiting on you: 75 fight reports in order, 150 drafts for another campaign, 165 Railway's bill, 176 a second-try browser test, 292 mutation testing on access</td><td data-l="Left">Checks 128 (drafting after game night) and 198 (View as for a player) in For you</td></tr>
-      <tr><td data-l="What"><b>My own checks</b></td><td data-l="Stands">138 (Game Log test) and 163 (fight reports in order) not tried; 162 (Railway's December bill) failed</td><td data-l="Left">Try 138 and 163 on the Mini; 162 can only pass once December's bill builds up (with issue 270)</td></tr>
+      <tr><td data-l="What"><b>Item 54</b> · retire beta.askdnd.ai</td><td data-l="Stands">Steps 151–153 done (631): the Mini's tests, the deploy check and your Processor use askdnd.ai; Part 1 there 345 of 347, the two misses passing 3 of 3 again. Left: your next Processor upload, the old forwards retired, the extension's 0.15.0, then beta's domain and DNS record (your click)</td><td data-l="Status"><span class="st next">Next</span></td></tr>
+      <tr><td data-l="What"><b>Item 18</b> · the Use window from data</td><td data-l="Stands">2 of 5 steps; large</td><td data-l="Status"><span class="st wait">After Dec 8</span></td></tr>
+      <tr><td data-l="What"><b>Item 19</b> · the next bridge update</td><td data-l="Stands">Resumes after the quick fixes (decision 5), with check 163 on the Mini and the extension's 0.15.0</td><td data-l="Status"><span class="st wait">After quick fixes</span></td></tr>
+      <tr><td data-l="What">My checks</td><td data-l="Stands">138 met: the Game Log test never needed a second try in a week of runs (evidence on issue 176). 163 runs with item 19. 162 waits for December's Railway bill</td><td data-l="Status"><span class="st done">138 done</span></td></tr>
+      <tr><td data-l="What">Your tries</td><td data-l="Stands">Done today: check 198, issue 292. Waiting: 75, 150, 165, 176, 250, 323, 325, 326, 327, 328, 330, and checks 128, 203, 205</td><td data-l="Status"><span class="st wait">Yours</span></td></tr>
     </tbody>
   </table></div>
 </div></section>
 
 <section class="band"><div class="wrap">
-  <h2>3. Quick fixes, a batch per area</h2>
-  <p>Each is a small fix in one place. They go in batches by Product Area, each batch one pull request with both reviews.</p>
-  <div class="scroll"><table class="stack">
-    <thead><tr><th>Area</th><th>Issues</th></tr></thead>
-    <tbody>
-      <tr><td data-l="Area">Playing (Battle, the roll plan)</td><td data-l="Issues">285 Green-Flame Blade rolls a spell attack · 286 Trah's Unarmed Strike has no number · 278 a stale Undo on Change a mastery · 320 "Only items here" when there's more · 313 + Condition runs off a phone</td></tr>
-      <tr><td data-l="Area">The table and the fight</td><td data-l="Issues">204 two campaigns' fight reports at once · 260 a newer fight report dropped · 297 the DM's More menu wraps on a small iPhone · 254 the Picture window's actions mid-body</td></tr>
-      <tr><td data-l="Area">Story and sessions</td><td data-l="Issues">316 a review question for a first name reaches anyone whose name starts with it · 258 a draft error not caught</td></tr>
-      <tr><td data-l="Area">Getting around, Backstage</td><td data-l="Issues">279 a long menu's end under the phone bar · 197 Backups' search box width · 209 Sync's search caret jumps · 277 an older extension reloads a second tab · 270 C162 says where Railway's usage is</td></tr>
-      <tr><td data-l="Area">Tests and tooling</td><td data-l="Issues">163 the nightly live test's known misses · 295 Cole (twin)'s run · 288, 289 browser tests on a second try · 291 the slowest tests · 167 a page shifting as it loads · 170, 293 mutation testing · 296 Sentry full of second tries · 324 the Mini's deploy check timing out</td></tr>
-      <tr><td data-l="Area">Background jobs</td><td data-l="Issues">179 a timed-out draft frees its place too soon · 259 two drafting steps at once during a deploy · 261 every step announced to every page · 294 the worker away three times</td></tr>
-    </tbody>
-  </table></div>
-  <p class="small">Two aren't quick and belong on the Roadmap with the design system (decision 6): 250, no shadow on menus, windows and corner cards; and 255, fields still hand-built.</p>
+  <h2>3. Quick fixes and 4. the speed pass</h2>
+  <p>Not started. The 16 quick fixes go in batches by area (Playing, The table and the fight, Story and sessions, Getting around, then tests and background jobs), then item 19 resumes. The speed pass is Roadmap item 66: 44 reports in four page families, the 4 for pages that left askdnd closed. Two new issues came from today's work: 329 (a note filed as an idea always says "An idea") and 330 (the health check, done).</p>
+  <p class="small">250, the missing shadows, turned out to be one line and is live (627). 255, the hand-built fields, is Roadmap item 67.</p>
 </div></section>
 
 <section class="band"><div class="wrap">
-  <h2>4. Fold the 48 speed reports into one pass</h2>
-  <p>askdnd files a "Slow:" issue for each slow page every week, so most of these are the same few pages reported again. Four are about pages that left askdnd with the Workshop (Development, Feedback, the Roadmap, For you) and can't be fixed here. The rest share causes: Party, the character pages and the bridge's calls make up most of them.</p>
-  <div class="fig" id="speed" style="min-height:0"></div>
-</div></section>
-
-<section class="band"><div class="wrap">
-  <h2>Six decisions for you</h2>
-  <p>Answer in chat; my pick is marked on each.</p>
+  <h2>The six decisions</h2>
   <ol class="dec">
-    <li><b>Close the 4 speed reports about pages that left askdnd</b> (94, 218, 226, 235)? <span class="mine">Mine: yes.</span> Nothing in askdnd serves them any more.</li>
-    <li><b>Fold the other 44 speed reports into one speed pass</b>, joined into one issue per page family (Party, character pages, the bridge's calls, the rest), each keeping its numbers? <span class="mine">Mine: yes</span>, after the quick fixes.</li>
-    <li><b>Do item 64's step 3 now</b>, as Workshop Vibes work (notes in askdnd tables of their own, then the last 11 old tables dropped, with a copy kept as before)? <span class="mine">Mine: yes, right after pull request 626.</span> It ends the move.</li>
-    <li><b>Make the Game-night freeze a required check on main</b> (issue 246, a GitHub setting I'd change with <code>gh</code>)? <span class="mine">Mine: yes.</span> Today Paused relies on Railway alone.</li>
-    <li><b>Resume item 19</b>, held since Nov 25 while you tested? <span class="mine">Mine: after the quick fixes</span>, so the bridge update goes to the Web Store once, with the fixes in it.</li>
-    <li><b>Move 250 and 255 to the Roadmap</b> as design-system work instead of quick fixes? <span class="mine">Mine: yes.</span> Each touches every page.</li>
+    <li><b>Close the 4 speed reports about pages that left askdnd.</b> <span class="mine">Done:</span> 94, 218, 226 and 235 closed.</li>
+    <li><b>Fold the other 44 into one speed pass.</b> <span class="mine">Done:</span> Roadmap item 66, a step per page family.</li>
+    <li><b>Item 64's step 3 now.</b> <span class="mine">First half live</span> (628); the drop is next, with your OK.</li>
+    <li><b>The pause as a required check.</b> <span class="mine">Done:</span> on GitHub beside the two test checks.</li>
+    <li><b>Item 19 after the quick fixes.</b> <span class="mine">Noted</span> on the item.</li>
+    <li><b>250 and 255 to the Roadmap.</b> <span class="mine">Changed at your word:</span> 250 was one line, fixed and live (627); 255 is item 67.</li>
   </ol>
 </div></section>
-
-<script>
-{
-  const groups = [
-    ["Workshop Vibes", 6, "var(--c1)"],
-    ["Quick fixes", 16, "var(--c2)"],
-    ["Tests and jobs", 14, "var(--c2)"],
-    ["Waiting on your try", 5, "var(--c3)"],
-    ["Design system", 2, "var(--c3)"],
-    ["Speed reports", 48, "var(--c4)"]
-  ];
-  const total = groups.reduce((a, g) => a + g[1], 0);
-  document.getElementById("tally").innerHTML = groups.map(([n, v, c]) =>
-    `<div style="width:${(v / total * 100).toFixed(2)}%;background:${c}" title="${n}: ${v}">${v}</div>`).join("");
-  document.getElementById("key").innerHTML = groups.map(([n, v, c]) => `<span><i style="background:${c}"></i>${n} ${v}</span>`).join("");
-  const fam = [["Character pages and their actions", 25], ["The bridge's calls", 8], ["Party, Table rolls, Hit points now, the Live pill", 6], ["Notes you sent, search, Backstage counts, trophies", 5], ["Pages that left askdnd", 4]];
-  const max = Math.max(...fam.map(f => f[1]));
-  document.getElementById("speed").innerHTML = `<div class="scroll"><table><thead><tr><th>Page family</th><th>Reports</th><th style="width:45%"></th></tr></thead><tbody>${fam.map(([n, v], i) =>
-    `<tr><td>${n}</td><td class="n">${v}</td><td><div style="height:14px;width:${(v / max * 100).toFixed(1)}%;background:${i === fam.length - 1 ? "var(--c4)" : "var(--c1)"}"></div></td></tr>`).join("")}</tbody></table></div>`;
-}
-</script>

@@ -120,3 +120,39 @@ def test_overview_and_feature_use_count_features_one_way(player, db, sheet):
     page = usage.summary(db, None, 7)["families"]
     assert page == len(usage.families_used(usage.counted(db, None))) and page >= 2  # (Rolls once, Inbox; Admin pages not)
     assert _more_states(db)["features"][0].startswith(f"{page} feature")
+
+
+def test_the_totals_for_workshop_vibes_are_only_a_count_per_feature_per_day(player, db, sheet):
+    """A standing rule (Help › About and Backstage › Feature use, Dec 4; Roadmap item 65's scope): only a total per
+    Feature per day leaves askdnd, never who, which page or which campaign. Each use counts for the Feature its name
+    names and the one its page names, the table's days only (today, admins and test campaigns left out), and every
+    counted Feature is there on every day, 0 included, so a day sent again replaces what was sent exactly."""
+    from datetime import datetime, time, timedelta
+
+    from app.config import TABLE_TIME, table_today
+    from tests.table_setup import char
+
+    cole = char(db, "Cole")
+    player.post("/rolls", data={"character": cole.id, "kind": "check", "label": "Stealth check", "mod": "+2"},
+                headers={"referer": f"https://askdnd.ai/characters/{cole.id}/battle"})  # (today: not sent yet)
+    who = db.scalar(select(UsageEvent.user_id).where(UsageEvent.user_id.is_not(None)).limit(1))
+    yesterday = table_today() - timedelta(days=1)
+    late = datetime.combine(yesterday, time(23, 30), TABLE_TIME)  # (after midnight UTC: still yesterday at the table)
+    for feature, page, at in (("Cast", "Battle", late), ("Rolls: attacks", "Party", late),
+                              ("Hit points", "Sheet", late - timedelta(days=1))):
+        db.add(UsageEvent(campaign_id=cole.campaign_id, user_id=who, feature=feature, page=page, at=at))
+    test = Campaign(name="Test table", slug="test-table-uses", is_test=True)
+    db.add(test)
+    db.flush()
+    db.add(UsageEvent(campaign_id=test.id, user_id=who, feature="Cast", page="Battle", at=late))  # (a test campaign's)
+    db.commit()
+
+    rows = usage.wv_totals(db, yesterday - timedelta(days=1), yesterday)
+    assert all(set(r) == {"feature", "day", "count"} for r in rows)  # (nothing else: no people, pages or campaigns)
+    got = {(r["feature"], r["day"]): r["count"] for r in rows}
+    day, before = yesterday.isoformat(), (yesterday - timedelta(days=1)).isoformat()
+    assert {k for k, n in got.items() if n} == {("cast", day), ("use", day), ("tablerolls", day), ("party", day),
+                                                ("hp", before), ("sync", before)}
+    assert got[("cast", day)] == 1  # (the test campaign's cast left out)
+    features = {key for key, _ in usage._wv_features()}
+    assert len(rows) == 2 * len(features) and {f for f, _ in got} == features  # (each Feature each day, 0 included)

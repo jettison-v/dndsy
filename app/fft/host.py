@@ -112,6 +112,13 @@ def enqueue(db: Session, kind: str, payload: dict, dedup_key: str, label: str = 
     return jobs.enqueue(db, kind, payload, dedup_key, label=label, by=by)[0]
 
 
+def use_totals(db: Session, first, last) -> list[dict]:
+    """The table's uses per Feature per day, `first` to `last`, as Workshop Vibes takes them (app/usage.py `wv_totals`)."""
+    from app import usage
+
+    return usage.wv_totals(db, first, last)
+
+
 # ------------------------------------------------------------------ people and sign-in
 
 def signed_in(request) -> dict | None:
