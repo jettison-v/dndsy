@@ -685,7 +685,7 @@ def _uses_run(db: Session, job: dict) -> dict:
     got = {"rows": len(rows), "added": 0, "replaced": 0}
     try:
         for i in range(0, len(rows), USES_ROWS):
-            answer = call("POST", USES, {"days": rows[i:i + USES_ROWS]})
+            answer = call("POST", USES, {"days": rows[i:i + USES_ROWS]}, final=frozenset({403}))  # (a key without `uses`: said once)
             for k in ("added", "replaced"):
                 got[k] += n if isinstance(n := answer.get(k), int) else 0
     except Unreachable as e:

@@ -945,6 +945,9 @@ def test_use_totals_a_refusal_waits_for_tomorrow_and_many_rows_go_400_at_a_time(
     got = wv._uses_run(db, day)
     assert got["refused"].startswith("422") and reported == ["refused the use totals"]
     assert db.get(host.ToolSetting, wv.USES_SENT).value == day["day"]  # (reported once, not every 5 minutes)
+    stand_in.answers["/v1/products/askdnd/uses"] = (403, {"message": "This key can't do that"})  # (no `uses` scope)
+    db.execute(text("DELETE FROM tool_settings WHERE key = :k"), {"k": wv.USES_SENT})
+    assert wv._uses_run(db, day)["refused"].startswith("403") and len(reported) == 2  # (said once, not retried all day)
     assert wv._uses_run(db, {"day": "nonsense"}) == {"skipped": True}
 
 
