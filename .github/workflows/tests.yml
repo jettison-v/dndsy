@@ -113,7 +113,7 @@ jobs:
           - part: layout
             files: tests/browser/test_layout.py
           # (every roll button beside the extension, issue 291: the extension's file is one worker's, which left three
-          # idle, while every roll was 40% of flows, the part every run waited for; tests/test_ci_parts.py)
+          # idle, while every roll was 40% of flows, the part every run waited for; tests/test_deploy.py)
           - part: extension and every roll
             files: tests/browser/test_extension.py tests/browser/test_every_roll.py
           - part: flows
