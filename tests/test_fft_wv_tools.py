@@ -12,6 +12,12 @@ import pytest
 from scripts import feedback_wv as shim
 from tests.table_setup import plain_id
 
+
+@pytest.fixture(autouse=True)
+def _a_home_of_its_own(monkeypatch, tmp_path):
+    """No test reads this computer's own Workshop Vibes sign-in (~/.config/workshop-vibes): each has a made-up home."""
+    monkeypatch.setattr(shim.Path, "home", lambda: tmp_path / "home")
+
 # ------------------------------------------------------------------ where the Workshop lives, kept 5 minutes
 
 
@@ -119,10 +125,36 @@ def test_a_hook_never_fails_without_the_tool(monkeypatch, tmp_path):
         shim.run(_parse("inbox"), {"home": "wv"}, tmp_path, None, None)
 
 
+def _signed_in(home, product=None, url="https://workshop-vibes.com", credential="wvc_test"):
+    """This computer signed in with `wv login`, as wv keeps it (wv_tool._keep_credentials: {"servers": {address: …}}; a
+    made-up credential)."""
+    (home / ".config" / "workshop-vibes").mkdir(parents=True, exist_ok=True)
+    (home / ".config" / "workshop-vibes" / "credentials.json").write_text(
+        json.dumps({"servers": {url: {"credential": credential, "product": product}}}))
+
+
+def test_the_sign_in_is_read_as_wv_keeps_it(monkeypatch, tmp_path):
+    """Only wv's own layout counts, a credential that is one (wvc_), at this address or, for the default one, the address
+    a computer signed in at before plugin 0.15.1."""
+    monkeypatch.delenv("WV_URL", raising=False)
+    monkeypatch.setattr(shim.Path, "home", lambda: tmp_path)
+    assert not shim.signed_in()
+    (tmp_path / ".config" / "workshop-vibes").mkdir(parents=True)
+    (tmp_path / ".config" / "workshop-vibes" / "credentials.json").write_text(json.dumps({shim.DEFAULT_URL: {"credential": "wvc_test"}}))
+    assert not shim.signed_in()  # (not wv's layout)
+    _signed_in(tmp_path, credential="wv_a_key")
+    assert not shim.signed_in()  # (not a computer's credential)
+    _signed_in(tmp_path)
+    assert shim.signed_in() and shim.signed_in("https://workshop-vibes.com/ ")
+    _signed_in(tmp_path, url=shim.RAILWAY_URL)
+    assert shim.signed_in() and not shim.signed_in("https://elsewhere.test")
+
+
 def test_the_tool_runs_with_askdnds_slug_and_brett_s_key(monkeypatch, tmp_path):
     (tmp_path / ".env").write_text('WV_KEY="wv_claude"\n')
     monkeypatch.delenv("WV_KEY", raising=False)
     monkeypatch.delenv("WV_URL", raising=False)
+    monkeypatch.setattr(shim.Path, "home", lambda: tmp_path / "home")
     ran = []
 
     class Done:
@@ -133,6 +165,26 @@ def test_the_tool_runs_with_askdnds_slug_and_brett_s_key(monkeypatch, tmp_path):
     assert shim.run(_parse("next"), {"home": "wv", "wv_url": "https://wv.test", "product": "askdnd"}, tmp_path, None, None) == 0
     args, env = ran[0]
     assert args == ["/bin/wv", "next"] and env["WV_PRODUCT"] == "askdnd" and env["WV_KEY"] == "wv_claude" and env["WV_URL"] == "https://wv.test"
+
+
+@pytest.mark.parametrize(("product", "keyed"), [
+    (None, False),  # (every product: the sign-in is used, so .env's key is left out)
+    ("askdnd", False),  # (askdnd's alone: the same)
+    ("workshop-vibes", True),  # (another product's alone: it can't act as askdnd, so .env's key still goes)
+], ids=plain_id)
+def test_a_computer_signed_in_for_askdnd_needs_no_key(monkeypatch, tmp_path, product, keyed):
+    """Brett, Dec 8: one sign-in per computer (`wv login`, every product) in place of the shared key. wv reads a key
+    before the sign-in, so .env's key is passed on only where the computer isn't signed in for askdnd: once that key is
+    revoked, passing it on would have every command refused."""
+    (tmp_path / ".env").write_text('WV_KEY="wv_claude"\n')
+    monkeypatch.delenv("WV_KEY", raising=False)
+    monkeypatch.delenv("WV_URL", raising=False)
+    monkeypatch.setattr(shim.Path, "home", lambda: tmp_path / "home")
+    _signed_in(tmp_path / "home", product)
+    env = shim.env_for({"product": "askdnd"}, tmp_path)
+    assert ("WV_KEY" in env) is keyed
+    _signed_in(tmp_path / "home", product, url="https://elsewhere.test")  # (signed in at another address only)
+    assert shim.env_for({"product": "askdnd"}, tmp_path)["WV_KEY"] == "wv_claude"
 
 
 def test_lane_picks_from_workshop_vibes_rules_and_asks_for_the_live_run(monkeypatch, tmp_path, capsys):
@@ -258,6 +310,21 @@ def test_askdnds_hooks_run_unless_the_plugins_really_can(monkeypatch, tmp_path, 
     if enabled is not None:
         _settings(tmp_path, enabled)
     assert not shim.plugin_hooks_on(tmp_path)
+
+
+def test_the_plugins_hooks_act_on_the_computers_sign_in(monkeypatch, tmp_path):
+    """With no key, the plugin's hooks act through this computer's sign-in (Brett, Dec 8): askdnd's own step aside only
+    when it's for every product or askdnd's, never another product's alone."""
+    monkeypatch.setenv("WV_PRODUCT", "askdnd")
+    monkeypatch.delenv("WV_KEY", raising=False)
+    monkeypatch.delenv("WV_URL", raising=False)
+    monkeypatch.setattr(shim.Path, "home", lambda: tmp_path / "home")
+    _settings(tmp_path, True)
+    assert not shim.plugin_hooks_on(tmp_path)
+    _signed_in(tmp_path / "home", "workshop-vibes")
+    assert not shim.plugin_hooks_on(tmp_path)
+    _signed_in(tmp_path / "home", None)
+    assert shim.plugin_hooks_on(tmp_path)
 
 
 def test_your_own_settings_count_when_the_folder_says_nothing(monkeypatch, tmp_path):
