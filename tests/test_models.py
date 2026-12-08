@@ -279,7 +279,8 @@ def following(c, table):
     return c.execute(text(f"SELECT CASE WHEN is_called THEN last_value + 1 ELSE last_value END FROM {seq}")).scalar()
 
 
-command.upgrade(cfg, "heads")
+MOVE_AT = "09e1f7f7de7c"  # (the move; the old tables go in the next migration)
+command.upgrade(cfg, MOVE_AT)
 engine = create_engine(os.environ["DATABASE_URL"])
 out = {}
 with engine.begin() as c:
@@ -306,22 +307,10 @@ with engine.begin() as c:
     out["pat"] = pat
     c.execute(text("UPDATE sent_notes SET idea_state = 'shipped' WHERE id = 41"))
     c.execute(text("UPDATE note_issues SET state = 'closed' WHERE id = 702"))
-    # an older copy, during the deploy: a note, and a reply it brought back onto note 40
+    # an older copy, during the deploy: a note, and a reply it brought back onto note 40, numbered above the move
     c.execute(text("INSERT INTO fft_notes (first_name, role, kind, text) VALUES ('Old', 'player', 'problem', 'From an older copy')"))
-    out["caught_line"] = one("""INSERT INTO fft_lines (note_id, who, "to", text, context) VALUES (40, 'claude', 'sender', 'Which ones?', '{"wv_key": "note:40:2"}') RETURNING id""")
-engine.dispose()
-# the catch-up, then a reply the new tables bring back: note 40's marker moves on (never frozen under the caught-up line)
-from sqlalchemy.orm import Session
-from app.fft import catch_up, views
-from app.fft.models import SentNote
-engine = create_engine(os.environ["DATABASE_URL"])
-with Session(engine) as db:
-    out["caught"] = catch_up.catch_up(db)
-    before = views.marker(db, db.get(SentNote, 40), None)
-    db.execute(text("""INSERT INTO sent_note_lines (note_id, who, "to", text, context) VALUES (40, 'claude', 'sender', 'Fixed now.', '{"wv_key": "note:40:3"}')"""))
-    db.commit()
-    out["marker_moves"] = before != views.marker(db, db.get(SentNote, 40), None)
-    out["order"] = [x.text for x in views.sender_lines(db, db.get(SentNote, 40))]
+    out["old_copy_line"] = one("""INSERT INTO fft_lines (note_id, who, "to", text, context) VALUES (40, 'claude', 'sender', 'Which ones?', '{"wv_key": "note:40:2"}') RETURNING id""")
+    c.execute(text("""INSERT INTO sent_note_lines (note_id, who, "to", text, context) VALUES (40, 'claude', 'sender', 'Fixed now.', '{"wv_key": "note:40:3"}')"""))
 engine.dispose()
 command.downgrade(cfg, "-1")
 engine = create_engine(os.environ["DATABASE_URL"])
@@ -337,11 +326,17 @@ with engine.begin() as c:
     out["down_events"] = q(f"SELECT id, thing, thing_id, kind FROM fft_events WHERE id IN (31, {out['new_event']}) ORDER BY id")
     out["down_next"] = following(c, "fft_notes")
 engine.dispose()
-command.upgrade(cfg, "heads")
+command.upgrade(cfg, MOVE_AT)
 engine = create_engine(os.environ["DATABASE_URL"])
 with engine.connect() as c:
     out["up_again"] = [r[0] for r in c.execute(text("SELECT id FROM sent_notes ORDER BY id"))]
     out["up_again_next"] = following(c, "sent_notes")
+engine.dispose()
+command.upgrade(cfg, "heads")  # (the old 11 go; what the note path reads stays)
+engine = create_engine(os.environ["DATABASE_URL"])
+with engine.connect() as c:
+    out["old_left"] = [r[0] for r in c.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE 'fft%'"))]
+    out["at_head"] = [r[0] for r in c.execute(text("SELECT id FROM sent_notes ORDER BY id"))]
 engine.dispose()
 command.downgrade(cfg, "base")
 print("OUT", json.dumps(out, default=str))
@@ -352,10 +347,10 @@ def test_the_note_path_moves_to_its_own_tables_keeping_ids_and_never_an_internal
     """A standing rule (R2; Roadmap item 64 step 3, Brett's yes Dec 4): the move copies every note with its id, its split
     parts, the idea it joined and its pictures (a safe copy never made stays none), and only the lines its sender may
     read: never a line between the team and Claude, nor one on an issue no note names, nor an issue's title. The old
-    tables' numbering moves on a million (the catch-up's mark), the new tables' starts at two million, above both, and
+    tables' numbering moves on a million, the new tables' starts at two million, above both, and
     the issues' mirror has none (Workshop Vibes' numbers). So a row written after the move never shares a number with an
-    old row the copy left behind: undone, each goes back whole beside them (the review of #628), and a caught-up reply
-    never freezes a note's "new" marker. Then it moves again."""
+    old row the copy left behind: undone, each goes back whole beside them (the review of #628). Then it moves again,
+    and the next migration drops the old 11 (step 3's second pull request), leaving the note path's rows as they are."""
     import json
     import os
 
@@ -382,8 +377,7 @@ def test_the_note_path_moves_to_its_own_tables_keeping_ids_and_never_an_internal
     assert [nxt[t] for t in ("sent_notes", "sent_note_lines", "sent_note_pictures", "note_events", "api_keys")] == [new] * 5
     assert [nxt[t] for t in ("fft_notes", "fft_lines", "fft_events", "fft_keys")] == [1_000_041, 1_000_017, 1_000_031, 1_000_002]
     assert out["no_sequence"] is None and out["pat"] == new and out["new_picture"] == new and out["new_event"] == new
-    assert out["caught"]["sent_notes"] == 1 and out["caught"]["sent_note_lines"] == 1 and out["caught_line"] == 1_000_017
-    assert out["marker_moves"] and out["order"] == ["Still broken.", "Which coins?", "Being fixed.", "Which ones?", "And on Battle", "Fixed now."]
+    assert out["old_copy_line"] == 1_000_017  # (an older copy's write, numbered above every copied row)
     assert out["down_notes"] == [[40, "The coins", 701], [41, "A swim speed", None], [1_000_041, "From an older copy", None], [new, "Rest wraps", 704]]
     assert out["down_issues"] == [[702, "A part", "", False, "closed"], [704, "Rest wraps", "note", False, "fixing"]]
     assert out["down_idea"] == [["shipped"]] and out["down_lines"] == 12 and out["down_next"] == new + 1
@@ -391,3 +385,4 @@ def test_the_note_path_moves_to_its_own_tables_keeping_ids_and_never_an_internal
     assert out["down_new_line"] == [[40, "sender", "And on Battle", {"wv_sent": True}]]
     assert out["down_pictures"] == [[22, None, 13], [new, 40, None]] and out["down_events"] == [[31, "issue", 701, "issue_moved"], [new, "note", 40, "line_added"]]
     assert out["up_again"] == [40, 41, 1_000_041, new] and out["up_again_next"] == new + 1
+    assert out["old_left"] == [] and out["at_head"] == out["up_again"]
