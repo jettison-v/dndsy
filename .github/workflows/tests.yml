@@ -10,7 +10,7 @@
 #   Installing those libraries on GitHub's machine usually took seconds but sometimes 8-12 minutes (2026-10-26),
 #   holding up every deploy.
 #   They run in three parts side by side (Nov 5: one after another they took 6-7 minutes, the longest wait for a merge):
-#   the layout at every width, the real extension, and every other flow. "Browser tests", the check main's protection
+#   the layout at every width, the real extension with every roll button, and every other flow. "Browser tests", the check main's protection
 #   asks for, passes only when all three do.
 # Together they run every test. On GitHub a skip fails the run (tests/conftest.py): missing tooling must fail here.
 name: Tests
@@ -112,10 +112,12 @@ jobs:
         include:
           - part: layout
             files: tests/browser/test_layout.py
-          - part: extension
-            files: tests/browser/test_extension.py
+          # (every roll button beside the extension, issue 291: the extension's file is one worker's, which left three
+          # idle, while every roll was 40% of flows, the part every run waited for; tests/test_deploy.py)
+          - part: extension and every roll
+            files: tests/browser/test_extension.py tests/browser/test_every_roll.py
           - part: flows
-            files: tests/browser --ignore=tests/browser/test_layout.py --ignore=tests/browser/test_extension.py
+            files: tests/browser --ignore=tests/browser/test_layout.py --ignore=tests/browser/test_extension.py --ignore=tests/browser/test_every_roll.py
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
