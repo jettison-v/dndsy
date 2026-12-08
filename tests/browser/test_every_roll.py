@@ -28,6 +28,7 @@ ROOT_FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "ddb"
 RECORD = """() => {
   if (window.__sent) return;
   window.__sent = [];
+  window.__answers = [];
   const real = window.fetch;
   window.fetch = (url, opts) => {
     if (String(url).endsWith('/rolls') && opts && opts.method === 'POST') {
@@ -35,7 +36,10 @@ RECORD = """() => {
       for (const [k, v] of new URLSearchParams(opts.body)) (d[k] = d[k] || []).push(v);
       window.__sent.push(d);
       (window.__all = window.__all || []).push(d);  // (every roll this page sent, across buttons)
-      return real(url, opts).then(r => { if (!r.ok) r.clone().text().then(t => { d.refused = r.status + ' ' + t.slice(0, 200); }); return r; });
+      // (its answer, a refusal's words read first: a button's play waits for these, not a fixed pause, issue 291)
+      const answered = real(url, opts).then(r => r.ok ? r : r.clone().text().then(t => { d.refused = r.status + ' ' + t.slice(0, 200); return r; }));
+      window.__answers.push(answered.catch(() => null));
+      return answered;
     }
     return real(url, opts);
   };
@@ -76,7 +80,7 @@ PLAY = """async ([sel, i]) => {
     }
     if (card()) out.places.push(where());
   }
-  await wait(60);  // (a refusal's words arrive just after)
+  await Promise.all(window.__answers.splice(0));  // (every roll it sent answered, a refusal's words with it)
   out.sent = window.__sent.slice();
   out.text = card() ? card().innerText : '';
   document.querySelectorAll('.roll-card .rp-x').forEach(x => x.click());
