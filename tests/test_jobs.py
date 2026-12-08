@@ -369,8 +369,34 @@ def test_waiting_for_the_migration_says_so_until_it_lands(monkeypatch):
     monkeypatch.setattr(worker.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
     monkeypatch.setattr(worker.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(worker.jobs, "BEAT_SECONDS", 10)
-    worker.wait_for_migrations(engine, "new", beat=lambda: beats.append(clock[0]))
+    worker.wait_for_migrations(engine, "new", beat=lambda: beats.append(clock[0]), runs_on=lambda conn: False)
     assert beats == [0.0, 10.0]  # (every BEAT_SECONDS while it waits, never once it's in)
+
+
+def test_after_a_way_back_the_worker_goes_on_when_nothing_it_needs_is_missing(monkeypatch):
+    """Issue 351: after a Rollback or a revert the database stays at a version the worker's code doesn't know, so it
+    waited ten minutes for its own head and stopped, again and again. It goes on, as the web app's start does, when
+    nothing it needs is missing (app/db_version.py `runs_on`), and still waits while something is."""
+    from app import worker
+
+    class Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, *a):
+            return type("R", (), {"scalar": lambda self: "newer"})()
+
+    engine = type("E", (), {"connect": lambda self: Conn()})()
+    clock = [0.0]
+    monkeypatch.setattr(worker.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(worker.time, "monotonic", lambda: clock[0])
+    worker.wait_for_migrations(engine, "mine", runs_on=lambda conn: True)
+    assert clock[0] == 0.0  # (at once)
+    with pytest.raises(SystemExit):
+        worker.wait_for_migrations(engine, "mine", runs_on=lambda conn: False)  # (something missing: waits, then stops)
 
 
 def test_health_says_how_jobs_run(db, monkeypatch):

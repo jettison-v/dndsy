@@ -307,15 +307,25 @@ class Watch:
             self.covering.set()
 
 
-def wait_for_migrations(engine, head: str, seconds: int = 600, beat=None) -> None:
+def wait_for_migrations(engine, head: str, seconds: int = 600, beat=None, runs_on=None) -> None:
     """The worker never migrates: it waits until the web app's deploy has (the database's head is its own), saying so
-    with `beat` meanwhile (issue 133: a deploy with a migration read as the worker gone for five minutes)."""
+    with `beat` meanwhile (issue 133: a deploy with a migration read as the worker gone for five minutes). After a way
+    back (docs/undo.md) the database stays at a version this code doesn't know: it goes on then, as the web app's start
+    does, when nothing this code needs is missing (`runs_on`, app/db_version.py; issue 351: it waited ten minutes, then
+    stopped, again and again)."""
+    if runs_on is None:
+        from app import db_version
+
+        runs_on = db_version.runs_on
     deadline, beaten = time.monotonic() + seconds, None
     while time.monotonic() < deadline:
         with engine.connect() as conn:
             now = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        if now == head:
-            return
+            if now == head:
+                return
+            if runs_on(conn):
+                log.warning("The database is at %s, which this code doesn't know, and has all it needs: a way back. Going on.", now)
+                return
         if beat is not None and (beaten is None or time.monotonic() - beaten >= jobs.BEAT_SECONDS):
             beaten = time.monotonic()
             try:
