@@ -107,6 +107,23 @@ def test_the_browser_tests_image_matches_playwright():
     assert image == lock, f"tests.yml uses Playwright's v{image} image but uv.lock has Playwright {lock}"
 
 
+def test_every_browser_test_file_runs_in_exactly_one_part():
+    """The browser tests run in parts side by side (.github/workflows/tests.yml's matrix, each part's `files`); moving a
+    file from one part to another (issue 291: every roll beside the extension) must neither drop it nor run it twice."""
+    import re
+
+    every = {p.relative_to(ROOT).as_posix() for p in (ROOT / "tests" / "browser").glob("test_*.py")}
+    runs: list[str] = []
+    for line in re.findall(r"^\s+files: (.+)$", (ROOT / ".github/workflows/tests.yml").read_text(), re.M):
+        words = line.split()
+        ignored = {w.removeprefix("--ignore=") for w in words if w.startswith("--ignore=")}
+        for w in words:
+            if w.startswith("--"):
+                continue
+            runs += sorted(f for f in every if f.startswith(w.rstrip("/") + "/") and f not in ignored) if w == "tests/browser" else [w]
+    assert sorted(runs) == sorted(every), f"run twice or never: {sorted(set(runs) ^ every) or [f for f in runs if runs.count(f) > 1]}"
+
+
 def test_every_file_is_either_run_by_beta_or_never_needs_a_deploy():
     """beta rebuilds only when something it runs changes (deploy_check.APP_WATCH, its Railway watch paths): every file in
     git is either watched or in NOT_RUN, so a new folder the app needs can't be left out by accident."""
