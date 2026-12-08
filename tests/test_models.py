@@ -175,6 +175,49 @@ def test_a_database_built_from_the_migrations_is_empty_so_a_backup_loads(db_engi
         Base.metadata.create_all(db_engine)
 
 
+def test_the_start_runs_on_a_database_newer_code_moved_on_so_a_way_back_starts(db_engine):
+    """Issue 351: the website's start ran `alembic upgrade head`, which fails on a database newer code moved on (a
+    version it doesn't know), so Railway's Rollback after a deploy that migrated never started. Its start
+    (scripts/migrate.py, the Procfile) builds and brings a database up to date as before, and on a newer one starts
+    without migrating (database changes only add), saying so."""
+    import os
+
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    from sqlalchemy import create_engine, text
+
+    from app.db import Base
+    from tests.conftest import drop_everything
+
+    url = db_engine.url.render_as_string(hide_password=False)
+    env = {"DATABASE_URL": url, "PATH": os.environ["PATH"], "SENTRY_DSN": ""}
+    head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+    start = lambda: subprocess.run([sys.executable, "scripts/migrate.py"], env=env, capture_output=True, text=True)
+
+    def version(set_to: str | None = None) -> str:
+        engine = create_engine(url)
+        with engine.begin() as c:
+            if set_to:
+                c.execute(text("UPDATE alembic_version SET version_num = :v"), {"v": set_to})
+            got = c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+        engine.dispose()
+        return got
+
+    drop_everything(db_engine)
+    try:
+        run = start()
+        assert run.returncode == 0 and version() == head, run.stderr[-4000:]  # (an empty database: built, as before)
+        version("f00dfeed1234")  # (as newer code leaves it)
+        old = subprocess.run(["alembic", "upgrade", "head"], env=env, capture_output=True, text=True)
+        assert old.returncode != 0  # (the old start: the way back never started)
+        run = start()
+        assert run.returncode == 0, run.stderr[-4000:]
+        assert "f00dfeed1234" in run.stdout and "without migrating" in run.stdout and version() == "f00dfeed1234"
+    finally:
+        drop_everything(db_engine)
+        Base.metadata.create_all(db_engine)
+
+
 CARRY = """
 from alembic import command
 from alembic.config import Config
