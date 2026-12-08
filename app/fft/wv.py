@@ -17,9 +17,11 @@ WV_URL is set and it isn't staging (`enabled`; your own computer and the tests l
 - **jobs**: the Mac Mini's and GitHub's job reports, forwarded with their own keys (WV_RUNNER_KEY, WV_GITHUB_KEY);
 - **askdnd's own findings**: the Sentry look and the weekly speed review send notes, as askdnd, through the outbox.
 
-A refusal (a 4xx Workshop Vibes means) is kept on its note or line with why, reported to Sentry and counted on
+A refusal (a 4xx Workshop Vibes means) is kept on its note or line with why, reported to Sentry once and counted on
 Backstage's Overview, and `python -m app.fft.wv requeue` sends them again; 401, 403, 408, 409, 425 and 429 are tried
-again like no answer. Keys and address are Railway variables (WV_URL, WV_PRODUCT_KEY, WV_GITHUB_KEY, WV_RUNNER_KEY,
+again like no answer. A sender's line waits with its note: it goes once its note has a number there, never while the
+note waits or was refused (issue 344: a refused note's lines were queued every 5 minutes for good). A refused replies
+question is kept (`REPLIES_REFUSED`, on Overview), reported once, and asked again hourly, not each minute (issue 344). Keys and address are Railway variables (WV_URL, WV_PRODUCT_KEY, WV_GITHUB_KEY, WV_RUNNER_KEY,
 WV_DEPLOYS_PUBLIC_KEY, WV_COMPANY); askdnd-worker needs them too when it runs the jobs."""
 
 import base64
@@ -52,6 +54,9 @@ HELD, SENT, WORKS, KEY = "wv_held", "wv_sent", "wv_works", "wv_key"  # (in a lin
 TRYING = "wv_trying"  # (in a note's context: {"issue", "steps", "expect"}, what its sender tries when the fix is theirs)
 KEPT = "wv_deploys"  # (a ToolSetting: the last valid signed Deploys answer, {"signed", "signature", "kept_at"})
 SINCE = "wv_replies_since"  # (a ToolSetting: the cursor Workshop Vibes last gave)
+REPLIES_REFUSED = "wv_replies_refused"  # (a ToolSetting while Workshop Vibes refuses the replies' question: {"status", "words",
+# "since", "asked"}; gone once it answers again)
+REFUSED_ASK_SECONDS = 3600  # (while refused, the replies' question is asked this often: a refusal comes again until it's put right)
 USES_SENT = "wv_uses_sent"  # (a ToolSetting: the table's day the use totals were last sent on)
 USES_TRIED = "wv_uses_tried"  # (a ToolSetting: when the use totals were last queued, ISO time: once an hour at most)
 USES_DAYS, USES_ROWS = 7, 400  # (the days each sending covers, ending yesterday; Workshop Vibes takes up to 400 rows a call)
@@ -267,6 +272,9 @@ def _run(db: Session, job: dict) -> dict:
         n = forward(db, note)
     except Unreachable as e:
         raise host.job_expected(f"Workshop Vibes didn't take it: {e}") from None
+    if n is not None:  # (its sender's lines held meanwhile go now it has its number, not at the next sweep)
+        for lid in lines_out(db, note.id):
+            queue_line(db, lid)
     db.commit()
     return {"number": n} if n is not None else {"refused": (note.context or {}).get(REFUSED, "")}
 
@@ -333,7 +341,8 @@ def tick(db: Session, n: int) -> None:
     fifth = n % (SWEEP_SECONDS // REPLIES_SECONDS) == 0
     if not enabled():
         return
-    host.enqueue(db, REPLIES, {}, "wv:replies", label="Replies from Workshop Vibes", by="askdnd")
+    if _replies_due(db):
+        host.enqueue(db, REPLIES, {}, "wv:replies", label="Replies from Workshop Vibes", by="askdnd")
     if fifth:
         uses_due(db)
     db.commit()
@@ -374,7 +383,7 @@ def hold_line(db: Session, line: NoteLine, works: bool | None = None) -> None:
     itself, and sent once its note is in Workshop Vibes."""
     line.context = {**(line.context or {}), HELD: True} | ({WORKS: works} if works is not None else {})
     db.flush()
-    if enabled():
+    if enabled() and line.id in lines_out(db, line.note_id):  # (its note not there yet: it goes with it, `_run`)
         queue_line(db, line.id)
 
 
@@ -386,9 +395,15 @@ def _unsent():
     return NoteLine.context.has_key(HELD) & ~NoteLine.context.has_key(SENT) & ~NoteLine.context.has_key(REFUSED)
 
 
-def lines_out(db: Session) -> list[int]:
-    """A sender's lines held and not yet forwarded (nor refused), oldest first."""
-    return list(db.scalars(select(NoteLine.id).where(_unsent()).order_by(NoteLine.id)))
+def lines_out(db: Session, note_id: int | None = None) -> list[int]:
+    """A sender's lines held and not yet forwarded (nor refused) whose note is in Workshop Vibes, oldest first: one whose
+    note is still on its way waits for it, and one whose note was refused waits with it until it's sent again (issue
+    344: each was queued every 5 minutes for good, the job finding nothing to do)."""
+    q = select(NoteLine.id).join(SentNote, SentNote.id == NoteLine.note_id).where(
+        _unsent(), ~SentNote.context.has_key(REFUSED), SentNote.context.has_key(NUMBER) | ~SentNote.context.has_key(OUTBOX))  # (`number_of`)
+    if note_id is not None:
+        q = q.where(NoteLine.note_id == note_id)
+    return list(db.scalars(q.order_by(NoteLine.id)))
 
 
 def has_unsent(db: Session, note_id: int) -> bool:
@@ -575,6 +590,38 @@ def apply_changes(db: Session, changes: list[dict]) -> dict:
     return got
 
 
+def replies_refused(db: Session) -> dict | None:
+    """While Workshop Vibes refuses the replies' question: {"status", "words", "since", "asked"} (Overview says it)."""
+    row = db.get(ToolSetting, REPLIES_REFUSED)
+    try:
+        got = json.loads(row.value) if row is not None and row.value else None
+    except ValueError:
+        return None
+    return got if isinstance(got, dict) else None
+
+
+def _replies_due(db: Session) -> bool:
+    """Whether to ask for replies now: each minute, but only hourly while they're refused (issue 344)."""
+    got = replies_refused(db)
+    try:
+        return got is None or (_now() - datetime.fromisoformat(got["asked"])).total_seconds() >= REFUSED_ASK_SECONDS
+    except (KeyError, TypeError, ValueError):
+        return True
+
+
+def _replies_refused(db: Session, e: Refused) -> None:
+    """Workshop Vibes refused the replies' question: kept, and said to Sentry once, not every minute (issue 344); a
+    different refusal is said again."""
+    was = replies_refused(db) or {}
+    now = _now().isoformat()
+    if was.get("status") != e.status:
+        report("refused the replies' question", e)
+    row = db.get(ToolSetting, REPLIES_REFUSED) or ToolSetting(key=REPLIES_REFUSED)
+    row.value = json.dumps({"status": e.status, "words": e.words[:200], "since": was.get("since") if was.get("status") == e.status else now,
+                            "asked": now})
+    db.merge(row)
+
+
 def _replies_run(db: Session, job: dict) -> dict:
     """The `wv_replies` job: what changed on askdnd's notes since the last ask, written back."""
     row = db.get(ToolSetting, SINCE)
@@ -586,8 +633,12 @@ def _replies_run(db: Session, job: dict) -> dict:
     except Unreachable as e:
         raise host.job_expected(f"Workshop Vibes didn't answer: {e}") from None
     except Refused as e:
-        report("refused the replies' question", e)
+        _replies_refused(db, e)
+        db.commit()
         return {"refused": str(e)}
+    if (gone := db.get(ToolSetting, REPLIES_REFUSED)) is not None:  # (answered again: back to each minute)
+        log.info("Workshop Vibes answers the replies' question again")
+        db.delete(gone)
     changes, nxt = read_changes(answer)
     got = apply_changes(db, changes)
     if nxt:

@@ -60,7 +60,13 @@ def lines(db: Session) -> list[str]:
                f"{db.scalar(select(func.count()).select_from(NoteLine).where(NoteLine.context.has_key(wv.REFUSED))) or 0}")
     cursor = db.get(ToolSetting, wv.SINCE)
     last_replies = db.scalar(select(func.max(Job.finished_at)).where(Job.kind == wv.REPLIES, Job.state == "done"))
-    out.append(f"  replies: last asked {_ago(last_replies)}; cursor {'set' if cursor is not None and cursor.value else 'none'}")
+    refused = wv.replies_refused(db) or {}
+    try:
+        refused_since = _ago(datetime.fromisoformat(refused["since"])) if refused else ""
+    except (KeyError, TypeError, ValueError):
+        refused_since = "(when not kept)"
+    out.append(f"  replies: last asked {_ago(last_replies)}; cursor {'set' if cursor is not None and cursor.value else 'none'}"
+               + (f"; refused since {refused_since} ({refused['status'] if isinstance(refused.get('status'), int) else '?'}), asked hourly" if refused else ""))  # (a number, never its words)
     since = datetime.now(UTC) - timedelta(days=1)
     out.append("Jobs, the last day (queue · kind · state: how many):")
     rows = db.execute(select(Job.queue, Job.kind, Job.state, func.count()).where(Job.created_at >= since)
