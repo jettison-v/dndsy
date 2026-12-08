@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from scripts import feedback_wv as shim
+from tests.table_setup import plain_id
 
 # ------------------------------------------------------------------ where the Workshop lives, kept 5 minutes
 
@@ -220,15 +221,51 @@ def test_words_kept_while_moving_are_said_again_in_workshop_vibes(tmp_path, monk
     assert shim.replay_chats(shim.Wv("/bin/wv", {}), tmp_path) == 0  # (once)
 
 
+def _settings(root, enabled, name="settings.local.json"):
+    (root / ".claude").mkdir(parents=True, exist_ok=True)
+    (root / ".claude" / name).write_text(json.dumps({"enabledPlugins": {shim.PLUGIN: enabled}}))
+
+
 def test_the_plugins_own_hooks_run_in_place_of_askdnds(monkeypatch, tmp_path):
-    """Where the workshop-vibes plugin is on (ASKDND_WV_PLUGIN in .claude/settings.local.json), its hooks save Brett's
-    message and hold the turn: askdnd's own step aside, so a message is never saved twice. Other commands still run."""
-    monkeypatch.setenv(shim.PLUGIN_ON, "1")
+    """Where the workshop-vibes plugin is enabled in the folder and can act as askdnd, its hooks save Brett's message and
+    hold the turn: askdnd's own step aside, so a message is never saved twice. Other commands still run."""
+    monkeypatch.setenv("WV_PRODUCT", "askdnd")
+    monkeypatch.setenv("WV_KEY", "wv_test")
+    monkeypatch.setattr(shim.Path, "home", lambda: tmp_path / "home")
+    _settings(tmp_path, True)
     monkeypatch.setattr(shim, "tool", lambda root: pytest.fail("a hook ran beside the plugin's"))
     assert shim.run(_parse("chat", "said"), {"home": "wv"}, tmp_path, None, None) == 0
     assert shim.run(_parse("gaps", "--hook"), {"home": "wv"}, tmp_path, None, None) == 0
     with pytest.raises(pytest.fail.Exception):
         shim.run(_parse("inbox"), {"home": "wv"}, tmp_path, None, None)
+
+
+@pytest.mark.parametrize(("enabled", "product", "key"), [
+    (False, "askdnd", "wv_test"),  # (switched off in the folder)
+    (None, "askdnd", "wv_test"),  # (never enabled here)
+    (True, "", "wv_test"),  # (no product: its hooks say nothing)
+    (True, "workshop-vibes", "wv_test"),  # (another product's: it would listen as that one)
+    (True, "askdnd", ""),  # (no key)
+], ids=plain_id)
+def test_askdnds_hooks_run_unless_the_plugins_really_can(monkeypatch, tmp_path, enabled, product, key):
+    """A standing rule (Brett, Nov 24, item 42: what he says in chat is saved): askdnd's hooks step aside only while the
+    plugin is enabled here and can act as askdnd, never on a setting alone, so his words are never left unsaved."""
+    monkeypatch.setenv("WV_PRODUCT", product)
+    monkeypatch.setenv("WV_KEY", key)
+    monkeypatch.setattr(shim.Path, "home", lambda: tmp_path / "home")
+    if enabled is not None:
+        _settings(tmp_path, enabled)
+    assert not shim.plugin_hooks_on(tmp_path)
+
+
+def test_your_own_settings_count_when_the_folder_says_nothing(monkeypatch, tmp_path):
+    monkeypatch.setenv("WV_PRODUCT", "askdnd")
+    monkeypatch.setenv("WV_KEY", "wv_test")
+    monkeypatch.setattr(shim.Path, "home", lambda: tmp_path / "home")
+    _settings(tmp_path / "home", True, "settings.json")
+    assert shim.plugin_hooks_on(tmp_path)
+    _settings(tmp_path, False)  # (the folder's own wins)
+    assert not shim.plugin_hooks_on(tmp_path)
 
 
 def test_a_hook_hears_nothing_before_its_own_answer(tmp_path, monkeypatch):

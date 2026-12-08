@@ -139,7 +139,25 @@ def env_for(where: dict, root: Path) -> dict:
     return env
 
 
-PLUGIN_ON = "ASKDND_WV_PLUGIN"  # (set in .claude/settings.local.json where the workshop-vibes plugin is enabled)
+PLUGIN = "workshop-vibes@workshop-vibes"
+
+
+def plugin_hooks_on(root: Path) -> bool:
+    """Whether the workshop-vibes plugin's own hooks save Brett's messages and hold the turn in this folder: the plugin is
+    enabled here (Claude Code's settings, the folder's own winning over yours: `.claude/settings.local.json`, then
+    `.claude/settings.json`, then `~/.claude/settings.json`) and its hooks can act as askdnd (WV_PRODUCT askdnd and WV_KEY
+    in the session's environment, from the local settings' env). Read each time, so switching it off brings askdnd's own
+    hooks straight back."""
+    if os.getenv("WV_PRODUCT", "").strip() != "askdnd" or not os.getenv("WV_KEY", "").strip():
+        return False
+    for f in (root / ".claude" / "settings.local.json", root / ".claude" / "settings.json", Path.home() / ".claude" / "settings.json"):
+        try:
+            on = json.loads(f.read_text()).get("enabledPlugins", {}).get(PLUGIN)
+        except (OSError, ValueError, AttributeError):
+            continue
+        if on is not None:
+            return on is True
+    return False
 
 
 def _listener(listener: str) -> list[str]:
@@ -315,7 +333,7 @@ def run(a, where: dict, root: Path, branch_files, pr_files) -> int:
     """One feedback.py command, through `wv`: its exit code. `branch_files(a)` and `pr_files(pr)` are feedback.py's
     (files, read) of this branch's change and of a pull request's."""
     hook = (a.cmd == "chat" and a.do == "said") or (a.cmd == "gaps" and a.hook)
-    if hook and os.getenv(PLUGIN_ON):
+    if hook and plugin_hooks_on(root):
         return 0  # (the Workshop Vibes plugin's own hooks save the message and hold the turn here: never twice)
     path = tool(root)
     if path is None:

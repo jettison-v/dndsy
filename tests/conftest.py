@@ -60,7 +60,7 @@ if WORKER := os.getenv("PYTEST_XDIST_WORKER"):
 # The app's own database connection (app.db) also points at the test database, so no test
 # ever touches a development or production database (set before the app is imported).
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
-for _name in ("WV_URL", "WV_KEY", "WV_PRODUCT", "ASKDND_WV_PLUGIN"):  # (a session's Workshop Vibes plugin settings, never the tests')
+for _name in ("WV_URL", "WV_KEY", "WV_PRODUCT"):  # (a session's Workshop Vibes plugin settings, never the tests')
     os.environ.pop(_name, None)
 
 

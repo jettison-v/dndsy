@@ -94,7 +94,6 @@ def main() -> None:
     s = sub.add_parser("wait")
     s.add_argument("--every", type=int, default=30)
     s.add_argument("--hours", type=float, default=8)
-    s.add_argument("--wake", type=int, default=10, help="end after this many minutes so Claude checks claude.ai (0: never); 11 PM to 7 AM, the table's time, once an hour")
     s.add_argument("--listener", default="", help=LISTENER)
     sub.add_parser("next")
     s = sub.add_parser("claim", help="ask askdnd for the top Ready piece (one at a time)")
