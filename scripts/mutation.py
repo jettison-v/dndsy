@@ -34,18 +34,56 @@ def main() -> int:
     if ran.returncode:  # (its clean first run failed, so no bug was planted: "0 survived" would read as a pass; run 4 of
         print(f"\nNothing was tested: mutmut's first full run failed (exit {ran.returncode}), see above.")  # Test the tests)
         return 1
-    out = subprocess.run(["uv", "run", "mutmut", "results"], env=env, capture_output=True, text=True).stdout
-    survived = [line.split(":")[0].strip() for line in out.splitlines() if line.strip().endswith("survived") and f"app.{module}." in line]
-    killed = [line for line in out.splitlines() if line.strip().endswith("killed") and f"app.{module}." in line]
-    if survived and not killed:  # (no planted bug caught at all: the tests never ran against them, run 4 found 0 of 233)
-        print(f"\nNothing was really tested: none of the {len(survived)} planted bugs was caught, so the tests didn't run against them.")
+    # (--all: without it mutmut lists only what wasn't caught, so the caught bugs read as none and every run with a
+    # survivor said "Nothing was really tested", issue 293)
+    out = subprocess.run(["uv", "run", "mutmut", "results", "--all", "true"], env=env, capture_output=True, text=True).stdout
+    by = tally(out, module)
+    problem = verdict(by, module)
+    if problem:
+        print(f"\n{problem}")
         return 1
-    print(f"\n{len(survived)} survived in app/{module.replace('.', '/')}.py")
+    survived, untested = by.get("survived", []), by.get("no tests", [])
+    print(f"\napp/{module.replace('.', '/')}.py: {caught(by)} planted bugs caught, {len(survived)} survived, "
+          f"{len(untested)} in code no test reaches")
     for name in survived:
         diff = subprocess.run(["uv", "run", "mutmut", "show", name], env=env, capture_output=True, text=True).stdout
         changed = [d for d in diff.splitlines() if d.startswith(("+ ", "- "))]
         print(f"  {name}\n    " + "\n    ".join(changed[:4]))
+    if untested:  # (by function: every bug planted in one that no test calls is the same missing test)
+        print("  No test reaches: " + ", ".join(sorted({n.rsplit("__mutmut_", 1)[0] for n in untested})))
     return 0
+
+
+# Caught: a test failed on it, it ran past its time limit (a bug that loops), or the types refused it
+CAUGHT = ("killed", "timeout", "caught by type check")
+
+
+def tally(results: str, module: str) -> dict[str, list[str]]:
+    """`mutmut results --all true` (a line each, "    app.access.x_allows__mutmut_3: killed"): this module's, by status."""
+    by: dict[str, list[str]] = {}
+    for line in results.splitlines():
+        name, said, status = line.strip().rpartition(": ")
+        if said and name.startswith(f"app.{module}."):
+            by.setdefault(status, []).append(name)
+    return by
+
+
+def caught(by: dict[str, list[str]]) -> int:
+    return sum(len(by.get(s, ())) for s in CAUGHT)
+
+
+def verdict(by: dict[str, list[str]], module: str) -> str:
+    """Why this run's numbers can't be read as a result (empty when they can): a run that caught nothing at all tested
+    nothing (run 4 of Test the tests: 0 of 233, the tests never ran against them), and one that left bugs unchecked
+    stopped early; either would read "0 survived" as a pass."""
+    planted = sum(len(v) for v in by.values())
+    if not planted:
+        return f"Nothing was tested: mutmut lists no planted bugs in app/{module}.py."
+    if by.get("not checked"):
+        return f"The run stopped early: {len(by['not checked'])} of {planted} planted bugs weren't checked. Run it again."
+    if not caught(by):
+        return f"Nothing was really tested: none of the {planted} planted bugs was caught, so the tests didn't run against them."
+    return ""
 
 
 if __name__ == "__main__":
