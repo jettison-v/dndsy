@@ -4,6 +4,8 @@ and rolls reaching everyone at the table live, with a DM-only roll's number kept
 import json
 import time
 
+from tests.browser.pages import box_now
+
 LOG = "#roll-log > li"
 
 
@@ -409,10 +411,10 @@ def test_the_dms_table_tools_work_after_a_map_is_added(people, server, browser_d
         page.get_by_role("button", name="Place the party").click()
         page.locator("#tmap .tok-m").first.wait_for()
         # Dragging a token: the ruler says its feet while it moves
-        page.wait_for_load_state("networkidle")  # (the page's new copy, with the party on it)
-        tok = page.locator("#tmap .tok-m[data-moves]").first
-        tok.wait_for(state="visible")
-        box = tok.bounding_box()
+        page.wait_for_load_state("networkidle")  # (the press's own new copies of the page, with the party on it)
+        # (the live connection brings one more, whenever it lands: a copy drawn between finding the token and measuring
+        # it left no box, issue 288, so it's found and measured in one step; the drag then holds whichever copy it's on)
+        box = box_now(page, "#tmap .tok-m[data-moves]")
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         page.mouse.down()
         page.mouse.move(box["x"] + box["width"] * 2, box["y"] + box["height"] / 2, steps=6)

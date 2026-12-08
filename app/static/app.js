@@ -2485,6 +2485,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         : '<p class="note search-none">' + (data.failed ? 'Search can\'t reach askdnd right now. Type again in a moment.'
           : t ? 'Nothing by that name. ' + findKey + ' again finds it on this page.' : data.rows ? 'Type a rule, an entry in the story or a page.' : 'Loading…') + '</p>';
       q.setAttribute('aria-activedescendant', shown.length ? 'sr-' + at : '');
+      // (the words this list was drawn for: Enter acts on what's shown, so a test waits for its own words' list before
+      // pressing it, not the list from before the index came: issue 289)
+      list.dataset.q = t;
       list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
     }
     const redraw = () => load().then(draw);
