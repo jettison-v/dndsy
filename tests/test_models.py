@@ -236,6 +236,7 @@ def test_where_the_database_stands_against_this_code(db):
     from app import db_version
 
     conn = db.connection()
+    conn.execute(text("DROP TABLE IF EXISTS alembic_version"))  # (another test may have left one: this test stands alone)
     assert db_version.unknown(conn) == [] and db_version.missing(conn) == [] and not db_version.runs_on(conn)  # (no version yet)
     conn.execute(text("CREATE TABLE alembic_version (version_num varchar(32) PRIMARY KEY)"))
     conn.execute(text("INSERT INTO alembic_version VALUES (:v)"), {"v": db_version.head()})
