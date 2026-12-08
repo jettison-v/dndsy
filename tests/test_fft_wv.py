@@ -36,7 +36,8 @@ class StandIn:
         self.calls.append((method, url, body, key))
         path = url.removeprefix(WV).split("?")[0]
         if path in self.answers:
-            return self.answers[path]
+            got = self.answers[path]
+            return got(url) if callable(got) else got  # (an answer worked out from what was asked)
         if path.endswith("/notes"):
             self.number += 1
             return 200, {"number": self.number, "waits": True}
@@ -668,15 +669,11 @@ def test_the_owner_s_own_note_says_it_goes_straight_in(db, monkeypatch):
 def test_nothing_but_askdnd_s_own_addresses_there_is_ever_asked(db, monkeypatch, stand_in, signer):
     """The pause is asked by anyone, signed out: what they send never reaches Workshop Vibes but as a time, and every
     address askdnd asks there is one of its own, at WV_URL's host alone."""
-    import time
-
     stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=False))
-    assert wv.freeze(db, "1764700000")["frozen"] is True  # (its answer, keyed on nothing)
-    assert wv.freeze(db, "1764700001")["goes"] is False and len(stand_in.calls) == 1  # (another commit: worked out here, not asked)
-    wv._last["at"] = time.monotonic() - wv.OWN_GAP - 1
-    wv.freeze(db, "1764700002")  # (while paused, a commit's own question, now and then: issue 110)
-    wv._last["at"] = time.monotonic() - wv.OWN_GAP - 1
-    wv.freeze(db, "../../other?x=1#")  # (not a time: no question of its own)
+    assert wv.freeze(db)["frozen"] is True  # (its answer, keyed on nothing)
+    assert wv.freeze(db, "../../other?x=1#")["goes"] is False and len(stand_in.calls) == 1  # (not a time: no question of its own)
+    stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=True, merged="1764700002"))
+    assert wv.freeze(db, "1764700002")["goes"] is True  # (while paused, a commit's own question: issue 110)
     assert [u for _, u, _, _ in stand_in.calls] == [WV + "/v1/products/askdnd/deploys", WV + "/v1/products/askdnd/deploys?merged=1764700002"]
     for bad in ("/v1/products/other/notes", "/v1/products/askdnd/notes/../../x", "/v1/products/askdnd/jobs/A%2F"):
         with pytest.raises(ValueError):
@@ -772,16 +769,108 @@ def test_a_commits_own_question_waits_its_turn_while_another_is_asked(db, stand_
     """While paused, a commit's own question (did it merge before the pause?) waits for another question in flight and
     then asks its own, never taking that other answer as its own (issue 327: it could get No though it goes)."""
     import threading
-    import time
 
-    stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=False))
-    assert wv.freeze(db, "1764700000")["frozen"] is True
-    stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=True, merged="1764700002"))  # (its own answer)
-    wv._last["at"] = time.monotonic() - wv.OWN_GAP - 1
-    wv._fetching.acquire()
-    threading.Timer(0.3, wv._fetching.release).start()  # (another question in flight, a moment)
+    stand_in.answers[DEPLOYS] = (200, signer(frozen=True, goes=False))
+    assert wv.freeze(db)["frozen"] is True
+    stand_in.answers[DEPLOYS] = (200, signer(frozen=True, goes=True, merged="1764700002"))  # (its own answer)
+    _in_flight()
+    threading.Timer(0.3, _answered).start()  # (another question in flight, a moment)
     assert wv.freeze(db, "1764700002")["goes"] is True
     assert stand_in.calls[-1][1].endswith("?merged=1764700002")
+
+
+DEPLOYS = "/v1/products/askdnd/deploys"
+
+
+def _in_flight():
+    """Another question to Workshop Vibes on its way."""
+    with wv._turn:
+        wv._last["asking"] = True
+
+
+def _answered():
+    with wv._turn:
+        wv._last["asking"] = False
+        wv._turn.notify_all()
+
+
+def _paused_since(signer, since: int, calls: list):
+    """Workshop Vibes while paused since `since` (epoch seconds): main's commit goes only if it reached main by then."""
+    import urllib.parse
+
+    def answer(url):
+        merged = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("merged", [""])[0]
+        calls.append(merged)
+        return 200, signer(frozen=True, goes=bool(merged) and int(merged) <= since, merged=merged)
+
+    return answer
+
+
+def _ask_together(db, commits: list[int]) -> dict[int, bool]:
+    """Each commit's question at once, while another is on its way: whether each goes, once that one is answered."""
+    import threading
+
+    _in_flight()
+    out: dict[int, bool] = {}
+    threads = [threading.Thread(target=lambda m=m: out.__setitem__(m, wv.freeze(db, str(m))["goes"])) for m in commits]
+    for t in threads:
+        t.start()
+    for _ in range(500):  # (every one waiting: an order, not a deadline)
+        with wv._turn:
+            if len(wv._last.get("waiting", [])) == len(commits):
+                break
+        threading.Event().wait(0.01)
+    _answered()
+    for t in threads:
+        t.join(timeout=30)
+    return out
+
+
+def test_commits_waiting_while_paused_share_one_question(db, stand_in, signer):
+    """Issue 333: while paused, the questions of many commits at once each waited their turn and each asked Workshop
+    Vibes. Now those waiting share one question, about the latest of them: it goes, so every one merged no later goes
+    too (a pause only ever starts later), and a commit merged earlier still is told without asking."""
+    asked: list[str] = []
+    since = 1764700100
+    stand_in.answers[DEPLOYS] = _paused_since(signer, since, asked)
+    assert wv.freeze(db)["frozen"] is True and asked == [""]
+    commits = [since - 90 + 10 * i for i in range(8)]
+    assert _ask_together(db, commits) == dict.fromkeys(commits, True)
+    assert asked == ["", str(max(commits))]  # (one question for all eight: the latest of them)
+    assert wv.freeze(db, str(since - 300))["goes"] is True and len(asked) == 2  # (earlier still: worked out, not asked)
+
+
+def test_commits_either_side_of_the_pause_are_each_told_rightly(db, monkeypatch, stand_in, signer):
+    """Issue 333's other side: the latest commit waiting doesn't go (it reached main after the pause began), so those
+    merged earlier wait their next turn and share it; each is told rightly, by two questions for three commits, and
+    commits asked about soon after are worked out from them. Once it isn't paused, none of it is used."""
+    monkeypatch.setattr(wv, "OWN_GAP", 0.2)
+    asked: list[str] = []
+    since = 1764700050
+    stand_in.answers[DEPLOYS] = _paused_since(signer, since, asked)
+    wv.freeze(db)
+    assert _ask_together(db, [since - 40, since - 10, since + 20]) == {since - 40: True, since - 10: True, since + 20: False}
+    assert asked == ["", str(since + 20), str(since - 10)]
+    assert wv.freeze(db, str(since - 30))["goes"] is True and wv.freeze(db, str(since + 30))["goes"] is False
+    assert len(asked) == 3  # (both worked out from what it said)
+    stand_in.answers[DEPLOYS] = (200, signer(frozen=False, goes=True))
+    wv._last["at"] = 0.0
+    assert wv.freeze(db, str(since + 30)) == {"frozen": False, "goes": True, "from": "wv"}
+    assert "goes_upto" not in wv._last and "stops_from" not in wv._last  # (not paused: nothing kept to work from)
+
+
+def test_a_commit_asked_about_while_workshop_vibes_cant_say_is_told_at_once(db, monkeypatch, stand_in, signer):
+    """While Workshop Vibes can't be reached, a commit asked about gets the kept answer once its question is tried,
+    never waiting for another turn to try again (issue 333: each waited 6 seconds)."""
+    monkeypatch.setattr(wv, "OWN_GAP", 0.05)
+    stand_in.answers[DEPLOYS] = (200, signer(frozen=True, goes=False))
+    wv.freeze(db)
+    stand_in.down = True
+    tried = []
+    fetch = wv._fetch
+    monkeypatch.setattr(wv, "_fetch", lambda db, merged: tried.append(merged) or fetch(db, merged))
+    assert wv.freeze(db, "1764700002") == {"frozen": True, "goes": False, "from": "kept"}
+    assert tried == ["1764700002"]  # (tried once, not again at every turn until it gave up)
 
 
 # ------------------------------------------------------------------ use totals (Roadmap item 65)
