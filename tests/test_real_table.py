@@ -122,3 +122,208 @@ def test_a_familiar_run_that_stops_still_puts_the_owl_back_as_part_1_found_it(mo
     except TimeoutError:  # (what stopped the run is still what it says)
         pass
     assert len(missed) == 1  # (and the put-back that failed is a miss of its own)
+
+
+# The nightly's misses, filed (issues 163 and 296, Dec 8)
+
+class Window:
+    """askdnd's count window on a stand-in page: what askdnd holds as it opens (`spent` from the `ready`th opening on)."""
+
+    def __init__(self, ready: int | None):
+        self.ready, self.opened, self.open = ready, 0, False
+
+    @property
+    def spent(self) -> bool:
+        return self.ready is not None and self.opened >= self.ready
+
+
+class Button:
+    def __init__(self, w: Window):
+        self.w = w
+
+    def click(self, **kw):
+        self.w.opened += 1
+        self.w.open = True
+
+    def count(self):
+        return 1 if self.w.open else 0
+
+    @property
+    def first(self):
+        return self
+
+    def is_enabled(self):
+        return self.w.spent
+
+    def inner_text(self, **kw):
+        return "1 of 2 left" if self.w.spent else "2 of 2 left"
+
+
+class Page:
+    def __init__(self, w: Window):
+        self.w, self.keyboard = w, self
+
+    def press(self, key):
+        self.w.open = False
+
+    def wait_for_selector(self, *a, **kw):
+        assert self.w.open
+
+    def locator(self, selector):
+        return Button(self.w)
+
+    def wait_for_timeout(self, ms):
+        pass
+
+
+def table(page) -> rt.Table:
+    t = rt.Table(None)
+    t.contexts = {"player3": type("Seat", (), {"pages": [page]})()}
+    return t
+
+
+def test_a_count_window_opened_before_askdnd_has_the_change_is_opened_again_until_it_offers_it_back():
+    """Issue 163: opened at once after Use one, the window can still say none spent, Give one back greyed; the run
+    waited 30 seconds on that button and stopped, most nights since Nov 2. It now looks again, as a person would."""
+    w = Window(ready=3)
+    page = Page(w)
+    t = table(page)
+    assert rt.offered(t, page, lambda: Button(w), rt.BACK, "Second Wind: askdnd's window offers it back")
+    assert w.opened == 3 and w.open
+    assert t.results == [(True, "Second Wind: askdnd's window offers it back")]
+
+
+def test_a_count_window_that_never_offers_it_back_is_a_miss_not_a_stop(capsys):
+    w = Window(ready=None)
+    page = Page(w)
+    t = table(page)
+    assert not rt.offered(t, page, lambda: Button(w), rt.BACK, "Death Coil: askdnd's window offers it back", seconds=0.3)
+    assert t.results == [(False, "Death Coil: askdnd's window offers it back")]
+    assert "2 of 2 left" in capsys.readouterr().out  # (what askdnd's window said, for the log)
+
+
+def test_undo_gone_puts_the_sheet_right_itself(monkeypatch):
+    """Dec 8: riders' Focus Point, left spent on No Name (twin) when Undo's card had gone, made no-name-twin-every miss on
+    20 nights. With the card gone the run puts its own change back; with it, Undo is checked as before."""
+    tidied, checked = [], []
+    monkeypatch.setattr(rt, "tidy", lambda t, seat, ddb=None: tidied.append((seat, ddb)) or [])
+    monkeypatch.setattr(rt, "undone", lambda t, sheet, before, what, seconds=rt.SLOW: checked.append(what))
+    monkeypatch.setattr(rt, "undo", lambda page: False)
+    rt.undo_or_tidy(None, None, None, {}, "Stunning Strike: Undo gives it back", "player4", 173230905)
+    assert tidied == [("player4", 173230905)] and not checked
+    monkeypatch.setattr(rt, "undo", lambda page: True)
+    rt.undo_or_tidy(None, None, None, {}, "Stunning Strike: Undo gives it back", "player4", 173230905)
+    assert checked == ["Stunning Strike: Undo gives it back"] and len(tidied) == 1
+
+
+def test_a_run_that_opened_a_twin_has_the_twin_put_back_after_it(monkeypatch):
+    """A run that spends on a twin's sheet (riders, party-fixes, free-cast) has that sheet tidied after it, and a
+    leftover is that run's miss, not the next run on the twin's."""
+    twin = rt.TWINS["no-name-twin"][1]
+
+    class Seat:
+        def __init__(self):
+            self.pages = []
+
+        def new_page(self):
+            return type("Sheet", (), {"url": "", "goto": lambda *a, **kw: None, "on": lambda *a: None})()
+
+    t = rt.Table(None)
+    t.contexts = {s: Seat() for s in rt.SEATS}
+
+    def run(t, seat="player4"):
+        t.sheet("player4", ddb=twin)
+
+    tidied = []
+    monkeypatch.setitem(rt.RUNS, "spends-on-a-twin", run)
+    monkeypatch.setattr(rt, "tidy", lambda t, seat, ddb=None: tidied.append((seat, ddb)) or (["limited uses spent"] if ddb else []))
+    t.run = "spends-on-a-twin"
+    missed = rt.attempt(t, "spends-on-a-twin")
+    assert tidied == [("player4", None), ("player4", twin)]
+    assert missed == ["spends-on-a-twin: put back No Name (twin)'s sheet (limited uses spent)"]
+    rt.attempt(t, "spends-on-a-twin")
+    assert len(tidied) == 4  # (each try tidies what it opened, once)
+
+
+def night(day: str, flaky=(), missed=(), via_dm: bool = False, deployed: str | None = None) -> dict:
+    """A line of logs/results.jsonl: each run's first try missed, and its second passed (`flaky`) or missed too."""
+    checks = []
+    for run in [*flaky, *missed]:
+        checks += [{"run": run, "what": "Give one back", "ok": False}, {"run": f"{run} (again)", "what": "Give one back", "ok": run in flaky}]
+    return {"at": f"{day}T04:30:00-08:00", "via_dm": via_dm, "after_deploy": deployed, "checks": checks + [{"run": "cast", "what": "x", "ok": True}]}
+
+
+def test_a_run_passing_only_on_a_second_try_is_read_from_the_checks():
+    assert rt.second_tries(night("2026-12-01", flaky=["trah-twin-every"], missed=["familiar"])) == {"trah-twin-every"}
+    assert rt.second_tries({"checks": []}) == set()
+
+
+def test_a_run_that_keeps_passing_only_on_a_second_try_is_filed_once():
+    """Issues 163 and 296: a second-try pass isn't sent to Sentry each night, but one that keeps happening (3 of the
+    last 7 nights) is sent once, as it starts, and from there filed in Workshop Vibes; again only once it stopped."""
+    lines, filed = [], {}
+    flaky_on = {"2026-12-01", "2026-12-03", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-20", "2026-12-21", "2026-12-22"}
+    for day in [f"2026-12-{d:02}" for d in range(1, 23)]:
+        lines.append(night(day, flaky=["trah-twin-every"] if day in flaky_on else []))
+        lines.append(night(day, flaky=["trah-twin-every"], via_dm=True) if day == "2026-12-02" else night(day, via_dm=True))
+        lines.append(night(day, flaky=["trah-twin-every"], deployed="abc"))  # (after a deploy: not the nightly's)
+        got = rt.kept_trying(lines, False, rt.second_tries(lines[-3]))
+        if got:
+            filed[day] = got
+    # Dec 5 is the third night in seven, then not every night after; it stopped, and Dec 22 is a third again
+    assert filed == {"2026-12-05": {"trah-twin-every": 3}, "2026-12-22": {"trah-twin-every": 3}}
+    assert rt.kept_trying(lines, True, {"trah-twin-every"}) == {}  # (through the DM counts its own nights)
+
+
+def sentry(monkeypatch) -> list[tuple]:
+    import sentry_sdk
+
+    sent: list[tuple] = []
+
+    class Scope:
+        fingerprint = level = title = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            sent.append((self.fingerprint, self.level, self.title))
+
+        def set_tag(self, *a):
+            pass
+
+        def set_context(self, *a):
+            pass
+
+    scope = Scope()
+
+    def capture(title, level):
+        scope.title, scope.level = title, level
+
+    monkeypatch.setenv("SENTRY_DSN", "a stand-in: sentry_sdk.init is replaced")
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: None)
+    monkeypatch.setattr(sentry_sdk, "flush", lambda *a: None)
+    monkeypatch.setattr(sentry_sdk, "new_scope", lambda: scope)
+    monkeypatch.setattr(sentry_sdk, "capture_message", capture)
+    return sent
+
+
+def test_each_run_that_missed_is_its_own_sentry_issue(monkeypatch):
+    """Issue 163: every miss of part 1 since Nov 2 joined one issue first seen then, so a new one was never filed."""
+    sent = sentry(monkeypatch)
+    rt.report(["trah-twin-every: 2nd-level: given back on D&D Beyond", "trah-twin-every (again): 2nd-level: given back on D&D Beyond",
+               "familiar: brought back, it's on again", "setup: the DM's seat has the extension (Error)"], ["familiar"], "log")
+    assert sorted(f for f, _, _ in sent) == [["live-test", "part-1", "familiar"], ["live-test", "part-1", "setup"],
+                                             ["live-test", "part-1", "trah-twin-every"]]
+    assert all(level == "error" for _, level, _ in sent)
+    assert next(t for f, _, t in sent if f[-1] == "trah-twin-every").startswith("Live test part 1: trah-twin-every missed (trah-twin-every: 2nd-level")
+
+
+def test_many_runs_missing_at_once_is_one_issue_and_a_repeat_second_try_a_warning(monkeypatch):
+    sent = sentry(monkeypatch)
+    rt.report([f"run-{i}: missed" for i in range(rt.MANY + 1)], [], "log", via_dm=True, repeats={"cole-twin-every": 3})
+    assert [(f, level) for f, level, _ in sent] == [(["live-test", "part-1-via-dm"], "error"),
+                                                    (["live-test", "part-1-via-dm", "cole-twin-every", "second-try"], "warning")]
+    sent.clear()
+    rt.report([], [], "log", deployed="abc123")
+    assert sent == []  # (a pass on the second try alone sends nothing: issue 296)

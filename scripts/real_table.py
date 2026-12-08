@@ -65,6 +65,7 @@ class Table:
         self.last: Page | None = None
         self.via_dm = via_dm
         self.found: dict[str, dict] = {}  # each seat's sheet as part 1 found it: what a run puts back, on its second try too
+        self.opened: set[tuple[str, int]] = set()  # the other sheets (a twin) this run opened: tidied after it (`attempt`)
 
     def page(self, seat: str, url: str) -> Page:
         page = next((x for x in self.contexts[seat].pages if x.url.startswith(url)), None) or self.contexts[seat].new_page()
@@ -76,6 +77,8 @@ class Table:
         """A seat's sheet (or `ddb`, another character on its account: the twins); `frames` collects what passes on its
         connections, so a run can see the Game Log itself. With --via-dm, the sheet closed everywhere and the DM's D&D
         Beyond page standing in for it (`Remote`)."""
+        if ddb and ddb != SHEETS.get(seat):
+            self.opened.add((seat, ddb))
         ddb = ddb or SHEETS[seat]
         url = f"https://www.dndbeyond.com/characters/{ddb}"
         if self.via_dm:
@@ -500,6 +503,53 @@ def undo(page: Page) -> bool:
     return False
 
 
+BACK = '[data-use-go][data-to="back"]'  # (a count's Give one back: app/templates/_count_window.html)
+
+
+def offered(t: Table, page: Page, opener, button: str, what: str, seconds: float = 30) -> bool:
+    """A window (a count's, or Heroic Inspiration's) opened, and opened again, until it offers `button` pressable, as a
+    person would look again; it's left open. The window says what askdnd holds as it opens, and askdnd can take a few
+    seconds more than D&D Beyond to have a change (issue 163, Dec 8: opened at once, a count's window still said none
+    spent with Give one back greyed, and the run waited 30 seconds on that button and stopped, most nights since Nov 2;
+    Heroic Inspiration's offered the change just made, so the change back never happened). A miss says what askdnd's
+    window said."""
+    target = page.locator(f"{button}:visible")
+    start = time.time()
+    while True:  # (on the clock: one look can take seconds, so not `expect`'s count of tries)
+        try:
+            page.keyboard.press("Escape")  # (a window left open: this one opens afresh)
+            go(page, opener())
+            if target.count() > 0 and target.first.is_enabled():
+                took = time.time() - start
+                t.note(True, what, took)
+                print("PASS", what, f"(slow: {took:.0f} seconds)" if took > 10 else "", flush=True)
+                return True
+        except Exception:
+            pass
+        if time.time() - start >= seconds:
+            break
+        page.wait_for_timeout(1000)
+    t.note(False, what, time.time() - start)
+    print("FAIL", what, flush=True)
+    try:
+        print("   askdnd's window said:", page.locator(".roll-win .use-cost").first.inner_text(timeout=2000), flush=True)
+    except Exception:
+        pass
+    page.keyboard.press("Escape")
+    return False
+
+
+def undo_or_tidy(t: Table, page: Page, sheet, before: dict, what: str, seat: str, ddb: int | None = None) -> None:
+    """The corner card's Undo, then D&D Beyond back as before; with the card gone (it stays 20 seconds, and D&D Beyond
+    can take longer to show the change), the sheet is put right on D&D Beyond itself (`tidy`), as `undo` promises: the
+    run's own leftover never becomes a later run's miss (Dec 8: riders' Focus Point, left spent on No Name (twin) when
+    its card had gone, made no-name-twin-every miss "put back" on 20 nights)."""
+    if undo(page):
+        undone(t, sheet, before, what)
+    else:
+        tidy(t, seat, ddb)
+
+
 def spell_window(page: Page) -> None:
     """The Spell Book, then the cast window of the first spell with a slot to spend (a cantrip with Concentration has none)."""
     page.locator(".spellbook-btn").first.click(timeout=8000)
@@ -525,8 +575,8 @@ def cast(t: Table, seat: str = "player3") -> None:
     changed(t, sheet, before, "the slot is spent on D&D Beyond")
     if not undo(page):
         page.goto(page.url, wait_until="domcontentloaded")  # (Battle afresh: the Spell Book closed)
-        go(page, page.locator(f'[data-use-url$="/count?field=slot:{level}"]:visible').first)
-        page.locator('[data-use-go][data-to="back"]').first.click(timeout=15000)
+        if offered(t, page, lambda: page.locator(f'[data-use-url$="/count?field=slot:{level}"]:visible').first, BACK, "askdnd's window offers the slot back"):
+            page.locator(f"{BACK}:visible").first.click(timeout=8000)
     undone(t, sheet, before, "Undo gives the slot back on D&D Beyond")
 
 
@@ -541,11 +591,9 @@ def resource(t: Table, seat: str = "player3") -> None:
     go(page, page.locator('.res-go[data-use-url*="/count"]').first)
     page.locator('[data-use-go][data-to="use"]').first.click()
     changed(t, sheet, before, "the use is spent on D&D Beyond")
-    page.wait_for_timeout(1500)
-    page.keyboard.press("Escape")
-    go(page, page.locator('.res-go[data-use-url*="/count"]').first)
-    page.locator('[data-use-go][data-to="back"]').first.click()
-    undone(t, sheet, before, "giving it back restores D&D Beyond")
+    if offered(t, page, lambda: page.locator('.res-go[data-use-url*="/count"]').first, BACK, "askdnd's window offers it back"):
+        page.locator(f"{BACK}:visible").first.click(timeout=8000)
+        undone(t, sheet, before, "giving it back restores D&D Beyond")
 
 
 def coins_window(page: Page, do: str, amount: int = 1, **picks: str) -> None:
@@ -725,11 +773,13 @@ def inspiration(t: Table, seat: str = "player2") -> None:
     connects(t, page)
     had = record(sheet)["inspiration"]
     for want in (not had, had):
-        go(page, page.locator('[data-use-url$="/inspiration"]:visible').first)
-        page.locator("[data-use-go]").first.click()
+        press = f'[data-use-go][data-to="{"gain" if want else "spend"}"]'  # (app/templates/_insp_window.html)
+        if not offered(t, page, lambda: page.locator('[data-use-url$="/inspiration"]:visible').first, press,
+                       f"askdnd's window offers to {'give' if want else 'spend'} it"):
+            return
+        page.locator(f"{press}:visible").first.click(timeout=8000)
         t.expect(f"D&D Beyond {'has' if want else 'no longer has'} it", lambda: record(sheet)["inspiration"] == want, SLOW)
-        page.wait_for_timeout(1500)
-        page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
 
 
 def exhaustion(t: Table, seat: str = "player2") -> None:
@@ -829,8 +879,8 @@ def inventory(t: Table, seat: str = "player2") -> None:
     page.wait_for_timeout(1500)
     page.keyboard.press("Escape")
     item_panel(page, cid, staff)
-    go(page, page.locator('.peek.open [data-use-url*="field=charges"]').first)
-    page.locator('[data-use-go][data-to="back"]').first.click()
+    if offered(t, page, lambda: page.locator('.peek.open [data-use-url*="field=charges"]').first, BACK, "askdnd's window offers the charge back"):
+        page.locator(f"{BACK}:visible").first.click(timeout=8000)
     t.expect("and given back", lambda: used(record(sheet)) == used(start), SLOW)
     page.wait_for_timeout(1500)
     page.keyboard.press("Escape")
@@ -1090,8 +1140,7 @@ def wild_shape(t: Table, seat: str = "player4", twin_key: str = "") -> None:
         page.locator('[data-use-go][data-to="leave"]').first.click(timeout=8000)
         print("  put back on D&D Beyond:", sheet.evaluate(TIDYING, [ddb or SHEETS[seat], [
             ["PUT", "life/hp/damage-taken", {"removedHitPoints": before.get("removedHitPoints") or 0, "temporaryHitPoints": before.get("temporaryHitPoints") or 0}]]]), flush=True)
-        go(page, page.locator('.ws-label .pips-go:visible').first)
-        page.locator('[data-use-go][data-to="back"]').first.click(timeout=15000)
+        give_back(t, page, "ws")
     undone(t, sheet, before, "Undo puts the use and the Temporary Hit Points back on D&D Beyond")
     page.goto(page.url, wait_until="domcontentloaded")
     t.expect("and Battle is the druid again", lambda: page.locator(".ws-form").count() == 0, 15)
@@ -1198,13 +1247,14 @@ def cast_as(page: Page, spell: str, kind: str) -> None:
     page.locator("[data-use-go]").first.click(timeout=8000)
 
 
-def give_back(page: Page, field: str) -> None:
+def give_back(t: Table, page: Page, field: str) -> None:
     """A slot or a use given back from its count window (Use one and Give one back): "pact", "slot", or "ws" for Wild
-    Shape's pips."""
+    Shape's pips, once askdnd's window offers it back (`offered`)."""
     page.goto(page.url, wait_until="domcontentloaded")
-    go(page, page.locator(".ws-label .pips-go:visible" if field == "ws" else f'[data-use-url*="field={field}"]:visible').first)
-    page.locator('[data-use-go][data-to="back"]').first.click(timeout=15000)
-    page.wait_for_timeout(1500)
+    opener = ".ws-label .pips-go:visible" if field == "ws" else f'[data-use-url*="field={field}"]:visible'
+    if offered(t, page, lambda: page.locator(opener).first, BACK, f"askdnd's window offers the {field} back"):
+        page.locator(f"{BACK}:visible").first.click(timeout=8000)
+        page.wait_for_timeout(1500)
 
 
 def pact_cast(t: Table, seat: str = "player4") -> None:
@@ -1218,7 +1268,7 @@ def pact_cast(t: Table, seat: str = "player4") -> None:
     t.expect("a Pact slot is spent on D&D Beyond", lambda: pact_used(record(sheet)) == pact_used(before) + 1, SLOW)
     t.expect("and no Druid slot", lambda: slots_used(record(sheet)) == slots_used(before), 5)
     if not undo(page):
-        give_back(page, "pact")
+        give_back(t, page, "pact")
     undone(t, sheet, before, "Undo gives the Pact slot back on D&D Beyond")
 
 
@@ -1233,14 +1283,14 @@ def cross_cast(t: Table, seat: str = "player4") -> None:
     t.expect("Entangle spends a Pact slot on D&D Beyond", lambda: pact_used(record(sheet)) == pact_used(before) + 1, SLOW)
     t.expect("and no Druid slot", lambda: slots_used(record(sheet)) == slots_used(before), 5)
     if not undo(page):
-        give_back(page, "pact")
+        give_back(t, page, "pact")
     undone(t, sheet, before, "and Undo gives it back", SLOW)
     page.goto(page.url, wait_until="domcontentloaded")
     cast_as(page, "Hex", "slot")
     t.expect("Hex spends a Druid slot on D&D Beyond", lambda: slots_used(record(sheet)) == slots_used(before) + 1, SLOW)
     t.expect("and no Pact slot", lambda: pact_used(record(sheet)) == pact_used(before), 5)
     if not undo(page):
-        give_back(page, "slot")
+        give_back(t, page, "slot")
     undone(t, sheet, before, "and Undo gives it back", SLOW)
 
 
@@ -1271,7 +1321,7 @@ def short_rest(t: Table, seat: str = "player4") -> None:
     t.expect("but not the Druid slot", lambda: slots_used(record(sheet)) == slots_used(before) + 1, 5)
     page.wait_for_timeout(2500)
     page.keyboard.press("Escape")
-    give_back(page, "slot")
+    give_back(t, page, "slot")
     undone(t, sheet, before, "the Druid slot given back: the sheet as it was", SLOW)
 
 
@@ -1301,7 +1351,7 @@ def in_form(t: Table, seat: str = "player4") -> None:
     t.expect("and the Temporary Hit Points stay on D&D Beyond", lambda: record(sheet).get("temporaryHitPoints") == temp, 10)
     print("  put back on D&D Beyond:", sheet.evaluate(TIDYING, [SHEETS[seat], [
         ["PUT", "life/hp/damage-taken", {"removedHitPoints": before.get("removedHitPoints") or 0, "temporaryHitPoints": before.get("temporaryHitPoints") or 0}]]]), flush=True)
-    give_back(page, "ws")
+    give_back(t, page, "ws")
     undone(t, sheet, before, "the use and the Temporary Hit Points put back", SLOW)
 
 
@@ -1608,12 +1658,10 @@ def twin(t: Table, key: str) -> None:
             go(page, button.first)
             page.locator('[data-use-go][data-to="use"]').first.click()
             changed(t, sheet, before, f"{res}: one is spent on D&D Beyond")
-            page.wait_for_timeout(1500)
-            page.keyboard.press("Escape")
-            go(page, button.first)
-            page.locator('[data-use-go][data-to="back"]').first.click()
-            undone(t, sheet, before, f"{res}: given back on D&D Beyond")
-            page.wait_for_timeout(1500)
+            if offered(t, page, lambda: button.first, BACK, f"{res}: askdnd's window offers it back"):
+                page.locator(f"{BACK}:visible").first.click(timeout=8000)
+                undone(t, sheet, before, f"{res}: given back on D&D Beyond")
+                page.wait_for_timeout(1500)
             page.keyboard.press("Escape")
     page.goto(page.url, wait_until="domcontentloaded")
     if page.locator(".spellbook-btn").count():  # (a spellcaster: the first spell with a slot to spend)
@@ -1624,8 +1672,7 @@ def twin(t: Table, key: str) -> None:
         print("   spell:", page.locator(".rw-title").first.inner_text(), flush=True)
         page.locator("[data-use-go]").first.click()
         changed(t, sheet, before, "Cast: the slot is spent on D&D Beyond")
-        if undo(page):
-            undone(t, sheet, before, "Undo gives the slot back on D&D Beyond")
+        undo_or_tidy(t, page, sheet, before, "Undo gives the slot back on D&D Beyond", seat, ddb)
 
 
 def every_count(t: Table, key: str) -> None:
@@ -1651,10 +1698,9 @@ def every_count(t: Table, key: str) -> None:
             continue
         use.click()
         changed(t, sheet, before, f"{what}: one is spent on D&D Beyond")
-        page.wait_for_timeout(1500)
-        page.keyboard.press("Escape")
-        go(page, button())
-        page.locator('[data-use-go][data-to="back"]:visible').first.click()
+        if not offered(t, page, button, BACK, f"{what}: askdnd's window offers it back"):
+            continue  # (the sheet is put right after the run, and that's a miss too)
+        page.locator(f"{BACK}:visible").first.click(timeout=8000)
         undone(t, sheet, before, f"{what}: given back on D&D Beyond")
         page.wait_for_timeout(1500)
         page.keyboard.press("Escape")
@@ -1688,8 +1734,7 @@ def party_fixes(t: Table, seat: str = "player4") -> None:
             page.locator('select[name="way"]:visible').first.select_option(spend)
             page.locator("[data-use-go]:visible").first.click(timeout=8000)
             changed(t, sheet, before, "Darkness: the Focus Point is spent on D&D Beyond")
-            if undo(page):
-                undone(t, sheet, before, "Undo gives the Focus Point back on D&D Beyond")
+            undo_or_tidy(t, page, sheet, before, "Undo gives the Focus Point back on D&D Beyond", seat, ddb)
         else:
             t.expect("Hellish Rebuke offers its free cast (Tiefling)", lambda: "Free: Tiefling" in window("cast?key=" + quote("spell:Hellish Rebuke")), 8)
             before = record(sheet)
@@ -1701,11 +1746,10 @@ def party_fixes(t: Table, seat: str = "player4") -> None:
                 return sum((x.get("limitedUse") or {}).get("numberUsed") or 0 for x in (d.get("actions") or {}).get("class") or [] if "Lay On Hands" in (x.get("name") or ""))
             changed(t, sheet, before, "Lay On Hands: 3 spent on D&D Beyond in one press")
             t.expect("3 at once", lambda: loh(record(sheet)) == loh(before) + 3, SLOW)
-            page.wait_for_timeout(1500)
-            page.keyboard.press("Escape")
-            go(page, button)
+            if not offered(t, page, lambda: button, BACK, "Lay On Hands: askdnd's window offers them back"):
+                continue
             page.locator('input[name="n"]:visible').first.fill("3")
-            page.locator('[data-use-go][data-to="back"]:visible').first.click()
+            page.locator(f"{BACK}:visible").first.click(timeout=8000)
             undone(t, sheet, before, "Lay On Hands: the 3 given back on D&D Beyond")
 
 
@@ -1728,8 +1772,7 @@ def free_cast(t: Table, seat: str = "player4") -> None:
     page.locator('select[name="way"]:visible').first.select_option("free")
     page.locator("[data-use-go]:visible").first.click(timeout=8000)
     changed(t, sheet, before, "Hellish Rebuke: its free use is spent on D&D Beyond")
-    if undo(page):
-        undone(t, sheet, before, "Undo gives the free use back on D&D Beyond")
+    undo_or_tidy(t, page, sheet, before, "Undo gives the free use back on D&D Beyond", sseat, ddb)
     page.keyboard.press("Escape")
 
 
@@ -1769,8 +1812,7 @@ def riders(t: Table, seat: str = "player4") -> None:
         changed(t, sheet, before, f"{rider}: its cost is spent on D&D Beyond once Roll damage is pressed")
         if rider == "Stunning Strike":
             t.expect("its Con save is in Table rolls for the DM", lambda: "the target makes a Con save" in page.evaluate("fetch('/rolls?since=-1').then(r => r.text())"), 8)
-        if undo(page):
-            undone(t, sheet, before, f"{rider}: Undo gives it back on D&D Beyond")
+        undo_or_tidy(t, page, sheet, before, f"{rider}: Undo gives it back on D&D Beyond", seat, ddb)
         page.keyboard.press("Escape")
 
 
@@ -1943,23 +1985,85 @@ def as_found(t: Table, before: dict) -> None:
             print("  still changed:", show(left()), flush=True)
 
 
-def report(missed: list[str], ran: list[str], log: str, via_dm: bool = False, flaky: list[str] = (), deployed: str = "") -> None:
-    """To Sentry (askdnd-v2), where the app's own errors go and alert Brett: one issue for the live test's misses (an
-    error), and one for checks that passed only on a second try (a warning: its count of events says how often)."""
+# How many runs missing at once still get an issue each: more than this, and something bigger broke (the seats, askdnd,
+# D&D Beyond), said once
+MANY = 8
+# A run that passed only on a second try on this many of the last nights (this one too) is filed once (issue 163)
+REPEATS = (3, 7)
+
+
+def run_of(what: str) -> str:
+    """The run a result belongs to ("trah-twin-every: …", its second try's too); a result before any run (the seats,
+    setup, clean sheets) is "start"."""
+    return what.split(": ", 1)[0].removesuffix(" (again)") if ": " in what else "start"
+
+
+def second_tries(line: dict) -> set[str]:
+    """The runs of one night's line in logs/results.jsonl that passed only on a second try: tried again (their checks
+    named "… (again)") and passed every check then. Read from the checks themselves, so older lines count too."""
+    again: dict[str, bool] = {}
+    for c in line.get("checks") or []:
+        if str(c.get("run") or "").endswith(" (again)"):
+            run = c["run"].removesuffix(" (again)")
+            again[run] = again.get(run, True) and bool(c.get("ok"))
+    return {run for run, ok in again.items() if ok}
+
+
+def kept_trying(lines: list[dict], via_dm: bool, tonight: set[str]) -> dict[str, int]:
+    """Tonight's runs that passed only on a second try, which have now done so on REPEATS[0] of the last REPEATS[1]
+    nights (of part 1, or through the DM: `via_dm`; a day with runs by hand too counts once): {run: nights}. Only on
+    the night it gets there (the nights before tonight didn't), so a run is filed once as it starts repeating, not
+    again every night after (issue 296), and again only if it stops for a while and starts once more."""
+    nightly = [x for x in lines if not x.get("after_deploy") and bool(x.get("via_dm")) == via_dm]
+    days = sorted({x["at"][:10] for x in nightly if x.get("at")})
+    flaky_on = {day: set().union(*(second_tries(x) for x in nightly if x.get("at", "")[:10] == day)) for day in days}
+
+    def nights(run: str, upto: list[str]) -> int:
+        return sum(run in flaky_on[day] for day in upto[-REPEATS[1]:])
+
+    now = {run: nights(run, days) for run in tonight}
+    return {run: n for run, n in now.items() if n >= REPEATS[0] and nights(run, days[:-1]) < REPEATS[0]}
+
+
+def past() -> list[dict]:
+    """Every night's line in logs/results.jsonl (`history`), oldest first; none when there's no file yet."""
+    try:
+        with open("logs/results.jsonl") as f:
+            return [json.loads(x) for x in f if x.strip()]
+    except (OSError, ValueError):
+        return []
+
+
+def report(missed: list[str], ran: list[str], log: str, via_dm: bool = False, deployed: str = "",
+           repeats: dict[str, int] | None = None) -> None:
+    """To Sentry (askdnd-v2), where the app's own errors go and alert Brett, and from there to Workshop Vibes (askdnd
+    sends each new Sentry issue on as a note, app/fft/sentry_in.py). Each run that missed twice is an error of its own
+    issue (issue 163, Dec 8: every miss of part 1 since Nov 2 joined the one issue first seen then, ASKDND-V2-D, so a
+    run missing night after night was never new and nothing filed it); more than MANY at once is one issue. A run that
+    passed only on a second try isn't sent each night (issue 296: 61 events in a month, every night a warning); it's
+    kept in logs/results.jsonl (scripts/live_results.py), and one that keeps doing it (`kept_trying`) is sent once, a
+    warning in an issue of its own."""
     import os
 
     import sentry_sdk
 
     sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], environment="live-test", server_name="mac-mini", default_integrations=False)
     part = f"Live test after deploying {deployed}" if deployed else f"Live test part 1{' through the DM' if via_dm else ''}"
-    for whats, kind, level, title in ((missed, "", "error", "missed"), (flaky, "-second-try", "warning", "passed only on a second try")):
-        if not whats:
-            continue
+    key = "after-deploy" if deployed else "part-1-via-dm" if via_dm else "part-1"
+    runs: dict[str, list[str]] = {}
+    for what in missed:
+        runs.setdefault(run_of(what), []).append(what)
+    sends = ([(["live-test", key], "error", f"{part}: {len(runs)} runs missed ({missed[0][:120]})", missed)] if len(runs) > MANY else
+             [(["live-test", key, run], "error", f"{part}: {run} missed ({whats[0][:120]})", whats) for run, whats in runs.items()])
+    sends += [(["live-test", key, run, "second-try"], "warning",
+               f"{part}: {run} passed only on a second try on {n} of the last {REPEATS[1]} nights", [run])
+              for run, n in (repeats or {}).items()]
+    for fingerprint, level, title, whats in sends:
         with sentry_sdk.new_scope() as scope:
-            scope.fingerprint = ["live-test", ("after-deploy" if deployed else "part-1-via-dm" if via_dm else "part-1") + kind]
+            scope.fingerprint = fingerprint
             scope.set_tag("source", "live-test")
-            scope.set_context("live test", {"runs": ", ".join(ran), title: list(whats)[:40], "log": log[-6000:]})
-            sentry_sdk.capture_message(f"{part}: {len(whats)} {title} ({whats[0][:120]})", level=level)
+            scope.set_context("live test", {"runs": ", ".join(ran), "what": list(whats)[:40], "log": log[-6000:]})
+            sentry_sdk.capture_message(title, level=level)
     sentry_sdk.flush(10)
 
 
@@ -2062,8 +2166,9 @@ def seated(t: Table, seats: set[str]) -> tuple[set[str], dict[str, str]]:
 
 def attempt(t: Table, name: str) -> list[str]:
     """One run, then its sheets tidied: a run that left something behind misses here, and the next run starts clean
-    whatever this one did (Nov 5: one run's leftovers made four more miss). Returns its misses."""
-    start = len(t.results)
+    whatever this one did (Nov 5: one run's leftovers made four more miss), every sheet it opened, a twin's too (Dec 8:
+    riders and party-fixes spend on the twins, and their leftovers were blamed on the twins' own runs). Returns its misses."""
+    start, t.opened = len(t.results), set()
     try:
         RUNS[name](t)
     except Exception as e:  # one run going wrong is a result, and the rest still run
@@ -2078,13 +2183,15 @@ def attempt(t: Table, name: str) -> list[str]:
         except Exception:
             pass
     twin = TWINS.get(name) or TWINS.get(TWIN_OF.get(name, ""))
-    for seat, ddb in [(s, None) for s in sorted(used([name]))] + ([(twin[0], twin[1])] if twin else []):
+    others = sorted(t.opened | ({(twin[0], twin[1])} if twin else set()))
+    called = {ddb: who for _, ddb, who, _ in TWINS.values()}
+    for seat, ddb in [(s, None) for s in sorted(used([name]))] + others:
         try:
             left = tidy(t, seat, ddb)
         except Exception as e:
             left = [f"couldn't be read ({type(e).__name__})"]
         if left:
-            t.note(False, f"put back {twin[2] if ddb else seat}'s sheet ({'; '.join(left)})")
+            t.note(False, f"put back {called.get(ddb, ddb) if ddb else seat}'s sheet ({'; '.join(left)})")
     return [what for ok, what in t.results[start:] if ok is False]
 
 
@@ -2136,6 +2243,7 @@ def main() -> int:
             t.found = before
         except Exception as e:  # (the seats aren't open, or D&D Beyond can't be reached)
             t.note(False, f"the seats open: {type(e).__name__}: {str(e)[:200]}")
+            print("FAIL", t.results[-1][1], flush=True)  # (in the log too: issue 324 was only in Sentry)
             before, opened = {}, False
         for name in names if opened else []:
             print("==", name, flush=True)
@@ -2158,8 +2266,12 @@ def main() -> int:
     print(f"{sum(1 for ok, _ in t.results if ok)} of {len(t.results)} as expected", flush=True)
     if flaky:
         print("Passed only on a second try:", *flaky, sep="\n  ", flush=True)
-    if (missed or flaky) and to_sentry:
-        report(missed, names, "".join(out.text), via_dm, flaky, deployed)
+    repeats = {} if deployed else kept_trying(past(), via_dm, second_tries({"checks": t.checks}))
+    if repeats:
+        print("Passed only on a second try, again and again (filed):", *(f"{r}: {n} of the last {REPEATS[1]} nights" for r, n in repeats.items()),
+              sep="\n  ", flush=True)
+    if (missed or repeats) and to_sentry:
+        report(missed, names, "".join(out.text), via_dm, deployed, repeats)
     return 1 if missed else 0
 
 
