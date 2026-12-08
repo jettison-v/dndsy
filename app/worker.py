@@ -9,10 +9,14 @@ It runs two ways, from the same code:
 
 Each queue is a lane on its own thread: it waits for a `pg_notify('askdnd_jobs', queue)` or a short poll, takes the
 next job, beats every 15 seconds while it runs (on its own connection), and finishes or fails it, fenced on its
-attempt. One lane also gives up on silent jobs and forgets old ones. On SIGTERM (a deploy) it stops taking jobs, lets
-the one running finish within the drain, and otherwise puts it back for the next worker.
+attempt. A queue whose jobs run alone (Claude's drafting) is taken only while the lane holds its advisory lock, kept
+until the job ends, so two workers never draft at once: an old one draining through a deploy and the new one (issue
+259), or a worker still running a draft that timed out and the next draft asked for (issue 179). One lane also gives up
+on silent jobs and forgets old ones. On SIGTERM (a deploy) it stops taking jobs, lets the one running finish within the
+drain, and otherwise puts it back for the next worker.
 
-The worker never runs migrations: at startup it waits until the database's head is its own.
+The worker never runs migrations: at startup it waits, however long, until the database has its migration (its head,
+or a newer one this code doesn't know: a later deploy's, which only adds, issue 294).
 """
 
 import logging
@@ -20,6 +24,7 @@ import os
 import signal
 import threading
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from sqlalchemy import text
@@ -58,7 +63,28 @@ class Lane:
         self.last: tuple[str, str] | None = None  # (the last job's kind and how it ended: the loop's gap or rest)
 
     def run_once(self) -> bool:
-        """Take and run one job; False when there was none."""
+        """Take and run one job; False when there was none (or, on a queue that runs alone, another worker has it)."""
+        lock = jobs.alone(self.queue)
+        if not lock:
+            return self._take()
+        with self.factory() as db:
+            engine = db.get_bind().engine
+        from app import single
+
+        with single.held(engine, lock) as mine:  # (held until its job ends: issues 179 and 259)
+            if not mine:
+                return False
+            ran = self._take()
+        if ran:  # (let go: a lane on another worker waiting for the queue takes the next now, not at its next look)
+            try:
+                with self.factory() as db:
+                    db.execute(text("SELECT pg_notify('askdnd_jobs', :queue)"), {"queue": self.queue})
+                    db.commit()
+            except Exception:
+                log.warning("Couldn't say the %s queue is free", self.queue, exc_info=True)
+        return ran
+
+    def _take(self) -> bool:
         with self.factory() as db:
             job = jobs.claim(db, self.queue, self.who)
         if job is None:
@@ -76,15 +102,13 @@ class Lane:
             except Exception as e:  # (any failure is the job's, recorded on it; the lane goes on)
                 log.warning("Job %s (%s) failed: %s", job["id"], job["kind"], e, exc_info=not isinstance(e, jobs.Expected))
                 with self.factory() as db:
-                    state = jobs.fail(db, job["id"], job["attempts"], str(e) if isinstance(e, jobs.Expected) else f"{type(e).__name__}: {e}")
+                    jobs.fail(db, job["id"], job["attempts"], str(e) if isinstance(e, jobs.Expected) else f"{type(e).__name__}: {e}")
                 self.last = (job["kind"], "failed")
-                _announce(job, state or "failed")
                 return True
             # (done: saying so is tried again, never taken for the job failing, which would run it, and pay for it, twice;
             # issue 154)
             self._finish(job, result)
             self.last = (job["kind"], "done")
-            _announce(job, "done")
         finally:
             beating.set()
             self.current = None
@@ -143,16 +167,6 @@ class Lane:
         if kind is None:
             return 0
         return kind.rest if self.last[1] == "failed" else kind.gap
-
-
-def _announce(job: dict, state: str) -> None:
-    """Pages hear a job's new state (the Sessions row, the sync queue); a sheet the job stored announces itself."""
-    try:
-        from app import realtime
-
-        realtime.publish(job.get("campaign_id"), "job", id=job["id"], job=job["kind"], state=state)
-    except Exception:
-        log.warning("Couldn't announce job %s", job["id"], exc_info=True)
 
 
 def housekeep(session_factory) -> None:
@@ -307,14 +321,18 @@ class Watch:
             self.covering.set()
 
 
-def wait_for_migrations(engine, head: str, seconds: int = 600, beat=None) -> None:
+def wait_for_migrations(engine, head: str, known=None, beat=None) -> None:
     """The worker never migrates: it waits until the web app's deploy has (the database's head is its own), saying so
-    with `beat` meanwhile (issue 133: a deploy with a migration read as the worker gone for five minutes)."""
-    deadline, beaten = time.monotonic() + seconds, None
-    while time.monotonic() < deadline:
+    with `beat` meanwhile (issue 133: a deploy with a migration read as the worker gone for five minutes). It waits as
+    long as that takes, never giving up (issue 294: after ten minutes it stopped, and Railway started it again to wait
+    from the start); the web app's Watch says when a wait is too long to believe. A database at a migration this code
+    doesn't know (`known` says, from its own migrations) is ahead of it, a later deploy's, and migrations only add
+    (tests/test_migrations_add_only.py), so it starts: a worker one deploy behind still works until its successor comes."""
+    beaten = None
+    while True:
         with engine.connect() as conn:
             now = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        if now == head:
+        if now == head or (now and known is not None and not known(now)):
             return
         if beat is not None and (beaten is None or time.monotonic() - beaten >= jobs.BEAT_SECONDS):
             beaten = time.monotonic()
@@ -323,7 +341,18 @@ def wait_for_migrations(engine, head: str, seconds: int = 600, beat=None) -> Non
             except Exception:
                 log.warning("Saying the worker waits for the migration didn't save", exc_info=True)
         time.sleep(5)
-    raise SystemExit(f"The database is at {now}, not {head}: the worker waits for the web app's migration")
+
+
+def _known(script) -> Callable[[str], bool]:
+    """Whether a migration is one of this code's own."""
+
+    def known(rev: str) -> bool:
+        try:
+            return script.get_revision(rev) is not None
+        except Exception:  # (alembic: a revision it can't find)
+            return False
+
+    return known
 
 
 def main() -> None:  # pragma: no cover  (the service's own start; its parts are tested)
@@ -335,8 +364,8 @@ def main() -> None:  # pragma: no cover  (the service's own start; its parts are
 
     logging.basicConfig(level=logging.INFO)
     realtime.NOTIFY_ALWAYS = True  # (no listener here: its announcements go through Postgres to the web app's pages)
-    head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
-    wait_for_migrations(engine, head, beat=lambda: heartbeat(SessionLocal, waiting="migration"))
+    script = ScriptDirectory.from_config(Config("alembic.ini"))
+    wait_for_migrations(engine, script.get_current_head(), known=_known(script), beat=lambda: heartbeat(SessionLocal, waiting="migration"))
     stop = threading.Event()
     lanes = start(lambda: Session(engine) if SessionLocal is None else SessionLocal(), stop)
 

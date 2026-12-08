@@ -110,10 +110,10 @@ def test_asked_again_while_it_runs_a_draft_runs_the_newer_request_after_it(db, k
     assert jobs.finish(db, waiting, read["attempts"], {}) and _row(db, waiting).state == "done"  # (a read: answered by the one under way)
 
 
-def test_asked_again_past_its_time_limit_the_newer_request_waits_for_the_older_to_stop(db, kinds):
-    """Issue 154 with 153: a draft past its limit may still be running on its worker, so the newer request asked meanwhile
-    waits a time limit more rather than run beside it (two paid drafts writing over each other), and its tries keep
-    rising, so the old worker can't finish over the new one."""
+def test_asked_again_past_its_time_limit_the_newer_request_is_fenced_from_the_older(db, kinds):
+    """Issue 154 with 153: a draft past its limit may still be running on its worker. The newer request asked meanwhile
+    goes back in line at once (on an `alone` queue the older worker's hold keeps it from running beside it: issue 179,
+    tests below), and its tries keep rising, so the old worker can't finish over the new one."""
     jobs.register(jobs.Kind("test_long", "lane", lambda db, p: None, max_attempts=2, timeout=timedelta(minutes=20), again_if_asked=True))
     job_id, _ = jobs.enqueue(db, "test_long", {"v": 1}, "long")
     got = jobs.claim(db, "lane", "w1")
@@ -123,9 +123,9 @@ def test_asked_again_past_its_time_limit_the_newer_request_waits_for_the_older_t
     assert jobs.reap(db) == 1
     row = _row(db, job_id)
     assert row.state == "queued" and row.payload == {"v": 2} and row.attempts == got["attempts"] and row.max_attempts == got["attempts"] + 2
-    assert db.scalar(text("SELECT run_at > now() + interval '19 minutes' FROM jobs WHERE id = :id"), {"id": job_id})
-    assert jobs.claim(db, "lane", "w2") is None  # (not yet)
     assert not jobs.finish(db, job_id, got["attempts"], {"old": True}) and _row(db, job_id).state == "queued"
+    second = jobs.claim(db, "lane", "w2")
+    assert second["attempts"] == got["attempts"] + 1 and not jobs.finish(db, job_id, got["attempts"], {"old": True})
 
 
 def test_past_its_time_limit_a_job_fails_rather_than_run_twice(db, kinds):
@@ -211,15 +211,13 @@ def test_a_lane_runs_a_job_and_records_how_it_went(db, kinds, monkeypatch):
 
     from app import worker
 
-    said = []
-    monkeypatch.setattr(worker, "_announce", lambda job, state: said.append((job["kind"], state)))
     jobs.register(jobs.Kind("test_boom", "lane", lambda db, p: 1 / 0, max_attempts=2))
     lane = worker.Lane("lane", lambda: contextlib.nullcontext(db), threading.Event(), "w1")
     ok, _ = jobs.enqueue(db, "test_a", {}, "runs", priority=5)
     boom, _ = jobs.enqueue(db, "test_boom", {}, "boom")
     assert lane.run_once() and _row(db, ok).state == "done" and _row(db, ok).result == {"ok": True}
     assert lane.run_once() and _row(db, boom).state == "queued" and "ZeroDivisionError" in _row(db, boom).error
-    assert said == [("test_a", "done"), ("test_boom", "queued")] and lane.current is None
+    assert lane.last == ("test_boom", "failed") and lane.current is None
     assert not lane.run_once()  # (the failed one waits out its backoff)
 
 
@@ -240,8 +238,6 @@ def test_the_worker_says_it_is_alive_and_announces_without_a_listener(db, kinds,
     monkeypatch.setattr(realtime, "NOTIFY_ALWAYS", False)
     realtime.publish(3, "job", id=1, state="done")
     assert sent == [3]
-    worker._announce({"id": 1, "kind": "test_a", "campaign_id": 3}, "done")  # (as a lane says it: a job's kind is `job`)
-    assert sent == [3, 3]
 
 
 def test_nothing_starts_without_a_kind_of_job(monkeypatch):
@@ -373,6 +369,111 @@ def test_waiting_for_the_migration_says_so_until_it_lands(monkeypatch):
     assert beats == [0.0, 10.0]  # (every BEAT_SECONDS while it waits, never once it's in)
 
 
+def _versions(seq):
+    """A database whose migration reads as each of `seq` in turn."""
+    versions = iter(seq)
+
+    class Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, *a):
+            return type("R", (), {"scalar": lambda self: next(versions)})()
+
+    return type("E", (), {"connect": lambda self: Conn()})()
+
+
+def test_a_worker_waits_for_its_migration_however_long_and_starts_when_the_database_is_ahead(monkeypatch):
+    """Issue 294 (Sentry ASKDND-V2-18, three times Nov 25 to 27): Railway deployed askdnd-worker at once and the web app
+    after GitHub's checks, up to 17 minutes later. The new worker gave up waiting for the migration after ten minutes and
+    stopped, Railway started it again to wait from the start, and a worker of a deploy the next one overtook waited for a
+    migration the database had gone past. It waits as long as it takes; a database at a migration it doesn't know is a
+    later deploy's, which only adds, and it starts."""
+    from app import worker
+
+    clock = [0.0]
+    monkeypatch.setattr(worker.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(worker.time, "monotonic", lambda: clock[0])
+    known = {"old", "new"}.__contains__
+    worker.wait_for_migrations(_versions(["old"] * 400 + ["new"]), "new", known=known)
+    assert clock[0] >= 1995  # (over half an hour of waiting, never giving up)
+    clock[0] = 0.0
+    worker.wait_for_migrations(_versions(["newer"]), "new", known=known)  # (ahead of it: no wait)
+    assert clock[0] == 0.0
+    with pytest.raises(StopIteration):  # (behind, at one of its own: it waits)
+        worker.wait_for_migrations(_versions(["old"] * 3), "new", known=known)
+
+
+def test_the_worker_knows_its_own_migrations():
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    from app import worker
+
+    script = ScriptDirectory.from_config(Config("alembic.ini"))
+    known = worker._known(script)
+    assert known(script.get_current_head()) and not known("0123456789ab")
+
+
+@pytest.fixture
+def solo(kinds):
+    """A queue that runs alone across every worker, as drafts do."""
+    jobs.register(jobs.Kind("test_solo", "solo", lambda db, p: {"ran": p.get("v")}, max_attempts=2, timeout=timedelta(minutes=20),
+                            again_if_asked=True, alone=72_042_099))
+    return jobs.KINDS["test_solo"]
+
+
+def test_an_alone_queue_runs_one_job_at_a_time_across_every_worker(db, solo):
+    """Issue 259: during a worker deploy the old worker drains its draft for up to five minutes while the new one starts,
+    and the new one took the session's next drafting step beside it (each lane was one at a time only on its own
+    worker). Now a lane takes a job of an alone queue only while it holds the queue's lock, held until its job ends."""
+    import contextlib
+
+    from app import single, worker
+
+    assert jobs.alone("solo") == 72_042_099 and jobs.alone("lane") == 0
+    job_id, _ = jobs.enqueue(db, "test_solo", {"v": 1}, "solo:1")
+    new = worker.Lane("solo", lambda: contextlib.nullcontext(db), threading.Event(), "new-worker", beats=False)
+    with single.held(db.get_bind().engine, solo.alone) as old_holds:  # (the old worker, draining its draft)
+        assert old_holds
+        assert not new.run_once() and _row(db, job_id).state == "queued"  # (the new worker waits)
+    assert new.run_once() and _row(db, job_id).state == "done" and _row(db, job_id).result == {"ran": 1}
+    with single.held(db.get_bind().engine, solo.alone) as free:
+        assert free  # (and let go once its job ended)
+
+
+def test_a_draft_asked_again_after_one_timed_out_waits_for_that_worker(db, solo):
+    """Issue 179: a draft past its time limit fails, its place in line freed, while its worker may still be running it;
+    asking again made a new job another worker could start at once (two drafts, paid twice). The new one waits for the
+    worker still holding the queue, however its job's row ended."""
+    import contextlib
+
+    from app import single, worker
+
+    first, _ = jobs.enqueue(db, "test_solo", {"v": 1}, "solo:draft")
+    running = jobs.claim(db, "solo", "w1")
+    db.execute(text("UPDATE jobs SET started_at = now() - interval '25 minutes', heartbeat_at = now() WHERE id = :id"), {"id": first})
+    db.commit()
+    lane = worker.Lane("solo", lambda: contextlib.nullcontext(db), threading.Event(), "w2", beats=False)
+    with single.held(db.get_bind().engine, solo.alone):  # (w1 still running the draft that timed out)
+        assert jobs.reap(db) == 1 and _row(db, first).state == "failed"
+        again, new = jobs.enqueue(db, "test_solo", {"v": 2}, "solo:draft")
+        assert new and again != first
+        assert not lane.run_once() and _row(db, again).state == "queued"
+    assert not jobs.finish(db, first, running["attempts"], {"late": True})  # (w1 ends, fenced out)
+    assert lane.run_once() and _row(db, again).result == {"ran": 2}
+
+
+def test_drafts_run_alone():
+    from app import drafts
+
+    jobs.load_kinds()
+    assert all(jobs.KINDS[k].alone == drafts.LOCK for k in drafts.STEPS) and jobs.alone(drafts.QUEUE) == drafts.LOCK
+
+
 def test_health_says_how_jobs_run(db, monkeypatch):
     from fastapi.testclient import TestClient
 
@@ -395,7 +496,6 @@ def test_a_job_that_ran_is_never_failed_because_saying_so_didnt_save(db, kinds, 
 
     from app import worker
 
-    monkeypatch.setattr(worker, "_announce", lambda job, state: None)
     monkeypatch.setattr(worker.time, "sleep", lambda s: None)
     real, calls = jobs.finish, []
 
