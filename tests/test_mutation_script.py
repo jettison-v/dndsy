@@ -60,3 +60,11 @@ def test_a_module_is_its_own_lines_only():
     """app.access's lines, never app.access_chart's (a module whose name starts the same)."""
     by = mutation.tally("    app.access_chart.x_draw__mutmut_1: killed\n", "access")
     assert by == {}
+
+
+def test_a_run_that_crashed_on_some_bugs_is_never_a_pass():
+    """Bugs mutmut couldn't judge (suspicious, segfault, interrupted) aren't caught or survived: the run says so."""
+    by = {"killed": ["app.coins.x__mutmut_1"], "suspicious": ["app.coins.x__mutmut_2"], "segfault": ["app.coins.x__mutmut_3"]}
+    said = mutation.verdict(by, "coins")
+    assert "never judged" in said and "1 suspicious" in said and "1 segfault" in said
+    assert mutation.verdict({"killed": ["a"], "survived": ["b"], "skipped": ["c"]}, "coins") == ""

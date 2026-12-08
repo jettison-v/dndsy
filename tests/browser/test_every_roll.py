@@ -80,7 +80,10 @@ PLAY = """async ([sel, i]) => {
     }
     if (card()) out.places.push(where());
   }
-  await Promise.all(window.__answers.splice(0));  // (every roll it sent answered, a refusal's words with it)
+  // (every roll it sent answered, a refusal's words with it; one that never answers fails the case in 15 s, not the job's 15 minutes)
+  const answered = await Promise.race([Promise.all(window.__answers.splice(0)).then(() => true),
+                                      new Promise(done => setTimeout(() => done(false), 15000))]);
+  out.unanswered = !answered;
   out.sent = window.__sent.slice();
   out.text = card() ? card().innerText : '';
   document.querySelectorAll('.roll-card .rp-x').forEach(x => x.click());
@@ -105,6 +108,8 @@ def _expected(r: dict, phone: bool = False) -> list[str]:
     p, name = r["plan"], f"{r['label']} ({r['kind']})"
     if r.get("nocard"):
         return [f"{name}: no roll card opened"]
+    if r.get("unanswered"):
+        return [f"{name}: a roll it sent wasn't answered within 15 seconds"]
     bad = []
     if phone:  # (from the bottom, within thumb reach, and staying there: it grows upward)
         for at in r["places"]:

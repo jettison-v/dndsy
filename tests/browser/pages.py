@@ -74,7 +74,8 @@ def search(page: Page, words: str) -> None:
 def box_now(page: Page, css: str) -> dict:
     """The box of the first element matching `css` that's on screen, found and measured in one step inside the page
     (waiting until there is one). A locator's bounding_box finds it and measures it in two, and a page that shows a new
-    copy of itself in between gave None (issue 288: the table's map, drawn again after Place the party)."""
+    copy of itself in between gave None (issue 288: the table's map, drawn again after Place the party). Returns the box
+    itself because tests/browser/conftest.py's wait_for_function returns the value, not Playwright's handle."""
     return page.wait_for_function("""css => { const el = [...document.querySelectorAll(css)].find(e => e.checkVisibility());
       const r = el && el.getBoundingClientRect();
       return r && r.width && r.height ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; }""", arg=css)

@@ -101,6 +101,10 @@ def verdict(by: dict[str, list[str]], module: str) -> str:
         return f"Nothing was tested: mutmut lists no planted bugs in app/{module}.py."
     if by.get("not checked"):
         return f"The run stopped early: {len(by['not checked'])} of {planted} planted bugs weren't checked. Run it again."
+    unjudged = {s: len(v) for s, v in by.items() if s not in (*CAUGHT, "survived", "no tests", "skipped")}
+    if unjudged:  # (suspicious, segfault, interrupted: the run crashed on them, so they were never judged)
+        return ("Some planted bugs were never judged (" + ", ".join(f"{n} {s}" for s, n in sorted(unjudged.items()))
+                + f" of {planted}): the run crashed on them. Run it again.")
     if not caught(by):
         return f"Nothing was really tested: none of the {planted} planted bugs was caught, so the tests didn't run against them."
     return ""
