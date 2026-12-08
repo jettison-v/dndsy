@@ -15,6 +15,7 @@ Where the tool is: WV_TOOL (the environment or .env), else `wv` on the PATH, els
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -142,12 +143,10 @@ PLUGIN_ON = "ASKDND_WV_PLUGIN"  # (set in .claude/settings.local.json where the 
 
 
 def _listener(listener: str) -> list[str]:
-    """A listener named on the command line: none for "main", this session's own (since plugin 0.14.0 Workshop Vibes
-    issues each session its own listener, and the old per-product name answers 404)."""
-    if not listener or listener == "main":
-        return []
-    tail = listener.removeprefix("area-")
-    return ["--listener", listener] + (["--area", tail] if listener.startswith("area-") and tail.isdigit() else [])
+    """A listener named on the command line, only when it's one Workshop Vibes issued (`L-<n>`, `wv listen` lists them).
+    Since plugin 0.14.0 each session has its own, used when none is named, and Workshop Vibes sends a plan's messages to
+    the session that claimed it: the old per-product names ("main", "area-<id>") answer 404, so they name none."""
+    return ["--listener", listener] if re.fullmatch(r"L-\d+", listener or "") else []
 
 
 def _opt(flag: str, v) -> list[str]:

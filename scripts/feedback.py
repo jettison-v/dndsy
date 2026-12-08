@@ -80,23 +80,27 @@ def _branch_files(a):
     return sorted(set(files)), lambda f: (ROOT / f).read_text() if (ROOT / f).exists() else ""
 
 
+LISTENER = ("a listener Workshop Vibes issued (L-<n>, `wv listen` lists them); none: this session's own. The old 'main' "
+            "and 'area-<id>' name none (since plugin 0.14.0)")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--base", default=os.getenv("ASKDND_BASE", "https://askdnd.ai"))
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("inbox")
     s.add_argument("--peek", action="store_true")
-    s.add_argument("--listener", default="main")
+    s.add_argument("--listener", default="", help=LISTENER)
     s = sub.add_parser("wait")
     s.add_argument("--every", type=int, default=30)
     s.add_argument("--hours", type=float, default=8)
     s.add_argument("--wake", type=int, default=10, help="end after this many minutes so Claude checks claude.ai (0: never); 11 PM to 7 AM, the table's time, once an hour")
-    s.add_argument("--listener", default="main")
+    s.add_argument("--listener", default="", help=LISTENER)
     sub.add_parser("next")
     s = sub.add_parser("claim", help="ask askdnd for the top Ready piece (one at a time)")
     s.add_argument("--area", type=int, default=0, help="claim this plan by hand")
     s.add_argument("--release", action="store_true", help="give the claim back")
-    s.add_argument("--listener", default="main")
+    s.add_argument("--listener", default="", help=LISTENER)
     s = sub.add_parser("pulls")
     s.add_argument("--all", action="store_true", help="the closed ones too")
     s = sub.add_parser("gaps")
@@ -267,7 +271,7 @@ def main() -> None:
     s.add_argument("--extra-off", action="store_true", help="extra usage is turned off (the usage card's enabled false): it counts as $0")
     s.add_argument("--five-resets", help="when the 5-hour window resets (ISO, its resetsAt)")
     s.add_argument("--week-resets", help="when the week resets (ISO, its resetsAt)")
-    s.add_argument("--listener", default="main", help="the claim's listener (as claim's)")
+    s.add_argument("--listener", default="", help=LISTENER)
     s = sub.add_parser("page", help="page send docs/<path>: a page to askdnd's Documents at once, before its pull request")
     s.add_argument("do", choices=["send"])
     s.add_argument("path")

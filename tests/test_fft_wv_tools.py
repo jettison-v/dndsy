@@ -77,7 +77,9 @@ def wv_args(*argv, areas=None):
 @pytest.mark.parametrize(("given", "want"), [
     (["inbox"], ["inbox"]),
     (["claim"], ["claim"]),
-    (["inbox", "--peek", "--listener", "area-12"], ["inbox", "--peek", "--listener", "area-12", "--area", "12"]),
+    (["inbox", "--peek", "--listener", "area-12"], ["inbox", "--peek"]),
+    (["inbox", "--listener", "L-3"], ["inbox", "--listener", "L-3"]),
+    (["claim", "--area", "4", "--listener", "main"], ["claim", "--area", "4"]),
     (["wait", "--listener", "main"], ["wait", "--hours", "8", "--every", "30"]),
     (["issue", "7", "tell", "Fixed: it fits", "--to", "brett"], ["issue", "7", "tell", "Fixed: it fits", "--to", "owner"]),
     (["issue", "new", "Rest wraps", "--feature", "resources"], ["issue", "new", "Rest wraps", "--feature", "resources", "--to", "senders"]),
