@@ -12,6 +12,12 @@ import pytest
 from scripts import feedback_wv as shim
 from tests.table_setup import plain_id
 
+
+@pytest.fixture(autouse=True)
+def _a_home_of_its_own(monkeypatch, tmp_path):
+    """No test reads this computer's own Workshop Vibes sign-in (~/.config/workshop-vibes): each has a made-up home."""
+    monkeypatch.setattr(shim.Path, "home", lambda: tmp_path / "home")
+
 # ------------------------------------------------------------------ where the Workshop lives, kept 5 minutes
 
 
@@ -119,10 +125,29 @@ def test_a_hook_never_fails_without_the_tool(monkeypatch, tmp_path):
         shim.run(_parse("inbox"), {"home": "wv"}, tmp_path, None, None)
 
 
-def _signed_in(home, product=None, url="https://workshop-vibes.com"):
-    """This computer signed in with `wv login`, as wv keeps it (a made-up credential)."""
+def _signed_in(home, product=None, url="https://workshop-vibes.com", credential="wvc_test"):
+    """This computer signed in with `wv login`, as wv keeps it (wv_tool._keep_credentials: {"servers": {address: …}}; a
+    made-up credential)."""
     (home / ".config" / "workshop-vibes").mkdir(parents=True, exist_ok=True)
-    (home / ".config" / "workshop-vibes" / "credentials.json").write_text(json.dumps({url: {"credential": "wvc_test", "product": product}}))
+    (home / ".config" / "workshop-vibes" / "credentials.json").write_text(
+        json.dumps({"servers": {url: {"credential": credential, "product": product}}}))
+
+
+def test_the_sign_in_is_read_as_wv_keeps_it(monkeypatch, tmp_path):
+    """Only wv's own layout counts, a credential that is one (wvc_), at this address or, for the default one, the address
+    a computer signed in at before plugin 0.15.1."""
+    monkeypatch.delenv("WV_URL", raising=False)
+    monkeypatch.setattr(shim.Path, "home", lambda: tmp_path)
+    assert not shim.signed_in()
+    (tmp_path / ".config" / "workshop-vibes").mkdir(parents=True)
+    (tmp_path / ".config" / "workshop-vibes" / "credentials.json").write_text(json.dumps({shim.DEFAULT_URL: {"credential": "wvc_test"}}))
+    assert not shim.signed_in()  # (not wv's layout)
+    _signed_in(tmp_path, credential="wv_a_key")
+    assert not shim.signed_in()  # (not a computer's credential)
+    _signed_in(tmp_path)
+    assert shim.signed_in() and shim.signed_in("https://workshop-vibes.com/ ")
+    _signed_in(tmp_path, url=shim.RAILWAY_URL)
+    assert shim.signed_in() and not shim.signed_in("https://elsewhere.test")
 
 
 def test_the_tool_runs_with_askdnds_slug_and_brett_s_key(monkeypatch, tmp_path):

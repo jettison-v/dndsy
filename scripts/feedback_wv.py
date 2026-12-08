@@ -125,6 +125,7 @@ def safe_url(url: str) -> bool:
 
 
 DEFAULT_URL = "https://workshop-vibes.com"  # (wv's own default address, plugin 0.15.1)
+RAILWAY_URL = "https://workshop-vibes-production.up.railway.app"  # (its default before 0.15.1)
 
 
 def signed_in(url: str = "") -> bool:
@@ -136,8 +137,15 @@ def signed_in(url: str = "") -> bool:
         kept = json.loads((Path.home() / ".config" / "workshop-vibes" / "credentials.json").read_text())
     except (OSError, ValueError):
         return False
-    entry = kept.get((url or os.getenv("WV_URL") or DEFAULT_URL).rstrip("/")) if isinstance(kept, dict) else None
-    return isinstance(entry, dict) and bool(entry.get("credential")) and (entry.get("product") or "askdnd") == "askdnd"
+    servers = kept.get("servers") if isinstance(kept, dict) else None  # (wv's own layout: wv_tool._keep_credentials)
+    if not isinstance(servers, dict):
+        return False
+    address = (url or os.getenv("WV_URL") or "").strip().rstrip("/") or DEFAULT_URL
+    entry = servers.get(address)
+    if entry is None and address == DEFAULT_URL:
+        entry = servers.get(RAILWAY_URL)  # (signed in before plugin 0.15.1, at the host's address: wv carries it over)
+    return (isinstance(entry, dict) and str(entry.get("credential") or "").startswith("wvc_")
+            and (entry.get("product") or "askdnd") == "askdnd")
 
 
 def env_for(where: dict, root: Path) -> dict:
