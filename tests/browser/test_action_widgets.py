@@ -7,6 +7,7 @@ import os
 
 from sqlalchemy import create_engine, text
 
+from tests.browser.pages import search
 from tests.browser.test_roll_card import _pieces
 from tests.browser.test_table import battle
 
@@ -30,10 +31,7 @@ def test_a_rows_own_cost_is_spent_as_it_is_rolled_with_undo(people, server, brow
             return [r[0] for r in conn.execute(text("SELECT data FROM bridge_intents WHERE character_id = :c AND kind = 'use' ORDER BY id"), {"c": server["cole"]})]
 
     def flurry(page):
-        page.locator("[data-search-open]").click()
-        page.fill("#search-q", "flurry of blows")
-        page.locator(".search-res.on").wait_for()  # (the first match, Flurry of Blows' own roll)
-        page.keyboard.press("Enter")
+        search(page, "flurry of blows")  # (the first match, Flurry of Blows' own roll)
         card = page.locator(".roll-card")
         card.locator("[data-pays]").first.wait_for()
         return card
@@ -102,10 +100,7 @@ def test_the_use_window_spends_a_cost_with_no_roll(people, server, browser_db):
             if page.locator("main[data-spends='play']").count():
                 break
             page.wait_for_timeout(500)
-        page.locator("[data-search-open]").click()
-        page.fill("#search-q", "patient defense")
-        page.locator(".search-res.on").wait_for()
-        page.keyboard.press("Enter")
+        search(page, "patient defense")
         go = page.locator(".roll-win [data-use-go]")
         go.wait_for()
         if os.environ.get("SHOT_OUT"):  # (a picture for a look by eye, never in git)

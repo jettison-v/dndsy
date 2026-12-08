@@ -12,7 +12,7 @@ import pytest
 from playwright.sync_api import expect
 from sqlalchemy import create_engine, text
 
-from tests.browser.pages import tone, wait_tone
+from tests.browser.pages import search, tone, wait_tone
 
 ITEMS = os.path.join(os.path.dirname(__file__), "..", "fixtures", "ddb", "items.json")
 SERVER_ENV = {"DDB_BRIDGE": "1", "DDB_ITEMS_URL": "file://" + os.path.abspath(ITEMS)}  # (the item browser's list: made up)
@@ -235,10 +235,7 @@ def test_use_and_roll_spends_the_item_and_rolls_its_plan_at_once(chrome, server)
     sheet.goto(SHEET)
     wait_tone(page, "step", timeout=45000)
     page.bring_to_front()
-    page.keyboard.press("ControlOrMeta+k")  # (Ctrl+K on Linux, where GitHub runs it)
-    page.locator("#search-q").fill("soul coin")
-    page.wait_for_timeout(500)
-    page.locator("#search-q").press("Enter")
+    search(page, "soul coin")
     page.locator(".roll-win [data-then-roll]").click()
     page.locator(".roll-card [data-done]").wait_for(timeout=15000)  # (rolled at once)
     page.locator("#cards > .card", has_text="Used Soul Coin").wait_for(timeout=5000)
@@ -263,10 +260,7 @@ def test_a_prayer_bead_casts_its_spell_at_the_beads_level(chrome, server, browse
         sheet.goto(SHEET)
         wait_tone(page, "step", timeout=45000)
         page.bring_to_front()
-        page.keyboard.press("ControlOrMeta+k")
-        page.locator("#search-q").fill("necklace of prayer")
-        page.wait_for_timeout(500)
-        page.locator("#search-q").press("Enter")
+        search(page, "necklace of prayer")
         go = page.locator(".roll-win [data-use-go]")
         go.first.wait_for()
         assert go.first.inner_text().strip() == "Use"  # (Bead of Blessing: Bless rolls nothing)
