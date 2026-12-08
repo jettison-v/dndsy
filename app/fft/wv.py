@@ -721,12 +721,16 @@ def signed_body(answer: dict, now: datetime | None = None) -> dict | None:
 
 
 FREEZE_SECONDS = 45  # (Workshop Vibes' answer is asked for at most this often, whoever asks askdnd)
-OWN_GAP = 5  # (while paused, Workshop Vibes is asked about a particular commit at most this often; those waiting share it)
-WAIT = 6  # (the longest a question waits for an answer on its way, or for its turn to ask; then the last answer)
+OWN_GAP = 5  # (while paused, a new question about a particular commit at most this often; those waiting share it)
+WAIT = 6  # (the longest a question waits for the pause's answer on its way; then the last answer)
+WAIT_OWN = 15  # (the longest a commit's own question waits for its answer: the freeze job's curl allows 20 seconds)
+MAX_WAITING = 8  # (commits waiting for their own answer at once; past that, the last answer at once: the address is public)
+PLAUSIBLE = (2 * 24 * 3600, 5 * 60)  # (a commit time worth asking about: from the last two days to five minutes ahead)
 # Workshop Vibes' last answer, in this copy ("got": {"from", "body"}, keyed on nothing), and, while paused, what its
 # answers said about particular commits (issue 333): the latest one it said goes ("goes_upto", a time), the earliest it
-# said doesn't ("stops_from": (that time, when it said so)), when it was last asked about one ("own_at"), whether a
-# question is on its way ("asking") and the questions waiting for an answer about their own commit ("waiting")
+# said doesn't ("stops_from": (that time, when it said so)), whether the last one asked about went ("last_went"), when
+# one was last asked about ("own_at"), whether a question is on its way ("asking") and the questions waiting for an
+# answer about their own commit ("waiting": {"merged", "when", "seen": asked about with others, "told": it couldn't say})
 _last: dict = {"at": 0.0, "got": None}
 _turn = threading.Condition()  # (guards `_last`: one question to Workshop Vibes at a time; the rest wait for it or use the last)
 _told: dict[str, float] = {}
@@ -756,36 +760,51 @@ def freeze(db: Session, merged: str = "") -> dict:
     signed answer says, checked here. One question to Workshop Vibes at a time: its answer is asked for at most once per
     FREEZE_SECONDS (meanwhile the last one answers, and while it's asked again the others use the last), and whether a
     commit goes is worked out from it. While paused, a commit merged before the pause still goes (issue 110), which only
-    Workshop Vibes can say: a commit whose answer can't be worked out has it asked about, at most once per OWN_GAP, and
-    every question waiting then shares that one (issue 333: each waited its turn and asked its own). It's asked about
-    the latest commit waiting, because a commit merged no later than one that goes goes too (a pause only ever starts
-    later), and one merged no earlier than one that doesn't go doesn't either, while that answer is fresh: before a
-    pause, often every commit waiting goes on one answer. One still not told after WAIT gets the last answer (issue 327:
-    never another commit's as its own while it can still be asked). The last valid answer is kept and stands in while
-    Workshop Vibes can't be reached; an expired or invalid one is none, and with none, not paused (Brett's pick). A
-    refusal is an answer: reported, and nothing held. Signed answers not set up there (503 not_set_up) read as paused,
-    as its spec says. `from`: wv, kept, none, refused or not_set_up."""
+    Workshop Vibes can say, so a commit whose answer can't be worked out has it asked about, and the questions waiting
+    share each answer (issue 333: each waited its turn and asked its own). A commit merged no later than one that goes
+    goes too (a pause only ever starts later), and one merged no earlier than one that doesn't go doesn't either, while
+    that answer is fresh: so the latest commit waiting is asked about first (before a pause, every commit waiting goes on
+    that one answer), and after a No the earliest, until every one waiting is told, one after another (never another's
+    answer as its own while it can still be asked: issue 327). A new question about a commit waits OWN_GAP after the
+    last; one waits at most WAIT_OWN for its own answer (WAIT for the pause's), then gets the last answer. The address is
+    public: past MAX_WAITING commits waiting, or a commit time outside PLAUSIBLE, it's the last answer at once, never a
+    question. The last valid answer is kept and stands in while Workshop Vibes can't be reached; an expired or invalid
+    one is none, and with none, not paused (Brett's pick). A refusal is an answer: reported, and nothing held. Signed
+    answers not set up there (503 not_set_up) read as paused, as its spec says. `from`: wv, kept, none, refused or
+    not_set_up."""
     merged = merged.strip()[:40]
     merged = merged if MERGED.fullmatch(merged) else ""  # (epoch seconds or a time with its offset, as the freeze job sends; else none)
-    when, end = _time(merged), time.monotonic() + WAIT
-    mine = [merged, when, False]  # (this question among those waiting, by identity; True once Workshop Vibes couldn't say)
+    when, start = _time(merged), time.monotonic()
+    if when is not None and not time.time() - PLAUSIBLE[0] <= when <= time.time() + PLAUSIBLE[1]:
+        when = None  # (not a commit the freeze job would ask about: answered from the last answer, never asked)
+    mine = {"merged": merged, "when": when, "seen": False, "told": False}  # (this question among those waiting: by identity)
     with _turn:
         waiting = _last.setdefault("waiting", [])
         try:
             while True:
                 got, now, asking = _last["got"], time.monotonic(), _last.get("asking", False)
+                age = now - _last["at"]
                 known = None if got is None else _known(got, merged, when)
-                if known is not None and (now - _last["at"] < FREEZE_SECONDS or asking):
-                    return known  # (fresh; or, while it's asked again, the last answer)
+                if known is not None and (age < FREEZE_SECONDS or (asking and age < 2 * FREEZE_SECONDS)):
+                    return known  # (fresh; or, while it's asked again, the last answer if it isn't old)
                 own = known is None and when is not None  # (only Workshop Vibes can say whether this commit goes)
-                if own and mine[2]:
+                end = start + (WAIT_OWN if own else WAIT)
+                if own and mine["told"]:
                     return _answer(got, merged)  # (asked about while it couldn't say: the last answer, as no other could)
                 if own and not any(w is mine for w in waiting):
+                    if len(waiting) >= MAX_WAITING:
+                        return _answer(got, merged)  # (too many at once: the last answer)
                     waiting.append(mine)
-                turn = _last.get("own_at", -OWN_GAP) + OWN_GAP if own else now  # (when it may be asked about a commit)
+                untold = [w for w in waiting if got is None or _known(got, w["merged"], w["when"]) is None]
+                # (when it may be asked about: at once while one it was asked with is still untold, else OWN_GAP after the last)
+                turn = now if not own or any(w["seen"] for w in untold) else _last.get("own_at", -OWN_GAP) + OWN_GAP
                 if not asking and turn <= now:
-                    untold = [w for w in waiting if got is None or _known(got, w[0], w[1]) is None]
-                    ask = max(untold, key=lambda w: w[1])[0] if own else ""  # (the latest commit still waiting: issue 333)
+                    if own:  # (the latest untold, or after a No the earliest: issue 333)
+                        ask = (max if _last.get("last_went", True) else min)(untold, key=lambda w: w["when"])["merged"]
+                        for w in waiting:
+                            w["seen"] = True
+                    else:  # (the pause's answer again: about this commit, when it has one)
+                        ask = merged if when is not None else ""
                     _last["asking"] = True
                     _turn.release()
                     try:
@@ -797,8 +816,12 @@ def freeze(db: Session, merged: str = "") -> dict:
                     _last.update(at=time.monotonic(), got=got)
                     if ask:
                         _last["own_at"] = time.monotonic()
-                        for w in waiting if got["from"] != "wv" else ():  # (it couldn't say: none waits for another turn)
-                            w[2] = True
+                        body = got.get("body") or {}
+                        its_own = got["from"] == "wv" and body.get("merged") == ask
+                        for w in waiting:  # (it couldn't say: none waits for another try; nor the one asked about)
+                            w["told"] = w["told"] or got["from"] != "wv" or (w["merged"] == ask and not its_own)
+                        if its_own and body.get("frozen"):
+                            _last["last_went"] = body.get("goes") is True
                     _learn(got, ask)
                     continue
                 if now >= end:

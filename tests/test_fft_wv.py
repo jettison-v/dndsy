@@ -672,9 +672,10 @@ def test_nothing_but_askdnd_s_own_addresses_there_is_ever_asked(db, monkeypatch,
     stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=False))
     assert wv.freeze(db)["frozen"] is True  # (its answer, keyed on nothing)
     assert wv.freeze(db, "../../other?x=1#")["goes"] is False and len(stand_in.calls) == 1  # (not a time: no question of its own)
-    stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=True, merged="1764700002"))
-    assert wv.freeze(db, "1764700002")["goes"] is True  # (while paused, a commit's own question: issue 110)
-    assert [u for _, u, _, _ in stand_in.calls] == [WV + "/v1/products/askdnd/deploys", WV + "/v1/products/askdnd/deploys?merged=1764700002"]
+    mine = _recent()
+    stand_in.answers["/v1/products/askdnd/deploys"] = (200, signer(frozen=True, goes=True, merged=mine))
+    assert wv.freeze(db, mine)["goes"] is True  # (while paused, a commit's own question: issue 110)
+    assert [u for _, u, _, _ in stand_in.calls] == [WV + "/v1/products/askdnd/deploys", WV + f"/v1/products/askdnd/deploys?merged={mine}"]
     for bad in ("/v1/products/other/notes", "/v1/products/askdnd/notes/../../x", "/v1/products/askdnd/jobs/A%2F"):
         with pytest.raises(ValueError):
             wv.request("GET", bad)
@@ -772,14 +773,22 @@ def test_a_commits_own_question_waits_its_turn_while_another_is_asked(db, stand_
 
     stand_in.answers[DEPLOYS] = (200, signer(frozen=True, goes=False))
     assert wv.freeze(db)["frozen"] is True
-    stand_in.answers[DEPLOYS] = (200, signer(frozen=True, goes=True, merged="1764700002"))  # (its own answer)
+    mine = _recent()
+    stand_in.answers[DEPLOYS] = (200, signer(frozen=True, goes=True, merged=mine))  # (its own answer)
     _in_flight()
     threading.Timer(0.3, _answered).start()  # (another question in flight, a moment)
-    assert wv.freeze(db, "1764700002")["goes"] is True
-    assert stand_in.calls[-1][1].endswith("?merged=1764700002")
+    assert wv.freeze(db, mine)["goes"] is True
+    assert stand_in.calls[-1][1].endswith(f"?merged={mine}")
 
 
 DEPLOYS = "/v1/products/askdnd/deploys"
+
+
+def _recent(ago: int = 60) -> str:
+    """When a commit reached main `ago` seconds ago, as the freeze job sends it (epoch seconds)."""
+    import time
+
+    return str(int(time.time()) - ago)
 
 
 def _in_flight():
@@ -792,6 +801,12 @@ def _answered():
     with wv._turn:
         wv._last["asking"] = False
         wv._turn.notify_all()
+
+
+def _still_clock(monkeypatch):
+    """askdnd's clock stands still: a question that waited for time to pass (OWN_GAP, its deadline) would wait for ever,
+    so a test that ends shows none did (real gaps, never shortened to pass)."""
+    monkeypatch.setattr(wv.time, "monotonic", lambda: 1000.0)
 
 
 def _paused_since(signer, since: int, calls: list):
@@ -812,7 +827,7 @@ def _ask_together(db, commits: list[int]) -> dict[int, bool]:
 
     _in_flight()
     out: dict[int, bool] = {}
-    threads = [threading.Thread(target=lambda m=m: out.__setitem__(m, wv.freeze(db, str(m))["goes"])) for m in commits]
+    threads = [threading.Thread(target=lambda m=m: out.__setitem__(m, wv.freeze(db, str(m))["goes"]), daemon=True) for m in commits]
     for t in threads:
         t.start()
     for _ in range(500):  # (every one waiting: an order, not a deadline)
@@ -822,7 +837,8 @@ def _ask_together(db, commits: list[int]) -> dict[int, bool]:
         threading.Event().wait(0.01)
     _answered()
     for t in threads:
-        t.join(timeout=30)
+        t.join(timeout=20)
+    assert not any(t.is_alive() for t in threads), "a question waited for its turn"
     return out
 
 
@@ -831,7 +847,7 @@ def test_commits_waiting_while_paused_share_one_question(db, stand_in, signer):
     Vibes. Now those waiting share one question, about the latest of them: it goes, so every one merged no later goes
     too (a pause only ever starts later), and a commit merged earlier still is told without asking."""
     asked: list[str] = []
-    since = 1764700100
+    since = int(_recent(600))
     stand_in.answers[DEPLOYS] = _paused_since(signer, since, asked)
     assert wv.freeze(db)["frozen"] is True and asked == [""]
     commits = [since - 90 + 10 * i for i in range(8)]
@@ -841,18 +857,19 @@ def test_commits_waiting_while_paused_share_one_question(db, stand_in, signer):
 
 
 def test_commits_either_side_of_the_pause_are_each_told_rightly(db, monkeypatch, stand_in, signer):
-    """Issue 333's other side: the latest commit waiting doesn't go (it reached main after the pause began), so those
-    merged earlier wait their next turn and share it; each is told rightly, by two questions for three commits, and
-    commits asked about soon after are worked out from them. Once it isn't paused, none of it is used."""
-    monkeypatch.setattr(wv, "OWN_GAP", 0.2)
+    """Issue 333's other side (the independent review of #637): the latest commit waiting doesn't go (it reached main
+    after the pause began), so the others are asked about at once, one after another (the earliest next, then the
+    latest left), never waiting OWN_GAP for a turn past their deadline and being told No though they go (issues
+    110, 327). Commits asked about soon after are worked out from the answers. Once it isn't paused, none of it is used."""
+    _still_clock(monkeypatch)
     asked: list[str] = []
-    since = 1764700050
+    since = int(_recent(600))
     stand_in.answers[DEPLOYS] = _paused_since(signer, since, asked)
     wv.freeze(db)
     assert _ask_together(db, [since - 40, since - 10, since + 20]) == {since - 40: True, since - 10: True, since + 20: False}
-    assert asked == ["", str(since + 20), str(since - 10)]
+    assert asked == ["", str(since + 20), str(since - 40), str(since - 10)]
     assert wv.freeze(db, str(since - 30))["goes"] is True and wv.freeze(db, str(since + 30))["goes"] is False
-    assert len(asked) == 3  # (both worked out from what it said)
+    assert len(asked) == 4  # (both worked out from what it said)
     stand_in.answers[DEPLOYS] = (200, signer(frozen=False, goes=True))
     wv._last["at"] = 0.0
     assert wv.freeze(db, str(since + 30)) == {"frozen": False, "goes": True, "from": "wv"}
@@ -861,16 +878,81 @@ def test_commits_either_side_of_the_pause_are_each_told_rightly(db, monkeypatch,
 
 def test_a_commit_asked_about_while_workshop_vibes_cant_say_is_told_at_once(db, monkeypatch, stand_in, signer):
     """While Workshop Vibes can't be reached, a commit asked about gets the kept answer once its question is tried,
-    never waiting for another turn to try again (issue 333: each waited 6 seconds)."""
-    monkeypatch.setattr(wv, "OWN_GAP", 0.05)
+    never waiting to try again (issue 333: each waited 6 seconds)."""
     stand_in.answers[DEPLOYS] = (200, signer(frozen=True, goes=False))
     wv.freeze(db)
     stand_in.down = True
     tried = []
     fetch = wv._fetch
     monkeypatch.setattr(wv, "_fetch", lambda db, merged: tried.append(merged) or fetch(db, merged))
-    assert wv.freeze(db, "1764700002") == {"frozen": True, "goes": False, "from": "kept"}
-    assert tried == ["1764700002"]  # (tried once, not again at every turn until it gave up)
+    mine = _recent()
+    assert wv.freeze(db, mine) == {"frozen": True, "goes": False, "from": "kept"}
+    assert tried == [mine]  # (tried once, not again until it gave up)
+
+
+def test_the_public_address_never_holds_a_flood_or_asks_about_far_off_times(db, monkeypatch, stand_in, signer):
+    """/api/fft/freeze is public (the independent review of #637): past MAX_WAITING commits waiting, a question gets the
+    last answer at once rather than holding a thread; and a commit time outside the last two days or more than a few
+    minutes ahead is never one the freeze job sends, so it's answered from the last answer, never asked about."""
+    import threading
+    import time
+
+    stand_in.answers[DEPLOYS] = (200, signer(frozen=True, goes=False))
+    wv.freeze(db)
+    for far in ("1", str(int(time.time()) + 3600), str(int(time.time()) - 3 * 24 * 3600)):
+        assert wv.freeze(db, far) == {"frozen": True, "goes": False, "from": "wv"}
+    assert len(stand_in.calls) == 1  # (none asked about)
+    _still_clock(monkeypatch)
+    _in_flight()
+    with wv._turn:
+        wv._last["waiting"] = [{"merged": "x", "when": 0.0, "seen": False, "told": False} for _ in range(wv.MAX_WAITING)]
+    out = {}
+    t = threading.Thread(target=lambda: out.update(wv.freeze(db, _recent())), daemon=True)
+    t.start()
+    t.join(timeout=10)
+    assert not t.is_alive() and out == {"frozen": True, "goes": False, "from": "wv"}  # (at once, while the other is asked)
+    with wv._turn:
+        assert len(wv._last["waiting"]) == wv.MAX_WAITING  # (it never joined them)
+        wv._last["waiting"] = []
+    _answered()
+
+
+def test_an_old_answer_isnt_given_while_a_new_one_is_on_its_way(db, stand_in, signer):
+    """The independent review of #637: while a question is on its way the last answer stands in, but only while it's
+    under 2 × FREEZE_SECONDS old; an older one waits for the answer on its way."""
+    import threading
+    import time
+
+    stand_in.answers[DEPLOYS] = (200, signer(frozen=False, goes=True))
+    assert wv.freeze(db)["frozen"] is False
+    with wv._turn:
+        wv._last["at"] = time.monotonic() - 2 * wv.FREEZE_SECONDS - 1
+    _in_flight()
+    out = {}
+    t = threading.Thread(target=lambda: out.update(wv.freeze(db)), daemon=True)
+    t.start()
+    t.join(timeout=0.3)
+    assert t.is_alive() and not out  # (it waits for the answer on its way)
+    stand_in.answers[DEPLOYS] = (200, signer(frozen=True, goes=False))
+    got = wv._fetch(db, "")
+    with wv._turn:
+        wv._last.update(at=time.monotonic(), got=got, asking=False)
+        wv._turn.notify_all()
+    t.join(timeout=10)
+    assert out["frozen"] is True
+
+
+def test_a_commit_whose_own_answer_is_old_asks_about_itself_again(db, stand_in, signer):
+    """The main session's review of #637: when the last answer is this commit's own but old, it's asked about this
+    commit again, not the pause's general answer first."""
+    import time
+
+    mine = _recent()
+    stand_in.answers[DEPLOYS] = (200, signer(frozen=True, goes=True, merged=mine))
+    assert wv.freeze(db, mine)["goes"] is True
+    wv._last["at"] = time.monotonic() - wv.FREEZE_SECONDS - 1
+    assert wv.freeze(db, mine)["goes"] is True
+    assert [u.split("?", 1)[1] for _, u, _, _ in stand_in.calls] == [f"merged={mine}"] * 2
 
 
 # ------------------------------------------------------------------ use totals (Roadmap item 65)
