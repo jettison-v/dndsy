@@ -2,72 +2,58 @@
 
     python scripts/migrate.py
 
-A database at a version this code doesn't know was moved on by newer code, so this start is a way back: Railway's
-Rollback, or a revert of the change that brought it (docs/undo.md). `alembic upgrade head` fails on such a database
-("Can't locate revision"), so the way back never started (issue 351). Database changes only add
-(tests/test_migrations_add_only.py), and a column they add has a default the older code needn't fill, so this code runs
-on the newer database as it is: it starts without migrating, and says so in the deploy log and to Sentry. Until newer
-code that knows that version runs again, no migration runs on a start (docs/undo.md › What Claude does).
+A database at a version this code doesn't know was moved on by other code (app/db_version.py). `alembic upgrade head`
+fails on such a database ("Can't locate revision"), so a Rollback after a deploy that migrated never started (issue
+351). Now, when nothing this code's models need is missing from it, it's a way back (docs/undo.md): database changes
+only add, and a column they add has a default the older code needn't fill, so this code starts on the database as it
+is, without migrating, and says so in the deploy log and to Sentry. When something this code needs is missing (its own
+migrations were never run there: another line of migrations), it refuses to start, and says what's missing.
 """
 
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
-def _config():
-    from alembic.config import Config
+def tell_sentry(words: str) -> None:
+    """An error in Sentry, which alerts Brett and Claude (never on your own computer: no SENTRY_DSN)."""
+    from app import errors
 
-    cfg = Config(str(ROOT / "alembic.ini"))
-    cfg.set_main_option("script_location", str(ROOT / "migrations"))
-    return cfg
+    if errors.setup("start"):
+        import sentry_sdk
 
-
-def unknown_versions(url: str) -> list[str]:
-    """The database's versions this code's migrations don't include: none for an empty database or one this code can
-    bring up to date."""
-    from alembic.runtime.migration import MigrationContext
-    from alembic.script import ScriptDirectory
-    from alembic.util import CommandError
-    from sqlalchemy import create_engine
-
-    script = ScriptDirectory.from_config(_config())
-    engine = create_engine(url)
-    try:
-        with engine.connect() as conn:
-            current = MigrationContext.configure(conn).get_current_heads()
-    finally:
-        engine.dispose()
-    out = []
-    for version in current:
-        try:
-            if script.get_revision(version) is None:
-                out.append(version)
-        except CommandError:
-            out.append(version)
-    return out
+        sentry_sdk.capture_message(words, level="error")
+        sentry_sdk.flush(5)
 
 
 def main() -> int:
     from alembic import command
+    from sqlalchemy import create_engine
 
-    from app import config, errors
+    from app import config, db_version
 
-    unknown = unknown_versions(config.DATABASE_URL)
+    engine = create_engine(config.DATABASE_URL)
+    try:
+        with engine.connect() as conn:
+            unknown = db_version.unknown(conn)
+            lacks = db_version.missing(conn) if unknown else []
+    finally:
+        engine.dispose()
     if not unknown:
-        command.upgrade(_config(), "head")
+        command.upgrade(db_version.config(), "head")
         return 0
-    words = (f"The database is at version {', '.join(unknown)}, which this code doesn't know: newer code moved it on, so "
-             "this is a way back (docs/undo.md). Starting without migrating: database changes only add, so this code "
-             "runs on it as it is.")
-    print(words, flush=True)
-    if errors.setup("start"):
-        import sentry_sdk
-
-        sentry_sdk.capture_message("Started on a newer database: a way back (docs/undo.md)", level="warning")
-        sentry_sdk.flush(5)
+    at = ", ".join(unknown)
+    if lacks:
+        words = (f"The database is at version {at}, which this code doesn't know, and it lacks what this code needs "
+                 f"({', '.join(lacks[:10])}{'…' if len(lacks) > 10 else ''}): its own migrations were never run there "
+                 "(another line of migrations). Not starting: put the missing migration back (docs/undo.md).")
+        print(words, file=sys.stderr, flush=True)
+        tell_sentry(f"Not started: the database is at version {at}, which this code doesn't know, and lacks what it needs")
+        return 1
+    print(f"The database is at version {at}, which this code doesn't know: other code moved it on, and it has everything "
+          "this code needs, so this is a way back (docs/undo.md). Starting without migrating.", flush=True)
+    tell_sentry(f"Started without migrating: the database is at version {at}, which this code doesn't know (a way back, docs/undo.md)")
     return 0
 
 
