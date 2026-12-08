@@ -4,8 +4,8 @@
 # (D&D Beyond drift › Run workflow).
 # Who starts it (issue 350, Dec 8): the Mac Mini's 4:00 nightly, once its part 1 is done (scripts/real_table_nightly.sh,
 # a workflow_dispatch), as GitHub's own daily timer started it 8 to 14 hours late and once skipped a day. The timer
-# below stays as the backup: on a day the Mini (or a person) started it in the last 20 hours, the timer's run does
-# nothing and reports nothing, so Workshop Vibes hears one run a day.
+# below stays as the backup: when the Mini (or a person) started it from main in the last 24 hours and that run went
+# ahead, the timer's run does nothing and reports nothing, so Workshop Vibes hears one run a day.
 name: D&D Beyond drift
 
 on:
@@ -25,16 +25,19 @@ jobs:
     env:
       FFT_GITHUB_KEY: ${{ secrets.FFT_GITHUB_KEY }}  # (reports its run to askdnd.ai; unset, the report step is skipped)
     steps:
-      # The timer's run only: was the check started (the Mini, or by hand) in the last 20 hours? Then that run is today's
+      # The timer's run only: was the check started from main (the Mini, or by hand) in the last 24 hours, and did that
+      # run go ahead (passed, failed, or still running)? Then that run is today's. One cancelled, or a lookup that fails,
+      # leaves it to this run
       - id: today
         name: Started already today?
         if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          since=$(date -u -d '20 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-          n=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ddb-drift.yml --event workflow_dispatch --created ">=$since" \
-                --json databaseId --jq 'length' || echo 0)
+          since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          n=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ddb-drift.yml --event workflow_dispatch --branch main \
+                --created ">=$since" --json status,conclusion \
+                --jq '[.[] | select(.status != "completed" or .conclusion == "success" or .conclusion == "failure")] | length' || echo 0)
           if [ "${n:-0}" -gt 0 ]; then echo "Started $n time(s) since $since: that's today's check"; echo "skip=true" >> "$GITHUB_OUTPUT"; fi
       - if: steps.today.outputs.skip != 'true'
         uses: actions/checkout@v7

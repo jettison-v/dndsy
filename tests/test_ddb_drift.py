@@ -41,8 +41,13 @@ def test_the_mini_starts_the_check_and_githubs_timer_stands_aside_on_a_day_it_di
     assert "schedule" in on and "workflow_dispatch" in on
     steps = flow["jobs"]["drift"]["steps"]
     assert steps[0]["id"] == "today" and steps[0]["if"] == "github.event_name == 'schedule'"
-    assert "--event workflow_dispatch" in steps[0]["run"]
+    # (review of PR 638: only a start from main that went ahead counts; a cancelled one leaves it to the timer)
+    assert "--event workflow_dispatch --branch main" in steps[0]["run"] and "24 hours ago" in steps[0]["run"]
+    assert '.conclusion == "success" or .conclusion == "failure"' in steps[0]["run"] and '.status != "completed"' in steps[0]["run"]
     assert all("steps.today.outputs.skip != 'true'" in s["if"] for s in steps[1:])  # (the check and its report both)
     assert flow["permissions"]["actions"] == "read"
     nightly = (root / "scripts/real_table_nightly.sh").read_text()
     assert "actions/workflows/ddb-drift.yml/dispatches" in nightly and "\n    start_drift\n" in nightly
+    # the token never on curl's command line (a file only its user reads, removed after); a refusal is a Sentry warning
+    assert '-K "$auth"' in nightly and 'rm -f "$auth"' in nightly and "Bearer $GH_DRIFT_TOKEN\" -H" not in nightly
+    assert '"drift-start"' in nightly and 'level="warning"' in nightly

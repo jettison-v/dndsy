@@ -245,34 +245,126 @@ def test_a_run_that_opened_a_twin_has_the_twin_put_back_after_it(monkeypatch):
     assert len(tidied) == 4  # (each try tidies what it opened, once)
 
 
-def night(day: str, flaky=(), missed=(), via_dm: bool = False, deployed: str | None = None) -> dict:
+def night(day: str, flaky=(), missed=(), via_dm: bool = False, deployed: str | None = None, at: str = "04:30",
+          ran=("trah-twin-every", "familiar", "cast"), reported: bool = True) -> dict:
     """A line of logs/results.jsonl: each run's first try missed, and its second passed (`flaky`) or missed too."""
     checks = []
     for run in [*flaky, *missed]:
         checks += [{"run": run, "what": "Give one back", "ok": False}, {"run": f"{run} (again)", "what": "Give one back", "ok": run in flaky}]
-    return {"at": f"{day}T04:30:00-08:00", "via_dm": via_dm, "after_deploy": deployed, "checks": checks + [{"run": "cast", "what": "x", "ok": True}]}
+    return {"at": f"{day}T{at}:00-08:00", "via_dm": via_dm, "after_deploy": deployed, "runs": sorted({*ran, *flaky, *missed}),
+            "checks": checks + [{"run": "cast", "what": "x", "ok": True}], "reported": reported}
+
+
+def nights(lines: list[dict], line: dict) -> list[tuple]:
+    """What `line` sends, then it's kept as main() keeps it (`sent` only when reported)."""
+    sends = rt.to_send(lines, line, [f"{r}: Give one back" for r in sorted(rt.missed_runs(line))])
+    lines.append({**line, "sent": [f for f, *_ in sends] if line["reported"] else []})
+    return sends
 
 
 def test_a_run_passing_only_on_a_second_try_is_read_from_the_checks():
     assert rt.second_tries(night("2026-12-01", flaky=["trah-twin-every"], missed=["familiar"])) == {"trah-twin-every"}
+    assert rt.missed_runs(night("2026-12-01", flaky=["trah-twin-every"], missed=["familiar"])) == {"familiar"}
     assert rt.second_tries({"checks": []}) == set()
 
 
-def test_a_run_that_keeps_passing_only_on_a_second_try_is_filed_once():
+def test_a_run_that_keeps_passing_only_on_a_second_try_is_filed_once_per_streak():
     """Issues 163 and 296: a second-try pass isn't sent to Sentry each night, but one that keeps happening (3 of the
-    last 7 nights) is sent once, as it starts, and from there filed in Workshop Vibes; again only once it stopped."""
+    last 7 nights) is sent once, as it starts, in an issue dated when it started, so it reaches Workshop Vibes (review
+    of PR 638: an issue first seen long ago never does); again only after 7 nights without it, as a new issue."""
     lines, filed = [], {}
     flaky_on = {"2026-12-01", "2026-12-03", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-20", "2026-12-21", "2026-12-22"}
     for day in [f"2026-12-{d:02}" for d in range(1, 23)]:
-        lines.append(night(day, flaky=["trah-twin-every"] if day in flaky_on else []))
-        lines.append(night(day, flaky=["trah-twin-every"], via_dm=True) if day == "2026-12-02" else night(day, via_dm=True))
-        lines.append(night(day, flaky=["trah-twin-every"], deployed="abc"))  # (after a deploy: not the nightly's)
-        got = rt.kept_trying(lines, False, rt.second_tries(lines[-3]))
-        if got:
-            filed[day] = got
-    # Dec 5 is the third night in seven, then not every night after; it stopped, and Dec 22 is a third again
-    assert filed == {"2026-12-05": {"trah-twin-every": 3}, "2026-12-22": {"trah-twin-every": 3}}
-    assert rt.kept_trying(lines, True, {"trah-twin-every"}) == {}  # (through the DM counts its own nights)
+        sent = nights(lines, night(day, flaky=["trah-twin-every"] if day in flaky_on else []))
+        nights(lines, night(day, flaky=["trah-twin-every"], via_dm=True, at="05:00") if day == "2026-12-02" else night(day, via_dm=True, at="05:00"))
+        nights(lines, night(day, flaky=["trah-twin-every"], deployed="abc", at="09:00"))  # (after a deploy: not the nightly's)
+        if sent:
+            filed[day] = [(f, level, title) for f, level, title, _ in sent]
+    assert filed == {
+        "2026-12-05": [(["live-test", "part-1", "trah-twin-every", "second-try", "2026-12-01"], "warning",
+                        "Live test part 1: trah-twin-every passed only on a second try on 3 of the last 7 nights")],
+        "2026-12-22": [(["live-test", "part-1", "trah-twin-every", "second-try", "2026-12-20"], "warning",
+                        "Live test part 1: trah-twin-every passed only on a second try on 3 of the last 7 nights")]}
+
+
+def test_a_hand_run_without_sentry_never_uses_up_the_one_filing():
+    """Review of PR 638: a run by hand without --sentry sends nothing, so reaching 3 of 7 there isn't having sent it."""
+    lines: list[dict] = []
+    for day in ["2026-12-01", "2026-12-02"]:
+        assert not nights(lines, night(day, flaky=["trah-twin-every"]))
+    assert nights(lines, night("2026-12-03", flaky=["trah-twin-every"], at="14:00", reported=False))  # (would send: nothing does)
+    sent = nights(lines, night("2026-12-04", flaky=["trah-twin-every"]))
+    assert [f for f, *_ in sent] == [["live-test", "part-1", "trah-twin-every", "second-try", "2026-12-01"]]
+    assert not nights(lines, night("2026-12-05", flaky=["trah-twin-every"]))
+
+
+def test_a_run_missing_night_after_night_is_one_issue_and_missing_again_later_a_new_one():
+    """Review of PR 638: each miss's issue is dated its first night of misses in a row; a night it didn't run doesn't
+    end them, a night it passed does."""
+    lines: list[dict] = []
+    dates = {}
+    for day, line in [("2026-12-01", night("2026-12-01", missed=["familiar"])),
+                      ("2026-12-02", night("2026-12-02", missed=["familiar"])),
+                      ("2026-12-03", night("2026-12-03", ran=["cast"])),  # (familiar not run: its seat wasn't ready)
+                      ("2026-12-04", night("2026-12-04", missed=["familiar"])),
+                      ("2026-12-05", night("2026-12-05")),
+                      ("2026-12-06", night("2026-12-06", missed=["familiar"]))]:
+        dates[day] = [(f, level, title) for f, level, title, _ in nights(lines, line)]
+    fam = {day: [f[-1] for f, *_ in sent] for day, sent in dates.items() if sent}
+    assert fam == {"2026-12-01": ["2026-12-01"], "2026-12-02": ["2026-12-01"], "2026-12-04": ["2026-12-01"], "2026-12-06": ["2026-12-06"]}
+    assert dates["2026-12-06"] == [(["live-test", "part-1", "familiar", "2026-12-06"], "error", "Live test part 1: familiar missed (familiar: Give one back)")]
+
+
+def test_setup_misses_are_dated_by_every_night_not_by_the_runs():
+    lines: list[dict] = []
+    setup = {"run": "", "what": "setup: the DM's seat has the extension (Error)", "ok": False}
+    for day in ["2026-12-01", "2026-12-02", "2026-12-03"]:
+        line = night(day)
+        if day != "2026-12-02":
+            line["checks"].append(setup)
+        sent = rt.to_send(lines, line, [setup["what"]] if day != "2026-12-02" else [])
+        lines.append({**line, "sent": [f for f, *_ in sent]})
+    assert [f for f, *_ in sent] == [["live-test", "part-1", "setup", "2026-12-03"]]
+
+
+def test_many_runs_missing_in_one_night_is_one_issue_of_that_nights_counting_both_parts():
+    """Review of PR 638: more than MANY at once was the old undated issue (ASKDND-V2-D), so the worst nights never
+    reached Workshop Vibes; and part 1 and through the DM are counted together."""
+    lines: list[dict] = []
+    many = [f"run-{i}" for i in range(rt.MANY + 1)]
+    sent = nights(lines, night("2026-12-08", missed=many, via_dm=True))
+    assert [(f, level) for f, level, *_ in sent] == [(["live-test", "part-1-via-dm", "many", "2026-12-08"], "error")]
+    assert sent[0][2].startswith(f"Live test part 1 through the DM: {rt.MANY + 1} runs missed (")
+    lines.clear()
+    assert len(nights(lines, night("2026-12-09", missed=many[:5]))) == 5  # (part 1: one each)
+    sent = nights(lines, night("2026-12-09", missed=many[:4], via_dm=True, at="05:00"))  # (5 + 4 is more than MANY)
+    assert [f for f, *_ in sent] == [["live-test", "part-1-via-dm", "many", "2026-12-09"]]
+    lines.clear()
+    assert len(nights(lines, night("2026-12-10", missed=many[:5], reported=False))) == 5  # (by hand, nothing sent: not counted)
+    assert len(nights(lines, night("2026-12-10", missed=many[:4], via_dm=True, at="05:00"))) == 4
+
+
+def test_after_a_deploy_counts_its_own_and_never_repeats():
+    lines = [night("2026-12-01", missed=["condition"])]
+    lines[0]["sent"] = [["live-test", "part-1", "condition", "2026-12-01"]]
+    sent = nights(lines, night("2026-12-01", missed=["condition"], flaky=["cast"], deployed="abc123", at="09:00"))
+    assert [(f, t) for f, _, t, _ in sent] == [(["live-test", "after-deploy", "condition", "2026-12-01"],
+                                                 "Live test after deploying abc123: condition missed (condition: Give one back)")]
+
+
+def test_each_try_of_the_alert_is_an_issue_of_its_own():
+    """Review of PR 638: --try-alert proves the way to Workshop Vibes only if each try is a new issue."""
+    line = night("2026-12-08", at="10:15")
+    sent = rt.to_send([], line, ["try-alert: a deliberate miss, to try the alert (--try-alert)"])
+    assert [f for f, *_ in sent] == [["live-test", "part-1", "try-alert", "2026-12-08T10:15:00-08:00"]]
+
+
+def test_a_line_that_cant_be_read_is_left_out_not_the_whole_history(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert rt.past() == []
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "results.jsonl").write_text('{"at": "2026-12-01"}\n{"at": "2026-12-0\n\n[1]\n{"at": "2026-12-03"}\n')
+    assert rt.past() == [{"at": "2026-12-01"}, {"at": "2026-12-03"}]
 
 
 def sentry(monkeypatch) -> list[tuple]:
@@ -311,19 +403,100 @@ def sentry(monkeypatch) -> list[tuple]:
 def test_each_run_that_missed_is_its_own_sentry_issue(monkeypatch):
     """Issue 163: every miss of part 1 since Nov 2 joined one issue first seen then, so a new one was never filed."""
     sent = sentry(monkeypatch)
-    rt.report(["trah-twin-every: 2nd-level: given back on D&D Beyond", "trah-twin-every (again): 2nd-level: given back on D&D Beyond",
-               "familiar: brought back, it's on again", "setup: the DM's seat has the extension (Error)"], ["familiar"], "log")
-    assert sorted(f for f, _, _ in sent) == [["live-test", "part-1", "familiar"], ["live-test", "part-1", "setup"],
-                                             ["live-test", "part-1", "trah-twin-every"]]
+    missed = ["trah-twin-every: 2nd-level: given back on D&D Beyond", "trah-twin-every (again): 2nd-level: given back on D&D Beyond",
+              "familiar: brought back, it's on again", "setup: the DM's seat has the extension (Error)"]
+    rt.report(rt.to_send([], night("2026-12-08"), missed), ["familiar"], "log")
+    assert sorted(f for f, _, _ in sent) == [["live-test", "part-1", "familiar", "2026-12-08"], ["live-test", "part-1", "setup", "2026-12-08"],
+                                             ["live-test", "part-1", "trah-twin-every", "2026-12-08"]]
     assert all(level == "error" for _, level, _ in sent)
-    assert next(t for f, _, t in sent if f[-1] == "trah-twin-every").startswith("Live test part 1: trah-twin-every missed (trah-twin-every: 2nd-level")
-
-
-def test_many_runs_missing_at_once_is_one_issue_and_a_repeat_second_try_a_warning(monkeypatch):
-    sent = sentry(monkeypatch)
-    rt.report([f"run-{i}: missed" for i in range(rt.MANY + 1)], [], "log", via_dm=True, repeats={"cole-twin-every": 3})
-    assert [(f, level) for f, level, _ in sent] == [(["live-test", "part-1-via-dm"], "error"),
-                                                    (["live-test", "part-1-via-dm", "cole-twin-every", "second-try"], "warning")]
+    assert next(t for f, _, t in sent if f[2] == "trah-twin-every").startswith("Live test part 1: trah-twin-every missed (trah-twin-every: 2nd-level")
     sent.clear()
-    rt.report([], [], "log", deployed="abc123")
+    rt.report(rt.to_send([], night("2026-12-08", flaky=["cast"], deployed="abc123"), []), [], "log")
     assert sent == []  # (a pass on the second try alone sends nothing: issue 296)
+
+
+class Fake:
+    """Anything a run touches that the test doesn't look at: every attribute, call and item is another Fake."""
+
+    def __getattr__(self, name):
+        return Fake()
+
+    def __call__(self, *a, **kw):
+        return Fake()
+
+
+def test_two_windows_in_a_row_not_offering_stop_the_run():
+    """Review of PR 638: a broken night's windows each waited their 30 seconds, run after run, for hours."""
+    w = Window(ready=None)
+    page = Page(w)
+    t = table(page)
+    assert not rt.offered(t, page, lambda: Button(w), rt.BACK, "Focus: askdnd's window offers it back", seconds=0.1)
+    try:
+        rt.offered(t, page, lambda: Button(w), rt.BACK, "Rage: askdnd's window offers it back", seconds=0.1)
+        raise AssertionError("not stopped")
+    except rt.Stop:
+        pass
+    t.offer_misses = 0
+    assert not rt.offered(t, page, lambda: Button(w), rt.BACK, "Focus: askdnd's window offers it back", seconds=0.1)
+    w.ready, w.opened = 1, 0
+    assert rt.offered(t, page, lambda: Button(w), rt.BACK, "Rage: askdnd's window offers it back")
+    assert t.offer_misses == 0  # (one that offers starts the count again)
+
+
+def test_a_try_over_its_time_stops(monkeypatch):
+    t = table(Page(Window(ready=None)))
+    t.until = 0
+    try:
+        t.expect("anything", lambda: True)
+        raise AssertionError("not stopped")
+    except rt.Stop:
+        pass
+
+    def slow(t):  # (its try's time runs out partway)
+        t.until = 0
+        t.expect("anything", lambda: True)
+
+    monkeypatch.setitem(rt.RUNS, "slow", slow)
+    monkeypatch.setattr(rt, "tidy", lambda *a, **kw: [])
+    t.run = "slow"
+    assert rt.attempt(t, "slow") == [f"slow: stopped with Stop: over its {rt.RUN_BUDGET // 60} minutes "]
+    assert t.until == float("inf")
+
+
+def test_heroic_inspiration_is_put_back_when_the_window_never_offers_the_change_back(monkeypatch):
+    """Review of PR 638: given in askdnd, then the window never offered to spend it: it was left given on the sheet."""
+    states = iter([False, True])
+    state = {"inspiration": False}
+    evaluated = []
+
+    def record(sheet):
+        state["inspiration"] = next(states, state["inspiration"])
+        return dict(state)
+
+    sheet = type("Sheet", (), {"evaluate": lambda self, js, args: evaluated.append(args) or [200]})()
+    t = type("T", (), {"sheet": lambda self, seat: sheet, "battle": lambda self, seat: Fake(), "expect": lambda self, *a, **kw: True})()
+    offers = iter([True, False])
+    monkeypatch.setattr(rt, "connects", lambda t, page: None)
+    monkeypatch.setattr(rt, "record", record)
+    monkeypatch.setattr(rt, "offered", lambda *a, **kw: next(offers))
+    rt.inspiration(t)
+    assert evaluated == [[rt.SHEETS["player2"], [["PUT", "character/inspiration", {"inspiration": False}]]]]
+
+
+def test_a_twins_use_not_given_back_isnt_taken_for_casts_change(monkeypatch):
+    """Review of PR 638: Focus left spent (its window never offered it back) made Cast's 'spent on D&D Beyond' pass on
+    the leftover; the sheet is read again first."""
+    reads = iter([{"classes": [], "n": 0}, {"classes": [], "n": 1}])
+    befores = []
+    monkeypatch.setattr(rt, "connects", lambda t, page: None)
+    monkeypatch.setattr(rt, "record", lambda sheet: next(reads))
+    monkeypatch.setattr(rt, "go", lambda *a: None)
+    monkeypatch.setattr(rt, "changed", lambda t, sheet, before, what, *a: befores.append((what, before["n"])))
+    monkeypatch.setattr(rt, "offered", lambda *a, **kw: False)
+    monkeypatch.setattr(rt, "spell_window", lambda page: None)
+    monkeypatch.setattr(rt, "undo_or_tidy", lambda t, page, sheet, before, what, *a: befores.append((what, before["n"])))
+    t = type("T", (), {"sheet": lambda self, seat, ddb=None: Fake(), "battle_of": lambda self, seat, name: Fake(),
+                       "expect": lambda self, *a, **kw: True})()
+    rt.twin(t, "trah-twin")
+    assert befores == [("Second Wind: one is spent on D&D Beyond", 0), ("Cast: the slot is spent on D&D Beyond", 1),
+                       ("Undo gives the slot back on D&D Beyond", 1)]

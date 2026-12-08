@@ -31,6 +31,15 @@ CAMPAIGN = "https://www.dndbeyond.com/campaigns/8224496"  # (VTT test on D&D Bey
 # How long a change may take to show in D&D Beyond's own record. Usually a few seconds; now and then much longer (Nov 2:
 # up to a minute, while D&D Beyond served an older copy for a moment), and a pass past 10 seconds is said as slow.
 SLOW = 60
+# How long one try of a run, and one part (part 1, or through the DM), may take before it's stopped (review of PR 638,
+# Dec 8): a night where much is broken must still end inside the seats' 2-hour lock (logs/.seats-busy) and before
+# GitHub's 16:00 UTC drift timer. A normal night's part takes 20 to 35 minutes and its longest run 2 to 4.
+RUN_BUDGET = 8 * 60
+PART_BUDGET = 40 * 60
+
+
+class Stop(RuntimeError):
+    """A run stopped by the live test itself: out of its time, or its windows not answering (`offered`)."""
 
 
 class Seats(dict):
@@ -66,6 +75,13 @@ class Table:
         self.via_dm = via_dm
         self.found: dict[str, dict] = {}  # each seat's sheet as part 1 found it: what a run puts back, on its second try too
         self.opened: set[tuple[str, int]] = set()  # the other sheets (a twin) this run opened: tidied after it (`attempt`)
+        self.until = float("inf")  # when the run's try must stop (`attempt`, RUN_BUDGET)
+        self.offer_misses = 0  # `offered` misses in a row in this try
+
+    def in_time(self) -> None:
+        """Stops the run once its try is over RUN_BUDGET (a check or a window's look asks)."""
+        if time.time() > self.until:
+            raise Stop(f"over its {RUN_BUDGET // 60} minutes")
 
     def page(self, seat: str, url: str) -> Page:
         page = next((x for x in self.contexts[seat].pages if x.url.startswith(url)), None) or self.contexts[seat].new_page()
@@ -121,6 +137,7 @@ class Table:
 
     def expect(self, what: str, check, seconds: float = 20) -> bool:
         """Waits for `check()` to be true, like a person watching the page; a miss is a result, not a crash."""
+        self.in_time()
         page = next(iter(self.contexts.values())).pages[0]  # (waiting on a page, so what pages hear keeps arriving)
         start = time.time()
         for _ in range(int(seconds * 2)):
@@ -512,10 +529,11 @@ def offered(t: Table, page: Page, opener, button: str, what: str, seconds: float
     seconds more than D&D Beyond to have a change (issue 163, Dec 8: opened at once, a count's window still said none
     spent with Give one back greyed, and the run waited 30 seconds on that button and stopped, most nights since Nov 2;
     Heroic Inspiration's offered the change just made, so the change back never happened). A miss says what askdnd's
-    window said."""
+    window said. Two misses in a row stop the run (`Stop`): askdnd isn't answering, and the rest of it would only wait."""
     target = page.locator(f"{button}:visible")
     start = time.time()
     while True:  # (on the clock: one look can take seconds, so not `expect`'s count of tries)
+        t.in_time()
         try:
             page.keyboard.press("Escape")  # (a window left open: this one opens afresh)
             go(page, opener())
@@ -523,6 +541,7 @@ def offered(t: Table, page: Page, opener, button: str, what: str, seconds: float
                 took = time.time() - start
                 t.note(True, what, took)
                 print("PASS", what, f"(slow: {took:.0f} seconds)" if took > 10 else "", flush=True)
+                t.offer_misses = 0
                 return True
         except Exception:
             pass
@@ -536,6 +555,9 @@ def offered(t: Table, page: Page, opener, button: str, what: str, seconds: float
     except Exception:
         pass
     page.keyboard.press("Escape")
+    t.offer_misses += 1
+    if t.offer_misses >= 2:
+        raise Stop("two windows in a row didn't offer it")
     return False
 
 
@@ -776,6 +798,8 @@ def inspiration(t: Table, seat: str = "player2") -> None:
         press = f'[data-use-go][data-to="{"gain" if want else "spend"}"]'  # (app/templates/_insp_window.html)
         if not offered(t, page, lambda: page.locator('[data-use-url$="/inspiration"]:visible').first, press,
                        f"askdnd's window offers to {'give' if want else 'spend'} it"):
+            if record(sheet)["inspiration"] != had:  # (tidying doesn't know Heroic Inspiration: put back here)
+                print("  put back on D&D Beyond:", sheet.evaluate(TIDYING, [SHEETS[seat], [["PUT", "character/inspiration", {"inspiration": had}]]]), flush=True)
             return
         page.locator(f"{press}:visible").first.click(timeout=8000)
         t.expect(f"D&D Beyond {'has' if want else 'no longer has'} it", lambda: record(sheet)["inspiration"] == want, SLOW)
@@ -1662,6 +1686,8 @@ def twin(t: Table, key: str) -> None:
                 page.locator(f"{BACK}:visible").first.click(timeout=8000)
                 undone(t, sheet, before, f"{res}: given back on D&D Beyond")
                 page.wait_for_timeout(1500)
+            else:
+                before = record(sheet)  # (the use is still spent: Cast's check below mustn't pass on it; put right after)
             page.keyboard.press("Escape")
     page.goto(page.url, wait_until="domcontentloaded")
     if page.locator(".spellbook-btn").count():  # (a spellcaster: the first spell with a slot to spend)
@@ -1987,9 +2013,12 @@ def as_found(t: Table, before: dict) -> None:
 
 # How many runs missing at once still get an issue each: more than this, and something bigger broke (the seats, askdnd,
 # D&D Beyond), said once
-MANY = 8
-# A run that passed only on a second try on this many of the last nights (this one too) is filed once (issue 163)
+MANY = 8  # more runs than this missing in one night (part 1 and through the DM together) is one issue, not one each
+# A run that passed only on a second try on this many of the last nights it ran (this one too) is filed once (issue 163)
 REPEATS = (3, 7)
+TRY_ALERT = "try-alert"  # (the run a deliberate miss is noted under: real_table_nightly.sh --try-alert)
+
+Send = tuple[list[str], str, str, list[str]]  # (Sentry fingerprint, level, title, what it was about)
 
 
 def run_of(what: str) -> str:
@@ -2009,55 +2038,137 @@ def second_tries(line: dict) -> set[str]:
     return {run for run, ok in again.items() if ok}
 
 
-def kept_trying(lines: list[dict], via_dm: bool, tonight: set[str]) -> dict[str, int]:
-    """Tonight's runs that passed only on a second try, which have now done so on REPEATS[0] of the last REPEATS[1]
-    nights (of part 1, or through the DM: `via_dm`; a day with runs by hand too counts once): {run: nights}. Only on
-    the night it gets there (the nights before tonight didn't), so a run is filed once as it starts repeating, not
-    again every night after (issue 296), and again only if it stops for a while and starts once more."""
-    nightly = [x for x in lines if not x.get("after_deploy") and bool(x.get("via_dm")) == via_dm]
-    days = sorted({x["at"][:10] for x in nightly if x.get("at")})
-    flaky_on = {day: set().union(*(second_tries(x) for x in nightly if x.get("at", "")[:10] == day)) for day in days}
+def missed_runs(line: dict) -> set[str]:
+    """The runs of one line in logs/results.jsonl that missed: a check that failed, and no second try that passed."""
+    return {run_of(f"{c['run']}: {c.get('what')}" if c.get("run") else str(c.get("what")))
+            for c in line.get("checks") or [] if c.get("ok") is False} - second_tries(line)
 
-    def nights(run: str, upto: list[str]) -> int:
-        return sum(run in flaky_on[day] for day in upto[-REPEATS[1]:])
 
-    now = {run: nights(run, days) for run in tonight}
-    return {run: n for run, n in now.items() if n >= REPEATS[0] and nights(run, days[:-1]) < REPEATS[0]}
+def by_night(lines: list[dict], run: str, line: dict) -> list[tuple[str, list[dict]]]:
+    """The nights of `line`'s kind (after a deploy, part 1, or through the DM) on which `run` ran, oldest first, each
+    with its lines (a day with a run by hand as well counts once); tonight, `line`'s, last."""
+    def same(x: dict) -> bool:
+        return bool(x.get("after_deploy")) == bool(line.get("after_deploy")) and (
+            bool(line.get("after_deploy")) or bool(x.get("via_dm")) == bool(line.get("via_dm")))
+
+    def ran(x: dict) -> bool:  # (setup, start and after aren't runs: every line has them)
+        return run not in RUNS or run in (x.get("runs") or []) or run in missed_runs(x) | second_tries(x)
+
+    nights: dict[str, list[dict]] = {}
+    for x in [*lines, line]:
+        if x.get("at") and same(x) and (ran(x) or x is line):
+            nights.setdefault(x["at"][:10], []).append(x)
+    return sorted(nights.items())
+
+
+def missing_since(lines: list[dict], run: str, line: dict) -> str:
+    """The first of the nights in a row, up to tonight, that `run` has missed (the nights it didn't run don't break
+    them): its Sentry issue's date, so a run missing night after night is one issue, and one that passed and then
+    misses again is a new one, which Workshop Vibes is sent (it sends only issues first seen in the last 2 days)."""
+    nights = by_night(lines, run, line)
+    since = nights[-1][0]
+    for day, xs in reversed(nights[:-1]):
+        if not any(run in missed_runs(x) for x in xs):
+            break
+        since = day
+    return since
+
+
+def repeating(lines: list[dict], run: str, line: dict) -> tuple[int, str, bool]:
+    """For a run that passed only on a second try tonight: on how many of the last REPEATS[1] nights it ran it did so
+    (tonight's too), since when it has (the first of those nights with no REPEATS[1] nights in a row free of it since:
+    its Sentry issue's date), and whether that was already sent from a night since then (a line's "sent", written only
+    when the run reported to Sentry: a run by hand without --sentry never uses it up)."""
+    nights = by_night(lines, run, line)
+    flaky = [any(run in second_tries(x) for x in xs) for _, xs in nights]
+    count = sum(flaky[-REPEATS[1]:])
+    start, free = len(nights) - 1, 0
+    for i in range(len(nights) - 2, -1, -1):
+        free = 0 if flaky[i] else free + 1
+        if free >= REPEATS[1]:
+            break
+        if flaky[i]:
+            start = i
+    since = nights[start][0]
+    key = fingerprint_key(line)
+    sent = any(["live-test", key, run, "second-try", since] in (x.get("sent") or [])
+               for _, xs in nights[start:-1] for x in xs)
+    return count, since, sent
+
+
+def fingerprint_key(line: dict) -> str:
+    return "after-deploy" if line.get("after_deploy") else "part-1-via-dm" if line.get("via_dm") else "part-1"
+
+
+def to_send(lines: list[dict], line: dict, missed: list[str]) -> list[Send]:
+    """What tonight's `line` sends to Sentry, given the lines before it in logs/results.jsonl and tonight's misses
+    (each "run: what"). Each fingerprint holds a date, because Sentry groups by fingerprint and app/fft/sentry_in.py
+    sends Workshop Vibes only an issue first seen in the last 2 days (review of PR 638, Dec 8: a fingerprint without a
+    date is an issue first seen long ago, and never reaches Workshop Vibes again):
+    - a run that missed twice: an error in an issue of its own, dated the first night of its misses in a row
+      (`missing_since`), sent every night it misses (Dec 8: every miss of part 1 since Nov 2 joined ASKDND-V2-D);
+    - more than MANY runs missing in one night (counting what part 1 already sent tonight, for through the DM): one
+      error, in an issue of that night's;
+    - a run that passed only on a second try: sent once, as a warning, on the night it reaches REPEATS[0] of its last
+      REPEATS[1] nights, in an issue dated when it started (`repeating`); not every night (issue 296: 61 events in a
+      month);
+    - --try-alert's deliberate miss: an issue of its own each time, dated to the second, so each try reaches Workshop
+      Vibes.
+    After a deploy (`after_deploy`) counts its own: its misses in a row by day, at most MANY a deploy, and no repeats."""
+    key = fingerprint_key(line)
+    today = (line.get("at") or "")[:10]
+    part = f"Live test after deploying {line['after_deploy']}" if line.get("after_deploy") else \
+        f"Live test part 1{' through the DM' if line.get('via_dm') else ''}"
+    runs: dict[str, list[str]] = {}
+    for what in missed:
+        runs.setdefault(run_of(what), []).append(what)
+    sends: list[Send] = [(["live-test", key, TRY_ALERT, line.get("at") or ""], "error",
+                          f"{part}: a deliberate miss, to try the alert ({line.get('at')})", runs.pop(TRY_ALERT))] if TRY_ALERT in runs else []
+    # what part 1 (or through the DM) already sent tonight counts toward MANY: a night broken for both is not 16 issues
+    earlier = [] if line.get("after_deploy") else [x for x in lines if not x.get("after_deploy") and (x.get("at") or "")[:10] == today]
+    used = sum(MANY if f[2] == "many" else 1 for x in earlier for f in x.get("sent") or [] if len(f) == 4 and f[2] != TRY_ALERT)
+    if runs and len(runs) > MANY - used:
+        first = next(iter(runs.values()))[0]
+        sends.append((["live-test", key, "many", today], "error", f"{part}: {len(runs)} runs missed ({first[:120]})",
+                      [w for ws in runs.values() for w in ws]))
+    else:
+        sends += [(["live-test", key, run, missing_since(lines, run, line)], "error", f"{part}: {run} missed ({whats[0][:120]})", whats)
+                  for run, whats in runs.items()]
+    if not line.get("after_deploy"):
+        for run in sorted(second_tries(line)):
+            n, since, sent = repeating(lines, run, line)
+            if n >= REPEATS[0] and not sent:
+                sends.append((["live-test", key, run, "second-try", since], "warning",
+                              f"{part}: {run} passed only on a second try on {n} of the last {REPEATS[1]} nights", [run]))
+    return sends
 
 
 def past() -> list[dict]:
-    """Every night's line in logs/results.jsonl (`history`), oldest first; none when there's no file yet."""
+    """Every line in logs/results.jsonl (`history`), oldest first; none when there's no file yet, and a line that
+    can't be read (cut short as the Mini lost power) is left out, not the whole file."""
+    out = []
     try:
         with open("logs/results.jsonl") as f:
-            return [json.loads(x) for x in f if x.strip()]
-    except (OSError, ValueError):
-        return []
+            for x in f:
+                try:
+                    line = json.loads(x)
+                except ValueError:
+                    continue
+                if isinstance(line, dict):
+                    out.append(line)
+    except OSError:
+        pass
+    return out
 
 
-def report(missed: list[str], ran: list[str], log: str, via_dm: bool = False, deployed: str = "",
-           repeats: dict[str, int] | None = None) -> None:
+def report(sends: list[Send], ran: list[str], log: str) -> None:
     """To Sentry (askdnd-v2), where the app's own errors go and alert Brett, and from there to Workshop Vibes (askdnd
-    sends each new Sentry issue on as a note, app/fft/sentry_in.py). Each run that missed twice is an error of its own
-    issue (issue 163, Dec 8: every miss of part 1 since Nov 2 joined the one issue first seen then, ASKDND-V2-D, so a
-    run missing night after night was never new and nothing filed it); more than MANY at once is one issue. A run that
-    passed only on a second try isn't sent each night (issue 296: 61 events in a month, every night a warning); it's
-    kept in logs/results.jsonl (scripts/live_results.py), and one that keeps doing it (`kept_trying`) is sent once, a
-    warning in an issue of its own."""
+    sends each new Sentry issue on as a note, app/fft/sentry_in.py). What's sent, and in which issue: `to_send`."""
     import os
 
     import sentry_sdk
 
     sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], environment="live-test", server_name="mac-mini", default_integrations=False)
-    part = f"Live test after deploying {deployed}" if deployed else f"Live test part 1{' through the DM' if via_dm else ''}"
-    key = "after-deploy" if deployed else "part-1-via-dm" if via_dm else "part-1"
-    runs: dict[str, list[str]] = {}
-    for what in missed:
-        runs.setdefault(run_of(what), []).append(what)
-    sends = ([(["live-test", key], "error", f"{part}: {len(runs)} runs missed ({missed[0][:120]})", missed)] if len(runs) > MANY else
-             [(["live-test", key, run], "error", f"{part}: {run} missed ({whats[0][:120]})", whats) for run, whats in runs.items()])
-    sends += [(["live-test", key, run, "second-try"], "warning",
-               f"{part}: {run} passed only on a second try on {n} of the last {REPEATS[1]} nights", [run])
-              for run, n in (repeats or {}).items()]
     for fingerprint, level, title, whats in sends:
         with sentry_sdk.new_scope() as scope:
             scope.fingerprint = fingerprint
@@ -2169,6 +2280,7 @@ def attempt(t: Table, name: str) -> list[str]:
     whatever this one did (Nov 5: one run's leftovers made four more miss), every sheet it opened, a twin's too (Dec 8:
     riders and party-fixes spend on the twins, and their leftovers were blamed on the twins' own runs). Returns its misses."""
     start, t.opened = len(t.results), set()
+    t.until, t.offer_misses = time.time() + RUN_BUDGET, 0
     try:
         RUNS[name](t)
     except Exception as e:  # one run going wrong is a result, and the rest still run
@@ -2182,6 +2294,7 @@ def attempt(t: Table, name: str) -> list[str]:
             print("  what it was looking at:", shot, flush=True)
         except Exception:
             pass
+    t.until = float("inf")
     twin = TWINS.get(name) or TWINS.get(TWIN_OF.get(name, ""))
     others = sorted(t.opened | ({(twin[0], twin[1])} if twin else set()))
     called = {ddb: who for _, ddb, who, _ in TWINS.values()}
@@ -2195,16 +2308,22 @@ def attempt(t: Table, name: str) -> list[str]:
     return [what for ok, what in t.results[start:] if ok is False]
 
 
-def history(t: Table, names: list[str], versions: dict, via_dm: bool, deployed: str = "") -> None:
+def history(t: Table, names: list[str], versions: dict, via_dm: bool, deployed: str = "") -> dict:
     """The night's results, one line in logs/results.jsonl on the Mini (scripts/live_results.py reads them): which
-    checks pass every night, which only sometimes, and which are getting slower."""
-    import os
+    checks pass every night, which only sometimes, and which are getting slower. Returned, not yet written (`write`):
+    what it sends to Sentry is decided from the lines before it, and kept in it."""
     from datetime import datetime
+
+    return {"at": datetime.now().astimezone().isoformat(timespec="seconds"), "via_dm": via_dm, "after_deploy": deployed or None,
+            "runs": names, "extension": versions, "checks": t.checks}
+
+
+def write(line: dict) -> None:
+    import os
 
     os.makedirs("logs", exist_ok=True)
     with open("logs/results.jsonl", "a") as f:
-        f.write(json.dumps({"at": datetime.now().astimezone().isoformat(timespec="seconds"), "via_dm": via_dm, "after_deploy": deployed or None, "runs": names,
-                            "extension": versions, "checks": t.checks}) + "\n")
+        f.write(json.dumps(line) + "\n")
 
 
 def used(names: list[str]) -> set[str]:
@@ -2229,7 +2348,9 @@ def main() -> int:
         if via_dm:
             print("== through the DM: every sheet closed, the DM's seat on the campaign page", flush=True)
         if "--try-alert" in args:  # (a deliberate miss: checks the way to Sentry, real_table_nightly.sh --try-alert)
+            t.run = TRY_ALERT
             t.note(False, "a deliberate miss, to try the alert (--try-alert)")
+            t.run = ""
         versions: dict = {}
         opened = True
         try:
@@ -2245,11 +2366,16 @@ def main() -> int:
             t.note(False, f"the seats open: {type(e).__name__}: {str(e)[:200]}")
             print("FAIL", t.results[-1][1], flush=True)  # (in the log too: issue 324 was only in Sentry)
             before, opened = {}, False
-        for name in names if opened else []:
+        until = time.time() + PART_BUDGET
+        for i, name in enumerate(names if opened else []):
+            if time.time() > until:  # (a night where much is broken: the seats' lock and GitHub's timer come first)
+                t.note(False, f"stopped: over {PART_BUDGET // 60} minutes, {len(names) - i} runs not tried ({', '.join(names[i:])[:200]})")
+                print("FAIL", t.results[-1][1], flush=True)
+                break
             print("==", name, flush=True)
             t.run = name
             first = attempt(t, name)
-            if first and "--once" not in args:
+            if first and "--once" not in args and time.time() < until:
                 # A second try, on tidied sheets: missed twice is askdnd's (or D&D Beyond changed); passed the second
                 # time, the first try's misses are kept as passed only on a second try, which is still worth knowing
                 # (timing bugs so far only showed in some runs), but isn't an alarm
@@ -2260,18 +2386,20 @@ def main() -> int:
         if before:
             t.run = "after"
             as_found(t, before)
-        history(t, names, versions, via_dm, deployed)
+        line = history(t, names, versions, via_dm, deployed)
     missed = [what for ok, what in t.results if ok is False]
     flaky = [what for ok, what in t.results if ok is None]
     print(f"{sum(1 for ok, _ in t.results if ok)} of {len(t.results)} as expected", flush=True)
     if flaky:
         print("Passed only on a second try:", *flaky, sep="\n  ", flush=True)
-    repeats = {} if deployed else kept_trying(past(), via_dm, second_tries({"checks": t.checks}))
+    sends = to_send(past(), line, missed)
+    repeats = [title for f, _, title, _ in sends if "second-try" in f]
     if repeats:
-        print("Passed only on a second try, again and again (filed):", *(f"{r}: {n} of the last {REPEATS[1]} nights" for r, n in repeats.items()),
-              sep="\n  ", flush=True)
-    if (missed or repeats) and to_sentry:
-        report(missed, names, "".join(out.text), via_dm, deployed, repeats)
+        print("Passed only on a second try, again and again (filed):", *repeats, sep="\n  ", flush=True)
+    # "reported" and "sent": a run by hand without --sentry sent nothing, so it never counts as having filed a repeat
+    write({**line, "reported": to_sentry, "sent": [f for f, *_ in sends] if to_sentry else []})
+    if sends and to_sentry:
+        report(sends, names, "".join(out.text))
     return 1 if missed else 0
 
 
