@@ -85,6 +85,7 @@ A companion app for one D&D 2024 table (4 players + DM, playing on Zoom with D&D
 - **Version history**: app/history.py
 - **Backups**: scripts/restore_db.py
 - **Local data**: scripts/pull_beta.sh
+- **The live test and the drift check**: scripts/real_table.py, scripts/real_table_nightly.sh, .github/workflows/ddb-drift.yml
 - **Rules content**: app/rules_data.py, scripts/srd_import.py
 - **Books**: app/books.py, scripts/book_load.py, Backstage › Rule books (app/admin.py `books_router`, manage_books.html)
 - **Signing in returns you**: app/auth.py
