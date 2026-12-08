@@ -162,13 +162,16 @@ def load(conn: Connection, data: dict) -> dict[str, int]:
 
 # The Workshop tables nothing in askdnd reads since Roadmap item 64's step 1 (askdnd's Workshop is Workshop Vibes'),
 # dropped in its step 2 with Brett's yes (Dec 3), after a copy of each is kept 90 days beside the nightly backups
-# (`kept_copy`, written once by the nightly run, scripts/backup_db.py). Workshop Vibes holds what they held.
+# (`kept_copy`, written once by the nightly run, scripts/backup_db.py; keep/workshop-tables-2026-12-04). Workshop Vibes
+# holds what they held.
 WORKSHOP_GONE = ("fft_check_waits", "fft_scopes", "fft_additions", "fft_steps", "fft_checks", "fft_check_versions",
                  "fft_check_issues", "fft_doc_comments", "fft_rounds", "fft_try_issues", "fft_local_tries", "fft_questions",
                  "fft_listeners", "fft_seen", "fft_pulls", "fft_sent_docs", "fft_doc_versions", "fft_sent_files", "fft_chats",
                  "fft_reviews", "fft_review_runs", "fft_usage_readings", "fft_push_subs")
-# The note path's old tables (app/fft/old_models.py), nothing reads since its step 3 copied their rows into its own
-# (Brett's yes, Dec 4): kept the same way before step 3's second pull request drops them
+# The note path's old tables, nothing read once its step 3 copied their rows into its own (Brett's yes, Dec 4): kept
+# the same way (keep/note-path-tables-2026-12-05), then dropped in step 3's second pull request (Brett's yes, Dec 8;
+# migration b97ac5387765). With both sets gone, `kept_copy` finds nothing and the nightly run makes no new copy; the
+# kinds stay listed so the copies already kept still go after their 90 days (`old_kept`).
 NOTE_PATH_GONE = ("fft_notes", "fft_lines", "fft_pictures", "fft_issues", "fft_ideas", "fft_note_issues", "fft_events",
                   "fft_keys", "fft_items", "fft_areas", "fft_tries")
 # Columns a kept copy never holds: secrets nothing can use once their table is gone (a phone's push subscription is

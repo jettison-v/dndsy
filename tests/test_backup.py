@@ -213,20 +213,24 @@ def test_a_table_todays_code_dropped_loads_before_what_points_at_it():
     Table("gone_checks", live, Column("id", Integer, primary_key=True), Column("area_id", Integer),
           ForeignKeyConstraint(["area_id"], ["gone_areas.id"]))
     Table("gone_alone", live, Column("id", Integer, primary_key=True))
-    live.tables["fft_tries"].append_constraint(ForeignKeyConstraint(["check_id"], ["gone_checks.id"]))
+    live.tables["sent_notes"].append_column(Column("check_id", Integer))  # (as fft_tries named a check, before step 3)
+    live.tables["sent_notes"].append_constraint(ForeignKeyConstraint(["check_id"], ["gone_checks.id"]))
     names = [t.name for t in backup.load_order(live)]
-    assert names.index("gone_areas") < names.index("gone_checks") < names.index("fft_tries")
+    assert names.index("gone_areas") < names.index("gone_checks") < names.index("sent_notes")
     assert "gone_alone" in names and len(names) == len(set(names)) == len(live.tables)
     assert [n for n in names if not n.startswith("gone_")] == [t.name for t in backup.tables()]
 
 
 def test_the_note_path_s_old_tables_are_copied_whole_before_they_go(db):
-    """Roadmap item 64, step 3 (Brett's yes, Dec 4): the note path's old tables are kept 90 days, every row as the
-    database holds them, before its second pull request drops them; a kept copy is never restored."""
+    """Roadmap item 64, step 3 (Brett's yes, Dec 4): the note path's old tables were kept 90 days, every row as the
+    database held them, before its second pull request dropped them (Dec 8); a kept copy is never restored, and once
+    they're gone there's nothing to copy, so the nightly run makes no new one and never fails for want of them."""
     conn = db.connection()
-    conn.execute(text("INSERT INTO fft_notes (first_name, role, kind, text) VALUES ('Cole', 'player', 'problem', 'The coins')"))
+    assert backup.kept_copy(conn, "note-path-tables") is None  # (today's database: dropped)
+    conn.execute(text("CREATE TABLE fft_notes (id serial PRIMARY KEY, text text, created_at timestamptz DEFAULT now())"))
+    conn.execute(text("INSERT INTO fft_notes (text) VALUES ('The coins')"))
     copy = backup.from_bytes(backup.to_bytes(backup.kept_copy(conn, "note-path-tables")))
-    assert copy["kind"] == "note-path-tables" and set(copy["tables"]) == set(backup.NOTE_PATH_GONE)
+    assert copy["kind"] == "note-path-tables" and list(copy["tables"]) == ["fft_notes"]
     assert [r["text"] for r in copy["tables"]["fft_notes"]] == ["The coins"] and "sent_notes" not in copy["tables"]
     with pytest.raises(ValueError, match="kept copy"):
         backup.load(conn, copy)
@@ -249,3 +253,86 @@ def test_a_kept_copy_never_holds_a_phones_push_keys():
     assert data["tables"]["fft_push_subs"] == [{"id": 1, "endpoint": "", "p256dh": "", "auth": "", "device": "iphone"}]
     assert backup.scrub(data) == 0
     assert set(backup.NEVER_KEPT) <= set(backup.WORKSHOP_GONE) | set(backup.NOTE_PATH_GONE)
+
+
+RESTORE = r"""
+import importlib.util, json, os
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, text
+from app import backup
+
+url = os.environ["DATABASE_URL"]
+cfg = Config("alembic.ini")
+command.downgrade(cfg, "base")
+command.upgrade(cfg, "09e1f7f7de7c")  # (the nights before the drop: the note path's own tables, the old 11 beside them)
+engine = create_engine(url)
+with engine.begin() as c:
+    for sql in (
+        "INSERT INTO stored_files (key, content_type, size) VALUES ('f/page.png', 'image/png', 1)",
+        "INSERT INTO fft_items (id, title) VALUES (1, 'Fixes and polish')",
+        "INSERT INTO fft_areas (id, item_id, title) VALUES (2, 1, 'Battle')",
+        "INSERT INTO fft_ideas (id, item_id, title) VALUES (5, 1, 'A swim speed')",
+        "INSERT INTO fft_issues (id, area_id, title, same_as_id) VALUES (701, 2, 'The coins', NULL), (702, 2, 'Same', 701)",
+        "INSERT INTO fft_tries (id, check_id, version, result, blocked_by, replaces_id) VALUES (9, 5, 1, 'fail', 702, NULL), (10, 5, 2, 'fail', 701, 9)",
+        "UPDATE fft_issues SET origin_try_id = 10 WHERE id = 701",  # (an issue and a try that name each other)
+        "INSERT INTO fft_notes (id, first_name, role, kind, text, issue_id, idea_id, try_id) VALUES (40, 'Cole', 'player', 'problem', 'The coins', 701, 5, 9)",
+        "INSERT INTO fft_note_issues (note_id, issue_id) VALUES (40, 702)",
+        "INSERT INTO fft_lines (id, note_id, issue_id, who, text) VALUES (11, 40, 701, 'sender', 'Still broken.')",
+        "INSERT INTO fft_pictures (id, note_id, line_id, key) VALUES (20, 40, 11, 'f/page.png')",
+        "INSERT INTO fft_events (id, actor, kind, thing, thing_id) VALUES (30, 'user:1', 'note_sent', 'note', 40)",
+        "INSERT INTO fft_keys (id, name, key_hash, actor) VALUES (2, 'GitHub', repeat('0', 64), 'github')",
+        "INSERT INTO sent_notes (id, first_name, role, kind, text) VALUES (40, 'Cole', 'player', 'problem', 'The coins')",
+        "INSERT INTO sent_note_pictures (id, note_id, key) VALUES (20, 40, 'f/page.png')",
+    ):
+        c.execute(text(sql))
+    data = backup.dump(c)  # (what today's code knows, then the old 11, as those nights' backups held them)
+    data["tables"].update(backup.kept_copy(c, "note-path-tables")["tables"])
+data = backup.from_bytes(backup.to_bytes(data))
+engine.dispose()
+spec = importlib.util.spec_from_file_location("restore_db", "scripts/restore_db.py")
+restore_db = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(restore_db)
+assert restore_db.known(data["alembic"])  # (refresh staging, pull_beta.sh: built at the backup's own version, loaded, upgraded)
+command.downgrade(cfg, "base")
+command.upgrade(cfg, data["alembic"])
+with create_engine(url).begin() as c:
+    counts = backup.load(c, data)
+command.upgrade(cfg, "heads")
+engine = create_engine(url)
+with engine.connect() as c:
+    out = {"alembic": data["alembic"], "counts": {k: v for k, v in counts.items() if k.startswith("fft_")},
+           "left": [r[0] for r in c.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE 'fft%'"))],
+           "notes": [list(r) for r in c.execute(text("SELECT id, text FROM sent_notes"))],
+           "pictures": [list(r) for r in c.execute(text("SELECT id, key FROM sent_note_pictures"))]}
+engine.dispose()
+command.downgrade(cfg, "base")
+print("OUT", json.dumps(out))
+"""
+
+
+def test_a_backup_from_before_the_note_path_s_old_tables_went_still_restores(db_engine):
+    """Roadmap item 64, step 3's second pull request (Dec 8): a nightly backup made while the old 11 were there (their
+    issues and tries name each other) restores with today's code, built at its own version, loaded, then upgraded,
+    which drops them; the note path's own rows come through. Step 2 found a pre-drop backup that couldn't load (#625)."""
+    import json
+    import os
+    import subprocess
+    import sys
+
+    from app.db import Base
+    from tests.conftest import drop_everything
+
+    url = db_engine.url.render_as_string(hide_password=False)
+    drop_everything(db_engine)
+    try:
+        run = subprocess.run([sys.executable, "-c", RESTORE], env={"DATABASE_URL": url, "PATH": os.environ["PATH"]},
+                             capture_output=True, text=True)
+        assert run.returncode == 0, run.stderr[-4000:]
+        out = json.loads(run.stdout.split("OUT ", 1)[1])
+    finally:
+        subprocess.run(["alembic", "downgrade", "base"], env={"DATABASE_URL": url, "PATH": os.environ["PATH"]}, capture_output=True)
+        Base.metadata.create_all(db_engine)
+    assert out["alembic"] == "09e1f7f7de7c" and set(out["counts"]) == set(backup.NOTE_PATH_GONE)
+    assert out["counts"]["fft_issues"] == out["counts"]["fft_tries"] == 2 and out["counts"]["fft_notes"] == 1
+    assert out["left"] == [] and out["notes"] == [[40, "The coins"]] and out["pictures"] == [[20, "f/page.png"]]

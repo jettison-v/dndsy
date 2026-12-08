@@ -2,7 +2,7 @@
 outbox to Workshop Vibes), its conversation (`NoteLine`) and pictures (`NotePicture`), the issues Workshop Vibes filed
 notes as, mirrored under its numbers so Notes you sent says where each stands (`NoteIssue`, `NoteIssuePart`), the
 events that refresh open pages (`NoteEvent`) and the keys /api/fft still checks (`ApiKey`). Their rows were copied from
-Found, Fixed, Tried's old tables (app/fft/old_models.py) with their ids kept: every number a person or Workshop Vibes
+Found, Fixed, Tried's old fft_* tables (dropped Dec 8, migration b97ac5387765) with their ids kept: every number a person or Workshop Vibes
 knows still names the same thing. Words people write live in their own rows (notes, lines), so they can be erased
 without breaking the record (T7). Only what a note's sender may read is kept here: never an issue's title, nor a line
 between the team and Claude (R2)."""
