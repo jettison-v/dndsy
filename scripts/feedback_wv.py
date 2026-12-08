@@ -164,7 +164,7 @@ def _listener(listener: str) -> list[str]:
     """A listener named on the command line, only when it's one Workshop Vibes issued (`L-<n>`, `wv listen` lists them).
     Since plugin 0.14.0 each session has its own, used when none is named, and Workshop Vibes sends a plan's messages to
     the session that claimed it: the old per-product names ("main", "area-<id>") answer 404, so they name none."""
-    return ["--listener", listener] if re.fullmatch(r"L-\d+", listener or "") else []
+    return ["--listener", listener] if re.fullmatch(r"L-[1-9][0-9]{0,8}", listener or "") else []  # (as wv issues them)
 
 
 def _opt(flag: str, v) -> list[str]:
@@ -261,7 +261,7 @@ def argv(a, area_number) -> list[str] | str:
     if c == "usage":
         return ["usage", *([a.do] if a.do else []), *_opt("--five", a.five), *_opt("--week", a.week), *_opt("--extra", a.extra),
                 *_opt("--extra-limit", a.extra_limit), *_opt("--five-resets", a.five_resets), *_opt("--week-resets", a.week_resets),
-                *_listener(a.listener)]
+                *_opt("--extra-off", a.extra_off), *_listener(a.listener)]
     if c == "page":
         return ["page", a.do, a.path]
     if c == "sync":

@@ -80,6 +80,7 @@ def wv_args(*argv, areas=None):
     (["claim"], ["claim"]),
     (["inbox", "--peek", "--listener", "area-12"], ["inbox", "--peek"]),
     (["inbox", "--listener", "L-3"], ["inbox", "--listener", "L-3"]),
+    (["inbox", "--listener", "L-0"], ["inbox"]),
     (["claim", "--area", "4", "--listener", "main"], ["claim", "--area", "4"]),
     (["wait", "--listener", "main"], ["wait", "--hours", "8", "--every", "30"]),
     (["issue", "7", "tell", "Fixed: it fits", "--to", "brett"], ["issue", "7", "tell", "Fixed: it fits", "--to", "owner"]),
@@ -101,6 +102,7 @@ def wv_args(*argv, areas=None):
     (["freeze", "--check"], ["freeze", "--check"]),
     (["page", "send", "docs/mockups/x/index.html"], ["page", "send", "docs/mockups/x/index.html"]),
     (["usage", "report", "--five", "20", "--week", "40"], ["usage", "report", "--five", "20", "--week", "40"]),
+    (["usage", "report", "--five", "20", "--extra-off"], ["usage", "report", "--five", "20", "--extra-off"]),
 ])
 def test_each_command_runs_as_its_wv_command(given, want):
     assert wv_args(*given, areas={"battle": 3}) == want
