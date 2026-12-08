@@ -2,7 +2,8 @@
 # The nightly canary (docs/live-test-plan.md › Every night): launchd runs this on the Mac Mini at 4:00
 # (scripts/ai.askdnd.live-test.plist). It opens the test seats, runs part 1 of the live test against askdnd.ai (then again
 # through the DM, --via-dm), and closes
-# them, then checks the seats' pages in real iPhone and iPad Safari. A miss, or seats that won't open, goes to Sentry (askdnd-v2), which alerts Brett like the app's own errors.
+# them, then starts the D&D Beyond drift check on GitHub and checks the seats' pages in real iPhone and iPad Safari. A
+# miss, or seats that won't open, goes to Sentry (askdnd-v2), which alerts Brett like the app's own errors.
 # SENTRY_DSN is in ~/askdnd-tests/.env on the Mini only (scripts/set-secret.sh SENTRY_DSN --mini), never in git.
 #   real_table_nightly.sh              the nightly run
 #   real_table_nightly.sh --try-alert  the same, plus one deliberate miss: checks the way to Sentry
@@ -16,6 +17,20 @@ report() {
   [ -n "$FFT_MINI_KEY" ] || return 0
   curl -s -m 20 -o /dev/null -X POST "https://askdnd.ai/api/fft/jobs/$1" -H "X-Fft-Key: $FFT_MINI_KEY" \
     -H "Content-Type: application/json" -H "User-Agent: askdnd-mini" -d "{\"result\": \"$2\", \"words\": \"$3\"}" || true
+}
+# The D&D Beyond drift check (.github/workflows/ddb-drift.yml) started on GitHub once part 1 is done (issue 350, Dec 8:
+# GitHub's own daily timer started it 8 to 14 hours late, and once not at all, so Workshop Vibes marked it missed). It
+# reports its own run, as before; GitHub's timer stays as the backup and stands aside on a day this started it.
+# GH_DRIFT_TOKEN (in ~/askdnd-tests/.env, through scripts/set-secret.sh --mini): a fine-grained GitHub token for this
+# repository only, Actions read and write. Without it, GitHub's timer alone runs the check.
+start_drift() {
+  [ -n "$GH_DRIFT_TOKEN" ] || { echo "drift check: no GH_DRIFT_TOKEN here, GitHub's own timer starts it"; return 0; }
+  code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -X POST \
+    "https://api.github.com/repos/jettison-v/dndsy/actions/workflows/ddb-drift.yml/dispatches" \
+    -H "Authorization: Bearer $GH_DRIFT_TOKEN" -H "Accept: application/vnd.github+json" \
+    -H "X-GitHub-Api-Version: 2022-11-28" -H "User-Agent: askdnd-mini" -d '{"ref": "main"}')
+  # (204: started. Anything else and GitHub's timer runs it later today, as before)
+  echo "drift check started on GitHub: $([ "$code" = 204 ] && echo yes || echo "no (GitHub answered ${code:-nothing})")"
 }
 log="$T/logs/nightly-$(date +%F).log"
 # The seats are the after-deploy check's too (real_table_after_deploy.sh): wait for it, up to 20 minutes (a lock left by
@@ -33,6 +48,7 @@ for _ in $(seq 240); do mkdir "$T/logs/.seats-busy" 2>/dev/null && { trap 'rmdir
   .venv/bin/python real_table.py --sentry --via-dm "$@" || status=1
   if [ $# -eq 0 ]; then
     if [ $status -eq 0 ]; then report nightly ok "Part 1 and through the DM passed"; else report nightly failed "A miss: see Sentry and the night's log"; fi
+    start_drift
   fi
   # Real iPhone and iPad Safari in the iOS Simulator (docs/live-test-plan.md › iPhone Safari, Nov 8): the seats' pages,
   # read-only, its own Sentry issue. Only the plain nightly (a named run or --try-alert is about part 1)
