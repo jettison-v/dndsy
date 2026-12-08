@@ -3,8 +3,9 @@ askdnd keeps no Workshop of its own): a shim to the workshop-vibes plugin's own 
 in .claude/settings.json and the scheduled tasks keep working unchanged.
 
 feedback.py asks askdnd where Workshop Vibes is (`GET /api/fft/home`, kept 5 minutes in private/fft/home.json). Each
-command runs as `wv …` with WV_PRODUCT=askdnd, WV_URL from askdnd's answer (or the environment), and Brett's claude key
-for Workshop Vibes (WV_KEY, from the environment or .env), with these renames: `--whose brett` and `--to brett` say
+command runs as `wv …` with WV_PRODUCT=askdnd, WV_URL from askdnd's answer (or the environment), and this computer's
+sign-in (`wv login`, every product or askdnd's: Brett, Dec 8; `signed_in`), else Brett's claude key for Workshop Vibes
+(WV_KEY, from the environment or .env), with these renames: `--whose brett` and `--to brett` say
 owner; `mini --area N` is `run done N`; `lane --area` reads the lane rules with `wv lanes`, picks as before, then runs
 `wv lane` (and `wv run wanted` for the Mac Mini's run);
 a Product Area's key becomes its plan's number; `sync` says nothing is in play (Workshop Vibes keeps the pages now);
@@ -123,19 +124,37 @@ def safe_url(url: str) -> bool:
     return bool(parts.hostname) and (parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1")))
 
 
+DEFAULT_URL = "https://workshop-vibes.com"  # (wv's own default address, plugin 0.15.1)
+
+
+def signed_in(url: str = "") -> bool:
+    """Whether this computer is signed in to Workshop Vibes at `url` (`wv login`) for askdnd: its sign-in, kept by wv in
+    ~/.config/workshop-vibes/credentials.json under each address, is for every product or for askdnd. Only the file's
+    shape is read here, never the credential, which wv alone uses (Brett, Dec 8: one sign-in per computer, every product,
+    in place of the shared key)."""
+    try:
+        kept = json.loads((Path.home() / ".config" / "workshop-vibes" / "credentials.json").read_text())
+    except (OSError, ValueError):
+        return False
+    entry = kept.get((url or os.getenv("WV_URL") or DEFAULT_URL).rstrip("/")) if isinstance(kept, dict) else None
+    return isinstance(entry, dict) and bool(entry.get("credential")) and (entry.get("product") or "askdnd") == "askdnd"
+
+
 def env_for(where: dict, root: Path) -> dict:
     """The tool's settings: Workshop Vibes' address and askdnd's slug as askdnd says (an address only when it's https or
-    this machine: askdnd's answer, or the file kept from it, never sends the key anywhere else), and Brett's claude key
-    (WV_KEY)."""
+    this machine: askdnd's answer, or the file kept from it, never sends the key anywhere else), and, only on a computer
+    not signed in for askdnd (`signed_in`), Brett's claude key from .env (WV_KEY): wv reads a key before the sign-in, so
+    one put in here would hide the sign-in, and once its key is revoked every command would be refused."""
     env = dict(os.environ)
     env["WV_PRODUCT"] = where.get("product") or "askdnd"
     if where.get("wv_url") and not os.getenv("WV_URL"):
         if not safe_url(where["wv_url"]):
             raise SystemExit(f"askdnd says Workshop Vibes is at {where['wv_url']!r}, which isn't https: set WV_URL yourself.")
         env["WV_URL"] = where["wv_url"]
-    got = _dotenv(root, "WV_KEY")
-    if got:
-        env["WV_KEY"] = got
+    if not env.get("WV_KEY", "").strip() and not signed_in(env.get("WV_URL", "")):
+        got = _dotenv(root, "WV_KEY")
+        if got:
+            env["WV_KEY"] = got
     return env
 
 
@@ -145,10 +164,11 @@ PLUGIN = "workshop-vibes@workshop-vibes"
 def plugin_hooks_on(root: Path) -> bool:
     """Whether the workshop-vibes plugin's own hooks save Brett's messages and hold the turn in this folder: the plugin is
     enabled here (Claude Code's settings, the folder's own winning over yours: `.claude/settings.local.json`, then
-    `.claude/settings.json`, then `~/.claude/settings.json`) and its hooks can act as askdnd (WV_PRODUCT askdnd and WV_KEY
-    in the session's environment, from the local settings' env). Read each time, so switching it off brings askdnd's own
+    `.claude/settings.json`, then `~/.claude/settings.json`) and its hooks can act as askdnd (WV_PRODUCT askdnd in the
+    session's environment, from the local settings' env, and a key there, WV_KEY, or this computer signed in for askdnd:
+    `signed_in`). Read each time, so switching it off brings askdnd's own
     hooks straight back."""
-    if os.getenv("WV_PRODUCT", "").strip() != "askdnd" or not os.getenv("WV_KEY", "").strip():
+    if os.getenv("WV_PRODUCT", "").strip() != "askdnd" or not (os.getenv("WV_KEY", "").strip() or signed_in()):
         return False
     for f in (root / ".claude" / "settings.local.json", root / ".claude" / "settings.json", Path.home() / ".claude" / "settings.json"):
         try:
