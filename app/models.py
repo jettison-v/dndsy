@@ -1199,7 +1199,6 @@ class RequestTime(Base):
     bands: Mapped[list] = mapped_column(JSONB, default=list)
 
 
-# The note path (app/fft/): its own tables, registered here so the metadata and migrations see them; and Found, Fixed,
-# Tried's old ones, kept until step 3's second pull request drops them (Roadmap item 64)
+# The note path (app/fft/): its own tables, registered here so the metadata and migrations see them (Found, Fixed,
+# Tried's old fft_* tables went in Roadmap item 64, step 3's second pull request)
 from app.fft import models as _fft_models  # noqa: F401
-from app.fft import old_models as _fft_old_models  # noqa: F401
