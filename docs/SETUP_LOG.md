@@ -1231,3 +1231,14 @@ What was set up:
 1. Two kinds of backup cover different things: a rewind to any minute (the host's point-in-time recovery) for "undo the last hour", and a portable copy you control (a nightly export) for "the host itself has trouble" and for test copies.
 2. Turning point-in-time recovery on isn't enough: check it has a full backup to start from and a schedule for more (Railway had neither until both were set).
 3. Restore into a new service, never over the live one.
+
+## 2026-12-08 — A way back that starts (the start step knows a rollback)
+
+**What was set up**
+- askdnd.ai's start step (the Procfile's first command) is now `scripts/migrate.py` in place of `alembic upgrade head`. It brings the database up to date as before. When the database is already at a newer version (a Rollback, or a revert of a change that added to the database), it checks that everything this version needs is there, then starts without touching the database; if something is missing it stops and says what.
+- Why: Railway's Rollback starts the previous build, and the old start step refused a database it didn't recognise, so the way back we wrote down in docs/undo.md never worked after a deploy that changed the database. Found by an independent review (issue 351).
+
+**Reuse this on a new project**
+1. Make database changes only add, and test that rule, so the version before a deploy can always run on the database after it.
+2. Make the start step tell "the database is ahead of me" (a way back: start) from "the database is missing what I need" (stop): a rollback you can't start isn't a way back.
+3. Write the way back down for the person who'll use it at the worst moment, and check it against what the host actually runs.

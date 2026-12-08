@@ -175,6 +175,81 @@ def test_a_database_built_from_the_migrations_is_empty_so_a_backup_loads(db_engi
         Base.metadata.create_all(db_engine)
 
 
+def test_the_start_runs_on_a_database_newer_code_moved_on_so_a_way_back_starts(db_engine):
+    """Issue 351: the website's start ran `alembic upgrade head`, which fails on a database newer code moved on (a
+    version it doesn't know), so Railway's Rollback after a deploy that migrated never started. Its start
+    (scripts/migrate.py, the Procfile) builds and brings a database up to date as before, and on a newer one starts
+    without migrating (database changes only add), saying so; but not when this code's own migrations never ran there
+    (another line of migrations: something it needs is missing), which it refuses, naming what's missing."""
+    import os
+
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    from sqlalchemy import create_engine, text
+
+    from app.db import Base
+    from tests.conftest import drop_everything
+
+    url = db_engine.url.render_as_string(hide_password=False)
+    env = {"DATABASE_URL": url, "PATH": os.environ["PATH"], "SENTRY_DSN": ""}
+    head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+    start = lambda: subprocess.run([sys.executable, "scripts/migrate.py"], env=env, capture_output=True, text=True)
+
+    def version(set_to: str | None = None) -> str:
+        engine = create_engine(url)
+        with engine.begin() as c:
+            if set_to:
+                c.execute(text("UPDATE alembic_version SET version_num = :v"), {"v": set_to})
+            got = c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+        engine.dispose()
+        return got
+
+    drop_everything(db_engine)
+    try:
+        run = start()
+        assert run.returncode == 0 and version() == head, run.stderr[-4000:]  # (an empty database: built, as before)
+        version("f00dfeed1234")  # (as newer code leaves it)
+        old = subprocess.run(["alembic", "upgrade", "head"], env=env, capture_output=True, text=True)
+        assert old.returncode != 0  # (the old start: the way back never started)
+        run = start()
+        assert run.returncode == 0, run.stderr[-4000:]
+        assert "f00dfeed1234" in run.stdout and "without migrating" in run.stdout and version() == "f00dfeed1234"
+        # Another line of migrations (the independent review of #637): at a version this code doesn't know AND without
+        # a column this code needs (its own migration never ran there). Starting would break, so it refuses, naming it
+        engine = create_engine(url)
+        with engine.begin() as c:
+            c.execute(text("ALTER TABLE sent_notes DROP COLUMN idea_reason"))
+        engine.dispose()
+        run = start()
+        assert run.returncode != 0 and "sent_notes.idea_reason" in run.stderr and version() == "f00dfeed1234"
+    finally:
+        drop_everything(db_engine)
+        Base.metadata.create_all(db_engine)
+
+
+def test_where_the_database_stands_against_this_code(db):
+    """app/db_version.py, read by the start and the worker (issue 351): a version this code doesn't know is unknown;
+    what's missing is only what this code's models need (a table or column), never what the database has besides; it
+    runs on such a database only when nothing is missing."""
+    from sqlalchemy import text
+
+    from app import db_version
+
+    conn = db.connection()
+    conn.execute(text("DROP TABLE IF EXISTS alembic_version"))  # (another test may have left one: this test stands alone)
+    assert db_version.unknown(conn) == [] and db_version.missing(conn) == [] and not db_version.runs_on(conn)  # (no version yet)
+    conn.execute(text("CREATE TABLE alembic_version (version_num varchar(32) PRIMARY KEY)"))
+    conn.execute(text("INSERT INTO alembic_version VALUES (:v)"), {"v": db_version.head()})
+    assert db_version.unknown(conn) == [] and not db_version.runs_on(conn)  # (its own head)
+    conn.execute(text("UPDATE alembic_version SET version_num = 'f00dfeed1234'"))
+    conn.execute(text("ALTER TABLE sent_notes ADD COLUMN from_newer_code text"))  # (newer code's: not counted)
+    conn.execute(text("CREATE TABLE from_newer_code (id int)"))
+    assert db_version.unknown(conn) == ["f00dfeed1234"] and db_version.runs_on(conn)
+    conn.execute(text("ALTER TABLE sent_notes DROP COLUMN idea_reason"))
+    conn.execute(text("DROP TABLE note_issue_parts"))
+    assert db_version.missing(conn) == ["note_issue_parts", "sent_notes.idea_reason"] and not db_version.runs_on(conn)
+
+
 CARRY = """
 from alembic import command
 from alembic.config import Config
