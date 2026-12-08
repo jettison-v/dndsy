@@ -33,6 +33,39 @@ def test_a_backup_restores_every_row(db):
     assert conn.execute(text("select nextval(pg_get_serial_sequence('entities', 'id'))")).scalar() > restored.id
 
 
+def test_a_restore_never_sets_the_note_tables_numbering_below_two_million(db):
+    """Issue 334: the note path's tables number from two million (migration 09e1f7f7de7c), above every row copied from
+    the old tables with its id kept. A restore set each numbering to its table's last row, so a backup whose notes were
+    all copied ones (ids in the hundreds) numbered the next note just after them, back in the old range a way back copies
+    into. After a restore every numbering is at or above both its last row and where it starts, whether the table had
+    rows or none; another table's still goes on from its last row."""
+    from app.fft.models import NUMBER_FROM, NoteEvent, NoteLine, SentNote
+
+    note = SentNote(id=40, text="The coins", state="filed")
+    db.add(note)
+    db.flush()
+    db.add(NoteLine(id=11, note_id=40, who="claude", to="sender", text="Which coins?"))
+    db.add(NoteEvent(id=NUMBER_FROM + 4, actor="user:1", kind="note_sent", note_id=40))  # (one written since the move)
+    import_bundle(db, {"campaign": {"slug": "main", "name": "Main"},
+                       "entities": [{"kind": "place", "name": "Oakhurst", "summary": "A town."}]})
+    db.flush()
+    conn = db.connection()
+    data = backup.from_bytes(backup.to_bytes(backup.dump(conn)))
+    for t in reversed(backup.tables()):
+        conn.execute(t.delete())
+    backup.load(conn, data)
+
+    def following(table):
+        return conn.execute(text(f"select nextval(pg_get_serial_sequence('{table}', 'id'))")).scalar()
+
+    assert following("sent_notes") == NUMBER_FROM and following("sent_note_lines") == NUMBER_FROM  # (copied rows only)
+    assert following("note_events") == NUMBER_FROM + 5  # (a row above the floor: just after it)
+    assert following("api_keys") == NUMBER_FROM and following("sent_note_pictures") == NUMBER_FROM  # (no rows at all)
+    oak = db.scalar(select(Entity.id))
+    assert following("entities") == oak + 1  # (a table with no floor: just after its last row, as before)
+    assert backup.number_from("entities") == 0 and backup.number_from("sent_notes") == NUMBER_FROM
+
+
 def test_two_tables_that_point_at_each_other_restore(db):
     """The restore drill (Nov 28): an old note names its check and the check names its note (feedback.check_id and
     checks.feedback_id), so whichever loads first points at a row not there yet; the load left every backup
