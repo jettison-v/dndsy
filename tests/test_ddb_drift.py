@@ -50,4 +50,6 @@ def test_the_mini_starts_the_check_and_githubs_timer_stands_aside_on_a_day_it_di
     assert "actions/workflows/ddb-drift.yml/dispatches" in nightly and "\n    start_drift\n" in nightly
     # the token never on curl's command line (a file only its user reads, removed after); a refusal is a Sentry warning
     assert '-K "$auth"' in nightly and 'rm -f "$auth"' in nightly and "Bearer $GH_DRIFT_TOKEN\" -H" not in nightly
-    assert '"drift-start"' in nightly and 'level="warning"' in nightly
+    assert '"drift-start"' in nightly and 'level="warning"' in nightly and 'time.strftime("%Y-%m")' in nightly  # (a new issue each month)
+    # killed mid-call, the token's file still goes; the seats' lock only if this script took it
+    assert "trap cleanup EXIT" in nightly and "trap 'exit 143' TERM INT HUP" in nightly and "held=1" in nightly

@@ -344,6 +344,17 @@ def test_many_runs_missing_in_one_night_is_one_issue_of_that_nights_counting_bot
     assert len(nights(lines, night("2026-12-10", missed=many[:4], via_dm=True, at="05:00"))) == 4
 
 
+def test_broken_nights_in_a_row_are_one_many_issue_and_a_broken_night_after_a_good_one_a_new_one():
+    """Re-check of PR 638: the "many" issue is dated like a run's misses, by the first of its nights in a row."""
+    lines: list[dict] = []
+    many = [f"run-{i}" for i in range(rt.MANY + 1)]
+    dates = {}
+    for day, broken in [("2026-12-01", True), ("2026-12-02", True), ("2026-12-03", False), ("2026-12-04", True)]:
+        sent = nights(lines, night(day, missed=many if broken else ["familiar"]))
+        dates[day] = [f[-1] for f, *_ in sent if f[2] == "many"]
+    assert dates == {"2026-12-01": ["2026-12-01"], "2026-12-02": ["2026-12-01"], "2026-12-03": [], "2026-12-04": ["2026-12-04"]}
+
+
 def test_after_a_deploy_counts_its_own_and_never_repeats():
     lines = [night("2026-12-01", missed=["condition"])]
     lines[0]["sent"] = [["live-test", "part-1", "condition", "2026-12-01"]]
@@ -391,6 +402,7 @@ def sentry(monkeypatch) -> list[tuple]:
 
     def capture(title, level):
         scope.title, scope.level = title, level
+        return None if "not taken" in title else "an event id"
 
     monkeypatch.setenv("SENTRY_DSN", "a stand-in: sentry_sdk.init is replaced")
     monkeypatch.setattr(sentry_sdk, "init", lambda **kw: None)
@@ -398,6 +410,18 @@ def sentry(monkeypatch) -> list[tuple]:
     monkeypatch.setattr(sentry_sdk, "new_scope", lambda: scope)
     monkeypatch.setattr(sentry_sdk, "capture_message", capture)
     return sent
+
+
+def test_the_history_keeps_only_what_sentry_took(monkeypatch):
+    """Re-check of PR 638: a send that didn't go mustn't count as filed, or a repeat would never be filed again."""
+    sent = sentry(monkeypatch)
+    sends = [(["live-test", "part-1", "a", "2026-12-08"], "error", "a missed", []), (["live-test", "part-1", "b", "2026-12-08"], "error", "b not taken", [])]
+    assert rt.report(sends, [], "log") == [["live-test", "part-1", "a", "2026-12-08"]]
+    assert len(sent) == 2
+    import sentry_sdk
+
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: (_ for _ in ()).throw(ValueError("no key")))
+    assert rt.report(sends, [], "log") == []  # (and no crash: the night's line is still written)
 
 
 def test_each_run_that_missed_is_its_own_sentry_issue(monkeypatch):
@@ -481,6 +505,21 @@ def test_heroic_inspiration_is_put_back_when_the_window_never_offers_the_change_
     monkeypatch.setattr(rt, "offered", lambda *a, **kw: next(offers))
     rt.inspiration(t)
     assert evaluated == [[rt.SHEETS["player2"], [["PUT", "character/inspiration", {"inspiration": False}]]]]
+    # a run stopped while it's given (over its time) puts it back too
+    states, offers, evaluated[:] = iter([False, True]), iter([True]), []
+
+    def stopped(*a, **kw):
+        if next(offers, None) is None:
+            raise rt.Stop("over its 8 minutes")
+        return True
+
+    monkeypatch.setattr(rt, "offered", stopped)
+    try:
+        rt.inspiration(t)
+        raise AssertionError("not stopped")
+    except rt.Stop:
+        pass
+    assert evaluated == [[rt.SHEETS["player2"], [["PUT", "character/inspiration", {"inspiration": False}]]]]
 
 
 def test_a_twins_use_not_given_back_isnt_taken_for_casts_change(monkeypatch):
@@ -500,3 +539,29 @@ def test_a_twins_use_not_given_back_isnt_taken_for_casts_change(monkeypatch):
     rt.twin(t, "trah-twin")
     assert befores == [("Second Wind: one is spent on D&D Beyond", 0), ("Cast: the slot is spent on D&D Beyond", 1),
                        ("Undo gives the slot back on D&D Beyond", 1)]
+
+
+def test_a_part_over_its_time_stops_under_a_run_of_its_own_and_keeps_the_seats_held(monkeypatch, tmp_path):
+    """Re-check of PR 638: the part's stop was noted under the last run's name, and filed as that run's miss. The
+    seats' lock is touched before each run, so the other script never takes a busy lock for a dead one."""
+    import time
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "logs" / ".seats-busy").mkdir(parents=True)
+    os.utime(tmp_path / "logs" / ".seats-busy", (1, 1))
+
+    def slow(t):
+        time.sleep(0.2)
+        t.note(False, "Give one back")
+
+    monkeypatch.setitem(rt.RUNS, "slow-run", slow)
+    monkeypatch.setitem(rt.RUNS, "next-run", lambda t: t.note(True, "x"))
+    monkeypatch.setattr(rt, "PART_BUDGET", 0.1)
+    monkeypatch.setattr(rt, "tidy", lambda *a, **kw: [])
+    t = rt.Table(None)
+    rt.run_part(t, ["slow-run", "next-run"])
+    assert (tmp_path / "logs" / ".seats-busy").stat().st_mtime > 1
+    assert [c["run"] for c in t.checks] == ["slow-run", "stopped"]  # (no second try once over its time)
+    assert t.results[-1][1].startswith("stopped: over ") and t.results[-1][1].endswith("1 runs not tried (next-run)")
+    line = {"checks": t.checks}
+    assert rt.missed_runs(line) == {"slow-run", "stopped"} and rt.second_tries(line) == set()

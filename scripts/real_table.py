@@ -32,10 +32,21 @@ CAMPAIGN = "https://www.dndbeyond.com/campaigns/8224496"  # (VTT test on D&D Bey
 # up to a minute, while D&D Beyond served an older copy for a moment), and a pass past 10 seconds is said as slow.
 SLOW = 60
 # How long one try of a run, and one part (part 1, or through the DM), may take before it's stopped (review of PR 638,
-# Dec 8): a night where much is broken must still end inside the seats' 2-hour lock (logs/.seats-busy) and before
-# GitHub's 16:00 UTC drift timer. A normal night's part takes 20 to 35 minutes and its longest run 2 to 4.
+# Dec 8): a night where much is broken must still end before GitHub's 16:00 UTC drift timer. A normal night's part
+# takes 20 to 35 minutes and its longest run 2 to 4. The seats' lock (logs/.seats-busy, dropped by the other script
+# after 2 hours untouched) is touched before each run (`hold_seats`), so it goes stale only when nothing runs.
 RUN_BUDGET = 8 * 60
-PART_BUDGET = 40 * 60
+PART_BUDGET = 60 * 60
+SEATS_BUSY = "logs/.seats-busy"
+
+
+def hold_seats() -> None:
+    """The seats' lock marked as in use now, when a script holds it (real_table_nightly.sh, real_table_after_deploy.sh
+    drop one untouched for 2 hours as left by a run that died)."""
+    import os
+
+    if os.path.isdir(SEATS_BUSY):
+        os.utime(SEATS_BUSY)
 
 
 class Stop(RuntimeError):
@@ -794,16 +805,18 @@ def inspiration(t: Table, seat: str = "player2") -> None:
     page = t.battle(seat)
     connects(t, page)
     had = record(sheet)["inspiration"]
-    for want in (not had, had):
-        press = f'[data-use-go][data-to="{"gain" if want else "spend"}"]'  # (app/templates/_insp_window.html)
-        if not offered(t, page, lambda: page.locator('[data-use-url$="/inspiration"]:visible').first, press,
-                       f"askdnd's window offers to {'give' if want else 'spend'} it"):
-            if record(sheet)["inspiration"] != had:  # (tidying doesn't know Heroic Inspiration: put back here)
-                print("  put back on D&D Beyond:", sheet.evaluate(TIDYING, [SHEETS[seat], [["PUT", "character/inspiration", {"inspiration": had}]]]), flush=True)
-            return
-        page.locator(f"{press}:visible").first.click(timeout=8000)
-        t.expect(f"D&D Beyond {'has' if want else 'no longer has'} it", lambda: record(sheet)["inspiration"] == want, SLOW)
-    page.keyboard.press("Escape")
+    try:
+        for want in (not had, had):
+            press = f'[data-use-go][data-to="{"gain" if want else "spend"}"]'  # (app/templates/_insp_window.html)
+            if not offered(t, page, lambda: page.locator('[data-use-url$="/inspiration"]:visible').first, press,
+                           f"askdnd's window offers to {'give' if want else 'spend'} it"):
+                return
+            page.locator(f"{press}:visible").first.click(timeout=8000)
+            t.expect(f"D&D Beyond {'has' if want else 'no longer has'} it", lambda: record(sheet)["inspiration"] == want, SLOW)
+        page.keyboard.press("Escape")
+    finally:  # (a window that never offered the change back, or the run stopped: tidying doesn't know Heroic Inspiration)
+        if record(sheet)["inspiration"] != had:
+            print("  put back on D&D Beyond:", sheet.evaluate(TIDYING, [SHEETS[seat], [["PUT", "character/inspiration", {"inspiration": had}]]]), flush=True)
 
 
 def exhaustion(t: Table, seat: str = "player2") -> None:
@@ -2017,6 +2030,7 @@ MANY = 8  # more runs than this missing in one night (part 1 and through the DM 
 # A run that passed only on a second try on this many of the last nights it ran (this one too) is filed once (issue 163)
 REPEATS = (3, 7)
 TRY_ALERT = "try-alert"  # (the run a deliberate miss is noted under: real_table_nightly.sh --try-alert)
+STOPPED = "stopped"  # (the run a part stopped over its time is noted under)
 
 Send = tuple[list[str], str, str, list[str]]  # (Sentry fingerprint, level, title, what it was about)
 
@@ -2096,6 +2110,27 @@ def repeating(lines: list[dict], run: str, line: dict) -> tuple[int, str, bool]:
     return count, since, sent
 
 
+def missed_that_night(lines: list[dict], day: str, after_deploy: bool) -> int:
+    """How many runs missed on `day`: part 1 and through the DM together (a run missing in both counts twice), or the
+    most of one deploy's check. Only lines that reported (a run by hand without --sentry sent nothing)."""
+    xs = [x for x in lines if (x.get("at") or "")[:10] == day and bool(x.get("after_deploy")) == after_deploy and x.get("reported")]
+    counts = [len(missed_runs(x)) for x in xs]
+    return (max(counts, default=0)) if after_deploy else sum(counts)
+
+
+def many_since(lines: list[dict], line: dict) -> str:
+    """The first of the nights in a row, up to tonight, with more than MANY runs missing: the "many" issue's date, so a
+    run of broken nights is one issue, and a broken night after a good one a new one."""
+    after = bool(line.get("after_deploy"))
+    days = sorted({(x.get("at") or "")[:10] for x in lines if x.get("at") and bool(x.get("after_deploy")) == after})
+    since = (line.get("at") or "")[:10]
+    for day in reversed([d for d in days if d < since]):
+        if missed_that_night(lines, day, after) <= MANY:
+            break
+        since = day
+    return since
+
+
 def fingerprint_key(line: dict) -> str:
     return "after-deploy" if line.get("after_deploy") else "part-1-via-dm" if line.get("via_dm") else "part-1"
 
@@ -2124,13 +2159,13 @@ def to_send(lines: list[dict], line: dict, missed: list[str]) -> list[Send]:
         runs.setdefault(run_of(what), []).append(what)
     sends: list[Send] = [(["live-test", key, TRY_ALERT, line.get("at") or ""], "error",
                           f"{part}: a deliberate miss, to try the alert ({line.get('at')})", runs.pop(TRY_ALERT))] if TRY_ALERT in runs else []
-    # what part 1 (or through the DM) already sent tonight counts toward MANY: a night broken for both is not 16 issues
-    earlier = [] if line.get("after_deploy") else [x for x in lines if not x.get("after_deploy") and (x.get("at") or "")[:10] == today]
-    used = sum(MANY if f[2] == "many" else 1 for x in earlier for f in x.get("sent") or [] if len(f) == 4 and f[2] != TRY_ALERT)
-    if runs and len(runs) > MANY - used:
+    # the runs part 1 (or through the DM) already missed tonight count toward MANY: a night broken for both is one issue
+    # each, not 16
+    earlier = 0 if line.get("after_deploy") else missed_that_night(lines, today, False)
+    if runs and len(runs) + earlier > MANY:
         first = next(iter(runs.values()))[0]
-        sends.append((["live-test", key, "many", today], "error", f"{part}: {len(runs)} runs missed ({first[:120]})",
-                      [w for ws in runs.values() for w in ws]))
+        sends.append((["live-test", key, "many", many_since(lines, line)],
+                      "error", f"{part}: {len(runs)} runs missed ({first[:120]})", [w for ws in runs.values() for w in ws]))
     else:
         sends += [(["live-test", key, run, missing_since(lines, run, line)], "error", f"{part}: {run} missed ({whats[0][:120]})", whats)
                   for run, whats in runs.items()]
@@ -2161,21 +2196,29 @@ def past() -> list[dict]:
     return out
 
 
-def report(sends: list[Send], ran: list[str], log: str) -> None:
+def report(sends: list[Send], ran: list[str], log: str) -> list[list[str]]:
     """To Sentry (askdnd-v2), where the app's own errors go and alert Brett, and from there to Workshop Vibes (askdnd
-    sends each new Sentry issue on as a note, app/fft/sentry_in.py). What's sent, and in which issue: `to_send`."""
+    sends each new Sentry issue on as a note, app/fft/sentry_in.py). What's sent, and in which issue: `to_send`.
+    Returns the fingerprints Sentry took (an event id back), so the history says only what went: one that didn't is
+    sent again on a later night."""
     import os
 
     import sentry_sdk
 
-    sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], environment="live-test", server_name="mac-mini", default_integrations=False)
-    for fingerprint, level, title, whats in sends:
-        with sentry_sdk.new_scope() as scope:
-            scope.fingerprint = fingerprint
-            scope.set_tag("source", "live-test")
-            scope.set_context("live test", {"runs": ", ".join(ran), "what": list(whats)[:40], "log": log[-6000:]})
-            sentry_sdk.capture_message(title, level=level)
-    sentry_sdk.flush(10)
+    went: list[list[str]] = []
+    try:
+        sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], environment="live-test", server_name="mac-mini", default_integrations=False)
+        for fingerprint, level, title, whats in sends:
+            with sentry_sdk.new_scope() as scope:
+                scope.fingerprint = fingerprint
+                scope.set_tag("source", "live-test")
+                scope.set_context("live test", {"runs": ", ".join(ran), "what": list(whats)[:40], "log": log[-6000:]})
+                if sentry_sdk.capture_message(title, level=level):
+                    went.append(fingerprint)
+        sentry_sdk.flush(10)
+    except Exception as e:  # (no key, or Sentry out of reach: the night's line is still written)
+        print("Sentry didn't take it:", type(e).__name__, str(e)[:200], flush=True)
+    return went
 
 
 class Kept:
@@ -2326,6 +2369,29 @@ def write(line: dict) -> None:
         f.write(json.dumps(line) + "\n")
 
 
+def run_part(t: Table, names: list[str], once: bool = False) -> None:
+    """Each run of a part in turn, a run that missed tried once more, until PART_BUDGET is spent."""
+    until = time.time() + PART_BUDGET
+    for i, name in enumerate(names):
+        if time.time() > until:  # (a night where much is broken: GitHub's timer comes first)
+            t.run = STOPPED  # (the part's own miss, not the last run's)
+            t.note(False, f"over {PART_BUDGET // 60} minutes, {len(names) - i} runs not tried ({', '.join(names[i:])[:200]})")
+            print("FAIL", t.results[-1][1], flush=True)
+            break
+        hold_seats()
+        print("==", name, flush=True)
+        t.run = name
+        first = attempt(t, name)
+        if first and not once and time.time() < until:
+            # A second try, on tidied sheets: missed twice is askdnd's (or D&D Beyond changed); passed the second
+            # time, the first try's misses are kept as passed only on a second try, which is still worth knowing
+            # (timing bugs so far only showed in some runs), but isn't an alarm
+            print("  missed: trying it once more", flush=True)
+            t.run = f"{name} (again)"
+            if not attempt(t, name):
+                t.results = [(None if ok is False and what.startswith(f"{name}: ") else ok, what) for ok, what in t.results]
+
+
 def used(names: list[str]) -> set[str]:
     """The sheets these runs act on (each run names its seats as defaults)."""
     import inspect
@@ -2366,23 +2432,7 @@ def main() -> int:
             t.note(False, f"the seats open: {type(e).__name__}: {str(e)[:200]}")
             print("FAIL", t.results[-1][1], flush=True)  # (in the log too: issue 324 was only in Sentry)
             before, opened = {}, False
-        until = time.time() + PART_BUDGET
-        for i, name in enumerate(names if opened else []):
-            if time.time() > until:  # (a night where much is broken: the seats' lock and GitHub's timer come first)
-                t.note(False, f"stopped: over {PART_BUDGET // 60} minutes, {len(names) - i} runs not tried ({', '.join(names[i:])[:200]})")
-                print("FAIL", t.results[-1][1], flush=True)
-                break
-            print("==", name, flush=True)
-            t.run = name
-            first = attempt(t, name)
-            if first and "--once" not in args and time.time() < until:
-                # A second try, on tidied sheets: missed twice is askdnd's (or D&D Beyond changed); passed the second
-                # time, the first try's misses are kept as passed only on a second try, which is still worth knowing
-                # (timing bugs so far only showed in some runs), but isn't an alarm
-                print("  missed: trying it once more", flush=True)
-                t.run = f"{name} (again)"
-                if not attempt(t, name):
-                    t.results = [(None if ok is False and what.startswith(f"{name}: ") else ok, what) for ok, what in t.results]
+        run_part(t, names if opened else [], once="--once" in args)
         if before:
             t.run = "after"
             as_found(t, before)
@@ -2396,10 +2446,14 @@ def main() -> int:
     repeats = [title for f, _, title, _ in sends if "second-try" in f]
     if repeats:
         print("Passed only on a second try, again and again (filed):", *repeats, sep="\n  ", flush=True)
-    # "reported" and "sent": a run by hand without --sentry sent nothing, so it never counts as having filed a repeat
-    write({**line, "reported": to_sentry, "sent": [f for f, *_ in sends] if to_sentry else []})
-    if sends and to_sentry:
-        report(sends, names, "".join(out.text))
+    # "reported" and "sent": a run by hand without --sentry sent nothing, so it never counts as having filed a repeat,
+    # and "sent" holds only what Sentry took
+    went: list[list[str]] = []
+    try:
+        if sends and to_sentry:
+            went = report(sends, names, "".join(out.text))
+    finally:
+        write({**line, "reported": to_sentry, "sent": went})
     return 1 if missed else 0
 
 

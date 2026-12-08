@@ -23,6 +23,11 @@ report() {
 # reports its own run, as before; GitHub's timer stays as the backup and stands aside on a day this started it.
 # GH_DRIFT_TOKEN (in ~/askdnd-tests/.env, through scripts/set-secret.sh --mini): a fine-grained GitHub token for this
 # repository only, Actions read and write. Without it, GitHub's timer alone runs the check.
+# Whatever ends this script, killed too: the token's file (`start_drift`) and the seats' lock, if it's ours, go
+auth=; held=
+cleanup() { [ -z "$auth" ] || rm -f "$auth"; [ -z "$held" ] || rmdir "$T/logs/.seats-busy" 2>/dev/null; }
+trap cleanup EXIT
+trap 'exit 143' TERM INT HUP
 start_drift() {
   [ -n "$GH_DRIFT_TOKEN" ] || { echo "drift check: no GH_DRIFT_TOKEN here, GitHub's own timer starts it"; return 0; }
   # (the token through a file only this user reads, removed after, so it's never on a command line `ps` shows)
@@ -32,15 +37,15 @@ start_drift() {
     "https://api.github.com/repos/jettison-v/dndsy/actions/workflows/ddb-drift.yml/dispatches" \
     -H "Accept: application/vnd.github+json" \
     -H "X-GitHub-Api-Version: 2022-11-28" -H "User-Agent: askdnd-mini" -d '{"ref": "main"}')
-  rm -f "$auth"
+  rm -f "$auth"; auth=
   # (204: started. Anything else and GitHub's timer runs it later today, as before; it goes to Sentry as a warning, so a
   # token that expired or lost its access is noticed: 401 or 403)
   echo "drift check started on GitHub: $([ "$code" = 204 ] && echo yes || echo "no (GitHub answered ${code:-nothing})")"
   [ "$code" = 204 ] || [ -z "$SENTRY_DSN" ] || DRIFT_CODE="${code:-nothing}" .venv/bin/python -c '
-import os, sentry_sdk
+import os, sentry_sdk, time
 sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], environment="live-test", server_name="mac-mini", default_integrations=False)
 with sentry_sdk.new_scope() as scope:
-    scope.fingerprint = ["live-test", "drift-start", os.environ["DRIFT_CODE"]]
+    scope.fingerprint = ["live-test", "drift-start", os.environ["DRIFT_CODE"], time.strftime("%Y-%m")]  # (a new issue each month)
     scope.set_tag("source", "live-test")
     sentry_sdk.capture_message("The Mini could not start the D&D Beyond drift check on GitHub (GitHub answered "
                                + os.environ["DRIFT_CODE"] + "): GH_DRIFT_TOKEN, docs/live-test-plan.md", level="warning")
@@ -50,7 +55,8 @@ log="$T/logs/nightly-$(date +%F).log"
 # The seats are the after-deploy check's too (real_table_after_deploy.sh): wait for it, up to 20 minutes (a lock left by
 # a run that died over two hours ago is dropped)
 find "$T/logs" -maxdepth 1 -name .seats-busy -mmin +120 -exec rmdir {} \; 2>/dev/null
-for _ in $(seq 240); do mkdir "$T/logs/.seats-busy" 2>/dev/null && { trap 'rmdir "$T/logs/.seats-busy" 2>/dev/null' EXIT; break; }; sleep 5; done
+# (real_table.py touches it before each run, so it's stale only when nothing has run for 2 hours)
+for _ in $(seq 240); do mkdir "$T/logs/.seats-busy" 2>/dev/null && { held=1; break; }; sleep 5; done
 {
   echo "#### $(date)"
   ./real_table_seats.sh close; sleep 3
