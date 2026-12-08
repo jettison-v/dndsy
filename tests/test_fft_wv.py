@@ -917,6 +917,18 @@ def test_the_public_address_never_holds_a_flood_or_asks_about_far_off_times(db, 
     _answered()
 
 
+def test_a_commits_question_starts_only_while_its_answer_can_come_in_time(db, stand_in, signer, monkeypatch):
+    """A commit's own question starts only with ASK_TAKES of its wait left: an answer later than the freeze job's 20 s
+    would let the commit deploy while paused (the job holds nothing when askdnd doesn't answer)."""
+    assert wv.WAIT_OWN + 0 <= 20 - 4 and wv.ASK_TAKES <= wv.WAIT_OWN  # (a question started in time ends well inside the job's 20 s)
+    stand_in.answers[DEPLOYS] = (200, signer(frozen=True, goes=False))
+    wv.freeze(db)
+    _still_clock(monkeypatch)
+    monkeypatch.setattr(wv, "WAIT_OWN", wv.ASK_TAKES - 1)  # (its wait ends before a question could be answered)
+    assert wv.freeze(db, _recent()) == {"frozen": True, "goes": False, "from": "wv"}  # (at once: the last answer)
+    assert len(stand_in.calls) == 1  # (never asked about)
+
+
 def test_an_old_answer_isnt_given_while_a_new_one_is_on_its_way(db, stand_in, signer):
     """The independent review of #637: while a question is on its way the last answer stands in, but only while it's
     under 2 × FREEZE_SECONDS old; an older one waits for the answer on its way."""

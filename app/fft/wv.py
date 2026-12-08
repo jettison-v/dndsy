@@ -723,7 +723,10 @@ def signed_body(answer: dict, now: datetime | None = None) -> dict | None:
 FREEZE_SECONDS = 45  # (Workshop Vibes' answer is asked for at most this often, whoever asks askdnd)
 OWN_GAP = 5  # (while paused, a new question about a particular commit at most this often; those waiting share it)
 WAIT = 6  # (the longest a question waits for the pause's answer on its way; then the last answer)
-WAIT_OWN = 15  # (the longest a commit's own question waits for its answer: the freeze job's curl allows 20 seconds)
+WAIT_OWN = 16  # (the longest a commit's own question waits for its answer: the freeze job's curl allows 20 seconds)
+ASK_TAKES = 10  # (the longest a question to Workshop Vibes can take: connecting and reading, 5 s each; a commit's own
+#                question starts only with this much of its wait left, so its answer comes before the freeze job gives
+#                up, which would let the commit deploy while paused: the independent review of #637)
 MAX_WAITING = 8  # (commits waiting for their own answer at once; past that, the last answer at once: the address is public)
 PLAUSIBLE = (2 * 24 * 3600, 5 * 60)  # (a commit time worth asking about: from the last two days to five minutes ahead)
 # Workshop Vibes' last answer, in this copy ("got": {"from", "body"}, keyed on nothing), and, while paused, what its
@@ -799,6 +802,8 @@ def freeze(db: Session, merged: str = "") -> dict:
                 # (when it may be asked about: at once while one it was asked with is still untold, else OWN_GAP after the last)
                 turn = now if not own or any(w["seen"] for w in untold) else _last.get("own_at", -OWN_GAP) + OWN_GAP
                 if not asking and turn <= now:
+                    if own and end - now < ASK_TAKES:
+                        return _answer(got, merged)  # (too late to ask: its answer could come after the freeze job gave up)
                     if own:  # (the latest untold, or after a No the earliest: issue 333)
                         ask = (max if _last.get("last_went", True) else min)(untold, key=lambda w: w["when"])["merged"]
                         for w in waiting:
