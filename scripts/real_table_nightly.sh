@@ -21,18 +21,21 @@ report() {
 # The D&D Beyond drift check (.github/workflows/ddb-drift.yml) started on GitHub once part 1 is done (issue 350, Dec 8:
 # GitHub's own daily timer started it 8 to 14 hours late, and once not at all, so Workshop Vibes marked it missed). It
 # reports its own run, as before; GitHub's timer stays as the backup and stands aside on a day this started it.
-# GH_DRIFT_TOKEN (in ~/askdnd-tests/.env, through scripts/set-secret.sh --mini): a fine-grained GitHub token for this
-# repository only, Actions read and write. Without it, GitHub's timer alone runs the check.
+# It signs in with the Mini's own GitHub sign-in (gh), or GH_DRIFT_TOKEN in ~/askdnd-tests/.env where that's set.
+# Without either, GitHub's timer alone runs the check.
 # Whatever ends this script, killed too: the token's file (`start_drift`) and the seats' lock, if it's ours, go
 auth=; held=
 cleanup() { [ -z "$auth" ] || rm -f "$auth"; [ -z "$held" ] || rmdir "$T/logs/.seats-busy" 2>/dev/null; }
 trap cleanup EXIT
 trap 'exit 143' TERM INT HUP
 start_drift() {
-  [ -n "$GH_DRIFT_TOKEN" ] || { echo "drift check: no GH_DRIFT_TOKEN here, GitHub's own timer starts it"; return 0; }
+  # (the Mini's own GitHub sign-in, `gh auth login` done once by Brett with a one-time code at github.com/login/device, so
+  # nobody copies a key; GH_DRIFT_TOKEN in ~/askdnd-tests/.env, a fine-grained token, takes its place where it's set)
+  local token="${GH_DRIFT_TOKEN:-$(/opt/homebrew/bin/gh auth token -h github.com 2>/dev/null)}"
+  [ -n "$token" ] || { echo "drift check: the Mini isn't signed in to GitHub (gh auth login), GitHub's own timer starts it"; return 0; }
   # (the token through a file only this user reads, removed after, so it's never on a command line `ps` shows)
   auth=$(umask 077; mktemp "$T/logs/.gh-auth.XXXXXX") || return 0
-  printf 'header = "Authorization: Bearer %s"\n' "$GH_DRIFT_TOKEN" > "$auth"
+  printf 'header = "Authorization: Bearer %s"\n' "$token" > "$auth"
   code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -K "$auth" -X POST \
     "https://api.github.com/repos/jettison-v/dndsy/actions/workflows/ddb-drift.yml/dispatches" \
     -H "Accept: application/vnd.github+json" \
@@ -48,7 +51,7 @@ with sentry_sdk.new_scope() as scope:
     scope.fingerprint = ["live-test", "drift-start", os.environ["DRIFT_CODE"], time.strftime("%Y-%m")]  # (a new issue each month)
     scope.set_tag("source", "live-test")
     sentry_sdk.capture_message("The Mini could not start the D&D Beyond drift check on GitHub (GitHub answered "
-                               + os.environ["DRIFT_CODE"] + "): GH_DRIFT_TOKEN, docs/live-test-plan.md", level="warning")
+                               + os.environ["DRIFT_CODE"] + "): its GitHub sign-in (gh auth login) or GH_DRIFT_TOKEN, docs/live-test-plan.md", level="warning")
 sentry_sdk.flush(10)' || true
 }
 log="$T/logs/nightly-$(date +%F).log"
