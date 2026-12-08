@@ -5,7 +5,7 @@ sender may read is copied: never an issue's title, nor a line between the team a
 names (R2). The old tables stay as they are (a later change drops them); while they're read, no older copy of askdnd
 can write to them (a share lock, given up after 10 seconds rather than holding up the deploy), and their numbering
 moves on by a million, so anything an older copy writes there during the deploy has a number of its own, which the
-catch-up copies over (app/fft/catch_up.py). The new tables number from two million, above every old row and that
+catch-up copied over (app/fft/catch_up.py, gone with the old tables in b97ac5387765). The new tables number from two million, above every old row and that
 range, so a row of theirs never shares a number with one in the old tables (nor sorts below a caught-up line). Undone, what was written in the new tables goes back into the old ones
 (a new issue under the first words of a note it was filed from, as askdnd mirrored them before) and they go.
 
@@ -28,8 +28,8 @@ depends_on: str | Sequence[str] | None = None
 
 OLD = ("fft_notes", "fft_lines", "fft_pictures", "fft_issues", "fft_ideas", "fft_note_issues", "fft_events", "fft_keys")
 NEW_NUMBERED = ("sent_notes", "sent_note_lines", "sent_note_pictures", "note_events", "api_keys")
-MOVED = 1_000_000  # (app/fft/catch_up.py MOVED: the old tables' numbering after the move starts at or above it)
-NEW_START = 2_000_000  # (app/fft/catch_up.py NEW_START: the new tables' numbering starts here, above every old row)
+MOVED = 1_000_000  # (the catch-up's MOVED, app/fft/catch_up.py until b97ac5387765: the old tables' numbering after the move starts at or above it)
+NEW_START = 2_000_000  # (the catch-up's NEW_START, until b97ac5387765: the new tables' numbering starts here, above every old row)
 
 COPY = (
     # the issues a note was filed as, or split into (issue 22): where each stands, never its title (R2)

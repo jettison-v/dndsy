@@ -27,7 +27,8 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.drop_constraint("fft_issues_origin_try_fkey", "fft_issues", type_="foreignkey")
+    op.execute("SET LOCAL lock_timeout = '10s'")  # (a lock held on an old table fails the deploy in 10 seconds, never hangs it: the independent review of #635)
+    op.drop_constraint("fft_issues_origin_try_fkey", "fft_issues", type_="foreignkey")  # removal: 440a004 (#628, the link between two tables that go)
     op.drop_table("fft_pictures")  # removal: 440a004 (#628, Roadmap item 64 step 3, moved the note path to its own tables)
     op.drop_table("fft_note_issues")  # removal: 440a004 (#628, Roadmap item 64 step 3, moved the note path to its own tables)
     op.drop_table("fft_lines")  # removal: 440a004 (#628, Roadmap item 64 step 3, moved the note path to its own tables)
