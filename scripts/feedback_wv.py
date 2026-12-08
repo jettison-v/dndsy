@@ -15,6 +15,7 @@ Where the tool is: WV_TOOL (the environment or .env), else `wv` on the PATH, els
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -138,9 +139,32 @@ def env_for(where: dict, root: Path) -> dict:
     return env
 
 
+PLUGIN = "workshop-vibes@workshop-vibes"
+
+
+def plugin_hooks_on(root: Path) -> bool:
+    """Whether the workshop-vibes plugin's own hooks save Brett's messages and hold the turn in this folder: the plugin is
+    enabled here (Claude Code's settings, the folder's own winning over yours: `.claude/settings.local.json`, then
+    `.claude/settings.json`, then `~/.claude/settings.json`) and its hooks can act as askdnd (WV_PRODUCT askdnd and WV_KEY
+    in the session's environment, from the local settings' env). Read each time, so switching it off brings askdnd's own
+    hooks straight back."""
+    if os.getenv("WV_PRODUCT", "").strip() != "askdnd" or not os.getenv("WV_KEY", "").strip():
+        return False
+    for f in (root / ".claude" / "settings.local.json", root / ".claude" / "settings.json", Path.home() / ".claude" / "settings.json"):
+        try:
+            on = json.loads(f.read_text()).get("enabledPlugins", {}).get(PLUGIN)
+        except (OSError, ValueError, AttributeError):
+            continue
+        if on is not None:
+            return on is True
+    return False
+
+
 def _listener(listener: str) -> list[str]:
-    tail = listener.removeprefix("area-")
-    return ["--listener", listener] + (["--area", tail] if listener.startswith("area-") and tail.isdigit() else [])
+    """A listener named on the command line, only when it's one Workshop Vibes issued (`L-<n>`, `wv listen` lists them).
+    Since plugin 0.14.0 each session has its own, used when none is named, and Workshop Vibes sends a plan's messages to
+    the session that claimed it: the old per-product names ("main", "area-<id>") answer 404, so they name none."""
+    return ["--listener", listener] if re.fullmatch(r"L-[1-9][0-9]{0,8}", listener or "") else []  # (as wv issues them)
 
 
 def _opt(flag: str, v) -> list[str]:
@@ -162,7 +186,7 @@ def argv(a, area_number) -> list[str] | str:
     if c in ("next", "notes", "areas", "available"):
         return [c]
     if c == "claim":
-        return ["claim", *_opt("--area", a.area), *_opt("--release", a.release), "--listener", a.listener]
+        return ["claim", *_opt("--area", a.area), *_opt("--release", a.release), *_listener(a.listener)]
     if c == "pulls":
         return ["pulls", *_opt("--all", a.all)]
     if c == "gaps":
@@ -237,7 +261,7 @@ def argv(a, area_number) -> list[str] | str:
     if c == "usage":
         return ["usage", *([a.do] if a.do else []), *_opt("--five", a.five), *_opt("--week", a.week), *_opt("--extra", a.extra),
                 *_opt("--extra-limit", a.extra_limit), *_opt("--five-resets", a.five_resets), *_opt("--week-resets", a.week_resets),
-                "--listener", a.listener]
+                *_opt("--extra-off", a.extra_off), *_listener(a.listener)]
     if c == "page":
         return ["page", a.do, a.path]
     if c == "sync":
@@ -309,6 +333,8 @@ def run(a, where: dict, root: Path, branch_files, pr_files) -> int:
     """One feedback.py command, through `wv`: its exit code. `branch_files(a)` and `pr_files(pr)` are feedback.py's
     (files, read) of this branch's change and of a pull request's."""
     hook = (a.cmd == "chat" and a.do == "said") or (a.cmd == "gaps" and a.hook)
+    if hook and plugin_hooks_on(root):
+        return 0  # (the Workshop Vibes plugin's own hooks save the message and hold the turn here: never twice)
     path = tool(root)
     if path is None:
         if hook:
