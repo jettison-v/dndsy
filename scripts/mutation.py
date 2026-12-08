@@ -24,6 +24,10 @@ def main() -> int:
         print(f"Which module? One of: {', '.join(CORE)}")
         return 2
     module = sys.argv[1]
+    problem = unready()
+    if problem:
+        print(problem)
+        return 2
     # (OBJC_DISABLE_INITIALIZE_FORK_SAFETY: macOS aborts a forked test process that touches its own system libraries,
     # which crashed 54 runs; mutmut forks one per bug)
     env = {**os.environ, "SENTRY_DSN": "", "OBJC_DISABLE_INITIALIZE_FORK_SAFETY": "YES", "TEST_DATABASE_URL": os.environ.get("TEST_DATABASE_URL", "postgresql+psycopg://localhost/askdnd_test_mutation")}
@@ -52,6 +56,22 @@ def main() -> int:
     if untested:  # (by function: every bug planted in one that no test calls is the same missing test)
         print("  No test reaches: " + ", ".join(sorted({n.rsplit("__mutmut_", 1)[0] for n in untested})))
     return 0
+
+
+def unready() -> str:
+    """What stops the tests running in mutmut's copy, said before it's made (empty when nothing does). The party's saved
+    sheets must open: without FIXTURES_KEY (a fresh worktree has no .env) every test failed to load and mutmut said only
+    "Failed to run pytest" (issue 170). Unlocked here, so its copy of tests/ has them."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("askdnd_fixtures", Path(__file__).resolve().parent / "fixtures.py")
+    fixtures = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fixtures)
+    try:
+        fixtures.ready()
+    except fixtures.NoKey as e:
+        return f"Nothing was tested: {e}"
+    return ""
 
 
 # Caught: a test failed on it, it ran past its time limit (a bug that loops), or the types refused it
