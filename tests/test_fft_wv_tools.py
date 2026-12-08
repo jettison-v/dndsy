@@ -75,9 +75,10 @@ def wv_args(*argv, areas=None):
 
 
 @pytest.mark.parametrize(("given", "want"), [
-    (["inbox"], ["inbox", "--listener", "main"]),
+    (["inbox"], ["inbox"]),
+    (["claim"], ["claim"]),
     (["inbox", "--peek", "--listener", "area-12"], ["inbox", "--peek", "--listener", "area-12", "--area", "12"]),
-    (["wait", "--listener", "main"], ["wait", "--listener", "main", "--hours", "8", "--every", "30"]),
+    (["wait", "--listener", "main"], ["wait", "--hours", "8", "--every", "30"]),
     (["issue", "7", "tell", "Fixed: it fits", "--to", "brett"], ["issue", "7", "tell", "Fixed: it fits", "--to", "owner"]),
     (["issue", "new", "Rest wraps", "--feature", "resources"], ["issue", "new", "Rest wraps", "--feature", "resources", "--to", "senders"]),
     (["sort", "5", "--title", "Short", "--feature", "hp", "--tell", "Go: …"], ["sort", "5", "--title", "Short", "--feature", "hp", "--tell", "Go: …", "--to", "senders"]),
@@ -96,7 +97,7 @@ def wv_args(*argv, areas=None):
     (["gaps", "--hook"], ["gaps", "--hook"]),
     (["freeze", "--check"], ["freeze", "--check"]),
     (["page", "send", "docs/mockups/x/index.html"], ["page", "send", "docs/mockups/x/index.html"]),
-    (["usage", "report", "--five", "20", "--week", "40"], ["usage", "report", "--five", "20", "--week", "40", "--listener", "main"]),
+    (["usage", "report", "--five", "20", "--week", "40"], ["usage", "report", "--five", "20", "--week", "40"]),
 ])
 def test_each_command_runs_as_its_wv_command(given, want):
     assert wv_args(*given, areas={"battle": 3}) == want
@@ -215,6 +216,17 @@ def test_words_kept_while_moving_are_said_again_in_workshop_vibes(tmp_path, monk
     answers.append(Done())
     assert shim.replay_chats(shim.Wv("/bin/wv", {}), tmp_path) == 1 and not (tmp_path / shim.CHATS).exists()
     assert shim.replay_chats(shim.Wv("/bin/wv", {}), tmp_path) == 0  # (once)
+
+
+def test_the_plugins_own_hooks_run_in_place_of_askdnds(monkeypatch, tmp_path):
+    """Where the workshop-vibes plugin is on (ASKDND_WV_PLUGIN in .claude/settings.local.json), its hooks save Brett's
+    message and hold the turn: askdnd's own step aside, so a message is never saved twice. Other commands still run."""
+    monkeypatch.setenv(shim.PLUGIN_ON, "1")
+    monkeypatch.setattr(shim, "tool", lambda root: pytest.fail("a hook ran beside the plugin's"))
+    assert shim.run(_parse("chat", "said"), {"home": "wv"}, tmp_path, None, None) == 0
+    assert shim.run(_parse("gaps", "--hook"), {"home": "wv"}, tmp_path, None, None) == 0
+    with pytest.raises(pytest.fail.Exception):
+        shim.run(_parse("inbox"), {"home": "wv"}, tmp_path, None, None)
 
 
 def test_a_hook_hears_nothing_before_its_own_answer(tmp_path, monkeypatch):

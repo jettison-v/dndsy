@@ -138,7 +138,14 @@ def env_for(where: dict, root: Path) -> dict:
     return env
 
 
+PLUGIN_ON = "ASKDND_WV_PLUGIN"  # (set in .claude/settings.local.json where the workshop-vibes plugin is enabled)
+
+
 def _listener(listener: str) -> list[str]:
+    """A listener named on the command line: none for "main", this session's own (since plugin 0.14.0 Workshop Vibes
+    issues each session its own listener, and the old per-product name answers 404)."""
+    if not listener or listener == "main":
+        return []
     tail = listener.removeprefix("area-")
     return ["--listener", listener] + (["--area", tail] if listener.startswith("area-") and tail.isdigit() else [])
 
@@ -162,7 +169,7 @@ def argv(a, area_number) -> list[str] | str:
     if c in ("next", "notes", "areas", "available"):
         return [c]
     if c == "claim":
-        return ["claim", *_opt("--area", a.area), *_opt("--release", a.release), "--listener", a.listener]
+        return ["claim", *_opt("--area", a.area), *_opt("--release", a.release), *_listener(a.listener)]
     if c == "pulls":
         return ["pulls", *_opt("--all", a.all)]
     if c == "gaps":
@@ -237,7 +244,7 @@ def argv(a, area_number) -> list[str] | str:
     if c == "usage":
         return ["usage", *([a.do] if a.do else []), *_opt("--five", a.five), *_opt("--week", a.week), *_opt("--extra", a.extra),
                 *_opt("--extra-limit", a.extra_limit), *_opt("--five-resets", a.five_resets), *_opt("--week-resets", a.week_resets),
-                "--listener", a.listener]
+                *_listener(a.listener)]
     if c == "page":
         return ["page", a.do, a.path]
     if c == "sync":
@@ -309,6 +316,8 @@ def run(a, where: dict, root: Path, branch_files, pr_files) -> int:
     """One feedback.py command, through `wv`: its exit code. `branch_files(a)` and `pr_files(pr)` are feedback.py's
     (files, read) of this branch's change and of a pull request's."""
     hook = (a.cmd == "chat" and a.do == "said") or (a.cmd == "gaps" and a.hook)
+    if hook and os.getenv(PLUGIN_ON):
+        return 0  # (the Workshop Vibes plugin's own hooks save the message and hold the turn here: never twice)
     path = tool(root)
     if path is None:
         if hook:
