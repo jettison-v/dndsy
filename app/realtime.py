@@ -65,12 +65,15 @@ _pages: dict[int, set[_Page]] = {}  # campaign id → its pages connected here
 
 
 EVERYONE = 0  # a campaign id no campaign has: every page on every campaign (Found, Fixed, Tried's changes: app/fft/live.py)
+ADMINS = -1  # nor this: every admin's page, whichever campaign it's in (Backstage › Sync's "sync": issue 261, every job's
+# every step went to every page of every campaign)
 
 
 def deliver(campaign_id: int, msg: str) -> None:
-    """Hand a message to this copy's pages in the campaign (every page, for EVERYONE). Safe from any thread."""
-    with _lock:
-        pages = [p for ps in _pages.values() for p in ps] if campaign_id == EVERYONE else list(_pages.get(campaign_id, ()))
+    """Hand a message to this copy's pages in the campaign (every page, for EVERYONE; every admin's, for ADMINS). Safe
+    from any thread."""
+    with _lock:  # (an admin's page is in its campaign and in ADMINS: EVERYONE reaches it once)
+        pages = list({p for ps in _pages.values() for p in ps}) if campaign_id == EVERYONE else list(_pages.get(campaign_id, ()))
     for page in pages:
         try:
             page.loop.call_soon_threadsafe(page.offer, msg)
@@ -192,7 +195,7 @@ def _character_changes(db: Session, flush_context, instances) -> None:
         name = type(obj).__name__  # (a change asked for, its state or error, or its batch's tries: Sync's Tries column)
         if (name == "BridgeIntent" and (obj in db.new or changed(obj, ("state", "error")))) or (
                 name == "BridgeBatch" and obj in db.dirty and changed(obj, ("attempts",))):
-            announce(db, EVERYONE, "sync")
+            announce(db, ADMINS, "sync")  # (admins' pages only: issue 261)
     for obj in list(db.new) + list(db.dirty):
         fields = TABLE_SEES.get(type(obj).__name__)
         if not fields or not changed(obj, fields):
@@ -255,6 +258,16 @@ def _allowed(email: str, campaign_id: int) -> bool:
     return any(x["id"] == campaign_id for x in access.campaigns_for(email))
 
 
+def _rooms(user: dict | None, email: str, campaign_id: int) -> tuple[int, ...]:
+    """Where a page hears what's said: its campaign, and ADMINS too when its person is an admin; none when it may not
+    connect. On a worker thread (it reads the database)."""
+    from app.auth import is_admin
+
+    if not _allowed(email, campaign_id):
+        return ()
+    return (campaign_id, ADMINS) if is_admin(user) else (campaign_id,)
+
+
 def _same_site(ws: WebSocket) -> bool:
     """Only askdnd's own pages connect (browsers send the page's Origin; another site's page can't pose as ours)."""
     origin = ws.headers.get("origin")
@@ -267,11 +280,13 @@ async def connect(ws: WebSocket, c: int = 0):
     connections); nothing else comes in."""
     user = current_user(ws)
     email = (user or {}).get("email", "")
-    ok = bool(user) and _same_site(ws) and await asyncio.to_thread(_allowed, email, c)
+    rooms = await asyncio.to_thread(_rooms, user, email, c) if user and _same_site(ws) and c not in (EVERYONE, ADMINS) else ()
+    ok = bool(rooms)
     page = _Page()
     if ok:  # listed before the page hears it's connected, so nothing announced after that can miss it
         with _lock:
-            _pages.setdefault(c, set()).add(page)
+            for room in rooms:
+                _pages.setdefault(room, set()).add(page)
     await ws.accept()  # refused too: closed before accepting, browsers only see 1006 and retry
     if not ok:
         await ws.close(code=REFUSED)
@@ -292,13 +307,20 @@ async def connect(ws: WebSocket, c: int = 0):
             except TimeoutError:
                 pass
             if time.monotonic() - checked >= RECHECK_SECONDS:
-                if not await asyncio.to_thread(_allowed, email, c):
+                now = await asyncio.to_thread(_rooms, user, email, c)
+                if not now:
                     await ws.close(code=REFUSED)
                     return
-                checked = time.monotonic()
+                with _lock:  # (no longer an admin: it stops hearing what only admins hear; made one, it starts)
+                    for room in set(rooms) - set(now):
+                        _pages.get(room, set()).discard(page)
+                    for room in set(now) - set(rooms):
+                        _pages.setdefault(room, set()).add(page)
+                rooms, checked = now, time.monotonic()
     except WebSocketDisconnect:
         pass
     finally:
         sender.cancel()
         with _lock:
-            _pages.get(c, set()).discard(page)
+            for room in (c, ADMINS):
+                _pages.get(room, set()).discard(page)

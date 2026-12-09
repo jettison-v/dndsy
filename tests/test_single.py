@@ -3,12 +3,12 @@ advisory lock is held, and no two loops share a lock number (one would silently 
 
 from sqlalchemy import func, select
 
-from app import digest, single, speed, unwatched
+from app import digest, drafts, single, speed, unwatched
 from app.fft import sentry_in, wv
 
 
 def test_every_loop_has_its_own_lock():
-    locks = [digest.LOCK, unwatched.LOCK, sentry_in.LOCK, speed.LOCK, wv.LOCK]
+    locks = [digest.LOCK, unwatched.LOCK, sentry_in.LOCK, speed.LOCK, wv.LOCK, drafts.LOCK]  # (drafts: the queue that runs alone)
     assert len(set(locks)) == len(locks)
 
 
@@ -24,6 +24,43 @@ def test_a_look_runs_only_where_its_lock_is_held(db):
             other.execute(select(func.pg_advisory_unlock(sentry_in.LOCK)))
             other.commit()
     assert single.alone(sentry_in.LOCK, lambda db: "ran", "elsewhere") == "ran"
+
+
+def test_a_holder_that_dies_lets_go_and_a_lock_is_never_handed_back_held(db):
+    """`single.held` (the draft queue holds it while a draft runs, issues 179 and 259): a worker that dies lets go with
+    its connection; one whose let-go doesn't save drops that connection rather than return it to the pool still holding
+    the lock (the next to borrow it would hold the drafts' queue without knowing)."""
+    from app.db import engine
+
+    holder = engine.connect()
+    assert holder.execute(select(func.pg_try_advisory_lock(drafts.LOCK))).scalar()
+    holder.commit()
+    with single.held(engine, drafts.LOCK) as got:
+        assert not got
+    holder.invalidate()  # (its worker died: the connection is gone)
+    holder.close()
+    with single.held(engine, drafts.LOCK) as got:
+        assert got
+    said = []
+
+    class Conn:
+        def execute(self, q):
+            if "unlock" in str(q):
+                raise RuntimeError("the database blinked")
+            return type("R", (), {"scalar": lambda self: True})()
+
+        def commit(self):
+            pass
+
+        def invalidate(self):
+            said.append("invalidated")
+
+        def close(self):
+            said.append("closed")
+
+    with single.held(type("E", (), {"connect": lambda self: Conn()})(), drafts.LOCK) as got:
+        assert got
+    assert said == ["invalidated", "closed"]
 
 
 def test_one_way_to_send_an_email(monkeypatch):

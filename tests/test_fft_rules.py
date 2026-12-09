@@ -44,7 +44,11 @@ def test_a_senders_own_line_is_held_for_workshop_vibes(db):
     """T1: a player's own line keeps whether it's approved as it was written; it's held to go on to their note there."""
     n = _player_note(db)
     line = rules.add_line(db, "user:9", "Also on my phone.", note=n, approved=False)
-    assert not line.approved and line.who == "sender" and line.context[wv.HELD] is True and wv.lines_out(db) == [line.id]
+    assert not line.approved and line.who == "sender" and line.context[wv.HELD] is True and wv.has_unsent(db, n.id)
+    assert wv.lines_out(db) == []  # (it waits for its note to be in Workshop Vibes: issue 344)
+    n.context = {**n.context, wv.NUMBER: 301}
+    db.flush()
+    assert wv.lines_out(db) == [line.id]
     with pytest.raises(RuleError):
         rules.add_line(db, "user:9", " ", note=n)
 

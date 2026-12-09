@@ -14,6 +14,10 @@ The rules, in one place:
   still be running it (issue 154: a draft run twice is paid for twice);
 - asked again while it runs, a kind that wants it (`again_if_asked`: drafts) keeps the newer request and runs it once
   this one ends (issue 153); one waiting takes the newer request's payload;
+- a queue whose kind says `alone` (drafts) runs one job at a time across every worker, not only per worker: a lane takes
+  one only while it holds the queue's advisory lock, which it keeps until its job ends, however that job's row ended
+  (timed out, put back) and wherever the other worker is (an old one draining through a deploy, issue 259; one still
+  running a draft that timed out, issue 179). A worker that dies lets go with its connection;
 - finishing is fenced on the attempt it was claimed for, so a worker that was given up on can't overwrite a later try;
 - a worker takes only kinds it knows (an older worker leaves a newer kind waiting).
 """
@@ -52,6 +56,7 @@ class Kind:
     rest: float = 0  # (seconds its lane rests after one fails: D&D Beyond struggling isn't asked again at once)
     again_if_asked: bool = False  # (asked again while it runs: run the newer request after it, issue 153; a read needn't:
     # the read under way answers it)
+    alone: int = 0  # (an advisory lock's number: its queue runs one job at a time across every worker, issues 179 and 259)
 
 
 KINDS: dict[str, Kind] = {}
@@ -67,6 +72,18 @@ def register(kind: Kind) -> Kind:
 
 
 KIND_MODULES = ("app.sheet_reads", "app.drafts", "app.fft.wv")  # (each registers its kinds when imported: the web app and the worker load the same; app.fft.wv: notes to Workshop Vibes, step 7)
+
+
+def alone(queue: str) -> int:
+    """The advisory lock a queue's jobs run under, one at a time across every worker; 0 when each worker's lane may run
+    its own (D&D Beyond reads: two overlapping during a deploy is harmless)."""
+    return max((k.alone for k in KINDS.values() if k.queue == queue), default=0)
+
+
+def due(db: Session, queue: str, waited: float = 0) -> int:
+    """How many of a queue's jobs are due and waiting, `waited` seconds past their time at least."""
+    return db.execute(text("SELECT count(*) FROM jobs WHERE queue = :q AND state = 'queued' "
+                           "AND run_at <= now() - make_interval(secs => :w)"), {"q": queue, "w": waited}).scalar() or 0
 
 
 def load_kinds() -> None:
@@ -85,12 +102,14 @@ def version() -> str:
 
 
 def _moved(db: Session) -> None:
-    """A job moved on (asked, taken, done, failed, back in line): open pages hear "sync" once this commits, and
+    """A job moved on (asked, taken, done, failed, back in line): admins' open pages hear "sync" once this commits, and
     Backstage › Sync shows its new copy in place (issue 195: it caught up only on a reload). The message says only
-    that something moved; the page asks for what it shows."""
+    that something moved; the page asks for what it shows. Only admins' pages hear it (issue 261: every step went to every
+    page of every campaign): Sync is theirs alone and lists every campaign's work; a campaign's own pages show nothing of
+    a job (Sessions asks while it drafts; a sheet a read stored tells its campaign itself)."""
     from app import realtime
 
-    realtime.announce(db, realtime.EVERYONE, "sync")
+    realtime.announce(db, realtime.ADMINS, "sync")
 
 
 def enqueue(db: Session, kind: str, payload: dict | None = None, dedup_key: str | None = None, *, priority: int = 0,
@@ -102,7 +121,7 @@ def enqueue(db: Session, kind: str, payload: dict | None = None, dedup_key: str 
         "INSERT INTO jobs (kind, queue, payload, dedup_key, campaign_id, label, requested_by, priority, run_at, max_attempts) "
         "VALUES (:kind, :queue, CAST(:payload AS jsonb), :dedup, :campaign, :label, :by, :priority, COALESCE(:run_at, now()), :max) "
         "ON CONFLICT (dedup_key) WHERE state IN ('queued', 'running') DO UPDATE SET priority = GREATEST(jobs.priority, EXCLUDED.priority), "
-        "run_at = CASE WHEN :again AND jobs.state = 'queued' AND jobs.run_at > now() THEN jobs.run_at ELSE LEAST(jobs.run_at, EXCLUDED.run_at) END, "  # (a draft held after a timeout keeps its hold: the review of Nov 27)
+        "run_at = LEAST(jobs.run_at, EXCLUDED.run_at), "
         "payload = CASE WHEN jobs.state = 'queued' THEN EXCLUDED.payload ELSE jobs.payload END, "  # (waiting: the newer request's,
         "label = CASE WHEN jobs.state = 'queued' AND EXCLUDED.label <> '' THEN EXCLUDED.label ELSE jobs.label END, "  # and who asked for it with it)
         "requested_by = CASE WHEN jobs.state = 'queued' AND EXCLUDED.requested_by <> '' THEN EXCLUDED.requested_by ELSE jobs.requested_by END, "
@@ -147,7 +166,7 @@ def beat(db: Session, job_id: int, attempts: int) -> bool:
 # tries afresh. Its attempt number keeps rising (each try's number is its fence: started again from 0, a worker given up on
 # at try 1 would match the new try 1, issue 155), so its allowance grows instead (`:maxes`, `_maxes()`)
 _FRESH = "max_attempts = attempts + COALESCE(CAST(CAST(:maxes AS jsonb) ->> kind AS integer), 1)"
-_RERUN = (f"state = 'queued', payload = rerun, rerun = NULL, {_FRESH}, run_at = now() + make_interval(secs => :later), "
+_RERUN = (f"state = 'queued', payload = rerun, rerun = NULL, {_FRESH}, run_at = now(), "
           "finished_at = NULL, claimed_by = '', started_at = NULL")
 
 
@@ -202,12 +221,12 @@ def fail(db: Session, job_id: int, attempts: int, error: str, retry: bool = True
     return "queued" if again else "failed"
 
 
-def _rerun_waiting(db: Session, job_id: int, later: float = 0) -> bool:
-    """A job that just failed for good, asked again while it ran: back in line with the newer request (issue 153), after
-    `later` seconds (past its time limit, its worker may still be running the older one: the newer waits a time limit
-    more rather than run beside it, issue 154)."""
+def _rerun_waiting(db: Session, job_id: int) -> bool:
+    """A job that just failed for good, asked again while it ran: back in line with the newer request (issue 153). Past
+    its time limit its worker may still be running the older one; the newer waits for it all the same, as anything else
+    on its queue does, while that worker holds the queue (`Kind.alone`, issue 179)."""
     row = db.execute(text(f"UPDATE jobs SET {_RERUN} WHERE id = :id AND state = 'failed' AND rerun IS NOT NULL RETURNING queue"),  # noqa: S608 (a constant)
-                     {"id": job_id, "maxes": _maxes(), "later": later}).one_or_none()
+                     {"id": job_id, "maxes": _maxes()}).one_or_none()
     if row is not None:
         db.execute(text("SELECT pg_notify('askdnd_jobs', :queue)"), {"queue": row.queue})
     return row is not None
@@ -239,13 +258,14 @@ def reap(db: Session, now: datetime | None = None) -> int:
         if not (silent or overrun):
             continue
         again = silent and r.attempts < r.max_attempts  # (past its time limit while still beating: its worker may still be
-        # running it, so it's never put back for a second worker to run too, issue 154; it fails, its finish fenced out)
+        # running it, so it's never put back for a second worker to run too, issue 154; it fails, its finish fenced out, and
+        # whatever runs next on an `alone` queue waits for that worker to let go of it, issue 179)
         db.execute(text(f"UPDATE jobs SET {_TRIED}, state = :state, error = :error, finished_at = CASE WHEN :again THEN NULL ELSE now() END "  # noqa: S608 (_TRIED is a constant)
                         "WHERE id = :id AND state = 'running' AND attempts = :n"),
                    {"state": "queued" if again else "failed", "error": "Interrupted" if silent else "Timed out", "again": again,
                     "id": r.id, "n": r.attempts, "ended": "again" if again else "failed"})
         if not again:
-            _rerun_waiting(db, r.id, later=0 if silent else k.timeout.total_seconds())
+            _rerun_waiting(db, r.id)
         n += 1
     if n:
         _moved(db)

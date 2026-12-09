@@ -336,6 +336,12 @@ def _workshop_states(db: Session) -> dict:
         said, state = said + " · " + "; ".join(trouble), "trouble"
     if refused := wv.refused(db):  # (notes and lines Workshop Vibes refused: python -m app.fft.wv requeue sends them again)
         said, state = said + f" · {_plural(refused, 'note or line', 'notes or lines')} it refused", "trouble"
+    if (replies := wv.replies_refused(db)) is not None:  # (asked hourly meanwhile, not each minute: issue 344)
+        try:
+            since = _ago(datetime.fromisoformat(replies["since"]))
+        except (KeyError, TypeError, ValueError):
+            since = "a while"
+        said, state = said + f" · it began refusing the replies' question {since} ({replies.get('status')}); asked again hourly", "trouble"
     return {"workshop": (said, state)}
 
 

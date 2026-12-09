@@ -233,6 +233,21 @@ def test_a_note_is_saved_here_and_forwarded_with_workshop_vibes_number(db, monke
     assert wv.outbox(db) == []
 
 
+def test_a_note_taken_without_a_number_is_tried_again_its_lines_waiting(db, stand_in):
+    """The review of #640: an answer with no number was kept as the note's number (None), so its lines counted as
+    ready, and each sweep queued them again for good. It's taken as no answer: tried again, its lines waiting."""
+    n = _note(db, user_id=None)
+    db.commit()
+    stand_in.answers["/v1/products/askdnd/notes"] = (201, {"ok": True})
+    with pytest.raises(jobs.Expected):
+        wv._run(db, {"note": n.id})
+    db.rollback()
+    line = rules.add_line(db, "askdnd", "More words", note=n)
+    db.commit()
+    db.refresh(n)
+    assert wv.NUMBER not in n.context and wv.lines_out(db, n.id) == [] and line.id
+
+
 def test_workshop_vibes_down_keeps_the_note_and_the_sweep_sends_it_later(db, monkeypatch, stand_in):
     n = _note(db)
     db.commit()
@@ -613,13 +628,88 @@ def test_a_reply_that_doesnt_fit_is_skipped_and_reported_and_the_rest_go_on(db, 
     assert a.state == "declined" and db.get(SentNote, b.id).state == "waiting" and db.get(NoteIssue, 7100) is None
 
 
+def _line_jobs(db, line_id: int) -> int:
+    return db.execute(text("SELECT count(*) FROM jobs WHERE dedup_key = :k"), {"k": f"wv:line:{line_id}"}).scalar()
+
+
 def test_a_line_waits_until_its_note_is_in_workshop_vibes(db, monkeypatch, stand_in):
+    """Issue 344: a line on a note not yet in Workshop Vibes isn't queued (each sweep queued it again, its job finding
+    nothing to do); it goes as soon as its note has its number there."""
     stand_in.down = True
     n = _note(db, user_id=None)
     line = rules.add_line(db, "askdnd", "More words", note=n)
     db.commit()
     assert wv._line_run(db, {"line": line.id}) == {"waits": "its note isn't in Workshop Vibes yet"}
-    assert wv.lines_out(db) == [line.id]
+    assert wv.lines_out(db) == [] and wv.has_unsent(db, n.id)
+    wv.sweep(db)
+    assert _line_jobs(db, line.id) == 0
+    stand_in.down = False
+    assert "number" in wv._run(db, {"note": n.id})
+    assert wv.lines_out(db) == [line.id] and _line_jobs(db, line.id) == 1  # (queued with its note's sending)
+    assert wv._line_run(db, {"line": line.id}) == {"note": n.context[wv.NUMBER]} and wv.lines_out(db) == []
+
+
+def test_a_refused_notes_lines_wait_with_it_and_its_refusal_is_said_once(db, monkeypatch, stand_in):
+    """Issue 344: a refused note's lines were queued every 5 minutes for good. They wait with it (counted on Overview
+    with the note), its refusal is reported once, and once it's put right and sent again, they go too."""
+    reported = []
+    monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
+    n = _note(db, user_id=None)
+    db.commit()
+    stand_in.answers["/v1/products/askdnd/notes"] = (422, {"message": "text: too long"})
+    assert "422" in wv._run(db, {"note": n.id})["refused"]
+    line = rules.add_line(db, "askdnd", "More words", note=n)
+    db.commit()
+    for _ in range(3):  # (sweep after sweep: nothing queued, nothing said again)
+        assert wv.sweep(db) == 0
+    assert _line_jobs(db, line.id) == 0 and reported == [f"refused note {n.id}"] and wv.refused(db) == 1
+    del stand_in.answers["/v1/products/askdnd/notes"]
+    assert wv.requeue(db) == 1
+    assert "number" in wv._run(db, {"note": n.id}) and _line_jobs(db, line.id) == 1 and wv.refused(db) == 0
+
+
+def test_a_refused_replies_question_is_said_once_kept_and_asked_hourly(admin, db, monkeypatch, stand_in):
+    """Issue 344: a 4xx on the replies' question went to Sentry every minute. It's reported once (again only when the
+    refusal changes), kept where Overview and the live report say it, asked again hourly, and forgotten once answered."""
+    from datetime import UTC, datetime, timedelta
+
+    from app import report
+
+    reported = []
+    monkeypatch.setattr(wv, "report", lambda what, e: reported.append(what))
+    monkeypatch.setattr(wv, "problems", list)
+    asked = lambda: db.execute(text("SELECT count(*) FROM jobs WHERE kind = 'wv_replies'")).scalar()
+    stand_in.answers["/v1/products/askdnd/notes"] = (404, {"error": "no_such_product"})
+    assert "404" in wv._replies_run(db, {})["refused"]
+    assert "404" in wv._replies_run(db, {})["refused"]
+    assert reported == ["refused the replies' question"]  # (once)
+    got = wv.replies_refused(db)
+    assert got["status"] == 404 and got["since"]
+    card = admin.get("/manage/askdnd").text.split('data-card="workshop"')[1].split("</a>")[0]
+    assert 'data-state="trouble"' in card and "replies" in card
+    assert any("refused since" in x and "(404)" in x for x in report.lines(db))
+    wv.tick(db, 1)
+    assert asked() == 0  # (asked a moment ago: not again this minute)
+    clock = datetime.now(UTC) + timedelta(seconds=wv.REFUSED_ASK_SECONDS + 1)
+    monkeypatch.setattr(wv, "_now", lambda: clock)
+    wv.tick(db, 1)
+    assert asked() == 1  # (an hour on: asked again)
+    stand_in.down = True  # (no answer this time: still hourly, not each minute after)
+    with pytest.raises(jobs.Expected):
+        wv._replies_run(db, {})
+    stand_in.down = False
+    db.execute(text("UPDATE jobs SET state = 'failed' WHERE kind = 'wv_replies'"))
+    wv.tick(db, 1)
+    assert asked() == 1
+    stand_in.answers["/v1/products/askdnd/notes"] = (422, {"error": "bad cursor"})  # (another refusal: said again)
+    wv._replies_run(db, {})
+    assert reported == ["refused the replies' question"] * 2 and wv.replies_refused(db)["status"] == 422
+    stand_in.answers["/v1/products/askdnd/notes"] = (200, {"cursor": 5, "notes": []})
+    wv._replies_run(db, {})
+    assert wv.replies_refused(db) is None  # (answered: back to each minute)
+    db.execute(text("UPDATE jobs SET state = 'done' WHERE kind = 'wv_replies'"))
+    wv.tick(db, 1)
+    assert asked() == 2
 
 
 def test_a_refused_line_is_never_marked_sent_and_keeps_why(db, monkeypatch, stand_in):
