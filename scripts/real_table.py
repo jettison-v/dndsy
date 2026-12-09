@@ -622,6 +622,8 @@ def aid(t: Table, seat: str = "player3") -> None:
     connects(t, page)
     start, me = record(sheet), cid_of(page)
     bonus = lambda d: d.get("bonusHitPoints") or 0
+    if page.locator("[data-aid-on]:visible").count():
+        raise AssertionError("Vi is already under Aid: an earlier run left it (End Aid in her Hit Points panel)")
     page.locator(".spellbook-btn").first.click(timeout=8000)
     go(page, page.locator('.sb-actions button[data-use-url*="/cast?key=spell%3AAid"]').first)
     win = page.locator(".roll-win").first
@@ -634,6 +636,7 @@ def aid(t: Table, seat: str = "player3") -> None:
     t.expect("the Max Modifier goes up 5 on D&D Beyond", lambda: bonus(record(sheet)) == bonus(start) + 5, SLOW)
     t.expect("Battle's tile says +5 Aid", lambda: page.locator("[data-aid-on]:visible").count() > 0, 20)
     page.wait_for_timeout(1500)
+    page.goto(page.url, wait_until="domcontentloaded")  # (the Spell Book stays open after a cast, over the tile)
     page.locator("[data-aid-on]:visible").first.click(timeout=8000)  # (the Hit Points panel)
     page.locator("[data-gift-end]:visible").first.click(timeout=8000)
     t.expect("End Aid takes the 5 off again", lambda: bonus(record(sheet)) == bonus(start), SLOW)
@@ -657,7 +660,7 @@ def give_homebrew(t: Table, seat: str = "player3") -> None:
     dm = t.page("dm", f"{SITE}/c/vtt-test/dm")
     dm.locator(f'[data-modal-url*="/dm/items/{GIVEN_KEY}?"]').first.click(timeout=8000)
     dm.locator('[data-do="hb-give-open"]').first.click(timeout=8000)
-    dm.locator(f'[data-dm-give] input[name=character][value="{me}"]').check(timeout=8000)
+    dm.locator(f'[data-give-to="{me}"] input[name=character]').check(timeout=8000)  # (the window's data-dm-give is on its head)
     dm.locator('[data-do="hb-give"]').click(timeout=8000)
     take = page.locator("#cards [data-gift] button:has-text('Take it')")
     t.expect("Vi's page gets the Take it card", lambda: take.count() > 0, 30)
