@@ -622,6 +622,8 @@ def aid(t: Table, seat: str = "player3") -> None:
     connects(t, page)
     start, me = record(sheet), cid_of(page)
     bonus = lambda d: d.get("bonusHitPoints") or 0
+    if page.locator("[data-aid-on]:visible").count():
+        raise AssertionError("Vi is already under Aid: an earlier run left it (End Aid in her Hit Points panel)")
     page.locator(".spellbook-btn").first.click(timeout=8000)
     go(page, page.locator('.sb-actions button[data-use-url*="/cast?key=spell%3AAid"]').first)
     win = page.locator(".roll-win").first
@@ -634,6 +636,7 @@ def aid(t: Table, seat: str = "player3") -> None:
     t.expect("the Max Modifier goes up 5 on D&D Beyond", lambda: bonus(record(sheet)) == bonus(start) + 5, SLOW)
     t.expect("Battle's tile says +5 Aid", lambda: page.locator("[data-aid-on]:visible").count() > 0, 20)
     page.wait_for_timeout(1500)
+    page.goto(page.url, wait_until="domcontentloaded")  # (the Spell Book stays open after a cast, over the tile)
     page.locator("[data-aid-on]:visible").first.click(timeout=8000)  # (the Hit Points panel)
     page.locator("[data-gift-end]:visible").first.click(timeout=8000)
     t.expect("End Aid takes the 5 off again", lambda: bonus(record(sheet)) == bonus(start), SLOW)
@@ -642,6 +645,30 @@ def aid(t: Table, seat: str = "player3") -> None:
     if offered(t, page, lambda: page.locator(f'[data-use-url$="/count?field=slot:{level}"]:visible').first, BACK, "askdnd's window offers the slot back"):
         page.locator(f"{BACK}:visible").first.click(timeout=8000)
     undone(t, sheet, start, "the sheet is as it was")
+
+
+def mastery(t: Table, seat: str = "player4") -> None:
+    """Change a mastery (Roadmap item 19, extension 0.14.0, no gate since Dec 8; Big C (twin), player4's, whose
+    masteries are the Weapon Mastery feat's choices: docs/plans/2026-11-30-bridge-update-recorded.md; Test Fighter's are
+    kept another way, and askdnd says to change them on D&D Beyond): the Sheet's Change a mastery puts another weapon in
+    the first mastery on D&D Beyond, and the corner card's Undo puts back the one it replaced."""
+    _, ddb, name, _ = TWINS["big-c-twin"]
+    sheet = t.sheet(seat, ddb=ddb)
+    page = t.battle_of(seat, name)
+    connects(t, page)
+    start = record(sheet)
+    page.goto(page.url.split("/battle")[0], wait_until="domcontentloaded")  # (the Sheet)
+    go(page, page.locator("[data-change-mastery]:visible").first)
+    weapons = page.locator("[data-mastery-weapon]:visible option:not([disabled])")
+    t.expect("the window offers a weapon", lambda: weapons.count() > 0, 10)
+    page.locator("[data-mastery-weapon]:visible").first.select_option(weapons.first.get_attribute("value"))
+    page.locator('[data-use-go][data-to="change"]:visible').first.click(timeout=8000)
+    # (each mastery by its weapon: D&D Beyond gives a choice a new id, and its modifiers new ids, each time it's set)
+    held = lambda d: sorted(c.get("optionValue") or 0 for c in (d.get("choices") or {}).get("feat") or [] if c.get("componentId") == WEAPON_MASTERY_FEAT)
+    t.expect("the mastery changes on D&D Beyond", lambda: held(record(sheet)) != held(start), SLOW)
+    if not undo(page):
+        raise AssertionError("the corner card's Undo was gone before D&D Beyond showed the change")
+    t.expect("Undo puts the weapon back on D&D Beyond", lambda: held(record(sheet)) == held(start), SLOW)
 
 
 def give_homebrew(t: Table, seat: str = "player3") -> None:
@@ -657,7 +684,7 @@ def give_homebrew(t: Table, seat: str = "player3") -> None:
     dm = t.page("dm", f"{SITE}/c/vtt-test/dm")
     dm.locator(f'[data-modal-url*="/dm/items/{GIVEN_KEY}?"]').first.click(timeout=8000)
     dm.locator('[data-do="hb-give-open"]').first.click(timeout=8000)
-    dm.locator(f'[data-dm-give] input[name=character][value="{me}"]').check(timeout=8000)
+    dm.locator(f'[data-give-to="{me}"] input[name=character]').check(timeout=8000)  # (the window's data-dm-give is on its head)
     dm.locator('[data-do="hb-give"]').click(timeout=8000)
     take = page.locator("#cards [data-gift] button:has-text('Take it')")
     t.expect("Vi's page gets the Take it card", lambda: take.count() > 0, 30)
@@ -671,6 +698,7 @@ def give_homebrew(t: Table, seat: str = "player3") -> None:
     undone(t, sheet, start, "Take back takes it off the sheet")
 
 
+WEAPON_MASTERY_FEAT = 1789212  # (D&D Beyond's Weapon Mastery feat: docs/plans/2026-11-30-bridge-update-recorded.md)
 GIVEN, GIVEN_KEY = "Card test item", "card-test-item"  # (a homebrew item in VTT test's DM Tools; never on a sheet between runs)
 
 
@@ -2068,6 +2096,7 @@ RUNS["party-fixes"] = party_fixes
 RUNS["riders"] = riders
 RUNS["aid"] = aid  # (Roadmap item 19, extension 0.14.0)
 RUNS["give-homebrew"] = give_homebrew
+RUNS["mastery"] = mastery
 RUNS |= {f"{k}-every": _every_run(k) for k in PARTY_TWINS}
 RUNS["cole-twin-wild-shape"] = lambda t, seat="player2": wild_shape(t, seat, "cole-twin")
 # Runs about the player's own open sheet itself (its pill, its Game Log, the DM stepping in when it closes): --via-dm leaves them out
