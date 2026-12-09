@@ -207,7 +207,7 @@ def changes(db: Session, user: dict, rows: list[dict]) -> dict[int, list[dict]]:
             continue
         ps = ddb_bridge.progress(db, ch, its)
         out[cid] = [{"id": it.id, "label": it.label, "error": it.error, "progress": ps[it.id]["state"], "says": ddb_bridge.says(ps[it.id])}
-                    for it in its]
+                    for it in its if ps[it.id]["state"] != "written"]  # (D&D Beyond answered it saved: as made, ddb_bridge `_saved`)
     return out
 
 

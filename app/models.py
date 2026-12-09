@@ -972,6 +972,9 @@ class BridgeBatch(Timestamped, Base):
     error: Mapped[str] = mapped_column(String(400), default="", server_default="")
     # How old askdnd's copy of the sheet was when this was built, in seconds (None: read fresh for it), for Manage's log
     copy_age: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # When D&D Beyond answered this try's writes as saved (extension 0.15.0's word, epoch seconds; None until then, and
+    # again each time it's sent): its marks clear then, while the read-back still decides it (ddb_bridge `written`)
+    written_at: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class BridgeLog(Base):

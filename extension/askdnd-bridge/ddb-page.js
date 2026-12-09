@@ -283,6 +283,11 @@
         }
         await call(op.method, op.path, op.body);
       }
+      // D&D Beyond has every total now, by its answers to the writes or as the read before them showed (a try after a
+      // slow save writes nothing): askdnd clears the change's mark now, about a second, while it still confirms each
+      // from the read below (0.15.0, Roadmap item 19; app/ddb_bridge.py `wrote`). `attempt`: which try this is, so a
+      // late word never speaks for a later one
+      post({ type: 'written', batch: id, attempt: batch.attempt, ddb: who });
       // askdnd confirms from this read, made right after writing (5.); read again (signed in) while D&D Beyond doesn't show
       // the change yet, a few times, so a slow save isn't taken for a lost one (0.10.0)
       let after = d;
