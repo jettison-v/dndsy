@@ -1004,8 +1004,11 @@ def inventory(t: Table, seat: str = "player2") -> None:
     t.expect("a charge is spent on D&D Beyond", lambda: used(record(sheet)) == used(start) + 1, SLOW)
     page.wait_for_timeout(1500)
     page.keyboard.press("Escape")
-    item_panel(page, cid, staff)
-    if offered(t, page, lambda: page.locator('.peek.open [data-use-url*="field=charges"]').first, BACK, "askdnd's window offers the charge back"):
+    def charges():  # (each look's Escape closes the item's panel too, where Charges is: opened again first; issue 335, Dec 9)
+        item_panel(page, cid, staff)
+        return page.locator('.peek.open [data-use-url*="field=charges"]').first
+
+    if offered(t, page, charges, BACK, "askdnd's window offers the charge back"):
         page.locator(f"{BACK}:visible").first.click(timeout=8000)
     t.expect("and given back", lambda: used(record(sheet)) == used(start), SLOW)
     page.wait_for_timeout(1500)
