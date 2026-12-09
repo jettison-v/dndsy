@@ -1,6 +1,8 @@
 """The live table connection (VTT 0.3, app/realtime.py): pages at a campaign's table hear within a second that
 something changed (a roll, a character), never what it was, and only after it's saved."""
 
+import time
+
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
@@ -140,6 +142,33 @@ def test_sync_is_heard_by_admins_pages_alone(table, db, monkeypatch):
         realtime.deliver(realtime.EVERYONE, '{"type": "fft"}')
         assert heard == {"admin": ['{"type": "sync"}', '{"type": "fft"}'], "page": ['{"type": "fft"}']}
     assert realtime.connected(c) == 0 and realtime.connected(realtime.ADMINS) == 0  # (both rooms let go)
+
+
+def test_no_page_connects_to_every_page_or_to_the_admins_room(table, db):
+    """The review of #640: EVERYONE and ADMINS are rooms no campaign has; asking for either by number is refused."""
+    for c in (realtime.EVERYONE, realtime.ADMINS):
+        with table["dm"].websocket_connect(f"/live/connect?c={c}") as ws:
+            with pytest.raises(WebSocketDisconnect) as refused:
+                ws.receive_text()
+        assert refused.value.code == realtime.REFUSED and realtime.connected(realtime.ADMINS) == 0
+
+
+def test_an_admin_no_longer_one_stops_hearing_sync(table, db, monkeypatch):
+    """The review of #640: the minute's recheck takes a page out of the admins' room once its person isn't an admin."""
+    from app import auth
+
+    c = char(db, "Cole").campaign_id
+    monkeypatch.setattr(realtime, "RECHECK_SECONDS", 0.05)
+    admins = {"dm@example.com"}
+    monkeypatch.setattr(auth, "is_admin", lambda user: (user or {}).get("email") in admins)
+    with table["dm"].websocket_connect(f"/live/connect?c={c}"):
+        assert realtime.connected(realtime.ADMINS) == 1
+        admins.clear()
+        for _ in range(100):
+            if realtime.connected(realtime.ADMINS) == 0:
+                break
+            time.sleep(0.02)
+        assert realtime.connected(realtime.ADMINS) == 0 and realtime.connected(c) == 1
 
 
 def test_a_slow_page_holds_each_message_once():

@@ -31,7 +31,8 @@ def held(engine, lock: int) -> Iterator[bool]:
     try:
         got = bool(hold.execute(select(func.pg_try_advisory_lock(lock))).scalar())
         hold.commit()  # (the lock outlives the transaction: nothing stays open while the work runs)
-    except Exception:
+    except Exception:  # (perhaps after taking it: never handed back to the pool holding it, where the lock's reentrant)
+        hold.invalidate()
         hold.close()
         raise
     try:

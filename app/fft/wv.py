@@ -259,8 +259,10 @@ def forward(db: Session, note: SentNote) -> int | None:
         note.context = ctx | {REFUSED: f"{e.status} {e.words}"[:300]}
         report(f"refused note {note.id}", e)
         return None
-    note.context = ctx | {NUMBER: got.get("number")}
-    return got.get("number")
+    if not isinstance(n := got.get("number") if isinstance(got, dict) else None, int) or n <= 0:  # (no number: as no answer,
+        raise Unreachable("it took the note without giving its number")  # tried again; its lines keep waiting, `lines_out`)
+    note.context = ctx | {NUMBER: n}
+    return n
 
 
 def _run(db: Session, job: dict) -> dict:

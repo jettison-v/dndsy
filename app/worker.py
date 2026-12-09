@@ -168,11 +168,31 @@ class Lane:
         return kind.rest if self.last[1] == "failed" else kind.gap
 
 
+_STUCK_SAID: dict[str, float] = {}  # (a queue that runs alone, and when its wait was last said: once an hour at most)
+
+
 def housekeep(session_factory) -> None:
     with session_factory() as db:
         jobs.reap(db)
         if datetime.now(UTC).minute == 0:
             jobs.sweep(db)
+        stuck(db)
+
+
+def stuck(db, now: float | None = None) -> list[str]:
+    """A queue that runs one job at a time (`Kind.alone`: drafts) whose next job has waited a whole time limit past its
+    time: its lock is still held, most likely by a job that went on past its own limit on some worker, and drafting
+    stops until that ends or its worker restarts. Said to Sentry (an error), once an hour (the review of #640)."""
+    now = time.monotonic() if now is None else now
+    said = []
+    for queue in {k.queue for k in jobs.KINDS.values() if k.alone}:
+        limit = max(k.timeout.total_seconds() for k in jobs.KINDS.values() if k.queue == queue)
+        if jobs.due(db, queue, waited=limit) and now - _STUCK_SAID.get(queue, -1e9) >= 3600:
+            _STUCK_SAID[queue] = now
+            log.error("The %s queue has waited over %d minutes: a job past its time limit still holds it on a worker "
+                      "(restart askdnd-worker if it doesn't end)", queue, limit // 60)
+            said.append(queue)
+    return said
 
 
 def start(session_factory, stop: threading.Event, who: str | None = None) -> list[Lane]:

@@ -465,6 +465,24 @@ def test_a_draft_asked_again_after_one_timed_out_waits_for_that_worker(db, solo)
     assert lane.run_once() and _row(db, again).result == {"ran": 2}
 
 
+def test_a_queue_held_past_a_time_limit_is_said_once_an_hour(db, solo, monkeypatch):
+    """The review of #640: a job that goes on past its time limit keeps its worker holding the queue, and drafting stops
+    until it ends. Once the next job has waited a whole time limit past its time it's said to Sentry, once an hour."""
+    from app import worker
+
+    said = []
+    monkeypatch.setattr(worker.log, "error", lambda *a: said.append(a[1]))
+    monkeypatch.setattr(worker, "_STUCK_SAID", {})
+    job_id, _ = jobs.enqueue(db, "test_solo", {"v": 1}, "solo:stuck")
+    db.commit()
+    assert worker.stuck(db, now=0) == [] and jobs.due(db, "solo") == 1  # (due, but not waiting long)
+    db.execute(text("UPDATE jobs SET run_at = now() - interval '21 minutes' WHERE id = :id"), {"id": job_id})
+    db.commit()
+    assert worker.stuck(db, now=0) == ["solo"] and said == ["solo"]
+    assert worker.stuck(db, now=1800) == []  # (said within the hour: not again)
+    assert worker.stuck(db, now=3600) == ["solo"]
+
+
 def test_drafts_run_alone():
     from app import drafts
 

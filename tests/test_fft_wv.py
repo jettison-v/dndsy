@@ -233,6 +233,21 @@ def test_a_note_is_saved_here_and_forwarded_with_workshop_vibes_number(db, monke
     assert wv.outbox(db) == []
 
 
+def test_a_note_taken_without_a_number_is_tried_again_its_lines_waiting(db, stand_in):
+    """The review of #640: an answer with no number was kept as the note's number (None), so its lines counted as
+    ready, and each sweep queued them again for good. It's taken as no answer: tried again, its lines waiting."""
+    n = _note(db, user_id=None)
+    db.commit()
+    stand_in.answers["/v1/products/askdnd/notes"] = (201, {"ok": True})
+    with pytest.raises(jobs.Expected):
+        wv._run(db, {"note": n.id})
+    db.rollback()
+    line = rules.add_line(db, "askdnd", "More words", note=n)
+    db.commit()
+    db.refresh(n)
+    assert wv.NUMBER not in n.context and wv.lines_out(db, n.id) == [] and line.id
+
+
 def test_workshop_vibes_down_keeps_the_note_and_the_sweep_sends_it_later(db, monkeypatch, stand_in):
     n = _note(db)
     db.commit()

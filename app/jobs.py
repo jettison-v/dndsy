@@ -80,6 +80,12 @@ def alone(queue: str) -> int:
     return max((k.alone for k in KINDS.values() if k.queue == queue), default=0)
 
 
+def due(db: Session, queue: str, waited: float = 0) -> int:
+    """How many of a queue's jobs are due and waiting, `waited` seconds past their time at least."""
+    return db.execute(text("SELECT count(*) FROM jobs WHERE queue = :q AND state = 'queued' "
+                           "AND run_at <= now() - make_interval(secs => :w)"), {"q": queue, "w": waited}).scalar() or 0
+
+
 def load_kinds() -> None:
     import importlib
 

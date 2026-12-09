@@ -18,6 +18,7 @@ either way the next draft waits for that worker to let go, never running beside 
 other, and the next one's start marking the first's run interrupted while it still ran: issues 259 and 179).
 """
 
+import time
 from datetime import timedelta
 
 from sqlalchemy import text, update
@@ -146,7 +147,17 @@ def _run_here_if_nobody_will() -> None:
     from app.db import SessionLocal
 
     lane = worker.Lane(QUEUE, SessionLocal, threading.Event(), jobs.me())
-    threading.Thread(target=lambda: [None for _ in iter(lane.run_once, False)], name="drafts-here", daemon=True).start()
+
+    def take_all() -> None:  # (until nothing is due: a run that lost the queue's lock to another thread for a moment looks
+        while True:          # again, so a draft asked for just then isn't left waiting for the next ask)
+            if lane.run_once():
+                continue
+            with SessionLocal() as db:
+                if not jobs.due(db, QUEUE):
+                    return
+            time.sleep(worker.POLL_SECONDS)
+
+    threading.Thread(target=take_all, name="drafts-here", daemon=True).start()
 
 
 def waiting_sessions(db: Session) -> set[int]:
