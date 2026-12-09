@@ -613,6 +613,67 @@ def cast(t: Table, seat: str = "player3") -> None:
     undone(t, sheet, before, "Undo gives the slot back on D&D Beyond")
 
 
+def aid(t: Table, seat: str = "player3") -> None:
+    """Aid (Roadmap item 19, extension 0.14.0; Vi's seat): cast on Vi alone, the sheet's Hit Point Max Modifier goes up 5
+    on D&D Beyond and Battle's tile says +5 Aid; End Aid in the Hit Points panel takes exactly 5 off again; then the slot
+    is given back and the sheet is as it was."""
+    sheet = t.sheet(seat)
+    page = t.battle(seat)
+    connects(t, page)
+    start, me = record(sheet), cid_of(page)
+    bonus = lambda d: d.get("bonusHitPoints") or 0
+    page.locator(".spellbook-btn").first.click(timeout=8000)
+    go(page, page.locator('.sb-actions button[data-use-url*="/cast?key=spell%3AAid"]').first)
+    win = page.locator(".roll-win").first
+    t.expect("Aid's window lists the party", lambda: win.locator("[data-aid] input[name=aid]:enabled").count() > 0, 10)
+    for box in win.locator("[data-aid] input[name=aid]").all():  # (Vi alone: no other seat's sheet is changed)
+        if box.is_checked() != (box.get_attribute("value") == me):
+            box.click(timeout=3000)
+    level = win.locator('select[name="way"] option:checked').first.get_attribute("data-level") or "2"
+    win.locator("[data-use-go]").first.click()
+    t.expect("the Max Modifier goes up 5 on D&D Beyond", lambda: bonus(record(sheet)) == bonus(start) + 5, SLOW)
+    t.expect("Battle's tile says +5 Aid", lambda: page.locator("[data-aid-on]:visible").count() > 0, 20)
+    page.wait_for_timeout(1500)
+    page.locator("[data-aid-on]:visible").first.click(timeout=8000)  # (the Hit Points panel)
+    page.locator("[data-gift-end]:visible").first.click(timeout=8000)
+    t.expect("End Aid takes the 5 off again", lambda: bonus(record(sheet)) == bonus(start), SLOW)
+    page.wait_for_timeout(1500)
+    page.goto(page.url, wait_until="domcontentloaded")
+    if offered(t, page, lambda: page.locator(f'[data-use-url$="/count?field=slot:{level}"]:visible').first, BACK, "askdnd's window offers the slot back"):
+        page.locator(f"{BACK}:visible").first.click(timeout=8000)
+    undone(t, sheet, start, "the sheet is as it was")
+
+
+def give_homebrew(t: Table, seat: str = "player3") -> None:
+    """A homebrew item given from DM Tools (Roadmap item 19, extension 0.14.0; the DM's seat and Vi's): it waits for
+    Vi's player as a card; Take it puts it on her D&D Beyond sheet as a custom item; the DM's Take back takes it off."""
+    sheet = t.sheet(seat)
+    page = t.battle(seat)
+    connects(t, page)
+    start, me = record(sheet), cid_of(page)
+    named = lambda d: [c for c in d.get("customItems") or [] if c.get("name") == GIVEN]
+    if named(start):
+        raise AssertionError(f"Vi already carries a custom {GIVEN}: an earlier run left it")
+    dm = t.page("dm", f"{SITE}/c/vtt-test/dm")
+    dm.locator(f'[data-modal-url*="/dm/items/{GIVEN_KEY}?"]').first.click(timeout=8000)
+    dm.locator('[data-do="hb-give-open"]').first.click(timeout=8000)
+    dm.locator(f'[data-dm-give] input[name=character][value="{me}"]').check(timeout=8000)
+    dm.locator('[data-do="hb-give"]').click(timeout=8000)
+    take = page.locator("#cards [data-gift] button:has-text('Take it')")
+    t.expect("Vi's page gets the Take it card", lambda: take.count() > 0, 30)
+    take.first.click(timeout=8000)
+    t.expect("the item is on D&D Beyond as a custom item", lambda: len(named(record(sheet))) == 1, SLOW)
+    page.wait_for_timeout(1500)
+    dm.goto(f"{SITE}/c/vtt-test/dm", wait_until="domcontentloaded")
+    dm.locator(f'[data-modal-url*="/dm/items/{GIVEN_KEY}?"]').first.click(timeout=8000)
+    dm.locator('[data-do="hb-give-open"]').first.click(timeout=8000)
+    dm.locator('[data-do="hb-take-back"]').first.click(timeout=8000)
+    undone(t, sheet, start, "Take back takes it off the sheet")
+
+
+GIVEN, GIVEN_KEY = "Card test item", "card-test-item"  # (a homebrew item in VTT test's DM Tools; never on a sheet between runs)
+
+
 def resource(t: Table, seat: str = "player3") -> None:
     """A resource counted down in askdnd counts down on D&D Beyond, and comes back."""
     sheet = t.sheet(seat)
@@ -2005,6 +2066,8 @@ def _every_run(key: str):
 TWIN_OF = {f"{k}-every": k for k in PARTY_TWINS} | {"cole-twin-wild-shape": "cole-twin"}  # (each run's twin, for tidying)
 RUNS["party-fixes"] = party_fixes
 RUNS["riders"] = riders
+RUNS["aid"] = aid  # (Roadmap item 19, extension 0.14.0)
+RUNS["give-homebrew"] = give_homebrew
 RUNS |= {f"{k}-every": _every_run(k) for k in PARTY_TWINS}
 RUNS["cole-twin-wild-shape"] = lambda t, seat="player2": wild_shape(t, seat, "cole-twin")
 # Runs about the player's own open sheet itself (its pill, its Game Log, the DM stepping in when it closes): --via-dm leaves them out
