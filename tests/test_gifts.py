@@ -94,6 +94,20 @@ def test_undoing_the_cast_takes_aid_back_off_and_withdraws_what_waits(player, db
     assert {g.state for g in db.scalars(select(Gift))} == {gifts.WITHDRAWN}
 
 
+def test_undoing_the_cast_leaves_aid_another_player_applied(player, db, table, monkeypatch):
+    """A standing rule (Healing given to someone): a player changes only their own sheet. The caster's Undo withdraws an
+    Aid still waiting, but one another player already applied stays on their sheet until they end it (the review of #641)."""
+    cole, trah = char(db, "Cole"), char(db, "Trah")
+    j = player.post(cast_url(cole, table), data={"way": "slot:2", "aid": f"{cole.id},{trah.id}"}).json()
+    other = sign_in(monkeypatch, db, "other@example.com")
+    other.post(other.get("/heals/waiting").json()["gifts"][0]["url"])
+    player = sign_in(monkeypatch, db, "player@example.com")
+    r = player.post(j["undoUrl"], data=j["undo"])
+    assert r.status_code == 200
+    assert [d["delta"] for _, d in intents(db, trah) if d.get("field") == "hpbonus"] == [5]
+    assert db.scalar(select(Gift).where(Gift.character_id == trah.id)).state == gifts.ON
+
+
 def test_aid_at_3rd_level_adds_10_and_more_than_3_are_never_taken(player, db, table, sheet):
     cole = char(db, "Cole")
     ids = [c.id for c in db.scalars(select(Character))][:5]
@@ -132,7 +146,8 @@ def test_aid_ends_by_itself_after_8_hours_with_a_card(player, db, table):
     cole = char(db, "Cole")
     player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(cole.id)})
     g = db.scalar(select(Gift))
-    assert gifts._ends(db, {"gift": g.id}) == {"skipped": "not yet"}
+    with pytest.raises(gifts.jobs.Expected):  # (run early: tried again, never finished with the Aid still on)
+        gifts._ends(db, {"gift": g.id})
     g.until = datetime.now(UTC) - timedelta(seconds=1)
     assert "ended (8 hours)" in gifts._ends(db, {"gift": g.id})["said"]
     assert [d["delta"] for _, d in intents(db, cole) if d.get("field") == "hpbonus"] == [5, -5]

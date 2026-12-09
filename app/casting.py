@@ -280,7 +280,7 @@ def undo_cast(request: Request, character_id: int, key: str = Form(...), spent: 
               used: str = Form(""), aid: str = Form(""), sig: str = Form(""), db: Session = Depends(get_db)):
     """The corner card's Undo: the slot back, Concentration as it was, and a familiar where it was. Only what the cast
     answered, as it was (`sig`)."""
-    ch, _ = _guard(db, request, character_id)
+    ch, user = _guard(db, request, character_id)
     sent = {"key": key, "spent": spent, "companions": companions_were, "healed": healed, "added": added, "story": story, "made": made, "n": n,
             "used": used, "aid": aid}
     if not web.sealed(sent, f"cast-undo:{ch.id}", sig):
@@ -321,7 +321,7 @@ def undo_cast(request: Request, character_id: int, key: str = Form(...), spent: 
         ddb_bridge.add(db, ch, "item", {"item": int(item), "delta": max(1, min(int(many) if many.isdigit() else 1, 99)), "name": name},
                        f"{ch.name}: {name} back ({e['name']} undone)")
     if aid:  # (Aid's maximum taken back off each one it was on, and no longer waiting for the others)
-        gifts.withdraw(db, [int(i) for i in aid.split(",") if i.isdigit()], ch)
+        gifts.withdraw(db, [int(i) for i in aid.split(",") if i.isdigit()], ch, user)
     if ch.concentration and ch.concentration.get("key") == key:
         ch.concentration = ch.concentration.get("was")
     db.commit()

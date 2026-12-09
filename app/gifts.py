@@ -238,11 +238,15 @@ def take_back(db: Session, g: Gift) -> str:
     return f"{g.data.get('name')} no longer waits for {g.character.name}"
 
 
-def withdraw(db: Session, ids: list[int], caster: Character) -> list[str]:
-    """A cast undone: each Aid it gave taken back off, or no longer waiting."""
+def withdraw(db: Session, ids: list[int], caster: Character, user: dict | None = None) -> list[str]:
+    """A cast undone: each Aid it gave no longer waiting, and taken back off a sheet this person plays. One another
+    player already applied stays on: only its own player changes their sheet (they end it with End Aid)."""
     said = []
     for g in db.scalars(select(Gift).where(Gift.id.in_(ids), Gift.from_character_id == caster.id, Gift.kind == AID,
                                            Gift.state.in_((WAITING, ON)))):
+        if g.state == ON and not picks.can_edit(db, user, g.character):
+            said.append(f"Aid on {g.character.name} stays: their player applied it, and ends it with End Aid")
+            continue
         said.append(end(db, g, "undone", WITHDRAWN) or f"Aid for {g.character.name} withdrawn")
     return said
 
@@ -252,8 +256,8 @@ def _ends(db: Session, payload: dict) -> dict:
     g = db.get(Gift, int(payload.get("gift") or 0))
     if g is None or g.state not in (WAITING, ON):
         return {"skipped": "already over"}
-    if g.until and g.until > _now() + timedelta(seconds=5):
-        return {"skipped": "not yet"}
+    if g.until and g.until > _now() + timedelta(seconds=5):  # (run early, the clocks apart: tried again, never left on)
+        raise jobs.Expected(f"Aid on {g.character.name} isn't over until {_time(g.until)}")
     said = end(db, g, "8 hours")  # (a sheet that's closed: made by itself once it's open again, ddb_bridge._catch_up)
     return {"said": said or "it was never taken"}
 
