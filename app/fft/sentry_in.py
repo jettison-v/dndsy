@@ -1,6 +1,7 @@
 """Errors at the table, sent on (Roadmap item 42, Brett's pick 4A on docs/mockups/talking-both-ways/, Nov 24): Sentry
 records every error, but it reached Claude only when Claude looked. Once a day askdnd asks Sentry for new unresolved
-errors and sends each to Workshop Vibes as a note from askdnd (app/fft/wv.py `app_note`), where an admin files it.
+errors and sends each to Workshop Vibes as a note from askdnd (app/fft/wv.py `app_note`), where an admin files it. The
+Mac Mini's live test (environment live-test) is left out: its misses reach Claude on their issue already (issue 356).
 
 Reads Sentry with a read-only key (SENTRY_READ_TOKEN, a Railway variable; SENTRY_ORG and SENTRY_PROJECT say which
 project); off without it and never on staging. Each Sentry issue is sent once (its id kept), with a line saying how
@@ -26,6 +27,10 @@ TICK = 3600
 LOCK = 72_042_043
 API = "https://sentry.io/api/0"
 SEEN_KEEP = 500
+LIVE_TEST = "live-test"  # (the Mac Mini's live test reports its misses to Sentry under this environment, scripts/real_table.py)
+# New unresolved errors, the live test's left out: its misses already reach Claude without a yes, on the nightly's own
+# issue (its job report), so a note of them is only a copy waiting for an admin (Brett, Dec 9, issue 356)
+QUERY = f"is:unresolved firstSeen:-2d !environment:{LIVE_TEST}"
 
 
 def _token() -> str:
@@ -37,7 +42,7 @@ def enabled() -> bool:
 
 
 def _fetch() -> list[dict]:
-    q = urllib.parse.urlencode({"query": "is:unresolved firstSeen:-2d", "statsPeriod": "24h", "limit": 25})
+    q = urllib.parse.urlencode({"query": QUERY, "statsPeriod": "24h", "limit": 25})
     url = f"{API}/projects/{os.getenv('SENTRY_ORG')}/{os.getenv('SENTRY_PROJECT')}/issues/?{q}"
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {_token()}", "User-Agent": "askdnd"})
     with urllib.request.urlopen(req, timeout=30) as r:

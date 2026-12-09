@@ -45,3 +45,24 @@ def test_off_without_its_key_and_on_staging(monkeypatch):
     assert sentry_in.enabled()
     monkeypatch.setattr(config, "STAGING", True)
     assert not sentry_in.enabled()
+
+
+def test_the_live_tests_misses_are_left_out(monkeypatch):
+    """The Mac Mini's live test reports its misses to Sentry (environment live-test); they reach Claude on their issue
+    already, so the daily look asks Sentry without them (Brett, Dec 9, issue 356)."""
+    import io
+    import json
+    import urllib.parse
+
+    for k in ("SENTRY_READ_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT"):
+        monkeypatch.setenv(k, "x")
+    asked = []
+
+    def answer(req, timeout=None):
+        asked.append(req.full_url)
+        return io.BytesIO(json.dumps([ERR]).encode())
+
+    monkeypatch.setattr(sentry_in.urllib.request, "urlopen", answer)
+    assert sentry_in._fetch() == [ERR]
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(asked[0]).query)["query"][0]
+    assert "!environment:live-test" in query.split() and "is:unresolved" in query.split()
