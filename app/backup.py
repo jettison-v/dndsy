@@ -47,6 +47,12 @@ def tables(metadata: MetaData | None = None):
     return (metadata or Base.metadata).sorted_tables  # parents before children
 
 
+def number_from(name: str) -> int:
+    """Where today's code says a table's numbering starts (its `info`, app/fft/models.py `numbered_from`), else 0."""
+    t = Base.metadata.tables.get(name)
+    return int(t.info.get("number_from", 0)) if t is not None else 0
+
+
 def dump(conn: Connection) -> dict:
     """Every row of every table, plus the database version (alembic)."""
     version = None
@@ -150,9 +156,12 @@ def load(conn: Connection, data: dict) -> dict[str, int]:
         loaded.add(t.name)
         counts[t.name] = len(rows)
         pk = list(t.primary_key.columns)
-        if len(pk) == 1 and pk[0].autoincrement and rows and conn.dialect.name == "postgresql":
+        floor = number_from(t.name)
+        if len(pk) == 1 and pk[0].autoincrement and (rows or floor) and conn.dialect.name == "postgresql":
+            # its numbering goes on after its last row, and never below where a table's numbering starts (the note
+            # path's tables number from two million, above every row copied from the old ones; issue 334)
             conn.execute(text(f"select setval(pg_get_serial_sequence('{t.name}', '{pk[0].name}'), "  # noqa: S608
-                              f"coalesce((select max({pk[0].name}) from {t.name}), 1))"))
+                              f"greatest((select max({pk[0].name}) from {t.name}), {floor - 1}, 1))"))
     for t, pk, late, fill in later:
         conn.execute(t.update().where(t.c[pk] == bindparam("_pk")).values({c: bindparam(f"_v_{c}") for c in late}), fill)
     return counts

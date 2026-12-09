@@ -1830,8 +1830,8 @@
   "kind": "guide",
   "status": "Current",
   "state": "current",
-  "date": "Nov 19",
-  "what": "One page for when something broke on askdnd.ai: rolling back in Railway (steps you can follow alone), what Claude does after (the rollback in Found, Fixed, Tried, the incident, the fix first), and what not to do.",
+  "date": "Dec 8",
+  "what": "One page for when something broke on askdnd.ai: rolling back in Railway, or reverting the change on GitHub when that can't (steps you can follow alone), what Claude does after (the rollback in Workshop Vibes, the incident, the fix first, keeping the database's version), and what not to do.",
   "line": "What to do when something breaks on the live site",
   "source": "docs/undo.md",
   "link": ""

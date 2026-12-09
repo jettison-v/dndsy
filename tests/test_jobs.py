@@ -365,7 +365,7 @@ def test_waiting_for_the_migration_says_so_until_it_lands(monkeypatch):
     monkeypatch.setattr(worker.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
     monkeypatch.setattr(worker.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(worker.jobs, "BEAT_SECONDS", 10)
-    worker.wait_for_migrations(engine, "new", beat=lambda: beats.append(clock[0]))
+    worker.wait_for_migrations(engine, "new", beat=lambda: beats.append(clock[0]), runs_on=lambda conn: False)
     assert beats == [0.0, 10.0]  # (every BEAT_SECONDS while it waits, never once it's in)
 
 
@@ -386,36 +386,34 @@ def _versions(seq):
     return type("E", (), {"connect": lambda self: Conn()})()
 
 
-def test_a_worker_waits_for_its_migration_however_long_and_starts_when_the_database_is_ahead(monkeypatch):
+def test_a_worker_waits_for_its_migration_however_long(monkeypatch):
     """Issue 294 (Sentry ASKDND-V2-18, three times Nov 25 to 27): Railway deployed askdnd-worker at once and the web app
     after GitHub's checks, up to 17 minutes later. The new worker gave up waiting for the migration after ten minutes and
-    stopped, Railway started it again to wait from the start, and a worker of a deploy the next one overtook waited for a
-    migration the database had gone past. It waits as long as it takes; a database at a migration it doesn't know is a
-    later deploy's, which only adds, and it starts."""
+    stopped, and Railway started it again to wait from the start. It waits as long as it takes."""
     from app import worker
 
     clock = [0.0]
     monkeypatch.setattr(worker.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
     monkeypatch.setattr(worker.time, "monotonic", lambda: clock[0])
-    known = {"old", "new"}.__contains__
-    worker.wait_for_migrations(_versions(["old"] * 400 + ["new"]), "new", known=known)
+    worker.wait_for_migrations(_versions(["old"] * 400 + ["new"]), "new", runs_on=lambda conn: False)
     assert clock[0] >= 1995  # (over half an hour of waiting, never giving up)
-    clock[0] = 0.0
-    worker.wait_for_migrations(_versions(["newer"]), "new", known=known)  # (ahead of it: no wait)
-    assert clock[0] == 0.0
-    with pytest.raises(StopIteration):  # (behind, at one of its own: it waits)
-        worker.wait_for_migrations(_versions(["old"] * 3), "new", known=known)
 
 
-def test_the_worker_knows_its_own_migrations():
-    from alembic.config import Config
-    from alembic.script import ScriptDirectory
-
+def test_after_a_way_back_the_worker_goes_on_when_nothing_it_needs_is_missing(monkeypatch):
+    """Issue 351: after a Rollback or a revert the database stays at a version the worker's code doesn't know, so it
+    waited ten minutes for its own head and stopped, again and again. It goes on, as the web app's start does, when
+    nothing it needs is missing (app/db_version.py `runs_on`), and still waits while something is (issue 294: never
+    giving up)."""
     from app import worker
 
-    script = ScriptDirectory.from_config(Config("alembic.ini"))
-    known = worker._known(script)
-    assert known(script.get_current_head()) and not known("0123456789ab")
+    clock = [0.0]
+    monkeypatch.setattr(worker.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(worker.time, "monotonic", lambda: clock[0])
+    worker.wait_for_migrations(_versions(["newer"]), "mine", runs_on=lambda conn: True)
+    assert clock[0] == 0.0  # (at once)
+    with pytest.raises(StopIteration):  # (something missing: it waits on, past the database the test gave it)
+        worker.wait_for_migrations(_versions(["newer"] * 200), "mine", runs_on=lambda conn: False)
+    assert clock[0] >= 995
 
 
 @pytest.fixture

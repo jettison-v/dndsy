@@ -24,7 +24,6 @@ import os
 import signal
 import threading
 import time
-from collections.abc import Callable
 from datetime import UTC, datetime
 
 from sqlalchemy import text
@@ -321,19 +320,27 @@ class Watch:
             self.covering.set()
 
 
-def wait_for_migrations(engine, head: str, known=None, beat=None) -> None:
+def wait_for_migrations(engine, head: str, beat=None, runs_on=None) -> None:
     """The worker never migrates: it waits until the web app's deploy has (the database's head is its own), saying so
     with `beat` meanwhile (issue 133: a deploy with a migration read as the worker gone for five minutes). It waits as
     long as that takes, never giving up (issue 294: after ten minutes it stopped, and Railway started it again to wait
-    from the start); the web app's Watch says when a wait is too long to believe. A database at a migration this code
-    doesn't know (`known` says, from its own migrations) is ahead of it, a later deploy's, and migrations only add
-    (tests/test_migrations_add_only.py), so it starts: a worker one deploy behind still works until its successor comes."""
+    from the start); the web app's Watch says when a wait is too long to believe. After a way back (docs/undo.md), or
+    while the web app's newer deploy is ahead of it, the database stays at a version this code doesn't know: it goes on
+    then, as the web app's start does, when nothing this code needs is missing (`runs_on`, app/db_version.py; issue
+    351)."""
+    if runs_on is None:
+        from app import db_version
+
+        runs_on = db_version.runs_on
     beaten = None
     while True:
         with engine.connect() as conn:
             now = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        if now == head or (now and known is not None and not known(now)):
-            return
+            if now == head:
+                return
+            if runs_on(conn):
+                log.warning("The database is at %s, which this code doesn't know, and has all it needs: a way back. Going on.", now)
+                return
         if beat is not None and (beaten is None or time.monotonic() - beaten >= jobs.BEAT_SECONDS):
             beaten = time.monotonic()
             try:
@@ -341,18 +348,6 @@ def wait_for_migrations(engine, head: str, known=None, beat=None) -> None:
             except Exception:
                 log.warning("Saying the worker waits for the migration didn't save", exc_info=True)
         time.sleep(5)
-
-
-def _known(script) -> Callable[[str], bool]:
-    """Whether a migration is one of this code's own."""
-
-    def known(rev: str) -> bool:
-        try:
-            return script.get_revision(rev) is not None
-        except Exception:  # (alembic: a revision it can't find)
-            return False
-
-    return known
 
 
 def main() -> None:  # pragma: no cover  (the service's own start; its parts are tested)
@@ -364,8 +359,8 @@ def main() -> None:  # pragma: no cover  (the service's own start; its parts are
 
     logging.basicConfig(level=logging.INFO)
     realtime.NOTIFY_ALWAYS = True  # (no listener here: its announcements go through Postgres to the web app's pages)
-    script = ScriptDirectory.from_config(Config("alembic.ini"))
-    wait_for_migrations(engine, script.get_current_head(), known=_known(script), beat=lambda: heartbeat(SessionLocal, waiting="migration"))
+    head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+    wait_for_migrations(engine, head, beat=lambda: heartbeat(SessionLocal, waiting="migration"))
     stop = threading.Event()
     lanes = start(lambda: Session(engine) if SessionLocal is None else SessionLocal(), stop)
 

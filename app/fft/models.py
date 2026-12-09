@@ -15,6 +15,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
 
+# Where the numbering starts for the tables whose rows were copied from the old ones (migration 09e1f7f7de7c): above
+# every copied row and the old tables' moved range, so a row written since never shares a number with one from before.
+# Kept on each such table (`info`), so a restore never sets the numbering back below it (app/backup.py `load`; issue 334)
+NUMBER_FROM = 2_000_000
+
+
+def numbered_from() -> dict:
+    return {"info": {"number_from": NUMBER_FROM}}
+
 
 class NoteIssue(Base):
     """An issue Workshop Vibes filed a note as, kept under its number there (no sequence of askdnd's: the number is
@@ -37,6 +46,7 @@ class SentNote(Base):
     filed as, the issue it became and, for one taken up as an idea, how that idea stands."""
 
     __tablename__ = "sent_notes"
+    __table_args__ = numbered_from()
     id: Mapped[int] = mapped_column(primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -77,6 +87,7 @@ class NoteLine(Base):
     player's line waits for approval like a note (T1)."""
 
     __tablename__ = "sent_note_lines"
+    __table_args__ = numbered_from()
     id: Mapped[int] = mapped_column(primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     note_id: Mapped[int | None] = mapped_column(ForeignKey("sent_notes.id", ondelete="CASCADE"), nullable=True, index=True)
@@ -95,6 +106,7 @@ class NotePicture(Base):
     blurred at capture; what anyone viewing as them and Workshop Vibes see, T5)."""
 
     __tablename__ = "sent_note_pictures"
+    __table_args__ = numbered_from()
     id: Mapped[int] = mapped_column(primary_key=True)
     note_id: Mapped[int | None] = mapped_column(ForeignKey("sent_notes.id", ondelete="CASCADE"), nullable=True, index=True)
     line_id: Mapped[int | None] = mapped_column(ForeignKey("sent_note_lines.id", ondelete="CASCADE"), nullable=True, index=True)
@@ -108,6 +120,7 @@ class NoteEvent(Base):
     referred to. Each one written tells every open page (app/fft/live.py)."""
 
     __tablename__ = "note_events"
+    __table_args__ = numbered_from()
     id: Mapped[int] = mapped_column(primary_key=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.clock_timestamp(), index=True)  # (when written, not the transaction's start)
     actor: Mapped[str] = mapped_column(String(40))  # "user:3", "claude", "askdnd"
@@ -120,6 +133,7 @@ class ApiKey(Base):
     """A key for an actor in one place, with what it may do (T6; app/fft/keys.py): only its hash is kept."""
 
     __tablename__ = "api_keys"
+    __table_args__ = numbered_from()
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(60))
     key_hash: Mapped[str] = mapped_column(String(64), unique=True)

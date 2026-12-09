@@ -4,6 +4,7 @@
 
 import time
 
+from tests.browser.pages import search
 from tests.browser.test_roll_card import _pieces
 
 SERVER_ENV = {"DDB_BRIDGE": "1"}  # (Cast is offered where the bridge runs: on beta and askdnd.ai)
@@ -40,6 +41,30 @@ def test_ctrl_f_finds_and_enter_does_it(people, server):
     with page.expect_navigation():
         page.keyboard.press("Enter")
     assert page.url.endswith("/party") and player.errors == []
+
+
+def test_the_list_says_which_words_it_shows_so_enter_waits_for_them(people, server):
+    """Issue 289: Enter acts on the list shown, and the list waits for the page's search index (read again whenever
+    the character changes). A test that pressed Enter after a fixed pause pressed it on a list still loading, where
+    nothing happens. The list says the words it was drawn for (`data-q`), which tests wait for (pages.search)."""
+    player = people("player")
+    page = player.page
+    held = []
+    page.route("**/search/index", lambda route: route.continue_() if held else held.append(route))  # (the first held)
+    player.open("/")
+    page.keyboard.press("ControlOrMeta+k")
+    page.locator("#search-q").fill("stealth")
+    for _ in range(100):  # (until the page has asked for the index: at once, or when the box opened)
+        if held:
+            break
+        page.wait_for_timeout(50)
+    assert held and page.locator("#search-list[data-q]").count() == 0
+    page.keyboard.press("Enter")  # (nothing shown yet: nothing to do)
+    assert page.locator(".roll-win").count() == 0 and page.locator("#search-box").is_visible()
+    held[0].continue_()
+    search(page, "stealth")
+    page.locator(".roll-win").wait_for()
+    assert player.errors == []
 
 
 def test_clicking_a_result_does_it_too(people, server):
