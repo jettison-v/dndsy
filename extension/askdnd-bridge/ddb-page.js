@@ -283,6 +283,9 @@
         }
         await call(op.method, op.path, op.body);
       }
+      // D&D Beyond answered every write as saved: askdnd clears the change's mark now, about a second, while it still
+      // confirms each from the read below (0.15.0, Roadmap item 19; app/ddb_bridge.py `written`)
+      if (todo.length) post({ type: 'written', batch: id, ddb: who });
       // askdnd confirms from this read, made right after writing (5.); read again (signed in) while D&D Beyond doesn't show
       // the change yet, a few times, so a slow save isn't taken for a lost one (0.10.0)
       let after = d;
