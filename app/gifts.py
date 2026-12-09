@@ -141,6 +141,9 @@ def _put_on(db: Session, g: Gift, ch: Character) -> str:
     if g.kind == AID:
         n = int(g.data.get("amount") or 0)
         ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": n}, f"{ch.name}: Aid, Hit Point maximum +{n}")
+        if healed := int((g.data or {}).get("healed") or 0):  # (an end undone: what its end kept off current Hit Points, back)
+            ddb_bridge.add(db, ch, "hp", {"amount": -healed, "undo": True}, f"{ch.name}: Aid back on")
+            g.data = {k: v for k, v in g.data.items() if k != "healed"}
         return f"Aid on {ch.name}: maximum and current Hit Points +{n}"
     name = g.data.get("name") or ""
     ddb_bridge.add(db, ch, "set", {"field": f"customitem:{name}", "value": True, "extra": {"description": _description(g.data.get("text") or "")}},
@@ -152,6 +155,14 @@ def _take_off(db: Session, g: Gift, ch: Character, why: str = "") -> str:
     """Exactly what the gift put on, taken off again (it waits for the sheet when it's closed)."""
     if g.kind == AID:
         n = int(g.data.get("amount") or 0)
+        # (D&D Beyond keeps damage taken, so a lower maximum alone is damage: current Hit Points come down only where
+        # they're above the new maximum, so the damage taken is cut by up to Aid's amount: the review of #641)
+        # (sent as healing of Aid's amount, which the bridge caps at the damage taken when it sends it; what it kept is
+        # remembered for an Undo that puts Aid back on)
+        healed = min(n, max(int(ddb_bridge.numbers(ch).get("removed") or 0), 0))
+        if healed:
+            ddb_bridge.add(db, ch, "hp", {"amount": n}, f"{ch.name}: Aid ended, current Hit Points kept")
+        g.data = {**(g.data or {}), "healed": healed}
         ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": -n}, f"{ch.name}: Aid ended{f' ({why})' if why else ''}, Hit Point maximum −{n}")
         return f"Aid on {ch.name} ended{f' ({why})' if why else ''}: its maximum is back down {n}"
     name = g.data.get("name") or ""
@@ -243,7 +254,7 @@ def withdraw(db: Session, ids: list[int], caster: Character, user: dict | None =
     player already applied stays on: only its own player changes their sheet (they end it with End Aid)."""
     said = []
     for g in db.scalars(select(Gift).where(Gift.id.in_(ids), Gift.from_character_id == caster.id, Gift.kind == AID,
-                                           Gift.state.in_((WAITING, ON)))):
+                                           Gift.state.in_((WAITING, ON))).with_for_update().execution_options(populate_existing=True)):
         if g.state == ON and not picks.can_edit(db, user, g.character):
             said.append(f"Aid on {g.character.name} stays: their player applied it, and ends it with End Aid")
             continue
@@ -251,23 +262,36 @@ def withdraw(db: Session, ids: list[int], caster: Character, user: dict | None =
     return said
 
 
+def _locked(db: Session, gift_id: int) -> Gift | None:
+    """A gift read afresh and locked until this transaction ends (the review of #641: two at once never both move it)."""
+    return db.get(Gift, gift_id, with_for_update=True, populate_existing=True)
+
+
 def _ends(db: Session, payload: dict) -> dict:
-    """The job at Aid's 8 hours: taken off, with a corner card on its player's pages (`notices`)."""
-    g = db.get(Gift, int(payload.get("gift") or 0))
+    """The job at Aid's 8 hours: taken off, with a corner card on its player's pages (`notices`); one never applied just
+    stops waiting (nothing to say: its maximum never went up)."""
+    g = _locked(db, int(payload.get("gift") or 0))
     if g is None or g.state not in (WAITING, ON):
         return {"skipped": "already over"}
     if g.until and g.until > _now() + timedelta(seconds=5):  # (run early, the clocks apart: tried again, never left on)
         raise jobs.Expected(f"Aid on {g.character.name} isn't over until {_time(g.until)}")
+    if g.state == WAITING:
+        end(db, g, "8 hours", WITHDRAWN)
+        return {"said": "it was never taken"}
     said = end(db, g, "8 hours")  # (a sheet that's closed: made by itself once it's open again, ddb_bridge._catch_up)
     return {"said": said or "it was never taken"}
 
 
-jobs.register(jobs.Kind(KIND, QUEUE, _ends, max_attempts=3, timeout=timedelta(seconds=30), backoff=(10, 60), keep_done=timedelta(days=1)))
+jobs.register(jobs.Kind(KIND, QUEUE, _ends, max_attempts=6, timeout=timedelta(seconds=30), backoff=(10, 60, 300), keep_done=timedelta(days=1)))
 
 
 def long_rest(db: Session, ch: Character) -> list[str]:
-    """A Long Rest ends each Aid on the character (8 hours pass)."""
-    return [end(db, g, "a Long Rest") for g in aid_on(db, ch)]
+    """A Long Rest ends each Aid on the character (8 hours pass), and one still waiting for its player stops waiting."""
+    said = []
+    for g in db.scalars(select(Gift).where(Gift.character_id == ch.id, Gift.kind == AID, Gift.state.in_((WAITING, ON)))
+                        .order_by(Gift.id).with_for_update().execution_options(populate_existing=True)):
+        said.append(end(db, g, "a Long Rest", ENDED if g.state == ON else WITHDRAWN))
+    return [x for x in said if x]
 
 
 # ------------------------------------------------------------------ the cards, and Needs you
@@ -326,11 +350,12 @@ def open_for_dm(db: Session, campaign_id: int) -> list[tuple[Gift, Character]]:
 
 
 def _guard(db: Session, request: Request, character_id: int, gift_id: int) -> tuple[Gift, Character, dict]:
-    """The character's player, or its campaign's DM (and admins), as for healing given to someone."""
+    """The character's player, or its campaign's DM (and admins), as for healing given to someone. The gift is locked
+    until the answer commits: two pressing at once (its player's Apply, the DM's for them) never add it twice."""
     from app.hit_points import can_apply
 
     user, ch = current_user(request), db.get(Character, character_id)
-    g = db.get(Gift, gift_id)
+    g = _locked(db, gift_id)
     if not user or ch is None or g is None or g.character_id != ch.id or not can_apply(db, user, ch) or not ddb_bridge.on_for(db, ch):
         raise HTTPException(404)
     return g, ch, user
@@ -382,7 +407,7 @@ def undo_route(request: Request, character_id: int, gift_id: int, to: str = Form
     if to == WAITING and g.state == ON:
         end(db, g, state=WAITING)
         said = f"{'Aid' if g.kind == AID else g.data.get('name')} for {ch.name} undone: it waits again"
-    elif to == ON and g.state == ENDED and _live(g):
+    elif to == ON and g.state == ENDED and _live(g) and (g.data or {}).get("why") == "ended by hand":  # (not one a Long Rest ended since)
         said = take(db, g, ch)
     else:
         raise HTTPException(409, "That has changed since: nothing to undo.")

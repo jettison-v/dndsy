@@ -108,6 +108,48 @@ def test_undoing_the_cast_leaves_aid_another_player_applied(player, db, table, m
     assert db.scalar(select(Gift).where(Gift.character_id == trah.id)).state == gifts.ON
 
 
+def test_ending_aid_keeps_current_hit_points_where_they_fit_under_the_new_maximum(player, db, table, sheet):
+    """D&D Beyond keeps damage taken, so a lower maximum alone would be damage: ending Aid sends healing of its amount,
+    which the bridge caps at the damage taken (the review of #641: 3 of 35 must not drop to 0)."""
+    cole = char(db, "Cole")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(cole.id)})
+    g = db.scalar(select(Gift))
+    r = player.post(f"/characters/{cole.id}/gifts/{g.id}/end")
+    assert r.status_code == 200
+    assert ("hp", {"amount": 5}) in intents(db, cole)
+    n = ddb_bridge.numbers(cole)
+    target, _, impossible, _ = ddb_bridge.plan([{"kind": "hp", "data": {"amount": 5}}], n)
+    assert not impossible and target["hp"]["removedHitPoints"] == max(0, n["removed"] - 5)
+
+
+def test_an_aid_never_applied_ends_quietly_and_a_long_rest_stops_one_waiting(player, db, table, monkeypatch):
+    """One never taken says nothing when its 8 hours pass (its maximum never went up), and a Long Rest withdraws one
+    still waiting (the review of #641)."""
+    cole, trah = char(db, "Cole"), char(db, "Trah")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": f"{trah.id}"})
+    g = db.scalar(select(Gift))
+    g.until = datetime.now(UTC) - timedelta(seconds=1)
+    assert gifts._ends(db, {"gift": g.id}) == {"said": "it was never taken"}
+    assert g.state == gifts.WITHDRAWN
+    other = sign_in(monkeypatch, db, "other@example.com")
+    assert other.get("/heals/waiting").json()["ended"] == []
+    player = sign_in(monkeypatch, db, "player@example.com")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": f"{trah.id}"})
+    waiting = db.scalar(select(Gift).where(Gift.state == gifts.WAITING))
+    assert gifts.long_rest(db, trah) == [] and waiting.state == gifts.WITHDRAWN
+
+
+def test_an_end_aid_undo_never_brings_back_one_a_long_rest_ended(player, db, table):
+    cole = char(db, "Cole")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(cole.id)})
+    g = db.scalar(select(Gift))
+    r = player.post(f"/characters/{cole.id}/gifts/{g.id}/end").json()
+    db.refresh(g)
+    g.data = {**g.data, "why": "a Long Rest"}
+    db.commit()
+    assert player.post(r["undoUrl"], data=r["undo"]).status_code == 409
+
+
 def test_aid_at_3rd_level_adds_10_and_more_than_3_are_never_taken(player, db, table, sheet):
     cole = char(db, "Cole")
     ids = [c.id for c in db.scalars(select(Character))][:5]
