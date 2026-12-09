@@ -679,6 +679,13 @@ def test_a_refused_replies_question_is_said_once_kept_and_asked_hourly(admin, db
     monkeypatch.setattr(wv, "_now", lambda: clock)
     wv.tick(db, 1)
     assert asked() == 1  # (an hour on: asked again)
+    stand_in.down = True  # (no answer this time: still hourly, not each minute after)
+    with pytest.raises(jobs.Expected):
+        wv._replies_run(db, {})
+    stand_in.down = False
+    db.execute(text("UPDATE jobs SET state = 'failed' WHERE kind = 'wv_replies'"))
+    wv.tick(db, 1)
+    assert asked() == 1
     stand_in.answers["/v1/products/askdnd/notes"] = (422, {"error": "bad cursor"})  # (another refusal: said again)
     wv._replies_run(db, {})
     assert reported == ["refused the replies' question"] * 2 and wv.replies_refused(db)["status"] == 422

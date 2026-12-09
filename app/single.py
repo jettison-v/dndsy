@@ -24,7 +24,9 @@ log = logging.getLogger("askdnd.single")
 def held(engine, lock: int) -> Iterator[bool]:
     """Whether this copy holds `lock` (True) or another does (False), for as long as the block runs: on a connection of
     its own, outliving every transaction, let go at the end. A copy that dies lets go with its connection, so a lock is
-    never left behind; one that can't say it let go drops that connection rather than hand it back holding the lock."""
+    never left behind; one that can't say it let go drops that connection rather than hand it back holding the lock.
+    (A connection cut while it holds the lock lets go too, unnoticed: on Railway's private network, with nothing between
+    the worker and Postgres to end an idle connection, that's a database restart, which ends the job's own work as well.)"""
     hold = engine.connect()
     try:
         got = bool(hold.execute(select(func.pg_try_advisory_lock(lock))).scalar())

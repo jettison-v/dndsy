@@ -631,6 +631,10 @@ def _replies_run(db: Session, job: dict) -> dict:
         answer = call("GET", NOTES + (f"?{urllib.parse.urlencode({'since': since})}" if since else ""))  # (none yet: from the start,
         # written back the same way, so what's already here is left as it is)
     except Unreachable as e:
+        if (was := replies_refused(db)) is not None:  # (refused before, no answer now: still asked hourly, not each minute)
+            row = db.get(ToolSetting, REPLIES_REFUSED)
+            row.value = json.dumps({**was, "asked": _now().isoformat()})
+            db.commit()
         raise host.job_expected(f"Workshop Vibes didn't answer: {e}") from None
     except Refused as e:
         _replies_refused(db, e)
