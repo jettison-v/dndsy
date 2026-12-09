@@ -221,10 +221,47 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         })
         .catch(err => { toast(h.name + ': ' + err.message, null, 'warn'); shown.delete(h.id); setTimeout(check, 500); });
     }
+    // Aid or a homebrew item given to a character you play (app/gifts.py) waits the same way: Apply or Take it through its
+    // own route, with Undo on its corner card; a sheet that can't be reached says so in place of the button
+    const sent = (url, fields) => fetch(url, { method: 'POST', body: new URLSearchParams(fields), headers: { 'X-Requested-With': 'fetch' } })
+      .then(r => r.json().catch(() => ({})).then(j => { if (!r.ok) throw new Error(j.detail || "askdnd couldn't do that"); return j; }));
+    const changed = j => { document.body.dispatchEvent(new CustomEvent('bridgeDeliver', { detail: j.deliver })); document.body.dispatchEvent(new CustomEvent('characterChanged')); };
+    function take(g) {
+      sent(g.url, {}).then(j => {
+        toast(j.text, j.undo ? { label: 'Undo', run: () => sent(j.undoUrl, j.undo).then(u => { toast(u.text); changed(u); }).catch(err => toast(err.message, null, 'warn')) } : null);
+        changed(j);
+        shown.delete('g' + g.id);
+      }).catch(err => { toast(g.name + ': ' + err.message, null, 'warn'); shown.delete('g' + g.id); setTimeout(check, 500); });
+    }
+    // End Aid in Hit Points' panel: its maximum off now, with Undo while its 8 hours last
+    document.addEventListener('click', e => {
+      const b = e.target.closest && e.target.closest('[data-gift-end]');
+      if (!b || b.disabled) return;
+      b.disabled = true;
+      sent(b.dataset.giftEnd, {}).then(j => {
+        toast(j.text, j.undo ? { label: 'Undo', run: () => sent(j.undoUrl, j.undo).then(u => { toast(u.text); changed(u); }).catch(err => toast(err.message, null, 'warn')) } : null);
+        changed(j);
+      }).catch(err => { b.disabled = false; toast(err.message, null, 'warn'); });
+    });
+    const told = new Set(JSON.parse(sessionStorage.getItem('askdnd-gifts-told') || '[]'));  // (an Aid that ended: said once a tab)
     function check() {
       fetch('/heals/waiting', { headers: { 'X-Requested-With': 'fetch' } }).then(r => (r.ok ? r.json() : { heals: [] })).then(j => {
-        const ids = new Set(j.heals.map(h => h.id));
+        const ids = new Set([...j.heals.map(h => h.id), ...(j.gifts || []).map(g => 'g' + g.id)]);
         shown.forEach((el, id) => { if (!ids.has(id)) { if (el._close) el._close(); shown.delete(id); } });
+        (j.gifts || []).forEach(g => {
+          const id = 'g' + g.id;
+          if (later.has(id) || (shown.get(id) && shown.get(id).isConnected)) return;
+          const text = document.createElement('span');
+          text.append(line('b', g.title), document.createElement('br'), line('small', g.says || g.sub));
+          const el = card(text, { kind: 'heal', stay: true, actions: [...(g.says ? [] : [{ label: g.go, run: () => take(g) }]), { label: 'Not now', run: () => later.add(id) }] });
+          if (el) { el.dataset.gift = g.id; shown.set(id, el); }
+        });
+        (j.ended || []).forEach(n => {
+          if (told.has(n.id)) return;
+          told.add(n.id);
+          sessionStorage.setItem('askdnd-gifts-told', JSON.stringify([...told]));
+          toast({ text: n.text, kind: 'info' });
+        });
         j.heals.forEach(h => {
           if (later.has(h.id) || (shown.get(h.id) && shown.get(h.id).isConnected)) return;
           const text = document.createElement('span');
@@ -236,7 +273,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     }
     window.askdndHeals = check;
     check();
-    document.addEventListener('askdnd:live', e => { if (e.detail.type === 'rolls' || e.detail.type === 'resync') check(); });
+    document.addEventListener('askdnd:live', e => { if (['rolls', 'gifts', 'resync'].includes(e.detail.type)) check(); });
   })();
   // A change's corner card: the one just shown, or the next one (web.changed sends the change before its message)
   window.askdndFollow = d => {
@@ -3609,7 +3646,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     w._use = btn.dataset.useUrl;
     fetch(w._use, { headers: { 'X-Requested-With': 'fetch' } })
       .then(r => { if (!r.ok) throw new Error(); return r.text(); })
-      .then(html => { if (win === w) { w.innerHTML = html; if (window.htmx) htmx.process(w); coinsWin(w); place(w, btn); w.querySelector('[autofocus]')?.focus(); } })
+      .then(html => { if (win === w) { w.innerHTML = html; if (window.htmx) htmx.process(w); coinsWin(w); aidReady(w); place(w, btn); w.querySelector('[autofocus]')?.focus(); } })
       .catch(() => { if (win === w) useFailed(w, "Couldn't reach askdnd.", () => openUse(btn)); });
   }
   // The Coins window (app/coins.py; docs/mockups/coins/ A): its button says what it will do ("Spend 25 gp"), and a line
@@ -3656,7 +3693,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     w._use = url;
     fetch(url, { headers: { 'X-Requested-With': 'fetch' } })
       .then(r => { if (!r.ok) throw new Error(); return r.text(); })
-      .then(html => { if (win === w) { w.innerHTML = html; if (window.htmx) htmx.process(w); coinsWin(w); place(w); w.querySelector('[autofocus]')?.focus(); } })
+      .then(html => { if (win === w) { w.innerHTML = html; if (window.htmx) htmx.process(w); coinsWin(w); aidReady(w); place(w); w.querySelector('[autofocus]')?.focus(); } })
       .catch(() => { if (win === w) useFailed(w, "Couldn't reach askdnd.", () => swapUse(w, url)); });
   }
   // The hit points window in it: its working redraws as you type, and taking it closes it
@@ -3713,6 +3750,21 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (needs && who) { needs.textContent = +who.dataset.needs ? who.dataset.name + ' is missing ' + who.dataset.needs : who.dataset.name + ' is at full Hit Points'; }
     if (go && way) go.textContent = way.dataset.label;
   });
+  // Aid in the Cast window (app/gifts.py): up to 3 ticked (the rest wait until one is unticked), and what each gets follows
+  // the level it's cast at (5, and 5 more for each level above 2nd)
+  function aidReady(w) {
+    const box = w && w.querySelector('[data-aid]');
+    if (!box) return;
+    const ticks = [...box.querySelectorAll('input[name=aid]')];
+    const most = +box.dataset.most || 3, on = ticks.filter(t => t.checked).length;
+    ticks.forEach(t => { t.disabled = !t.checked && on >= most; });
+    const level = +(w.querySelector('select[name=way]')?.selectedOptions[0]?.dataset.level || 2);
+    w.querySelectorAll('[data-aid-n]').forEach(n => { n.textContent = String(5 * Math.max(1, level - 1)); });
+    // (none ticked still casts: the slot spent, for someone askdnd doesn't list)
+  }
+  document.addEventListener('change', e => {
+    if (e.target.matches && e.target.matches('[data-aid] input, select[name=way]')) aidReady(e.target.closest('.roll-win'));
+  });
   // A Necklace of Prayer Beads' window: its button says "and roll" only for a bead whose spell rolls (Cure Wounds, Shining Smite)
   document.addEventListener('change', e => {
     if (!e.target.matches || !e.target.matches('[data-use-bead]')) return;
@@ -3723,7 +3775,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   function useItem(btn) {
     const w = win, said = w.querySelector('.use-said');
     w.querySelectorAll('button').forEach(b => { b.disabled = true; });
-    const chosen = Object.fromEntries([...w.querySelectorAll('select[name], input[name]')].filter(s => !/^(checkbox|radio)$/.test(s.type) || s.checked).map(s => [s.name, s.value]));
+    const chosen = {};  // (ticked boxes that share a name go together, by commas: Aid's For)
+    [...w.querySelectorAll('select[name], input[name]')].filter(s => !/^(checkbox|radio)$/.test(s.type) || s.checked)
+      .forEach(s => { chosen[s.name] = s.type === 'checkbox' && s.name in chosen ? chosen[s.name] + ',' + s.value : s.value; });
     posted(w._use, { ...chosen, to: btn.dataset.to || '' }).then(j => {
       // Cast and roll: the roll opens where the Cast window was, at the level just cast
       const bead = w.querySelector('[data-use-bead]');  // (a Necklace of Prayer Beads: the chosen bead's spell, at its level)
@@ -4998,10 +5052,6 @@ document.addEventListener('click', e => {
       if (e.source !== window || !e.data || e.data.askdndBridge !== 'hello') return;
       heard = true;
       document.body.dataset.bridgeVersion = e.data.version || 'before 0.9.9';  // which extension this browser has (0.9.9 on says)
-      // (a control that needs a newer bridge than the Chrome Web Store's shows only once this browser has it: app.css
-      // [data-needs-bridge]; 0.14.0, Roadmap item 19, a weapon mastery changed: 0.13.0 has the numbered fight reports only)
-      const v = String(e.data.version || '0').split('.').map(Number);
-      document.body.classList.toggle('bridge-0-14', v[0] > 0 || (v[1] || 0) >= 14);
       document.body.classList.remove('no-bridge');
       document.dispatchEvent(new Event('askdnd:pill'));  // (an open roll card's Game Log line)
     });

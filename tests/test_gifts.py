@@ -1,0 +1,314 @@
+"""Gifts (app/gifts.py; Roadmap item 19, steps 102 and 103): Aid's +5 to the Hit Point maximum, cast from askdnd, and a
+homebrew item given from DM Tools, each onto the D&D Beyond sheet through the bridge (`hpbonus`, `customitem:<name>`)."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import select
+
+from app import access, casting, characters, ddb_bridge, ddb_fields, gifts, homebrew
+from app import spellbook as sb
+from app.models import BridgeIntent, Character, Gift
+from tests.roles import set_role
+from tests.table_setup import char, owned_by, sign_in
+
+AID_KEY = "aid-test"
+
+
+@pytest.fixture(autouse=True)
+def table(db, sheet, monkeypatch):
+    """dm@ is the campaign's DM, player@ plays Cole (the `sheet` fixture), other@ plays Trah; one of Cole's 2nd-level
+    spells is Aid here (his sheet has none of its own), not Concentration."""
+    set_role(db, "dm@example.com", "dm")
+    set_role(db, "player@example.com", "player")
+    owned_by(db, char(db, "Trah"), "other@example.com")
+    set_role(db, "other@example.com", "player")
+    db.flush()
+    access.invalidate()
+    homebrew.invalidate()
+    real = sb.entries
+    pick = {}
+
+    def entries(summary, *a, **kw):
+        out = real(summary, *a, **kw)
+        if not pick:
+            pick["key"] = next(e["key"] for e in out if e["level"] == 2)
+        return [{**e, "name": gifts.AID_SPELL, "conc": False, "recipe": None, "attack": None} if e["key"] == pick["key"] else e for e in out]
+
+    monkeypatch.setattr(casting.sb, "entries", entries)
+    cole = char(db, "Cole")
+    entries(characters.character_summary(cole))
+    return pick
+
+
+def cast_url(cole, table):
+    return f"/characters/{cole.id}/cast?key={table['key']}"
+
+
+def intents(db, ch):
+    return [(i.kind, i.data) for i in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == ch.id).order_by(BridgeIntent.id))]
+
+
+def test_aid_adds_5_and_5_more_for_each_slot_level_above_2nd():
+    assert [gifts.aid_amount(n) for n in (2, 3, 4, 9)] == [5, 10, 15, 40]
+
+
+def test_the_cast_window_lists_the_party_for_aid_up_to_3_with_the_caster_first(player, db, table):
+    cole, trah = char(db, "Cole"), char(db, "Trah")
+    page = player.get(cast_url(cole, table)).text
+    assert 'data-aid data-most="3"' in page and page.index(f'value="{cole.id}"') < page.index(f'value="{trah.id}"')
+    assert "they apply it" in page and "each +<span data-aid-n>5</span> maximum" in page
+
+
+def test_aid_raises_the_casters_own_maximum_at_once_and_waits_for_another_players(player, db, table, monkeypatch):
+    """A standing rule (Healing given to someone, Brett chose A on Healing and Costs, Nov 14): a player changes only their
+    own sheet; Aid for another player's character waits for that player as a card."""
+    cole, trah = char(db, "Cole"), char(db, "Trah")
+    r = player.post(cast_url(cole, table), data={"way": "slot:2", "aid": f"{cole.id},{trah.id}"})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert "+5 maximum Hit Points for Cole, Trah (their player applies it)" in j["text"] and j["undo"]["aid"]
+    assert ("use", {"field": "hpbonus", "delta": 5}) in intents(db, cole)
+    assert intents(db, trah) == []
+    mine, theirs = (db.scalar(select(Gift).where(Gift.character_id == c.id)) for c in (cole, trah))
+    assert mine.state == gifts.ON and theirs.state == gifts.WAITING and theirs.until - datetime.now(UTC) > timedelta(hours=7, minutes=59)
+    # (Cole's player sees no card for Trah; Trah's does, and applies it with Undo)
+    assert player.get("/heals/waiting").json()["gifts"] == []
+    other = sign_in(monkeypatch, db, "other@example.com")
+    card = other.get("/heals/waiting").json()["gifts"]
+    assert [(c["kind"], c["for"], c["go"]) for c in card] == [("aid", trah.id, "Apply +5")] and card[0]["title"] == "Cole casts Aid on Trah"
+    t = other.post(card[0]["url"])
+    assert t.status_code == 200 and ("use", {"field": "hpbonus", "delta": 5}) in intents(db, trah)
+    assert other.get("/heals/waiting").json()["gifts"] == []
+    other.post(t.json()["undoUrl"], data=t.json()["undo"])
+    assert ("use", {"field": "hpbonus", "delta": -5}) in intents(db, trah)
+    db.refresh(theirs)
+    assert theirs.state == gifts.WAITING
+
+
+def test_undoing_the_cast_takes_aid_back_off_and_withdraws_what_waits(player, db, table):
+    cole, trah = char(db, "Cole"), char(db, "Trah")
+    j = player.post(cast_url(cole, table), data={"way": "slot:2", "aid": f"{cole.id},{trah.id}"}).json()
+    assert player.post(j["undoUrl"], data=j["undo"]).status_code == 200
+    assert [d["delta"] for k, d in intents(db, cole) if d.get("field") == "hpbonus"] == [5, -5]
+    assert {g.state for g in db.scalars(select(Gift))} == {gifts.WITHDRAWN}
+
+
+def test_undoing_the_cast_leaves_aid_another_player_applied(player, db, table, monkeypatch):
+    """A standing rule (Healing given to someone): a player changes only their own sheet. The caster's Undo withdraws an
+    Aid still waiting, but one another player already applied stays on their sheet until they end it (the review of #641)."""
+    cole, trah = char(db, "Cole"), char(db, "Trah")
+    j = player.post(cast_url(cole, table), data={"way": "slot:2", "aid": f"{cole.id},{trah.id}"}).json()
+    other = sign_in(monkeypatch, db, "other@example.com")
+    other.post(other.get("/heals/waiting").json()["gifts"][0]["url"])
+    player = sign_in(monkeypatch, db, "player@example.com")
+    r = player.post(j["undoUrl"], data=j["undo"])
+    assert r.status_code == 200
+    assert [d["delta"] for _, d in intents(db, trah) if d.get("field") == "hpbonus"] == [5]
+    assert db.scalar(select(Gift).where(Gift.character_id == trah.id)).state == gifts.ON
+
+
+def test_ending_aid_keeps_current_hit_points_where_they_fit_under_the_new_maximum(player, db, table, sheet):
+    """D&D Beyond keeps damage taken, so a lower maximum alone would be damage: ending Aid sends healing of its amount,
+    which the bridge caps at the damage taken (the review of #641: 3 of 35 must not drop to 0)."""
+    cole = char(db, "Cole")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(cole.id)})
+    g = db.scalar(select(Gift))
+    r = player.post(f"/characters/{cole.id}/gifts/{g.id}/end")
+    assert r.status_code == 200
+    assert ("hp", {"amount": 5}) in intents(db, cole)
+    n = ddb_bridge.numbers(cole)
+    target, _, impossible, _ = ddb_bridge.plan([{"kind": "hp", "data": {"amount": 5}}], n)
+    assert not impossible and target["hp"]["removedHitPoints"] == max(0, n["removed"] - 5)
+
+
+def test_an_aid_never_applied_ends_quietly_and_a_long_rest_stops_one_waiting(player, db, table, monkeypatch):
+    """One never taken says nothing when its 8 hours pass (its maximum never went up), and a Long Rest withdraws one
+    still waiting (the review of #641)."""
+    cole, trah = char(db, "Cole"), char(db, "Trah")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": f"{trah.id}"})
+    g = db.scalar(select(Gift))
+    g.until = datetime.now(UTC) - timedelta(seconds=1)
+    assert gifts._ends(db, {"gift": g.id}) == {"said": "it was never taken"}
+    assert g.state == gifts.WITHDRAWN
+    other = sign_in(monkeypatch, db, "other@example.com")
+    assert other.get("/heals/waiting").json()["ended"] == []
+    player = sign_in(monkeypatch, db, "player@example.com")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": f"{trah.id}"})
+    waiting = db.scalar(select(Gift).where(Gift.state == gifts.WAITING))
+    assert gifts.long_rest(db, trah) == [] and waiting.state == gifts.WITHDRAWN
+
+
+def test_an_end_aid_undo_never_brings_back_one_a_long_rest_ended(player, db, table):
+    cole = char(db, "Cole")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(cole.id)})
+    g = db.scalar(select(Gift))
+    r = player.post(f"/characters/{cole.id}/gifts/{g.id}/end").json()
+    db.refresh(g)
+    g.data = {**g.data, "why": "a Long Rest"}
+    db.commit()
+    assert player.post(r["undoUrl"], data=r["undo"]).status_code == 409
+
+
+def test_aid_at_3rd_level_adds_10_and_more_than_3_are_never_taken(player, db, table, sheet):
+    cole = char(db, "Cole")
+    ids = [c.id for c in db.scalars(select(Character))][:5]
+    player.post(cast_url(cole, table), data={"way": "slot:3", "aid": ",".join(map(str, [cole.id, *ids]))})
+    assert ("use", {"field": "hpbonus", "delta": 10}) in intents(db, cole)
+    assert db.query(Gift).count() <= gifts.AID_MOST
+
+
+def test_someone_already_under_aid_is_said_never_stopped(player, db, table):
+    """2024 Aid doesn't add up from the same spell: said, not enforced (the DM rules)."""
+    cole = char(db, "Cole")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(cole.id)})
+    page = player.get(cast_url(cole, table)).text
+    assert "under Aid" in page and "doesn't add up: the DM rules" in page
+    assert player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(cole.id)}).status_code == 200
+    assert db.query(Gift).filter_by(character_id=cole.id, state=gifts.ON).count() == 2
+
+
+def test_aid_shows_on_the_hit_points_tile_and_panel_with_end_aid(player, db, table):
+    cole = char(db, "Cole")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(cole.id)})
+    assert "+5 Aid" in player.get(f"/characters/{cole.id}/battle").text
+    panel = player.get(f"/characters/{cole.id}/vital/hp").text
+    g = db.scalar(select(Gift))
+    assert "data-gift-end" in panel and f"/gifts/{g.id}/end" in panel
+    r = player.post(f"/characters/{cole.id}/gifts/{g.id}/end")
+    assert r.status_code == 200 and "Aid on Cole ended (ended by hand)" in r.json()["text"]
+    assert [d["delta"] for _, d in intents(db, cole) if d.get("field") == "hpbonus"] == [5, -5]
+    player.post(r.json()["undoUrl"], data=r.json()["undo"])
+    db.refresh(g)
+    assert g.state == gifts.ON
+    assert "+5 Aid" in player.get(f"/characters/{cole.id}/battle").text
+
+
+def test_aid_ends_by_itself_after_8_hours_with_a_card(player, db, table):
+    cole = char(db, "Cole")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(cole.id)})
+    g = db.scalar(select(Gift))
+    with pytest.raises(gifts.jobs.Expected):  # (run early: tried again, never finished with the Aid still on)
+        gifts._ends(db, {"gift": g.id})
+    g.until = datetime.now(UTC) - timedelta(seconds=1)
+    assert "ended (8 hours)" in gifts._ends(db, {"gift": g.id})["said"]
+    assert [d["delta"] for _, d in intents(db, cole) if d.get("field") == "hpbonus"] == [5, -5]
+    assert gifts._ends(db, {"gift": g.id}) == {"skipped": "already over"}
+    ended = player.get("/heals/waiting").json()["ended"]
+    assert ended and "Aid on Cole ended (8 hours)" in ended[0]["text"]
+
+
+def test_a_long_rest_ends_aid_when_ticked(player, db, table):
+    cole = char(db, "Cole")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(cole.id)})
+    assert 'name="aid_ends"' in player.get(f"/characters/{cole.id}/rest?kind=long").text
+    assert 'name="aid_ends"' not in player.get(f"/characters/{cole.id}/rest?kind=short").text
+    player.post(f"/characters/{cole.id}/rest?kind=long")  # (unticked: the DM ruled it lasts)
+    assert db.scalar(select(Gift)).state == gifts.ON
+    r = player.post(f"/characters/{cole.id}/rest?kind=long", data={"aid_ends": "1"})
+    assert "Aid ended" in r.json()["text"] and db.scalar(select(Gift)).state == gifts.ENDED
+
+
+def test_the_dm_sees_what_waits_and_can_apply_it_for_them(player, dm, db, table):
+    cole, trah = char(db, "Cole"), char(db, "Trah")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(trah.id)})
+    page = dm.get("/c/main/manage").text
+    g = db.scalar(select(Gift))
+    assert "applied Aid from Cole" in page and f"/characters/{trah.id}/gifts/{g.id}/take" in page
+    assert dm.get("/heals/waiting").json()["gifts"] == []  # (the DM's are on Needs you, not cards)
+    r = dm.post(f"/characters/{trah.id}/gifts/{g.id}/take", data={"back": "manage"}, follow_redirects=False)
+    assert r.status_code == 303 and ("use", {"field": "hpbonus", "delta": 5}) in intents(db, trah)
+
+
+def test_a_player_cant_take_or_end_another_players_gift(player, db, table):
+    """A standing rule (as Healing given to someone): Aid for Trah is Trah's player's to apply (or the DM's), never the
+    caster's."""
+    cole, trah = char(db, "Cole"), char(db, "Trah")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(trah.id)})
+    g = db.scalar(select(Gift))
+    assert g.character_id == trah.id and g.state == gifts.WAITING
+    for path in ("take", "end"):
+        assert player.post(f"/characters/{trah.id}/gifts/{g.id}/{path}").status_code == 404
+    assert player.post(f"/characters/{cole.id}/gifts/{g.id}/take").status_code == 404  # (not Cole's gift)
+    db.refresh(g)
+    assert g.state == gifts.WAITING and intents(db, trah) == []
+
+
+def test_a_closed_sheet_says_so_on_the_card_and_refuses_taking(player, db, table, monkeypatch):
+    cole, trah = char(db, "Cole"), char(db, "Trah")
+    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(trah.id)})
+    trah.sheet_heard_at = trah.sheet_seen_at = None
+    db.flush()
+    other = sign_in(monkeypatch, db, "other@example.com")
+    card = other.get("/heals/waiting").json()["gifts"][0]
+    assert "can't be reached" in card["says"]
+    assert other.post(card["url"]).status_code == 409 and intents(db, trah) == []
+
+
+def test_the_maximums_bonus_goes_to_d_and_d_beyond_as_its_hit_points_panel_sends_it(db, sheet):
+    cole = char(db, "Cole")
+    n = ddb_bridge.numbers(cole)
+    target, lines, impossible, _ = ddb_bridge.plan([{"kind": "use", "data": {"field": "hpbonus", "delta": 5}}], n)
+    assert target == {"hpbonus": (n["raw"].get("bonusHitPoints") or 0) + 5} and not impossible
+    assert ddb_bridge.describe("use", {"field": "hpbonus", "delta": 5}, n) == "Hit Point maximum bonus: +5"
+    w = ddb_fields.write(int(cole.ddb_id), "hpbonus", 5, n["raw"])
+    assert w["method"] == "PUT" and w["path"].endswith("life/hp/bonus") and w["body"]["bonusHitPoints"] == 5
+    _, _, impossible, _ = ddb_bridge.plan([{"kind": "use", "data": {"field": "hpbonus", "delta": -5}}], n)
+    assert impossible  # (never below none: one the player took off by hand stays off)
+
+
+# ------------------------------------------------------------------ a homebrew item given from DM Tools
+
+ITEM = {"name": "Leviathan Compass", "category": "Wondrous Item", "rarity": "Rare", "text": "Its needle points north.\n\nAnd to the heart."}
+
+
+def made(dm, db):
+    dm.post("/c/main/dm/items", data=ITEM)
+    return homebrew._row(db, char(db, "Cole").campaign_id, "leviathan-compass")
+
+
+def test_the_dm_gives_a_homebrew_item_and_its_player_takes_it_onto_their_sheet(dm, player, db):
+    cole = char(db, "Cole")
+    row = made(dm, db)
+    assert "Give to a character" in dm.get(f"/c/main/dm/items/{row.key}?part=1").text
+    window = dm.get(f"/c/main/dm/items/{row.key}/give").text
+    assert 'data-dm-give' in window and f'data-give-to="{cole.id}"' in window
+    r = dm.post(f"/c/main/dm/items/{row.key}/give", data={"character": str(cole.id)}, follow_redirects=False)
+    assert r.status_code == 303 and intents(db, cole) == []
+    assert "waiting for Cole to take it" in dm.get("/c/main/dm").text
+    card = player.get("/heals/waiting").json()["gifts"]
+    assert [(c["kind"], c["go"]) for c in card] == [("item", "Take it")] and "Leviathan Compass" in card[0]["title"]
+    t = player.post(card[0]["url"])
+    assert t.status_code == 200
+    (kind, data), = intents(db, cole)
+    assert kind == "set" and data["field"] == "customitem:Leviathan Compass" and data["value"] is True
+    assert data["extra"]["description"] == "<p>Its needle points north.</p><p>And to the heart.</p>"
+    n = ddb_bridge.numbers(cole)
+    target, _, impossible, extra = ddb_bridge.plan([{"kind": kind, "data": data}], n)
+    assert not impossible and extra["customitem:Leviathan Compass"]["description"].startswith("<p>")
+    w = ddb_fields.write(int(cole.ddb_id), "customitem:Leviathan Compass", True, n["raw"], extra["customitem:Leviathan Compass"])
+    assert w["method"] == "POST" and w["body"]["name"] == "Leviathan Compass" and "<p>And to the heart.</p>" in w["body"]["description"]
+    # (given twice: refused while it's theirs)
+    dm.post(f"/c/main/dm/items/{row.key}/give", data={"character": str(cole.id)})
+    assert db.query(Gift).count() == 1
+    # (taken back by the DM: off the sheet)
+    g = db.scalar(select(Gift))
+    dm.post(f"/c/main/dm/items/{row.key}/take-back", data={"gift": str(g.id)})
+    assert intents(db, cole)[-1] == ("set", {"field": "customitem:Leviathan Compass", "value": False})
+    db.refresh(g)
+    assert g.state == gifts.ENDED
+
+
+def test_words_in_a_given_items_description_are_escaped(dm, db):
+    assert gifts._description("<script>x</script>\nline") == "<p>&lt;script&gt;x&lt;/script&gt;<br>line</p>"
+
+
+def test_a_waiting_item_can_be_withdrawn_and_only_the_dm_gives(dm, player, db):
+    cole = char(db, "Cole")
+    row = made(dm, db)
+    assert player.post(f"/c/main/dm/items/{row.key}/give", data={"character": str(cole.id)}).status_code == 403
+    dm.post(f"/c/main/dm/items/{row.key}/give", data={"character": str(cole.id)})
+    g = db.scalar(select(Gift))
+    dm.post(f"/c/main/dm/items/{row.key}/take-back", data={"gift": str(g.id)})
+    db.refresh(g)
+    assert g.state == gifts.WITHDRAWN and intents(db, cole) == [] and player.get("/heals/waiting").json()["gifts"] == []

@@ -181,7 +181,8 @@
 {%- set label -%}{% if dy %}{{ {"dying": "Dying", "stable": "Stable", "out": "Three failures"}[dy] }}{% elif word == "Hit points" and short %}<span class="ph-full">Hit points</span><span class="ph-short">HP</span>{% else %}{{ word }}{% endif %}{%- endset -%}
 {%- set acts -%}{% if change %}<span class="hp-btns"><button type="button" class="hp-btn" data-use-url="/characters/{{ c.id }}/hp?mode=damage&amp;quick=1" aria-label="Damage" title="Damage">−</button><button type="button" class="hp-btn" data-use-url="/characters/{{ c.id }}/hp?mode=heal&amp;quick=1" aria-label="Heal" title="Heal">+</button></span>{% endif %}{%- endset -%}
 {%- set value -%}<b>{{ s.hit_points.current }}</b>{% if max or s.hit_points.current != s.hit_points.max %}<span class="note"> / {{ s.hit_points.max }}</span>{% endif %}{%- endset -%}
-{%- set foot -%}{% if s.hit_points.temp %}<span class="note">+{{ s.hit_points.temp }} temp</span>{% endif %}{% if dy %}{{ dying_marks(s, c, roll) }}{% if dy == "out" %}<span class="note ds-rule">The DM rules</span>{% endif %}{% endif %}{%- endset -%}
+{%- set aid = aid_now(c) -%}
+{%- set foot -%}{% if s.hit_points.temp %}<span class="note">+{{ s.hit_points.temp }} temp</span>{% endif %}{% if aid %}<span class="note" data-aid-on>+{{ aid.amount }} Aid</span>{% endif %}{% if dy %}{{ dying_marks(s, c, roll) }}{% if dy == "out" %}<span class="note ds-rule">The DM rules</span>{% endif %}{% endif %}{%- endset -%}
 {{ ntile(s, attrs if attrs is not none else tile(c, "hp"), label, value, "hp", foot, acts, cls ~ (" dying " ~ dy if dy else "")) }}
 {%- endmacro %}
 

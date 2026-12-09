@@ -912,6 +912,29 @@ class TableRoll(Base):
     character: Mapped[Character | None] = relationship()
 
 
+class Gift(Timestamped, Base):
+    """Something given to a character that changes its D&D Beyond sheet (app/gifts.py; Roadmap item 19): Aid's +5 to its
+    Hit Point maximum (kind "aid"), a homebrew item from DM Tools (kind "item"). Another player's character is changed
+    only by its own player (the standing rule), so a gift waits for them as a corner card ("waiting") until taken
+    ("on": on the sheet, and for Aid, what it added, `data.amount`, taken off again exactly), then "ended" (Aid's 8 hours,
+    a Long Rest, ended by hand; an item taken back) or "withdrawn" (undone before it was taken, or the cast undone)."""
+
+    __tablename__ = "gifts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    campaign_id: Mapped[int] = mapped_column(ForeignKey("campaigns.id", ondelete="CASCADE"), index=True)
+    character_id: Mapped[int] = mapped_column(ForeignKey("characters.id", ondelete="CASCADE"), index=True)  # for whom
+    kind: Mapped[str] = mapped_column(String(20))  # aid | item
+    state: Mapped[str] = mapped_column(String(12), default="waiting", server_default="waiting", index=True)
+    # Who gave it: the caster (its character) or the DM, as the card says it ("Cole", "The DM")
+    from_character_id: Mapped[int | None] = mapped_column(ForeignKey("characters.id", ondelete="SET NULL"))
+    from_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # aid: {"amount", "level", "spell"}; item: {"key", "name"}; then what ended it ({"why"})
+    data: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # (Aid: 8 hours from the cast)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    character: Mapped[Character] = relationship(foreign_keys=[character_id])
+
+
 # Record changes to tracked fields as Revisions on every flush (app/history.py).
 class BridgeIntent(Timestamped, Base):
     """The D&D Beyond bridge (app/ddb_bridge.py): something a person did that D&D Beyond should hold

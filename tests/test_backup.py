@@ -292,7 +292,7 @@ RESTORE = r"""
 import importlib.util, json, os
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from app import backup
 
 url = os.environ["DATABASE_URL"]
@@ -319,7 +319,10 @@ with engine.begin() as c:
         "INSERT INTO sent_note_pictures (id, note_id, key) VALUES (20, 40, 'f/page.png')",
     ):
         c.execute(text(sql))
+    have, every = set(inspect(c).get_table_names()), backup.tables  # (a table added since, gifts, wasn't in those nights' backups)
+    backup.tables = lambda metadata=None: [t for t in every(metadata) if t.name in have]
     data = backup.dump(c)  # (what today's code knows, then the old 11, as those nights' backups held them)
+    backup.tables = every
     data["tables"].update(backup.kept_copy(c, "note-path-tables")["tables"])
 data = backup.from_bytes(backup.to_bytes(data))
 engine.dispose()

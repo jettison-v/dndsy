@@ -428,6 +428,15 @@ def _unreached_says(c, what: str):
 templates.env.globals["unreached_says"] = _unreached_says
 
 
+def _aid_now(c):
+    from app import gifts
+
+    return gifts.aid_now(c)
+
+
+templates.env.globals["aid_now"] = _aid_now  # (what Aid adds to a character's maximum now: the Hit Points tile and panel, app/gifts.py)
+
+
 def _weapon_masteries(summary):
     from app import masteries
 

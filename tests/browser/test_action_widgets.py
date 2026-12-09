@@ -196,3 +196,21 @@ def test_the_card_goes_when_the_dm_applies_it(people, server, browser_db):
             conn.execute(text("DELETE FROM table_rolls WHERE kind IN ('heal', 'applied') AND campaign_id = :camp"), {"camp": server["campaign"]})
         _pieces(browser_db, server, was)
         engine.dispose()
+
+
+def test_aid_takes_up_to_3_and_still_casts_with_none_ticked(people, server):
+    """Aid's For in the Cast window (app/gifts.py): askdnd's picks as the window opens, a fourth can't be ticked while 3
+    are, and unticking every one leaves Cast pressable (the slot spent for someone askdnd doesn't list)."""
+    player = people("player")
+    page = battle(player, server)
+    page.evaluate("""() => { const w = document.createElement('div'); w.className = 'roll-win'; w.id = 'aid-test';
+        w.innerHTML = '<fieldset data-aid data-most="3">' +
+          [1, 2, 3, 4].map(i => `<input type="checkbox" name="aid" value="${i}"${i < 4 ? ' checked' : ''}>`).join('') +
+          '</fieldset><button type="button" data-use-go>Cast</button>';
+        document.body.append(w); w.querySelector('input').dispatchEvent(new Event('change', { bubbles: true })); }""")
+    ticks = "() => [...document.querySelectorAll('#aid-test input')].map(i => (i.checked ? 'x' : '-') + (i.disabled ? 'd' : ''))"
+    assert page.evaluate(ticks) == ["x", "x", "x", "-d"]
+    page.evaluate("() => [1, 2, 3].forEach(i => document.querySelector(`#aid-test input[value='${i}']`).click())")  # (a press each: change bubbles)
+    assert page.evaluate(ticks) == ["-", "-", "-", "-"]
+    assert page.evaluate("() => document.querySelector('#aid-test [data-use-go]').disabled") is False
+    assert player.errors == []

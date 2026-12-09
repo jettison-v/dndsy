@@ -31,6 +31,7 @@ FEATURES: list[tuple[str, str]] = [
     (r"^/rolls/\{roll_id\}/outcome$", "Roll card: missed"),
     (r"^/characters/\{character_id\}/cast", "Cast"),
     (r"^/characters/\{character_id\}/(hp/apply|creatures/\{creature_id\}/hp)$", "Hit points"),
+    (r"^/characters/\{character_id\}/gifts/", "Aid and items given"),  # (app/gifts.py: taking, ending, undoing)
     (r"^/characters/\{character_id\}/(conditions|concentration)", "Conditions"),
     (r"^/characters/\{character_id\}/death$", "Death saves"),
     (r"^/characters/\{character_id\}/rest$", "Rests"),

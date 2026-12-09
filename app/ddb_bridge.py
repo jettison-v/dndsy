@@ -431,6 +431,8 @@ def plan(intents: list[dict], n: dict, every: bool = False) -> tuple[dict, list[
                 no(it, f"{ddb_fields.name(n['raw'], f)} isn't on D&D Beyond any more.")
                 continue
             vals[f] = d["value"]
+            if d.get("extra"):  # (what writing it needs besides its value: a custom item's description, app/gifts.py)
+                extra[f] = d["extra"]
             touched.append(f)
         elif kind == "use":  # a count used or spent: a slot, a use, a charge, Hit Dice, coins
             f, cur = d["field"], get(d["field"])
@@ -574,6 +576,8 @@ def describe(kind: str, d: dict, n: dict) -> str:
         what, many = ddb_fields.name(raw, d["field"]), abs(d["delta"])
         if d["field"].startswith("coin:"):
             return f"{many} {what} {'gained' if d['delta'] > 0 else 'spent'}"
+        if d["field"] == "hpbonus":  # (Aid: the maximum's bonus raised or taken off, app/gifts.py)
+            return f"{what}: {'+' if d['delta'] > 0 else '−'}{many}"
         return f"{what}: {many} more used" if d["delta"] > 0 else f"{what}: {many} back"
     if kind == "coins":
         return d.get("said") or "coins changed"
