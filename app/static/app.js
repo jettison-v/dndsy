@@ -3756,17 +3756,18 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const box = w && w.querySelector('[data-aid]');
     if (!box) return;
     const ticks = [...box.querySelectorAll('input[name=aid]')];
-    if (!box.checkVisibility()) { ticks.forEach(t => { t.checked = false; t.disabled = true; }); return; }  // (this browser's bridge is older than 0.14.0: Aid casts as before)
+    if (!box.checkVisibility()) { ticks.forEach(t => { t.checked = false; t.disabled = true; }); box.dataset.gated = '1'; return; }  // (this browser's bridge is older than 0.14.0: Aid casts as before)
+    if (box.dataset.gated) { ticks.forEach(t => { t.checked = t.defaultChecked; }); delete box.dataset.gated; }  // (the bridge said hello after the window opened: askdnd's picks back)
     const most = +box.dataset.most || 3, on = ticks.filter(t => t.checked).length;
     ticks.forEach(t => { t.disabled = !t.checked && on >= most; });
     const level = +(w.querySelector('select[name=way]')?.selectedOptions[0]?.dataset.level || 2);
     w.querySelectorAll('[data-aid-n]').forEach(n => { n.textContent = String(5 * Math.max(1, level - 1)); });
-    const go = w.querySelector('[data-use-go]');
-    if (go) go.disabled = !on;
+    // (none ticked still casts: the slot spent, for someone askdnd doesn't list)
   }
   document.addEventListener('change', e => {
     if (e.target.matches && e.target.matches('[data-aid] input, select[name=way]')) aidReady(e.target.closest('.roll-win'));
   });
+  document.addEventListener('askdnd:pill', () => document.querySelectorAll('.roll-win').forEach(aidReady));
   // A Necklace of Prayer Beads' window: its button says "and roll" only for a bead whose spell rolls (Cure Wounds, Shining Smite)
   document.addEventListener('change', e => {
     if (!e.target.matches || !e.target.matches('[data-use-bead]')) return;
