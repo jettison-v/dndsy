@@ -3756,8 +3756,6 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const box = w && w.querySelector('[data-aid]');
     if (!box) return;
     const ticks = [...box.querySelectorAll('input[name=aid]')];
-    if (!box.checkVisibility()) { ticks.forEach(t => { t.checked = false; t.disabled = true; }); box.dataset.gated = '1'; return; }  // (this browser's bridge is older than 0.14.0: Aid casts as before)
-    if (box.dataset.gated) { ticks.forEach(t => { t.checked = t.defaultChecked; }); delete box.dataset.gated; }  // (the bridge said hello after the window opened: askdnd's picks back)
     const most = +box.dataset.most || 3, on = ticks.filter(t => t.checked).length;
     ticks.forEach(t => { t.disabled = !t.checked && on >= most; });
     const level = +(w.querySelector('select[name=way]')?.selectedOptions[0]?.dataset.level || 2);
@@ -3767,7 +3765,6 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   document.addEventListener('change', e => {
     if (e.target.matches && e.target.matches('[data-aid] input, select[name=way]')) aidReady(e.target.closest('.roll-win'));
   });
-  document.addEventListener('askdnd:pill', () => document.querySelectorAll('.roll-win').forEach(aidReady));
   // A Necklace of Prayer Beads' window: its button says "and roll" only for a bead whose spell rolls (Cure Wounds, Shining Smite)
   document.addEventListener('change', e => {
     if (!e.target.matches || !e.target.matches('[data-use-bead]')) return;
@@ -5055,10 +5052,6 @@ document.addEventListener('click', e => {
       if (e.source !== window || !e.data || e.data.askdndBridge !== 'hello') return;
       heard = true;
       document.body.dataset.bridgeVersion = e.data.version || 'before 0.9.9';  // which extension this browser has (0.9.9 on says)
-      // (a control that needs a newer bridge than the Chrome Web Store's shows only once this browser has it: app.css
-      // [data-needs-bridge]; 0.14.0, Roadmap item 19, a weapon mastery changed: 0.13.0 has the numbered fight reports only)
-      const v = String(e.data.version || '0').split('.').map(Number);
-      document.body.classList.toggle('bridge-0-14', v[0] > 0 || (v[1] || 0) >= 14);
       document.body.classList.remove('no-bridge');
       document.dispatchEvent(new Event('askdnd:pill'));  // (an open roll card's Game Log line)
     });

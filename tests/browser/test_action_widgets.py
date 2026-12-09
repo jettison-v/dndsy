@@ -198,21 +198,19 @@ def test_the_card_goes_when_the_dm_applies_it(people, server, browser_db):
         engine.dispose()
 
 
-def test_aids_picks_come_back_when_the_bridge_says_hello_after_the_window_opened(people, server):
-    """Aid's For in the Cast window (app/gifts.py) needs this browser's bridge to be 0.14.0: before it says hello the
-    ticks are off and greyed; once it does, askdnd's own picks come back, and more than 3 can't be ticked (the review of
-    #641: a window opened before the hello kept every tick cleared)."""
+def test_aid_takes_up_to_3_and_still_casts_with_none_ticked(people, server):
+    """Aid's For in the Cast window (app/gifts.py): askdnd's picks as the window opens, a fourth can't be ticked while 3
+    are, and unticking every one leaves Cast pressable (the slot spent for someone askdnd doesn't list)."""
     player = people("player")
     page = battle(player, server)
-    page.evaluate("""() => { document.body.classList.remove('bridge-0-14');
-        const w = document.createElement('div'); w.className = 'roll-win'; w.id = 'aid-test';
-        w.innerHTML = '<div data-needs-bridge="0.14"><fieldset data-aid data-most="3">' +
+    page.evaluate("""() => { const w = document.createElement('div'); w.className = 'roll-win'; w.id = 'aid-test';
+        w.innerHTML = '<fieldset data-aid data-most="3">' +
           [1, 2, 3, 4].map(i => `<input type="checkbox" name="aid" value="${i}"${i < 4 ? ' checked' : ''}>`).join('') +
-          '</fieldset></div><button type="button" data-use-go>Cast</button>';
-        document.body.append(w); document.dispatchEvent(new Event('askdnd:pill')); }""")
+          '</fieldset><button type="button" data-use-go>Cast</button>';
+        document.body.append(w); w.querySelector('input').dispatchEvent(new Event('change', { bubbles: true })); }""")
     ticks = "() => [...document.querySelectorAll('#aid-test input')].map(i => (i.checked ? 'x' : '-') + (i.disabled ? 'd' : ''))"
-    assert page.evaluate(ticks) == ["-d", "-d", "-d", "-d"]
-    page.evaluate("() => { document.body.classList.add('bridge-0-14'); document.dispatchEvent(new Event('askdnd:pill')); }")
     assert page.evaluate(ticks) == ["x", "x", "x", "-d"]
+    page.evaluate("() => [1, 2, 3].forEach(i => document.querySelector(`#aid-test input[value='${i}']`).click())")  # (a press each: change bubbles)
+    assert page.evaluate(ticks) == ["-", "-", "-", "-"]
     assert page.evaluate("() => document.querySelector('#aid-test [data-use-go]').disabled") is False
     assert player.errors == []
