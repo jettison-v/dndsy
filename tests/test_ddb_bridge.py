@@ -6,7 +6,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app import characters, config, ddb, ddb_bridge, ddb_fields, ddb_sheet
 from app.importer import import_bundle
@@ -1495,6 +1495,11 @@ def shown(db, cole):
     return ddb_bridge.as_shown(db, cole, characters.character_summary(cole))
 
 
+def saved(client, batch, attempt=None):
+    """The extension's word that D&D Beyond answered the batch's writes as saved, for the try it was handed."""
+    return client.post(f"/bridge/written/{batch['id']}", json={"attempt": batch["attempt"] if attempt is None else attempt})
+
+
 def test_d_and_d_beyonds_answer_that_it_saved_clears_the_mark_before_the_read_back(player, db, sheet):
     """Roadmap item 19, step 105 (Brett, Nov 25, kept Dec 8): a change's ↻ goes as soon as D&D Beyond answers its writes
     as saved (about a second), not once the read-back settles it (3 to 10). The number stays as askdnd shows it, and the
@@ -1510,10 +1515,11 @@ def test_d_and_d_beyonds_answer_that_it_saved_clears_the_mark_before_the_read_ba
     before = shown(db, cole)
     assert before["hit_points"]["current"] == 45 and before["sync"] == {"hp": "on", f"item:{POTION}": "on"}
 
-    assert player.post(f"/bridge/written/{batch['id']}").status_code == 200
+    assert saved(player, batch).status_code == 200
     after = shown(db, cole)
     assert after["hit_points"]["current"] == 45 and after["sync"] == {}  # (made, unmarked)
-    assert player.get(f"/bridge/follow/{cole.id}?upto={upto}").json() == {"state": "done", "says": "On D&D Beyond"}
+    # (the card's ✓, still following: a read-back that misses it turns it back)
+    assert player.get(f"/bridge/follow/{cole.id}?upto={upto}").json() == {"state": "written", "says": "On D&D Beyond"}
     assert {i.state for i in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cole.id))} == {"sending"}
 
     make(sheet, batch)  # the read-back still decides it
@@ -1529,12 +1535,12 @@ def test_a_change_d_and_d_beyond_said_it_saved_is_marked_again_when_the_read_bac
     cole = char(db, "Cole")
     drink(db, cole)
     batch = ddb_bridge.outbox(db, cole)
-    player.post(f"/bridge/written/{batch['id']}")
+    saved(player, batch)
     ddb_bridge.delivered(db, batch["id"], ok=True)  # D&D Beyond said OK but kept nothing
     assert shown(db, cole)["sync"] == {"hp": "on", f"item:{POTION}": "on"}
     again = ddb_bridge.outbox(db, cole)
     assert again["id"] == batch["id"] and shown(db, cole)["sync"]["hp"] == "on"  # (this try isn't written yet)
-    player.post(f"/bridge/written/{batch['id']}")
+    saved(player, again)
     assert shown(db, cole)["sync"] == {}
 
     sheet["removedHitPoints"] = 2  # someone else's change on D&D Beyond meanwhile
@@ -1553,7 +1559,7 @@ def test_a_saved_change_leaves_the_mark_on_a_number_another_change_still_has_on_
     batch = ddb_bridge.outbox(db, cole)
     assert shown(db, cole)["ending"] == ["Poisoned"]
     ddb_bridge.add(db, cole, "hp", {"amount": -3}, "Cole took 3")  # (waits for the batch before it)
-    player.post(f"/bridge/written/{batch['id']}")
+    saved(player, batch)
     after = shown(db, cole)
     assert after["sync"] == {"hp": "on"} and after["hit_points"]["current"] == 42
     assert after["ending"] == [] and "Poisoned" not in [c["name"] for c in after["conditions"]]
@@ -1571,17 +1577,112 @@ def test_only_a_browser_the_change_went_to_says_d_and_d_beyond_saved_it(player, 
     batch = ddb_bridge.outbox(db, cole)
     db.commit()
     other = sign_in(monkeypatch, db, "other@example.com")
-    assert other.post(f"/bridge/written/{batch['id']}").status_code == 404
-    assert other.post("/bridge/written/999999").status_code == 404
+    assert saved(other, batch).status_code == 404
+    assert saved(other, {"id": 999999, "attempt": 1}).status_code == 404
     assert shown(db, cole)["sync"]["hp"] == "on"
 
-    assert player.post(f"/bridge/written/{batch['id']}").status_code == 200
+    assert saved(player, batch).status_code == 200
     first = db.get(BridgeBatch, batch["id"]).written_at
-    assert first and player.post(f"/bridge/written/{batch['id']}").status_code == 200
+    assert first and saved(player, batch).status_code == 200
     db.expire_all()
     assert db.get(BridgeBatch, batch["id"]).written_at == first  # (once a try)
     make(sheet, batch)
     ddb_bridge.delivered(db, batch["id"], ok=True)
-    assert player.post(f"/bridge/written/{batch['id']}").status_code == 200
+    assert saved(player, batch).status_code == 200
     db.expire_all()
     assert db.get(BridgeBatch, batch["id"]).state == "done" and db.get(BridgeBatch, batch["id"]).written_at == first
+
+
+def test_the_mark_coming_back_tells_every_open_page(player, db, sheet, monkeypatch):
+    """The review of #643, finding 1: a batch D&D Beyond had answered as saved going again changes nothing a page
+    watches (its intents stay on their way), so the ↻ came back only on the next reload. `_again`, and `outbox` sending
+    it again, tell the character's pages."""
+    from app import realtime
+
+    monkeypatch.setattr(ddb_bridge, "RETRY_SECONDS", (0, 0, 0))
+    sent = []
+    monkeypatch.setattr(realtime, "publish", lambda cid, kind, **d: sent.append((kind, d)))
+    cole = char(db, "Cole")
+    drink(db, cole)
+    batch = ddb_bridge.outbox(db, cole)
+    db.commit()
+    saved(player, batch)
+    sent.clear()
+    ddb_bridge.delivered(db, batch["id"], ok=True)  # D&D Beyond kept nothing: sent again, its marks back
+    db.commit()
+    assert ("character", {"id": cole.id}) in sent and shown(db, cole)["sync"]["hp"] == "on"
+
+    sent.clear()
+    again = ddb_bridge.outbox(db, cole)
+    saved(player, again)
+    db.execute(update(BridgeBatch).where(BridgeBatch.id == batch["id"]).values(sent_at=0))  # (never answered for)
+    db.expire_all()
+    third = ddb_bridge.outbox(db, cole)  # offered again: this try isn't written
+    db.commit()
+    assert third["attempt"] == 3 and ("character", {"id": cole.id}) in sent and shown(db, cole)["sync"]["hp"] == "on"
+
+
+def test_the_corner_card_follows_a_saved_change_until_the_read_back_decides_it(player, db, sheet, monkeypatch):
+    """The review of #643, finding 2: the card said ✓ and stopped following, so a read-back that missed the change never
+    turned it to Trying again or Didn't go through (with Try again and Undo). "written" isn't final."""
+    from app import web
+
+    monkeypatch.setattr(ddb_bridge, "RETRY_SECONDS", (0, 0, 0))
+    cole = char(db, "Cole")
+    drink(db, cole)
+    db.commit()
+    upto = web.deliver_now(cole)["upto"]
+    follow = lambda: player.get(f"/bridge/follow/{cole.id}?upto={upto}").json()
+    batch = ddb_bridge.outbox(db, cole)
+    db.commit()
+    saved(player, batch)
+    assert follow()["state"] == "written"
+    ddb_bridge.delivered(db, batch["id"], ok=True)  # D&D Beyond kept nothing
+    db.commit()
+    assert follow() == {"state": ddb_bridge.TRYING, "try": 2, "of": 3, "says": "Trying again (2 of 3)"}
+    again = ddb_bridge.outbox(db, cole)
+    saved(player, again)
+    sheet["removedHitPoints"] = 2  # someone else's change: it stops
+    ddb_bridge.delivered(db, batch["id"], ok=True)
+    db.commit()
+    assert follow()["state"] == "failed" and follow()["failed"]
+
+
+def test_a_late_word_from_an_earlier_try_says_nothing_of_this_one(player, db, sheet, monkeypatch):
+    """The review of #643, finding 4: the first try's word that D&D Beyond saved it, arriving after the batch was sent
+    again, cleared the second try's marks. Each word names its try (`attempt`, as `outbox` handed it out); another
+    try's, or none (only 0.15.0 sends it), is left alone."""
+    monkeypatch.setattr(ddb_bridge, "RETRY_SECONDS", (0, 0, 0))
+    cole = char(db, "Cole")
+    drink(db, cole)
+    first = ddb_bridge.outbox(db, cole)
+    assert first["attempt"] == 1
+    ddb_bridge.delivered(db, first["id"], ok=True)  # D&D Beyond kept nothing: a second try
+    second = ddb_bridge.outbox(db, cole)
+    assert second["attempt"] == 2
+    db.commit()
+    assert saved(player, first).status_code == 200  # (late)
+    assert player.post(f"/bridge/written/{first['id']}", json={}).status_code == 200  # (no try named)
+    assert player.post(f"/bridge/written/{first['id']}", json={"attempt": "2"}).status_code == 200  # (not a number)
+    db.expire_all()
+    assert db.get(BridgeBatch, first["id"]).written_at is None and shown(db, cole)["sync"]["hp"] == "on"
+    saved(player, second)
+    assert shown(db, cole)["sync"] == {}
+
+
+def test_a_saved_change_is_made_in_the_panel_beside_the_sheet_the_live_window_and_the_icons_card(player, db, sheet):
+    """The review of #643, finding 5: the panel beside the sheet (/bridge/by-ddb), the Live window and the bridge
+    icon's card (/bridge/links) still counted a change D&D Beyond had answered as saved as on its way. One rule
+    (`_saved`): it's made there too."""
+    cole = char(db, "Cole")
+    drink(db, cole)
+    batch = ddb_bridge.outbox(db, cole)
+    db.commit()
+    assert [c["progress"] for c in player.get(f"/bridge/state/{cole.id}").json()["changes"]] == ["on"]
+    assert next(c for c in player.get("/bridge/links").json()["characters"] if c["name"] == "Cole")["on_way"] == 1
+    assert "Cole drank a Potion of Healing" in player.get(f"/live?c={cole.id}").text
+    saved(player, batch)
+    assert player.get(f"/bridge/state/{cole.id}").json()["changes"] == []
+    assert player.get(f"/bridge/by-ddb/{cole.ddb_id}").json()["changes"] == []
+    assert next(c for c in player.get("/bridge/links").json()["characters"] if c["name"] == "Cole")["on_way"] == 0
+    assert "Cole drank a Potion of Healing" not in player.get(f"/live?c={cole.id}").text

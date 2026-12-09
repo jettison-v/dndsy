@@ -649,6 +649,17 @@ def _saved(b: BridgeBatch) -> bool:
     return b.state == "sending" and b.written_at is not None
 
 
+def _unwrite(db: Session, b: BridgeBatch) -> None:
+    """The batch goes again (`_again`, or re-offered by `outbox`): a try D&D Beyond had answered as saved isn't any more,
+    so its marks come back, and every open page is told (nothing else about it changes that a page watches)."""
+    if b.written_at is None:
+        return
+    b.written_at = None
+    character = db.get(Character, b.character_id)
+    if character is not None:
+        realtime.announce(db, character.campaign_id, "character", id=character.id)
+
+
 def written(db: Session, character_ids: list[int]) -> set[int]:
     """The ids of these characters' changes D&D Beyond answered as saved (`_saved`)."""
     ids = [i for i in character_ids if i]
@@ -738,10 +749,11 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
                 _stop(db, live, f"The sheet didn't answer ({MAX_ATTEMPTS} tries).")
                 return None
             live.attempts += 1
-        live.state, live.sent_at, live.written_at = "sending", now, None  # (this try isn't written yet)
+        live.state, live.sent_at = "sending", now
+        _unwrite(db, live)  # (this try isn't written yet)
         for i in _intents_of(db, live):
             i.data = {**i.data, "by": by}
-        return {"id": live.id, "ops": live.ops, "ddb": character.ddb_id}
+        return {"id": live.id, "ops": live.ops, "ddb": character.ddb_id, "attempt": live.attempts}
     waiting = _due(db, list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting")
                                        .order_by(BridgeIntent.id))))
     if not waiting:
@@ -782,7 +794,7 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
     for i in keep:  # (each intent's own fields: a batch stopped part way settles the ones D&D Beyond has)
         i.state, i.data = "sending", {**i.data, "fields": sorted(plan([_as_dict(i)], n, every=True)[0]), "by": by}
     db.flush()
-    return {"id": batch.id, "ops": batch.ops, "ddb": character.ddb_id}
+    return {"id": batch.id, "ops": batch.ops, "ddb": character.ddb_id, "attempt": batch.attempts}
 
 
 def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
@@ -960,7 +972,8 @@ def _again(db: Session, b: BridgeBatch, why: str, at_once: bool = False) -> None
     if b.attempts >= MAX_ATTEMPTS:
         _stop(db, b, f"{why[:-1] if why.endswith('.') else why} ({MAX_ATTEMPTS} tries).")
         return
-    b.state, b.error, b.written_at = "ready", why[:400], None  # (its marks come back: ↻ trying again)
+    b.state, b.error = "ready", why[:400]
+    _unwrite(db, b)  # (its marks come back: ↻ trying again)
     b.next_at = 0 if at_once else time.time() + RETRY_SECONDS[min(b.attempts, len(RETRY_SECONDS) - 1)]
     b.attempts += 1
 
@@ -1248,9 +1261,7 @@ def follow(db: Session, character: Character, upto: int) -> dict:
                 "failed": [{"id": it.id, "label": it.label} for it in failed]}
     order = ("sheet", TRYING, "other", "behind", "on", "written")
     p = min(ps.values(), key=lambda p: order.index(p["state"]))
-    if p["state"] == "written":  # (every one D&D Beyond answered as saved: the card's ✓, as the marks clear)
-        return {"state": "done", "says": SAYS["written"]}
-    return {**p, "says": says(p)}
+    return {**p, "says": says(p)}  # ("written", every one D&D Beyond answered as saved: the card's ✓, still following)
 
 
 def state(db: Session, character: Character, user: dict | None) -> dict:
@@ -1262,6 +1273,7 @@ def state(db: Session, character: Character, user: dict | None) -> dict:
     # A change that only waits for its sheet to be open again shows as waiting: it's made by itself then (_catch_up), so
     # it isn't one to make by hand (that would make it twice)
     ps = progress(db, character, mine)
+    mine = [i for i in mine if ps[i.id]["state"] != "written"]  # (D&D Beyond answered it saved: as made, `_saved`)
     changes = [{"id": i.id, "label": i.label, "state": "waiting" if _for_sheet(i) else i.state, "error": i.error,
                 "progress": ps[i.id]["state"], "says": says(ps[i.id])} for i in mine]
     stuck = [i for i in reversed(mine) if i.state == "not_yet" and not _for_sheet(i)]
@@ -1375,9 +1387,10 @@ def bridge_links(request: Request, db: Session = Depends(get_db)):
     out = []
     for c in mine:
         its = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == c.id, BridgeIntent.state.in_(OPEN))))
-        failed = sum(1 for p in progress(db, c, its).values() if p["state"] == "failed")
+        states = [p["state"] for p in progress(db, c, its).values()]
+        failed = states.count("failed")  # (and one D&D Beyond answered as saved is as made: `_saved`)
         out.append({"name": c.name, "sheet": f"https://www.dndbeyond.com/characters/{c.ddb_id}", "page": f"/characters/{c.id}/battle",
-                    "how": how(c) if on_for(db, c) else None, "on_way": len(its) - failed, "failed": failed})
+                    "how": how(c) if on_for(db, c) else None, "on_way": len(states) - failed - states.count("written"), "failed": failed})
     return _json({"characters": out, "table": f"https://www.dndbeyond.com/games/{game}" if game else "", "version": EXTENSION_VERSION})
 
 
@@ -1540,19 +1553,20 @@ def bridge_delivered(batch_id: int, request: Request, body=web.JsonBody, db: Ses
     return _json({"ok": True})
 
 
-def wrote(db: Session, b: BridgeBatch, character: Character) -> None:
+def wrote(db: Session, b: BridgeBatch, character: Character, attempt) -> None:
     """D&D Beyond answered the batch's writes as saved (extension 0.15.0 says so before its read-back): its marks clear
-    now (`_saved`), and open pages redraw. Only a batch on its way, once a try; anything else is left as it is."""
+    now (`_saved`), and open pages redraw. Only a batch on its way, for the try on its way now (`attempt`, as `outbox`
+    handed it out: a late word from an earlier try says nothing of this one), once; anything else is left as it is."""
     _lock(db, b.character_id)
     db.refresh(b)
-    if b.state != "sending" or b.written_at is not None:
+    if b.state != "sending" or b.written_at is not None or attempt != b.attempts:
         return
     b.written_at = time.time()
     realtime.announce(db, character.campaign_id, "character", id=character.id)
 
 
 @router.post("/bridge/written/{batch_id:int}")
-def bridge_written(batch_id: int, request: Request, db: Session = Depends(get_db)):
+def bridge_written(batch_id: int, request: Request, body=web.JsonBody, db: Session = Depends(get_db)):
     """The extension's word that D&D Beyond took a batch's writes, ahead of its read-back (/bridge/delivered decides it)."""
     user = _signed_in(request, db)
     b = db.get(BridgeBatch, batch_id)
@@ -1560,7 +1574,8 @@ def bridge_written(batch_id: int, request: Request, db: Session = Depends(get_db
     # (who may: as /bridge/delivered, the browsers the outbox could have given it to)
     if not character or not (picks.can_edit(db, user, character) or is_dm(user, character.campaign_id)):
         raise HTTPException(404, "askdnd doesn't know this change.")
-    wrote(db, b, character)
+    attempt = body.get("attempt") if isinstance(body, dict) else None
+    wrote(db, b, character, attempt if isinstance(attempt, int) and not isinstance(attempt, bool) else None)
     db.commit()
     return _json({"ok": True})
 

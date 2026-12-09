@@ -158,6 +158,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (!el.isConnected) return;
       let s = null;
       try { const r = await fetch('/bridge/follow/' + d.character + '?upto=' + d.upto, { headers: { Accept: 'application/json' } }); if (r.ok) s = await r.json(); } catch (e) { /* offline: ask again */ }
+      if (s) el.dataset.follow = s.state;  // (where it stands, for whatever reads the card: never its words)
       if (s && s.state === 'done') {
         el.className = 'card k-ok'; if (ic) ic.textContent = '✓'; sub.textContent = 'On D&D Beyond';
         return settle(4000);
@@ -180,7 +181,17 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       }
       if (s && s.says !== sub.textContent && sub.textContent !== 'On its way to D&D Beyond') window.postMessage({ askdndBridge: 'deliver', ddbId: String(d.ddbId) }, location.origin);  // (moved on: one that waited for another may go now)
       if (s) sub.textContent = s.says;
-      if (Date.now() > end) { sub.textContent = 'Still on its way: the Live pill has it'; return settle(10000); }
+      // D&D Beyond answered that it saved it (extension 0.15.0, ddb_bridge `follow` "written"): ✓ now, as the marks clear,
+      // and still following while askdnd reads it back, so one the read-back misses turns back to Trying again, or amber
+      if (s) {
+        const saved = s.state === 'written';
+        el.classList.toggle('following', !saved);
+        if (ic) ic.textContent = saved ? '✓' : '↻';
+      }
+      if (Date.now() > end) {
+        if (el.dataset.follow === 'written') return settle(4000);  // (as good as made: no "still on its way")
+        sub.textContent = 'Still on its way: the Live pill has it'; return settle(10000);
+      }
       el._tick = setTimeout(tick, 1500);
     };
     setTimeout(tick, 800);
