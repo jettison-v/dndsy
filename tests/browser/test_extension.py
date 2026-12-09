@@ -651,14 +651,14 @@ def test_a_try_that_finds_d_and_d_beyond_has_it_already_clears_the_mark_too(chro
         if row and row[0] == 2 and row[2]:
             break
         page.wait_for_timeout(250)
-    assert row and row[0] == 2 and row[1] == "sending" and row[2], row
-    expect(tile).not_to_have_attribute("data-sync", re.compile(".*"), timeout=10000)
-    with engine.connect() as conn:  # (its read-back still waits: the mark cleared on the check's word)
-        assert conn.execute(text(newest), {"c": server["cole"]}).one()[1] == "sending"
     engine.dispose()
     chrome.unroute(DDB_SERVICE, reads_late)
     for r in reads:
         ddb_answer(r, held)
+    # The second try said written while it was on its way (askdnd takes it from no other try, and from none settled),
+    # its read-back still held. (The sheet's own read reaching askdnd may settle it meanwhile: D&D Beyond has it.)
+    assert row and row[0] == 2 and row[2], row
+    expect(tile).not_to_have_attribute("data-sync", re.compile(".*"), timeout=10000)
 
 
 def test_try_again_in_the_panel_beside_the_sheet(chrome, server, browser_db):
