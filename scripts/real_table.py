@@ -647,6 +647,30 @@ def aid(t: Table, seat: str = "player3") -> None:
     undone(t, sheet, start, "the sheet is as it was")
 
 
+def mastery(t: Table, seat: str = "player4") -> None:
+    """Change a mastery (Roadmap item 19, extension 0.14.0, no gate since Dec 8; Big C (twin), player4's, whose
+    masteries are the Weapon Mastery feat's choices: docs/plans/2026-11-30-bridge-update-recorded.md; Test Fighter's are
+    kept another way, and askdnd says to change them on D&D Beyond): the Sheet's Change a mastery puts another weapon in
+    the first mastery on D&D Beyond, and the corner card's Undo puts back the one it replaced."""
+    _, ddb, name, _ = TWINS["big-c-twin"]
+    sheet = t.sheet(seat, ddb=ddb)
+    page = t.battle_of(seat, name)
+    connects(t, page)
+    start = record(sheet)
+    page.goto(page.url.split("/battle")[0], wait_until="domcontentloaded")  # (the Sheet)
+    go(page, page.locator("[data-change-mastery]:visible").first)
+    weapons = page.locator("[data-mastery-weapon]:visible option:not([disabled])")
+    t.expect("the window offers a weapon", lambda: weapons.count() > 0, 10)
+    page.locator("[data-mastery-weapon]:visible").first.select_option(weapons.first.get_attribute("value"))
+    page.locator('[data-use-go][data-to="change"]:visible').first.click(timeout=8000)
+    # (each mastery by its weapon: D&D Beyond gives a choice a new id, and its modifiers new ids, each time it's set)
+    held = lambda d: sorted(c.get("optionValue") or 0 for c in (d.get("choices") or {}).get("feat") or [] if c.get("componentId") == WEAPON_MASTERY_FEAT)
+    t.expect("the mastery changes on D&D Beyond", lambda: held(record(sheet)) != held(start), SLOW)
+    if not undo(page):
+        raise AssertionError("the corner card's Undo was gone before D&D Beyond showed the change")
+    t.expect("Undo puts the weapon back on D&D Beyond", lambda: held(record(sheet)) == held(start), SLOW)
+
+
 def give_homebrew(t: Table, seat: str = "player3") -> None:
     """A homebrew item given from DM Tools (Roadmap item 19, extension 0.14.0; the DM's seat and Vi's): it waits for
     Vi's player as a card; Take it puts it on her D&D Beyond sheet as a custom item; the DM's Take back takes it off."""
@@ -674,6 +698,7 @@ def give_homebrew(t: Table, seat: str = "player3") -> None:
     undone(t, sheet, start, "Take back takes it off the sheet")
 
 
+WEAPON_MASTERY_FEAT = 1789212  # (D&D Beyond's Weapon Mastery feat: docs/plans/2026-11-30-bridge-update-recorded.md)
 GIVEN, GIVEN_KEY = "Card test item", "card-test-item"  # (a homebrew item in VTT test's DM Tools; never on a sheet between runs)
 
 
@@ -2071,6 +2096,7 @@ RUNS["party-fixes"] = party_fixes
 RUNS["riders"] = riders
 RUNS["aid"] = aid  # (Roadmap item 19, extension 0.14.0)
 RUNS["give-homebrew"] = give_homebrew
+RUNS["mastery"] = mastery
 RUNS |= {f"{k}-every": _every_run(k) for k in PARTY_TWINS}
 RUNS["cole-twin-wild-shape"] = lambda t, seat="player2": wild_shape(t, seat, "cole-twin")
 # Runs about the player's own open sheet itself (its pill, its Game Log, the DM stepping in when it closes): --via-dm leaves them out
