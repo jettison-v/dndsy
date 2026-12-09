@@ -71,7 +71,7 @@ def register(kind: Kind) -> Kind:
     return kind
 
 
-KIND_MODULES = ("app.sheet_reads", "app.drafts", "app.fft.wv")  # (each registers its kinds when imported: the web app and the worker load the same; app.fft.wv: notes to Workshop Vibes, step 7)
+KIND_MODULES = ("app.sheet_reads", "app.drafts", "app.fft.wv", "app.gifts")  # (each registers its kinds when imported: the web app and the worker load the same; app.fft.wv: notes to Workshop Vibes, step 7; app.gifts: Aid ending at its 8 hours)
 
 
 def alone(queue: str) -> int:

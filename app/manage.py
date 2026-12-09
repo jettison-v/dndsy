@@ -210,6 +210,13 @@ def needs(db: Session, user: dict) -> list[dict]:
             out.append({"text": f"{tgt.name} hasn't applied {r.total} healing from {r.character.name if r.character else 'someone'}",
                         "sub": f"{r.label}: Apply to in Table rolls, for them or with them", "href": f"/characters/{tgt.id}/battle",
                         "go": f"Open {tgt.name}"})
+        from app import gifts  # (Aid or a homebrew item given, not taken yet: the DM can take it for them)
+
+        for g, tgt in gifts.open_for_dm(db, campaign.id):
+            c = gifts.card(g, tgt)
+            out.append({"text": f"{tgt.name} hasn't {'applied' if g.kind == gifts.AID else 'taken'} {'Aid' if g.kind == gifts.AID else g.data.get('name')} from {g.from_name or 'someone'}",
+                        "sub": c["says"] or f"{c['sub']}: it waits for their player as a card, or take it for them",
+                        "post": c["url"], "fields": {"back": "manage"}, "go": c["go"] + " for them", "busy": "Sending it to D&D Beyond…", "key": "gift-take", "says": c["says"]})
     if is_admin(user):
         from app.tool_corrections_pages import open_count
 

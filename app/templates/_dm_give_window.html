@@ -1,0 +1,32 @@
+{# Give a homebrew item to a character (app/homebrew.py `give_window`; docs/mockups/item-builder/ board 4, Brett's 4A, Nov 16):
+   on the one window (_window.html). Who gets it, each with whether it's theirs already; it goes onto their D&D Beyond
+   sheet as a custom item once their player takes it (a corner card on their askdnd pages: app/gifts.py). Take back for
+   one taken, Withdraw for one still waiting. #}
+{% from "_window.html" import window %}
+{% from "_form_bits.html" import opt_row %}
+{% set free = to | rejectattr("gift") | rejectattr("has") | list %}
+{% set foot %}<button class="btn primary" type="submit" data-do="hb-give"{% if not free %} disabled{% endif %}>Give</button><button class="btn link peek-close" type="button">Cancel</button>{% endset %}
+{% call window("Give to a character", item.name, foot=foot, form='method="post" action="' ~ cbase ~ '/dm/items/' ~ key ~ '/give"', size="small", attrs=' data-dm-give') %}
+  <p class="note">It goes onto their D&amp;D Beyond sheet as a custom item called <b>{{ item.name }}</b>, its words in its description, once their player takes it: a card waits on their askdnd pages. askdnd then plays it for them by that name.</p>
+  {% if to %}
+  <div class="fft-options" role="radiogroup" aria-label="Who gets it">
+    {% for x in to %}
+    {% set mark %}{% if x.gift and x.gift.state == "on" %}has it{% elif x.gift %}waiting for their player{% elif x.has %}has one already{% elif not x.open %}sheet closed: the card waits{% endif %}{% endset %}
+    {{ opt_row("character", x.id, x.name, mark=mark | trim, checked=(free and x.id == free[0].id), required=True, attrs=' data-give-to="%s"' | format(x.id),
+               input_attrs=" disabled" if x.gift or x.has else "") }}
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="use-said">No one in this campaign has the D&amp;D Beyond bridge on.</p>
+  {% endif %}
+  {% set given = to | selectattr("gift") | list %}
+  {% if given %}
+  <ul class="records" data-gifts>
+    {% for x in given %}
+    <li class="record"><span class="record-main"><b>{{ x.name }}</b><span class="note">{{ "On their D&D Beyond sheet" if x.gift.state == "on" else "Waiting for their player to take it" }}</span>
+      {% if x.gift.state == "on" and not x.open %}<span class="note">{{ unreached_says(x.c, "take it back") }}</span>{% endif %}</span>
+      <span class="record-actions"><button class="btn small" type="submit" name="gift" value="{{ x.gift.id }}" formaction="{{ cbase }}/dm/items/{{ key }}/take-back" formnovalidate data-do="hb-take-back"{% if x.gift.state == "on" and not x.open %} disabled{% endif %}>{{ "Take back" if x.gift.state == "on" else "Withdraw" }}</button></span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+{% endcall %}

@@ -3,6 +3,7 @@
    Cancel and Retire in the window's foot. Open as a page keeps its address. #}
 {% from "_window.html" import window %}
 {% set foot %}<button class="btn primary" type="submit">Save</button><button class="btn link peek-close" type="button">Cancel</button>
+  {% if key and not item.retired and can_give and vtt_on("ddb_bridge") %}<button class="btn" type="button" data-modal-url="{{ cbase }}/dm/items/{{ key }}/give" data-do="hb-give-open" data-needs-bridge="0.14">Give to a character…</button>{% endif %}
   {% if key %}<a class="btn link" href="{{ cbase }}/dm/items/{{ key }}" data-no-peek>Open as a page</a>
   <button class="btn link danger end" type="submit" formaction="{{ cbase }}/dm/items/{{ key }}/retire" formnovalidate data-do="hb-retire"{% if not item.retired %} data-confirm-go="Retire" data-confirm="Retire it?" data-confirm-words="Its rolls and bonuses go out of play; it's kept, with Bring back."{% endif %}>{{ "Bring back" if item.retired else "Retire…" }}</button>{% endif %}{% endset %}
 {% call window("Items", item.name or "New item", foot=foot, form='method="post" action="' ~ cbase ~ '/dm/items" data-item-builder', form_class="dm-form", attrs=' data-dm-item') %}

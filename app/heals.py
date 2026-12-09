@@ -71,6 +71,12 @@ def waiting(db: Session, user: dict | None, campaign_id: int) -> list[dict]:
 
 @router.get("/heals/waiting")
 def waiting_route(request: Request, db: Session = Depends(get_db)):
-    """What the healing card shows on this person's pages (app.js "healing for you")."""
-    campaign = web.campaign(db)
-    return JSONResponse({"heals": waiting(db, current_user(request), campaign.id) if campaign else []})
+    """What the healing card shows on this person's pages (app.js "healing for you"), and with it what else waits for them
+    the same way: Aid or a homebrew item given to a character they play, and an Aid that ended by itself (app/gifts.py)."""
+    from app import gifts
+
+    campaign, user = web.campaign(db), current_user(request)
+    if not campaign:
+        return JSONResponse({"heals": [], "gifts": [], "ended": []})
+    return JSONResponse({"heals": waiting(db, user, campaign.id), "gifts": gifts.waiting(db, user, campaign.id),
+                         "ended": gifts.notices(db, user, campaign.id)})

@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app import characters as chars
-from app import companion_story, companions, components, ddb_bridge, ddb_sheet, web
+from app import companion_story, companions, components, ddb_bridge, ddb_sheet, gifts, web
 from app import spellbook as sb
 from app.character_views import ordinal
 from app.db import get_db
@@ -132,8 +132,10 @@ def _spell(db: Session, ch: Character, key: str) -> tuple[dict, dict]:
 @router.get("/characters/{character_id:int}/cast")
 def window(request: Request, character_id: int, key: str, db: Session = Depends(get_db)):
     """What a spell's Cast opens, in the roll window."""
-    ch, _ = _guard(db, request, character_id)
+    ch, user = _guard(db, request, character_id)
     sheet, e = _spell(db, ch, key)
+    # Aid: up to 3 of the party, each one's maximum raised on D&D Beyond (app/gifts.py)
+    aid = gifts.targets(db, user, ch) if e["name"] == gifts.AID_SPELL else None
     # Find Familiar brings the familiar (Brett, 2026-11-04, Creatures as Characters board 2): its form and what it is
     forms = companions.familiars(ch, sheet) if e["name"] == companions.FIND_FAMILIAR and companions.on(db, ch) else None
     # A summon spell or Find Steed brings askdnd's own creature (app/summons.py; Brett chose A, Nov 4)
@@ -150,7 +152,9 @@ def window(request: Request, character_id: int, key: str, db: Session = Depends(
                                                                      "ff_kind": kind, "ff_name": named, "kinds": companions.KINDS,
                                                                      "ff_new": companions.new_forms(sheet) if forms is not None and reachable else [],
                                                                      "summon": summon, "steed_before": companions.steed_before(ch, summon) if summon else None,
-                                                                     "use_up": components.rules_for(ch.campaign_id)[components.USE_UP]})
+                                                                     "use_up": components.rules_for(ch.campaign_id)[components.USE_UP],
+                                                                     "aid": aid, "aid_most": gifts.AID_MOST,
+                                                                     "aid_n": gifts.aid_amount(can[0].get("level") if can and can[0].get("level") else e["level"])})
 
 
 def way_groups(can: list[dict], e: dict) -> list[tuple[str, list[dict]]]:
@@ -180,9 +184,9 @@ def form_no(sheet: dict, ch: Character, name: str) -> str:
 @router.post("/characters/{character_id:int}/cast")
 def cast(request: Request, character_id: int, key: str, way: str = Form(""), familiar: str = Form(""), kind: str = Form(""),
          familiar_name: str = Form(""), choice: str = Form(""), again: str = Form(""), creature_name: str = Form(""),
-         look: str = Form(""), db: Session = Depends(get_db)):
-    """Cast it: the slot on its way to D&D Beyond, Concentration begun."""
-    ch, _ = _guard(db, request, character_id)
+         look: str = Form(""), aid: str = Form(""), db: Session = Depends(get_db)):
+    """Cast it: the slot on its way to D&D Beyond, Concentration begun; Aid on whom it's for (`aid`: their ids)."""
+    ch, user = _guard(db, request, character_id)
     sheet, e = _spell(db, ch, key)
     can = ways(sheet, e)
     chosen = next((w for w in can if w["way"] == way), None)
@@ -228,6 +232,12 @@ def cast(request: Request, character_id: int, key: str, way: str = Form(""), fam
     if (ch.creature_story or {}) != story_was:
         made = [s.get("made") for s in (ch.creature_story or {}).values() if s.get("made") and s.get("made") not in {x.get("made") for x in story_was.values()}]
         undo |= {"story": json.dumps(story_was), **({"made": str(made[0])} if made and made[0] else {})}
+    if e["name"] == gifts.AID_SPELL and aid:  # (each one's maximum up: the caster's own at once, another player's when they apply it)
+        level = chosen["level"] if chosen and chosen.get("level") else e["level"]
+        made, whom = gifts.give_aid(db, user, ch, level, [int(i) for i in aid.split(",") if i.strip().isdigit()])
+        if made:
+            undo["aid"] = ",".join(map(str, made))
+            said += f": +{gifts.aid_amount(level)} maximum Hit Points for " + ", ".join(whom)
     if e["conc"]:
         was = ch.concentration
         ch.concentration = sb.concentrating(e, chosen["level"] if chosen else e["level"]) | ({"was": {k: v for k, v in was.items() if k != "was"}} if was else {})
@@ -267,12 +277,12 @@ def _spend(ch: Character, db: Session, way: str, delta: int, label: str) -> None
 @router.post("/characters/{character_id:int}/cast/undo")
 def undo_cast(request: Request, character_id: int, key: str = Form(...), spent: str = Form(""), companions_were: str = Form("", alias="companions"),
               healed: str = Form(""), added: str = Form(""), story: str = Form(""), made: str = Form(""), n: str = Form(""),
-              used: str = Form(""), sig: str = Form(""), db: Session = Depends(get_db)):
+              used: str = Form(""), aid: str = Form(""), sig: str = Form(""), db: Session = Depends(get_db)):
     """The corner card's Undo: the slot back, Concentration as it was, and a familiar where it was. Only what the cast
     answered, as it was (`sig`)."""
     ch, _ = _guard(db, request, character_id)
     sent = {"key": key, "spent": spent, "companions": companions_were, "healed": healed, "added": added, "story": story, "made": made, "n": n,
-            "used": used}
+            "used": used, "aid": aid}
     if not web.sealed(sent, f"cast-undo:{ch.id}", sig):
         raise HTTPException(409, "That Undo isn't one askdnd gave: cast again, or change it on the sheet.")
     _, e = _spell(db, ch, key)
@@ -310,6 +320,8 @@ def undo_cast(request: Request, character_id: int, key: str = Form(...), spent: 
         name = next((i.get("name") for i in _sheet(db, ch).get("inventory") or [] if i.get("key") == f"item:{item}"), "") or "its component"
         ddb_bridge.add(db, ch, "item", {"item": int(item), "delta": max(1, min(int(many) if many.isdigit() else 1, 99)), "name": name},
                        f"{ch.name}: {name} back ({e['name']} undone)")
+    if aid:  # (Aid's maximum taken back off each one it was on, and no longer waiting for the others)
+        gifts.withdraw(db, [int(i) for i in aid.split(",") if i.isdigit()], ch)
     if ch.concentration and ch.concentration.get("key") == key:
         ch.concentration = ch.concentration.get("was")
     db.commit()
