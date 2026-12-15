@@ -1765,11 +1765,56 @@ def test_a_change_made_on_d_and_d_beyond_after_the_write_is_still_read(player, d
     assert not poisoned_on(db, cole)
 
     sheet["conditions"] = [{"id": 11, "level": None}]
-    characters.refresh(db, cole)
+    characters.store(db, cole, sheet_read(cole, sheet))  # (on again, as the write left it)
     db.commit()
+    db.expire_all()
+    assert poisoned_on(db, cole)
     sheet["conditions"] = []
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))  # (a pull within JUST_WRITTEN: not kept)
+    db.commit()
+    db.expire_all()
+    assert poisoned_on(db, cole)
     monkeypatch.setattr(ddb_bridge, "JUST_WRITTEN", timedelta(seconds=0))
-    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))  # (a pull after JUST_WRITTEN)
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))  # (a pull after JUST_WRITTEN: kept)
     db.commit()
     db.expire_all()
     assert not poisoned_on(db, cole)
+
+
+def test_a_pull_not_kept_still_counts_as_asked(player, db, sheet):
+    """A pull taken for a read from before askdnd's write isn't kept, but it was asked: the snapshot's attempted_at moves,
+    so opening pages doesn't start another D&D Beyond read each time (the refresh and the unwatched reader count it)."""
+    cole = char(db, "Cole")
+    before = copy.deepcopy(sheet)
+    assert player.post(f"/characters/{cole.id}/conditions", data={"name": "Poisoned"}, headers=HX).status_code == 200
+    batch = ddb_bridge.outbox(db, cole)
+    make(sheet, batch)
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    db.commit()
+    asked = cole.snapshot.attempted_at
+    stale = sheet_read(cole, before)
+    ddb_bridge.heard(db, cole, saved=False, fresh=stale)
+    db.commit()
+    db.refresh(cole.snapshot)
+    assert poisoned_on(db, cole) and cole.snapshot.attempted_at == stale.at > asked
+
+
+def test_a_pull_waiting_on_the_lock_compares_with_the_copy_kept_meanwhile(player, db, sheet):
+    """The independent review of pull request 650: a pull that loaded askdnd's copy before the read-back kept the newer
+    one, then waited for the lock, still compares with the newer copy (read again under the lock)."""
+    from sqlalchemy.orm.attributes import set_committed_value
+
+    cole = char(db, "Cole")
+    before = copy.deepcopy(sheet)
+    assert player.post(f"/characters/{cole.id}/conditions", data={"name": "Poisoned"}, headers=HX).status_code == 200
+    old = (copy.deepcopy(cole.snapshot.raw), copy.deepcopy(cole.snapshot.summary))
+    batch = ddb_bridge.outbox(db, cole)
+    make(sheet, batch)
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    db.commit()
+    set_committed_value(cole.snapshot, "raw", old[0])  # (this request's copy, loaded before the read-back committed)
+    set_committed_value(cole.snapshot, "summary", old[1])
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, before))
+    db.commit()
+    db.expire_all()
+    assert poisoned_on(db, cole)

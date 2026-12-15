@@ -1010,6 +1010,7 @@ def heard(db: Session, character: Character, saved: bool = True, fresh: chars.Re
     got = fresh or chars.read_released(db, character)  # (with the database let go: D&D Beyond can take 15 seconds)
     _lock(db, character.id)
     if not saved and _taken_before_a_write(db, character, got):
+        character.snapshot.attempted_at = got.at  # (asked: the refresh and the unwatched reader count it, as `store` does)
         return
     chars.store(db, character, got)
     n = numbers(character)
@@ -1041,6 +1042,8 @@ def _taken_before_a_write(db: Session, character: Character, got: chars.Read) ->
                                                 BridgeBatch.updated_at > func.now() - JUST_WRITTEN)).all()  # (the database's clock, as updated_at)
     if not done:
         return False
+    if character.snapshot is not None and not db.is_modified(character.snapshot):
+        db.refresh(character.snapshot)  # (as it is now, under the lock: a read-back may have kept a newer copy meanwhile)
     kept, read = numbers(character), _numbers(got.raw, got.summary)
     if not kept or not read:
         return False
