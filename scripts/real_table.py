@@ -440,8 +440,8 @@ def watch_condition(t: Table, page: Page, sheet, pill: str, name: str, ended: fl
     guess, a read from D&D Beyond landing after End and putting it back, needs the moment it happens). A condition that
     went from both and comes back is its own miss; one that never went is already a miss, and gets its timeline and,
     still on Battle at the end, a reload: whether askdnd itself still has it or only the page."""
-    last, back = None, False
-    while time.time() - ended < WATCH:
+    last, back, start = None, False, time.time()  # (45 seconds from now: the sheet's wait may already have used them)
+    while time.time() - start < WATCH:
         try:
             now = (page.locator(pill).count() > 0, on_sheet_condition(sheet, name))
         except Exception as e:
@@ -456,10 +456,14 @@ def watch_condition(t: Table, page: Page, sheet, pill: str, name: str, ended: fl
     if settled:
         t.note(not back, f"it stays ended for {WATCH} seconds")
         print("PASS" if not back else "FAIL", f"it stays ended for {WATCH} seconds", flush=True)
-    elif page.locator(pill).count():
-        page.reload()
-        page.locator("details.cond-add").wait_for(timeout=10000)
-        print(f"  after a reload, Battle {'still shows it' if page.locator(pill).count() else 'no longer shows it'}", flush=True)
+    else:
+        try:  # (only a look: a page too slow to reload is said, never a second miss)
+            if page.locator(pill).count():
+                page.reload()
+                page.locator("details.cond-add").wait_for(timeout=10000)
+                print(f"  after a reload, Battle {'still shows it' if page.locator(pill).count() else 'no longer shows it'}", flush=True)
+        except Exception as e:
+            print(f"  the reload to look again didn't finish ({type(e).__name__})", flush=True)
 
 
 # D&D Beyond's record read as its own sheet reads it (and the extension: ddb-page.js `character`): signed in with a
