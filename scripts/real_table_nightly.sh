@@ -79,9 +79,16 @@ for _ in $(seq 240); do mkdir "$T/logs/.seats-busy" 2>/dev/null && { held=1; bre
     # (it closes the seats once their sign-ins are read: a simulator beside the seats' Chrome maxed the Mini out; issue 114)
     # (Dec 15, issue 385: Xcode updated itself and simctl waited on installing its components, which needs an admin
     # password, holding the seats for two hours. Asked first, a minute at most: then it's said, not run)
-    if ! timeout 60 xcrun simctl list devices >/dev/null 2>&1; then
+    # (-k: a simctl waiting on that password may not stop when asked, so it's made to; a quick failure, Xcode's licence
+    # or no simulator tools, is said as itself, not as a slow simulator)
+    simctl=$(timeout -k 10 60 xcrun simctl list devices 2>&1 >/dev/null); rc=$?
+    if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
       echo "iphone: skipped, the simulator didn't answer in a minute (after an Xcode update: open Xcode on the Mini once)"
       report iphone failed "Skipped: the iOS Simulator didn't answer in a minute (after an Xcode update, open Xcode on the Mini once)"
+    elif [ $rc -ne 0 ]; then
+      why=$(printf '%s' "$simctl" | head -1 | tr -d '"\\' | cut -c1-150)
+      echo "iphone: skipped, the simulator tools failed ($rc): $why"
+      report iphone failed "Skipped: the iOS Simulator's tools failed ($rc): $why"
     elif .venv/bin/python iphone_check.py --sentry --close-seats; then report iphone ok "Every page held together"
     else status=1; report iphone failed "A miss: see Sentry and the night's log"; fi
   fi

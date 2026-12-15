@@ -93,8 +93,13 @@ MY_CHARACTER = """const a = [...document.querySelectorAll('a[href^="/characters/
   return a && a[1];"""
 
 
-def sh(*args: str, check: bool = True) -> str:
-    return subprocess.run(args, capture_output=True, text=True, check=check).stdout
+def sh(*args: str, check: bool = True, seconds: int = 300) -> str:
+    """A command's output, given five minutes at most (Dec 15, issue 385: after an Xcode update the simulator waited on
+    an admin password for two hours, holding the seats): one that doesn't answer is a RuntimeError, said, not waited on."""
+    try:
+        return subprocess.run(args, capture_output=True, text=True, check=check, timeout=seconds).stdout
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"{' '.join(args[:3])} didn't answer in {seconds} seconds") from None
 
 
 def simulators() -> dict[str, dict]:
@@ -256,10 +261,10 @@ def run(devices: list[str], seats: list[str], close_seats: bool = False) -> list
                 # the debugger in 30 seconds the next morning. What a page shows is never tried again.
                 for attempt in (1, 2):
                     found, failed = [], None
-                    sh("xcrun", "simctl", "boot", sim["udid"], check=False)  # (already booted is fine)
-                    sh("xcrun", "simctl", "bootstatus", sim["udid"], "-b", check=False)
                     safari = None
                     try:
+                        sh("xcrun", "simctl", "boot", sim["udid"], check=False)  # (already booted is fine)
+                        sh("xcrun", "simctl", "bootstatus", sim["udid"], "-b", check=False)
                         safari = Safari(sim["udid"])
                         for seat in seats:
                             sign_in(safari, seat, p)
@@ -282,7 +287,10 @@ def run(devices: list[str], seats: list[str], close_seats: bool = False) -> list
                                 safari.quit()
                             except Exception:
                                 pass
-                        sh("xcrun", "simctl", "shutdown", sim["udid"], check=False)
+                        try:
+                            sh("xcrun", "simctl", "shutdown", sim["udid"], check=False)
+                        except RuntimeError as e:
+                            print(f"  {e}", flush=True)
                     if failed and attempt == 1:
                         print(f"  {failed}\n  trying {kind} once more from a fresh start", flush=True)
                         if not appium_answers():
