@@ -344,8 +344,11 @@ def numbers(character: Character) -> dict:
     """What D&D Beyond has for this character, from askdnd's last read of it (its saved copy, not askdnd's display
     summary, which shows a count of 0 as 1): every field the bridge follows (`fields`, app/ddb_fields.py), and hit
     points (as D&D Beyond keeps them: damage taken and temporary) and each item's count for working out changes."""
-    summary = chars.character_summary(character)
-    raw = character.snapshot.raw if character.snapshot else None
+    return _numbers(character.snapshot.raw if character.snapshot else None, chars.character_summary(character))
+
+
+def _numbers(raw: dict | None, summary: dict | None) -> dict:
+    """`numbers` for one read of the sheet (its `raw` and `summary`), kept or not."""
     if not summary or not raw:
         return {}
     now = ddb_fields.tracked(raw)
@@ -1006,6 +1009,8 @@ def heard(db: Session, character: Character, saved: bool = True, fresh: chars.Re
         return  # asleep: the background pull reads nothing from D&D Beyond (the extension's own read costs it nothing)
     got = fresh or chars.read_released(db, character)  # (with the database let go: D&D Beyond can take 15 seconds)
     _lock(db, character.id)
+    if _taken_before_a_write(db, character, got):
+        return
     chars.store(db, character, got)
     n = numbers(character)
     if not n:
@@ -1015,6 +1020,32 @@ def heard(db: Session, character: Character, saved: bool = True, fresh: chars.Re
     for b in open_batches:
         if all(_value(n, f) == v for f, v in b.target.items()):
             _settle(db, b)
+
+
+# How long after askdnd confirms a write a read of the sheet that still shows the field as it was is taken for one
+# made before the write landed (`_taken_before_a_write`)
+JUST_WRITTEN = timedelta(seconds=20)
+
+
+def _taken_before_a_write(db: Session, character: Character, got: chars.Read) -> bool:
+    """A read of the sheet the extension made just before askdnd's own write landed can reach askdnd after the write's
+    read-back confirmed it (issue 366, Dec 15: a condition's End sent nothing, as askdnd's copy no longer had the
+    condition, and the next read put it back on Battle; the other way round it showed again for 2 seconds). A read is
+    dated when it arrives, so it would replace the newer copy. One that shows a field a write confirmed in the last
+    `JUST_WRITTEN` back at what it was before that write, while askdnd's copy has the write, is that older read: it
+    isn't kept. A person who changed it back on D&D Beyond that quickly is read at the next read after that."""
+    if got.raw is None:
+        return False
+    since = datetime.now(UTC) - JUST_WRITTEN
+    done = db.scalars(select(BridgeBatch).where(BridgeBatch.character_id == character.id, BridgeBatch.state == "done",
+                                                BridgeBatch.updated_at > since)).all()
+    if not done:
+        return False
+    kept, read = numbers(character), _numbers(got.raw, got.summary)
+    if not kept or not read:
+        return False
+    return any(f in b.before and b.before[f] != v and _value(kept, f) == v and _value(read, f) == b.before[f]
+               for b in done for f, v in b.target.items())
 
 
 def seen(db: Session, character: Character, before: dict | None, after: dict, summary: dict | None) -> None:
