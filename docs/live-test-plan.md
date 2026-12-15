@@ -29,7 +29,7 @@ On the Mini, in `~/askdnd-tests`, `.venv/bin/python real_table.py` runs everythi
 | `game-log` | A roll reaches another player's sheet through the Game Log while your sheet is open. With it closed, the table still gets the roll, nothing reaches the Game Log, and the roll window says why | Every time |
 | `close-after-roll` | Closing a sheet right after a roll, five times at different moments | Every time from extension 0.9.5 |
 | `hit-points` | Damage and healing in askdnd land on the real sheet, are confirmed, and put the number back | Every time |
-| `condition` | A condition started in askdnd lands on the real sheet, and ending it there takes it off | Every time |
+| `condition` | A condition started in askdnd lands on the real sheet, and ending it there takes it off; then Battle and the sheet are watched for 45 seconds, each change printed with its UTC time, and one that comes back is a miss of its own (Dec 15, issue 366: the pill that stayed on Battle after End) | Every time |
 | `cast` | Cast spends a real slot on D&D Beyond, and Undo gives it back | Every time |
 | `resource` | A resource counts down on D&D Beyond and comes back | Every time |
 | `coins` | Coins gained in askdnd's Coins window land on D&D Beyond and spending takes them off; a gold moved into Vi's Backpack is in it, and moving it back takes it out (Nov 7: Spend · Gain · Move) | Every time |
