@@ -1122,3 +1122,11 @@ def test_no_use_totals_leave_a_copy_that_doesnt_talk_to_workshop_vibes(db, monke
     monkeypatch.setattr(config, "running_version", lambda: "")
     wv.tick(db, 5)
     assert not db.execute(text("SELECT 1 FROM jobs WHERE kind = 'wv_uses'")).all()
+
+
+def test_askdnds_own_reports_carry_their_report_marker(db, stand_in):
+    """The weekly slow-routes look and the Sentry look go as reports, so Workshop Vibes files them for Claude at once;
+    a person's note never carries the marker (askdnd chat 527)."""
+    assert wv.payload(db, wv.app_note(db, "speed", "1 slow route this week", page="Speed"))["report"] == "speed"
+    assert wv.payload(db, wv.app_note(db, "sentry", "Error: x", page="Sentry"))["report"] == "errors"
+    assert "report" not in wv.payload(db, _note(db))
