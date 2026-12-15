@@ -77,7 +77,12 @@ for _ in $(seq 240); do mkdir "$T/logs/.seats-busy" 2>/dev/null && { held=1; bre
   # read-only, its own Sentry issue. Only the plain nightly (a named run or --try-alert is about part 1)
   if [ $# -eq 0 ]; then
     # (it closes the seats once their sign-ins are read: a simulator beside the seats' Chrome maxed the Mini out; issue 114)
-    if .venv/bin/python iphone_check.py --sentry --close-seats; then report iphone ok "Every page held together"
+    # (Dec 15, issue 385: Xcode updated itself and simctl waited on installing its components, which needs an admin
+    # password, holding the seats for two hours. Asked first, a minute at most: then it's said, not run)
+    if ! timeout 60 xcrun simctl list devices >/dev/null 2>&1; then
+      echo "iphone: skipped, the simulator didn't answer in a minute (after an Xcode update: open Xcode on the Mini once)"
+      report iphone failed "Skipped: the iOS Simulator didn't answer in a minute (after an Xcode update, open Xcode on the Mini once)"
+    elif .venv/bin/python iphone_check.py --sentry --close-seats; then report iphone ok "Every page held together"
     else status=1; report iphone failed "A miss: see Sentry and the night's log"; fi
   fi
   ./real_table_seats.sh close
