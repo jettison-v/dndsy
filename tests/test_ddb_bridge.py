@@ -1714,7 +1714,7 @@ def test_ending_a_condition_just_confirmed_still_reaches_d_and_d_beyond(player, 
     saved(player, batch)
     make(sheet, batch)
     ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
-    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, before))  # (read before the write, arriving after)
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, before))  # (the pull: read before the write, arriving after)
     db.commit()
     db.expire_all()
     assert poisoned_on(db, cole)
@@ -1732,7 +1732,7 @@ def test_a_condition_just_ended_doesnt_come_back_from_an_older_read(player, db, 
     batch = ddb_bridge.outbox(db, cole)
     make(sheet, batch)
     ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
-    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, before))
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, before))
     db.commit()
     db.expire_all()
     assert not poisoned_on(db, cole)
@@ -1740,8 +1740,9 @@ def test_a_condition_just_ended_doesnt_come_back_from_an_older_read(player, db, 
 
 
 def test_a_change_made_on_d_and_d_beyond_after_the_write_is_still_read(player, db, sheet, monkeypatch):
-    """Only a read that shows the field as it was before askdnd's write, within ddb_bridge.JUST_WRITTEN, is taken for an
-    older one: a different number changed on the sheet is kept at once, and the same field changed back is kept after."""
+    """Only a pull that shows the field as it was before askdnd's write, within ddb_bridge.JUST_WRITTEN, is taken for an
+    older read: a person's own save on the sheet is kept at once (Brett, Nov 3), a pull showing another number changed
+    is kept, and a pull showing the same field back at its old value is kept once JUST_WRITTEN has passed."""
     cole = char(db, "Cole")
     assert player.post(f"/characters/{cole.id}/conditions", data={"name": "Poisoned"}, headers=HX).status_code == 200
     batch = ddb_bridge.outbox(db, cole)
@@ -1749,17 +1750,26 @@ def test_a_change_made_on_d_and_d_beyond_after_the_write_is_still_read(player, d
     ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
     db.commit()
     sheet["removedHitPoints"] = 20  # a hit taken on D&D Beyond itself, the condition still there
-    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))
     db.commit()
     assert ddb_bridge.numbers(cole)["removed"] == 20
 
-    sheet["conditions"] = []  # the player takes it off on D&D Beyond
-    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    sheet["conditions"] = []  # the condition off on D&D Beyond
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))  # (a pull, within JUST_WRITTEN)
     db.commit()
     db.expire_all()
-    assert poisoned_on(db, cole)  # (within JUST_WRITTEN: taken for a read from before the write)
+    assert poisoned_on(db, cole)
+    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))  # (the player saved it off: theirs, at once)
+    db.commit()
+    db.expire_all()
+    assert not poisoned_on(db, cole)
+
+    sheet["conditions"] = [{"id": 11, "level": None}]
+    characters.refresh(db, cole)
+    db.commit()
+    sheet["conditions"] = []
     monkeypatch.setattr(ddb_bridge, "JUST_WRITTEN", timedelta(seconds=0))
-    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))  # (a pull after JUST_WRITTEN)
     db.commit()
     db.expire_all()
     assert not poisoned_on(db, cole)

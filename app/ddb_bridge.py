@@ -1009,7 +1009,7 @@ def heard(db: Session, character: Character, saved: bool = True, fresh: chars.Re
         return  # asleep: the background pull reads nothing from D&D Beyond (the extension's own read costs it nothing)
     got = fresh or chars.read_released(db, character)  # (with the database let go: D&D Beyond can take 15 seconds)
     _lock(db, character.id)
-    if _taken_before_a_write(db, character, got):
+    if not saved and _taken_before_a_write(db, character, got):
         return
     chars.store(db, character, got)
     n = numbers(character)
@@ -1022,18 +1022,19 @@ def heard(db: Session, character: Character, saved: bool = True, fresh: chars.Re
             _settle(db, b)
 
 
-# How long after askdnd confirms a write a read of the sheet that still shows the field as it was is taken for one
+# How long after askdnd confirms a write a pull of the sheet that still shows the field as it was is taken for one
 # made before the write landed (`_taken_before_a_write`)
 JUST_WRITTEN = timedelta(seconds=20)
 
 
 def _taken_before_a_write(db: Session, character: Character, got: chars.Read) -> bool:
-    """A read of the sheet the extension made just before askdnd's own write landed can reach askdnd after the write's
-    read-back confirmed it (issue 366, Dec 15: a condition's End sent nothing, as askdnd's copy no longer had the
-    condition, and the next read put it back on Battle; the other way round it showed again for 2 seconds). A read is
-    dated when it arrives, so it would replace the newer copy. One that shows a field a write confirmed in the last
+    """The regular pull's read of the sheet, made just before askdnd's own write landed, can reach askdnd after the
+    write's read-back confirmed it (issue 366, Dec 15: a condition's End sent nothing, as askdnd's copy no longer had
+    the condition, and the next read put it back on Battle; the other way round it showed again for 2 seconds). A read
+    is dated when it arrives, so it would replace the newer copy. A pull that shows a field a write confirmed in the last
     `JUST_WRITTEN` back at what it was before that write, while askdnd's copy has the write, is that older read: it
-    isn't kept. A person who changed it back on D&D Beyond that quickly is read at the next read after that."""
+    isn't kept. Only pulls: a read after a person saved on the sheet is always kept at once (Brett, Nov 3: a use he
+    gave back seconds after askdnd spent it is his; askdnd's own writes are never heard as saves)."""
     if got.raw is None:
         return False
     since = datetime.now(UTC) - JUST_WRITTEN
