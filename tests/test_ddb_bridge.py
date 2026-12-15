@@ -14,6 +14,7 @@ from app.models import BridgeBatch, BridgeIntent, Campaign, Character
 from tests.menu import tone
 from tests.roles import set_role
 from tests.table_setup import BUNDLE, COLE, char, owned_by
+from tests.test_suggestions import HX
 
 POTION = 758022089  # Cole's Potion of Healing (×2 in the fixture)
 
@@ -1686,3 +1687,134 @@ def test_a_saved_change_is_made_in_the_panel_beside_the_sheet_the_live_window_an
     assert player.get(f"/bridge/by-ddb/{cole.ddb_id}").json()["changes"] == []
     assert next(c for c in player.get("/bridge/links").json()["characters"] if c["name"] == "Cole")["on_way"] == 0
     assert "Cole drank a Potion of Healing" not in player.get(f"/live?c={cole.id}").text
+
+
+# ------------------------------------------------------------------ a read of the sheet from before askdnd's own write
+
+
+def sheet_read(cole, data):
+    """The extension's own read of the sheet (ddb_bridge.fresh_read), as it was when it read it."""
+    got = characters.read(cole.ddb_id, fetch=lambda _id: copy.deepcopy(data))
+    got.sheet = True
+    return got
+
+
+def poisoned_on(db, cole):
+    return "Poisoned" in [c["name"] for c in (shown(db, cole) or {}).get("conditions") or []]
+
+
+def test_ending_a_condition_just_confirmed_still_reaches_d_and_d_beyond(player, db, sheet):
+    """Issue 366 (the live test, Dec 15): End came two seconds after D&D Beyond confirmed the condition, just after a
+    read the extension made before the condition landed. askdnd kept that older read, so it thought the sheet didn't
+    have it: End sent nothing, and the next read put it back on Battle. That read isn't kept now, and End goes out."""
+    cole = char(db, "Cole")
+    before = copy.deepcopy(sheet)
+    assert player.post(f"/characters/{cole.id}/conditions", data={"name": "Poisoned"}, headers=HX).status_code == 200
+    batch = ddb_bridge.outbox(db, cole)
+    saved(player, batch)
+    make(sheet, batch)
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, before))  # (the pull: read before the write, arriving after)
+    db.commit()
+    db.expire_all()
+    assert poisoned_on(db, cole)
+    assert player.post(f"/characters/{cole.id}/conditions/end", data={"name": "Poisoned"}, headers=HX).status_code == 200
+    assert [i.label for i in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cole.id, BridgeIntent.state == "waiting"))] == ["Cole: no longer Poisoned"]
+
+
+def test_a_condition_just_ended_doesnt_come_back_from_an_older_read(player, db, sheet):
+    """Issue 366's other half: a read made before the End landed doesn't show the condition again for a moment."""
+    cole = char(db, "Cole")
+    sheet["conditions"] = [{"id": 11, "level": None}]  # Poisoned
+    characters.refresh(db, cole)
+    before = copy.deepcopy(sheet)
+    assert player.post(f"/characters/{cole.id}/conditions/end", data={"name": "Poisoned"}, headers=HX).status_code == 200
+    batch = ddb_bridge.outbox(db, cole)
+    make(sheet, batch)
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, before))
+    db.commit()
+    db.expire_all()
+    assert not poisoned_on(db, cole)
+    assert f'data-mark="{cole.id}:cond:Poisoned"' not in player.get(f"/characters/{cole.id}/battle").text
+
+
+def test_a_change_made_on_d_and_d_beyond_after_the_write_is_still_read(player, db, sheet, monkeypatch):
+    """Only a pull that shows the field as it was before askdnd's write, within ddb_bridge.JUST_WRITTEN, is taken for an
+    older read: a person's own save on the sheet is kept at once (Brett, Nov 3), a pull showing another number changed
+    is kept, and a pull showing the same field back at its old value is kept once JUST_WRITTEN has passed."""
+    cole = char(db, "Cole")
+    assert player.post(f"/characters/{cole.id}/conditions", data={"name": "Poisoned"}, headers=HX).status_code == 200
+    batch = ddb_bridge.outbox(db, cole)
+    make(sheet, batch)
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    db.commit()
+    sheet["removedHitPoints"] = 20  # a hit taken on D&D Beyond itself, the condition still there
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))
+    db.commit()
+    assert ddb_bridge.numbers(cole)["removed"] == 20
+
+    sheet["conditions"] = []  # the condition off on D&D Beyond
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))  # (a pull, within JUST_WRITTEN)
+    db.commit()
+    db.expire_all()
+    assert poisoned_on(db, cole)
+    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))  # (the player saved it off: theirs, at once)
+    db.commit()
+    db.expire_all()
+    assert not poisoned_on(db, cole)
+
+    sheet["conditions"] = [{"id": 11, "level": None}]
+    characters.store(db, cole, sheet_read(cole, sheet))  # (on again, as the write left it)
+    db.commit()
+    db.expire_all()
+    assert poisoned_on(db, cole)
+    sheet["conditions"] = []
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))  # (a pull within JUST_WRITTEN: not kept)
+    db.commit()
+    db.expire_all()
+    assert poisoned_on(db, cole)
+    monkeypatch.setattr(ddb_bridge, "JUST_WRITTEN", timedelta(seconds=0))
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))  # (a pull after JUST_WRITTEN: kept)
+    db.commit()
+    db.expire_all()
+    assert not poisoned_on(db, cole)
+
+
+def test_a_pull_not_kept_still_counts_as_asked(player, db, sheet):
+    """A pull taken for a read from before askdnd's write isn't kept, but it was asked: the snapshot's attempted_at moves,
+    so opening pages doesn't start another D&D Beyond read each time (the refresh and the unwatched reader count it)."""
+    cole = char(db, "Cole")
+    before = copy.deepcopy(sheet)
+    assert player.post(f"/characters/{cole.id}/conditions", data={"name": "Poisoned"}, headers=HX).status_code == 200
+    batch = ddb_bridge.outbox(db, cole)
+    make(sheet, batch)
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    db.commit()
+    asked = cole.snapshot.attempted_at
+    stale = sheet_read(cole, before)
+    ddb_bridge.heard(db, cole, saved=False, fresh=stale)
+    db.commit()
+    db.refresh(cole.snapshot)
+    assert poisoned_on(db, cole) and cole.snapshot.attempted_at == stale.at > asked
+
+
+def test_a_pull_waiting_on_the_lock_compares_with_the_copy_kept_meanwhile(player, db, sheet):
+    """The independent review of pull request 650: a pull that loaded askdnd's copy before the read-back kept the newer
+    one, then waited for the lock, still compares with the newer copy (read again under the lock)."""
+    from sqlalchemy.orm.attributes import set_committed_value
+
+    cole = char(db, "Cole")
+    before = copy.deepcopy(sheet)
+    assert player.post(f"/characters/{cole.id}/conditions", data={"name": "Poisoned"}, headers=HX).status_code == 200
+    old = (copy.deepcopy(cole.snapshot.raw), copy.deepcopy(cole.snapshot.summary))
+    batch = ddb_bridge.outbox(db, cole)
+    make(sheet, batch)
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    db.commit()
+    set_committed_value(cole.snapshot, "raw", old[0])  # (this request's copy, loaded before the read-back committed)
+    set_committed_value(cole.snapshot, "summary", old[1])
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, before))
+    db.commit()
+    db.expire_all()
+    assert poisoned_on(db, cole)
