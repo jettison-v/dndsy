@@ -72,7 +72,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from sqlalchemy import event, inspect, select
+from sqlalchemy import event, func, inspect, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
@@ -1037,9 +1037,8 @@ def _taken_before_a_write(db: Session, character: Character, got: chars.Read) ->
     gave back seconds after askdnd spent it is his; askdnd's own writes are never heard as saves)."""
     if got.raw is None:
         return False
-    since = datetime.now(UTC) - JUST_WRITTEN
     done = db.scalars(select(BridgeBatch).where(BridgeBatch.character_id == character.id, BridgeBatch.state == "done",
-                                                BridgeBatch.updated_at > since)).all()
+                                                BridgeBatch.updated_at > func.now() - JUST_WRITTEN)).all()  # (the database's clock, as updated_at)
     if not done:
         return False
     kept, read = numbers(character), _numbers(got.raw, got.summary)

@@ -1736,7 +1736,7 @@ def test_a_condition_just_ended_doesnt_come_back_from_an_older_read(player, db, 
     db.commit()
     db.expire_all()
     assert not poisoned_on(db, cole)
-    assert "Poisoned" not in player.get(f"/characters/{cole.id}/battle").text.split('class="cond-bar"')[1].split("</div>")[0]
+    assert f'data-mark="{cole.id}:cond:Poisoned"' not in player.get(f"/characters/{cole.id}/battle").text
 
 
 def test_a_change_made_on_d_and_d_beyond_after_the_write_is_still_read(player, db, sheet, monkeypatch):
