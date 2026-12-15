@@ -440,19 +440,27 @@ def watch_condition(t: Table, page: Page, sheet, pill: str, name: str, ended: fl
     guess, a read from D&D Beyond landing after End and putting it back, needs the moment it happens). A condition that
     went from both and comes back is its own miss; one that never went is already a miss, and gets its timeline and,
     still on Battle at the end, a reload: whether askdnd itself still has it or only the page."""
-    last, back, start = None, False, time.time()  # (45 seconds from now: the sheet's wait may already have used them)
+    last, back, read, start = None, False, False, time.time()  # (45 seconds from now: the sheet's wait may have used them)
     while time.time() - start < WATCH:
         try:
-            now = (page.locator(pill).count() > 0, on_sheet_condition(sheet, name))
+            battle = page.locator(pill).count() > 0
         except Exception as e:
-            now = (f"read failed: {type(e).__name__}",)
+            battle = f"Battle not read ({type(e).__name__})"
+        try:  # (read apart: a sheet that can't be read never hides what Battle shows)
+            on_sheet = on_sheet_condition(sheet, name)
+            read = True
+        except Exception as e:
+            on_sheet = f"the sheet not read ({type(e).__name__})"
+        now = (battle, on_sheet)
         if now != last:
-            seen = "; ".join((("Battle shows it" if now[0] else "Battle doesn't"), ("the sheet has it" if now[1] else "the sheet doesn't")))\
-                if len(now) == 2 else now[0]
+            seen = "; ".join(x if isinstance(x, str) else (("Battle shows it", "the sheet has it")[i] if x else ("Battle doesn't", "the sheet doesn't")[i])
+                             for i, x in enumerate(now))
             print(f"  watch {time.strftime('%H:%M:%S', time.gmtime())} UTC, {time.time() - ended:.0f}s after End: {seen}", flush=True)
-            back = back or (settled and len(now) == 2 and any(now))
+            back = back or (settled and any(x is True for x in now))
             last = now
         page.wait_for_timeout(2000)
+    if settled and not read:
+        print("  the sheet couldn't be read during the watch: judged by Battle alone", flush=True)
     if settled:
         t.note(not back, f"it stays ended for {WATCH} seconds")
         print("PASS" if not back else "FAIL", f"it stays ended for {WATCH} seconds", flush=True)
