@@ -232,6 +232,11 @@ def _pictures(db: Session, **where) -> list[dict]:
     return [p for p in (picture(x) for x in rows) if p]
 
 
+# askdnd's own reports, marked as Workshop Vibes' Send a note takes them (`report`), so it files each at once as an issue
+# for Claude to sort instead of holding it for an admin's Approve (WV chat 799; askdnd chat 527, Dec 15)
+REPORTS = {"speed": "speed", "sentry": "errors"}
+
+
 def payload(db: Session, note: SentNote) -> dict:
     """What Workshop Vibes is sent for a note: its words as its sender wrote them, the page, its context with askdnd's
     number for it (`askdnd_note`, what Workshop Vibes de-duplicates on), the safe copy of its pictures, the page as drawn
@@ -244,7 +249,8 @@ def payload(db: Session, note: SentNote) -> dict:
         html, ctx = "", ctx | {"page_left_out": "The page as drawn was too long to send; it's on askdnd's note."}
     out = {"person": person(note), "kind": note.kind, "text": note.text, "url": _no_email(note.url or ""), "page": _no_email(note.page or ""),
            "role": note.role or "member", "context": ctx, "html": _no_email(html), "pictures": pics}
-    return out | ({"environment": "staging"} if note.staging or config.STAGING else {})
+    report = REPORTS.get(str((note.context or {}).get("app") or ""))
+    return out | ({"report": report} if report else {}) | ({"environment": "staging"} if note.staging or config.STAGING else {})
 
 
 def forward(db: Session, note: SentNote) -> int | None:
