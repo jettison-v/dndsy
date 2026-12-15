@@ -424,8 +424,54 @@ def condition(t: Table, seat: str = "player2", name: str = "Poisoned") -> None:
         page.keyboard.press("Escape")
     page.locator(f"{pill} > summary").first.click(timeout=5000)
     page.locator(f'{pill} button:has-text("End")').first.click(timeout=5000)
-    t.expect("it ends on Battle", lambda: page.locator(pill).count() == 0, 15)
-    t.expect("it leaves the real sheet", lambda: not on_sheet_condition(sheet, name), SLOW)
+    ended = time.time()
+    gone = t.expect("it ends on Battle", lambda: page.locator(pill).count() == 0, 15)
+    left = t.expect("it leaves the real sheet", lambda: not on_sheet_condition(sheet, name), SLOW)
+    watch_condition(t, page, sheet, pill, name, ended, gone and left)
+
+
+WATCH = 45  # (seconds the condition is watched after End: Dec 15, issue 366)
+
+
+def watch_condition(t: Table, page: Page, sheet, pill: str, name: str, ended: float, settled: bool) -> None:
+    """After End, Battle and the real sheet read every 2 seconds, each change printed with its UTC time and seconds
+    since End, so a miss can be laid beside askdnd's Sync page (Dec 15, issue 366: on 4 of 5 missed nights the pill
+    stayed on Battle after End, while six runs by hand and D&D Beyond itself, 3 of 3, ended it within a second; the
+    guess, a read from D&D Beyond landing after End and putting it back, needs the moment it happens). A condition that
+    went from both and comes back is its own miss; one that never went is already a miss, and gets its timeline and,
+    still on Battle at the end, a reload: whether askdnd itself still has it or only the page."""
+    last, back, read, start = None, False, False, time.time()  # (45 seconds from now: the sheet's wait may have used them)
+    while time.time() - start < WATCH:
+        try:
+            battle = page.locator(pill).count() > 0
+        except Exception as e:
+            battle = f"Battle not read ({type(e).__name__})"
+        try:  # (read apart: a sheet that can't be read never hides what Battle shows)
+            on_sheet = on_sheet_condition(sheet, name)
+            read = True
+        except Exception as e:
+            on_sheet = f"the sheet not read ({type(e).__name__})"
+        now = (battle, on_sheet)
+        if now != last:
+            seen = "; ".join(x if isinstance(x, str) else (("Battle shows it", "the sheet has it")[i] if x else ("Battle doesn't", "the sheet doesn't")[i])
+                             for i, x in enumerate(now))
+            print(f"  watch {time.strftime('%H:%M:%S', time.gmtime())} UTC, {time.time() - ended:.0f}s after End: {seen}", flush=True)
+            back = back or (settled and any(x is True for x in now))
+            last = now
+        page.wait_for_timeout(2000)
+    if settled and not read:
+        print("  the sheet couldn't be read during the watch: judged by Battle alone", flush=True)
+    if settled:
+        t.note(not back, f"it stays ended for {WATCH} seconds")
+        print("PASS" if not back else "FAIL", f"it stays ended for {WATCH} seconds", flush=True)
+    else:
+        try:  # (only a look: a page too slow to reload is said, never a second miss)
+            if page.locator(pill).count():
+                page.reload()
+                page.locator("details.cond-add").wait_for(timeout=10000)
+                print(f"  after a reload, Battle {'still shows it' if page.locator(pill).count() else 'no longer shows it'}", flush=True)
+        except Exception as e:
+            print(f"  the reload to look again didn't finish ({type(e).__name__})", flush=True)
 
 
 # D&D Beyond's record read as its own sheet reads it (and the extension: ddb-page.js `character`): signed in with a
