@@ -139,7 +139,7 @@ that changed where the story went), Line of the Night (an in-character line, \
 quoted exactly in "quote"), Clutch Moment (an action or roll when it counted \
 most), Unsung Hero (quiet help that made someone else's moment), Biggest \
 Blunder (a plan, a choice or an attempt outside a fight that went memorably \
-wrong: good-humoured, about what the character did), Best Item Received (the \
+wrong: good-humored, about what the character did), Best Item Received (the \
 best thing a character was given or found that night, an item, a reward or a \
 boon; the "why" names it and how they got it), and DM \
 Shining Moment (the Dungeon Master's best moment of the night: a scene, a \

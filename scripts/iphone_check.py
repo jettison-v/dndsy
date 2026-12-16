@@ -297,11 +297,13 @@ def run(devices: list[str], seats: list[str], close_seats: bool = False) -> list
                                 safari.quit()
                             except Exception:
                                 pass
-                        try:
-                            sh("xcrun", "simctl", "shutdown", sim["udid"], check=False)
-                        except Stalled as e:
-                            print(f"  {e}", flush=True)
-                            stalled = stalled or str(e)
+                        if not stalled:  # (a simulator that stopped answering isn't waited on again to shut down)
+                            try:
+                                sh("xcrun", "simctl", "shutdown", sim["udid"], check=False)
+                            except Stalled as e:
+                                print(f"  {e}", flush=True)
+                                stalled = str(e)
+                                failed = failed or f"{name} · couldn't shut down: the simulator stopped answering ({e})"
                     if failed and attempt == 1 and not stalled:
                         print(f"  {failed}\n  trying {kind} once more from a fresh start", flush=True)
                         if not appium_answers():
