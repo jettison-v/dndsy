@@ -36,15 +36,17 @@ def _event(db: Session, actor: str, kind: str, note_id: int, **data) -> NoteEven
     return ev
 
 
-OWN_CONTEXT = ("app",)  # (keys only askdnd sets, on its own reports: app/fft/wv.py `app_note`)
+OWN_CONTEXT = ("app",)  # (keys only askdnd sets: `app` on its own reports, app/fft/wv.py `app_note`)
+OWN_PREFIX = "wv_"  # (and every key of Workshop Vibes' bookkeeping on a note: wv.OUTBOX, NUMBER, REFUSED, TRYING)
 
 
 def from_client(ctx) -> dict:
-    """A note's context as a client sent it (Send a note, staging's relay): string keys only, and none of askdnd's own,
-    so a note can't call itself askdnd's report and skip an admin's Approve (issue 396)."""
+    """A note's context as a client sent it (Send a note, staging's relay): string keys only, and none of askdnd's own
+    (issue 396): a note can't call itself askdnd's report and skip an admin's Approve, nor carry a number in Workshop
+    Vibes that would keep it from being sent and put its sender's lines on someone else's note."""
     if not isinstance(ctx, dict):
         return {}
-    return {k: v for k, v in ctx.items() if isinstance(k, str) and k not in OWN_CONTEXT}
+    return {k: v for k, v in ctx.items() if isinstance(k, str) and k not in OWN_CONTEXT and not k.startswith(OWN_PREFIX)}
 
 
 def _clean_context(ctx: dict) -> dict:

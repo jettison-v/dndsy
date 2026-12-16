@@ -1140,14 +1140,20 @@ def test_a_note_cant_call_itself_askdnds_report(admin, player, api, db, monkeypa
 
     admin.post("/manage/accounts/feedback", data={"email": "player@example.com", "on": "1"})
     access.invalidate()
-    body = {"text": "Not a report", "kind": "problem", "url": "/party", "context": {"page": "Party", "app": "sentry"}, "pictures": []}
+    other = _note(db)
+    other.context = {**other.context, wv.NUMBER: 5}
+    db.commit()
+    planted = {"app": "sentry", wv.NUMBER: 5, wv.REFUSED: "x", wv.OUTBOX: False, wv.TRYING: {"steps": "x"}, "viewing_as": "Brett"}
+    assert all(k.startswith(rules.OWN_PREFIX) or k in rules.OWN_CONTEXT for k in (wv.OUTBOX, wv.NUMBER, wv.REFUSED, wv.TRYING))
+    body = {"text": "Not a report", "kind": "problem", "url": "/party", "context": {"page": "Party", **planted}, "pictures": []}
     r = player.post("/feedback", json=body)
     assert r.status_code == 200 and r.json()["waits"] is True
     n = db.get(SentNote, r.json()["id"])
-    assert "app" not in n.context and n.context["page"] == "Party"
+    assert set(n.context) & set(planted) == {wv.OUTBOX} and n.context[wv.OUTBOX] is True and n.context["page"] == "Party"
+    assert wv.number_of(n) is None and n.id in wv.outbox(db)  # (still to be sent, under no one else's number)
     assert "report" not in wv.payload(db, n) and not wv.person(n)["external_id"].startswith("app:")
     monkeypatch.setenv("FFT_RELAY_KEY", "r" * 40)
     r = api.post("/api/fft/relay", headers=_as("r" * 40),
-                 json={"first_name": "Cole", "role": "player", "kind": "problem", "text": "Hi", "context": {"app": "speed", 3: "x"}})
+                 json={"first_name": "Cole", "role": "player", "kind": "problem", "text": "Hi", "context": {"app": "speed", wv.NUMBER: 5, 3: "x"}})
     n = db.get(SentNote, r.json()["id"])
-    assert r.json()["waits"] is True and "app" not in n.context and "report" not in wv.payload(db, n)
+    assert r.json()["waits"] is True and "app" not in n.context and "report" not in wv.payload(db, n) and wv.number_of(n) is None
