@@ -131,7 +131,8 @@ def gather(db: Session, campaign: Campaign) -> dict:
         row["awards"].sort(key=lambda a: (a["on"] or date.min, a["session"]), reverse=True)
         shelf: dict[str, dict] = {}
         for a in reversed(row["awards"]):
-            x = shelf.setdefault(a["award"], {"award": a["award"], "n": 0, "sessions": [], "dice": a["dice"]})
+            x = shelf.setdefault(a["award"], {"award": a["award"], "n": 0, "sessions": [], "dice": a["dice"],
+                                               "guess": a["guess"]})
             x["n"] += 1
             x["sessions"].append(a["label"])
         row["shelf"] = sorted(shelf.values(), key=lambda x: (-x["n"], x["award"]))

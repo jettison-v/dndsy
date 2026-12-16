@@ -849,4 +849,6 @@ def test_most_kills_says_its_claudes_guess_wherever_it_shows(db, story, dm, play
     page = player.get(f"/c/main/sessions/{s.id}").text
     assert page.count("data-guess") == 1 and "Claude's guess · 1:00 into the session" in page
     assert dm.get(f"/c/main/manage/sessions/{s.id}").text.count("data-guess") == 1
-    assert player.get(f"/party/trophies/c{char(db, 'Cole').id}").text.count("data-guess") == 1
+    view = player.get(f"/party/trophies/c{char(db, 'Cole').id}").text
+    assert view.count("data-guess") == 2  # (the shelf and the list of awards)
+    assert player.get("/party/trophies").text.count("data-guess") == 1  # (Cole's row's tags)
