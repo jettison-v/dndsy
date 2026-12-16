@@ -7,7 +7,7 @@
     {% for r in rows %}
     <div class="pt-row" data-modal-url="/party/trophies/{{ r.key }}" data-modal-size="large" tabindex="0" role="button" aria-label="{{ r.name }}: their trophies">
       <span class="pt-nm tr-who"><span class="roll-av hue{{ 5 if r.dm else (r.entity_id or 0) % 6 }}" aria-hidden="true">{{ "DM" if r.dm else r.name[:1] }}{% if r.picture %}<img src="{{ r.picture }}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>{% endif %}</span><b>{{ r.name }}</b></span>
-      <span class="tr-awards">{% for a in r.shelf[:2] %}<span class="tag{{ ' dice' if a.dice }}">{{ a.award }}{% if a.n > 1 %} ×{{ a.n }}{% endif %}{% if a.guess %}<small data-guess>{{ " · Claude's guess" }}</small>{% endif %}</span> {% endfor %}{% if r.shelf | length > 2 %}<span class="note">+{{ r.shelf | length - 2 }} more</span>{% endif %}{% if not r.shelf %}<span class="note">None yet</span>{% endif %}</span>
+      <span class="tr-awards">{% for a in r.shelf[:2] %}<span class="tag{{ ' dice' if a.dice }}">{{ a.award }}{% if a.n > 1 %} ×{{ a.n }}{% endif %}{% if a.guess %}<small data-guess>{{ " · Claude's guess" }}</small>{% endif %}</span> {% endfor %}{% if r.shelf | length > 2 %}<span class="note">+{{ r.shelf[2:] | length }} more</span>{% endif %}{% if not r.shelf %}<span class="note">None yet</span>{% endif %}</span>
       <span class="n">{{ r.played }}</span><span class="n">{{ r.rolls }}</span><span class="n">{{ r.twenties }}</span><span class="n">{{ "{:,}".format(r.damage) }}</span><span class="n">{{ r.healing if not r.dm else "—" }}</span><span class="n">{{ r.downs }}</span>
     </div>
     {% endfor %}
