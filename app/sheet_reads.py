@@ -66,7 +66,8 @@ def label(ch) -> str:
 
 def request_read(db: Session, ch, *, min_age: timedelta, priority: int = PAGE, by: str = "") -> int | None:
     """Ask for a read of this character's sheet, unless one was tried in the last `min_age`; in the caller's
-    transaction. Returns the job's id, or None when nothing was asked."""
+    transaction. Returns the job's id, or None when nothing was asked. A caller asking for several in one transaction
+    asks in order of id, so two never lock the same jobs in opposite orders (a deadlock, issue 374)."""
     if not ch.ddb_id:
         return None
     snap = ch.snapshot
@@ -100,7 +101,8 @@ def read_now(db: Session, chars_: list, *, by: str = "", seconds: float = WAIT_S
     them), this request runs the queue itself until its own are answered."""
     from app import worker
 
-    asked = {ch.id: request_read(db, ch, min_age=timedelta(0), priority=PRESS, by=by) for ch in chars_}
+    asked = {ch.id: request_read(db, ch, min_age=timedelta(0), priority=PRESS, by=by) for ch in sorted(chars_, key=lambda c: c.id)}
+    asked = {ch.id: asked[ch.id] for ch in chars_}  # (asked by id, as every caller asking for several does: issue 374)
     ids = [j for j in asked.values() if j is not None]
     db.commit()
     deadline = time.monotonic() + seconds

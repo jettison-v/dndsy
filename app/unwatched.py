@@ -58,7 +58,7 @@ def tick(db: Session) -> list[int]:
     tests = set(db.scalars(select(Campaign.id).where(Campaign.is_test.is_(True))))
     # (a test campaign's sheets after the table's: they share the one line, and 13 of them made the table's 4 wait about 2
     # minutes a round; at the back they fill the gaps, Brett Nov 25)
-    read = [ch.id for ch in unwatched(db)
+    read = [ch.id for ch in sorted(unwatched(db), key=lambda c: c.id)  # (by id, as every caller asking for several: issue 374)
             if sheet_reads.request_read(db, ch, min_age=MIN_AGE, by="nobody had it open",
                                         priority=sheet_reads.UNWATCHED_TEST if ch.campaign_id in tests else sheet_reads.UNWATCHED) is not None]
     db.commit()

@@ -5,6 +5,7 @@ import json
 import re
 
 import pytest
+from sqlalchemy import text
 
 from app import characters, live
 from app.importer import import_bundle
@@ -199,6 +200,31 @@ def test_an_open_page_keeps_the_party_fresh(player, dm, db, monkeypatch):
     dm.post("/live/sync")
     run_reads(db)
     assert calls == ["Cole", "Trah"]  # throttled, whoever asks
+
+
+def test_every_page_asks_for_the_partys_sheets_in_one_order(player, dm, db, monkeypatch):
+    """Issue 374 (a deadlock on /live/sync): each page asks for the party's sheets in order of id, whichever is on its
+    screen, so two pages never lock the same jobs in opposite orders; the one on screen still goes first, by priority."""
+    from app import sheet_reads
+
+    import_bundle(db, BUNDLE)
+    owned_by(db, char(db, "Cole"), "player@example.com")
+    asked = []
+    real = sheet_reads.request_read
+
+    def noting(db_, ch, **kw):
+        asked.append((ch.id, kw["priority"]))
+        return real(db_, ch, **kw)
+
+    monkeypatch.setattr(sheet_reads, "request_read", noting)
+    ids = sorted(c.id for c in (char(db, "Cole"), char(db, "Trah")))
+    for focus in (ids[-1], ids[0]):
+        asked.clear()
+        dm.post(f"/live/sync?c={focus}")
+        assert [i for i, _ in asked] == ids
+        assert dict(asked)[focus] == sheet_reads.PAGE + 1 and all(p == sheet_reads.PAGE for i, p in asked if i != focus)
+        db.execute(text("DELETE FROM jobs"))
+        db.commit()
 
 
 def test_plan_shortlists_filter_like_sheet(player, db):
