@@ -6,7 +6,7 @@ the day (`record`: the route as written, never an id; a few routes that aren't p
 saved every few minutes (`flush`, `RequestTime`: per day and route, how many, the total, the slowest, and how many fell
 in each time band). Once a week (`review`, Mondays) the week's numbers are read: each route whose slowest tenth takes
 `SLOW_P90_MS` or more, often enough to matter, goes to Workshop Vibes in one note from askdnd (app/fft/wv.py
-`app_note`), where an admin files it; only from askdnd.ai (`wv.enabled`). Rows older than `KEEP_DAYS` go."""
+`app_note`), as askdnd's own report that reaches Claude without an Approve; only from askdnd.ai (`wv.enabled`). Rows older than `KEEP_DAYS` go."""
 
 import asyncio
 import logging
