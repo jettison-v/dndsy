@@ -376,7 +376,9 @@ async def loop() -> None:
 
 
 def app_note(db: Session, app: str, text: str, page: str = "", kind: str = "problem") -> SentNote:
-    """askdnd's own finding (the Sentry look, the speed review) as a note to Workshop Vibes, where an admin files it."""
+    """askdnd's own finding (the Sentry look, the speed review) as a note to Workshop Vibes, sent as a report (`payload`'s
+    `report`), which reaches Claude without an admin's Approve. Only askdnd sets `app`: a client's context never carries
+    it (`rules.from_client`, issue 396)."""
     from app.fft import rules
 
     name = {"sentry": "Sentry", "speed": "askdnd"}.get(app, "askdnd")

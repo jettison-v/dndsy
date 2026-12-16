@@ -36,6 +36,17 @@ def _event(db: Session, actor: str, kind: str, note_id: int, **data) -> NoteEven
     return ev
 
 
+OWN_CONTEXT = ("app",)  # (keys only askdnd sets, on its own reports: app/fft/wv.py `app_note`)
+
+
+def from_client(ctx) -> dict:
+    """A note's context as a client sent it (Send a note, staging's relay): string keys only, and none of askdnd's own,
+    so a note can't call itself askdnd's report and skip an admin's Approve (issue 396)."""
+    if not isinstance(ctx, dict):
+        return {}
+    return {k: v for k, v in ctx.items() if isinstance(k, str) and k not in OWN_CONTEXT}
+
+
 def _clean_context(ctx: dict) -> dict:
     """T2: no email and no full name, ever, in what's kept about a note's page (who was signed in or viewing as), at any
     depth."""

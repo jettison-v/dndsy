@@ -198,7 +198,7 @@ def send(request: Request, body=web.JsonBody, db: Session = Depends(get_db)):
         raise HTTPException(400, "Say what it is first: a problem, an idea or a question.")
     if not text:
         raise HTTPException(400, "Say what it's about first.")
-    context = body.get("context") if isinstance(body.get("context"), dict) else {}
+    context = rules.from_client(body.get("context"))
     if len(json.dumps(context)) > MAX_CONTEXT:
         context = {"left_out": "The page's details were too long to keep."}
     viewing = host.viewing(request.session)

@@ -83,7 +83,7 @@ def relay(body=web.JsonBody, x_fft_key: str | None = Header(default=None), db: S
     try:
         n = rules.send_note(db, user_id=None, first_name=_str(body, "first_name", 60) or "Someone", role=_str(body, "role", 12) or "member",
                             kind=_str(body, "kind", 10), text=_str(body, "text", need=True), url=_str(body, "url", 1000), page=_str(body, "page", 120),
-                            context={k: v for k, v in (body.get("context") or {}).items() if isinstance(k, str)} if isinstance(body.get("context"), dict) else {},
+                            context=rules.from_client(body.get("context")),
                             staging=True)
     except rules.RuleError as e:
         raise HTTPException(400, e.words) from e
