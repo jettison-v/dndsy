@@ -129,7 +129,7 @@ times) and its text: vivid but faithful, past tense, third person, using the \
 characters' own words where the source has them. The recap's rules apply: \
 nothing invented, no advice, no headings inside a chapter.
 
-Awards: give 2-5 of these, only where the session clearly earned one. Each \
+Awards: give 2-6 of these, only where the session clearly earned one. Each \
 award has exactly 3 nominees for the reviewer to choose from, your strongest \
 first: three different characters where the session allows, else different \
 moments; each a player character by their exact name, and the awards' first \
@@ -137,7 +137,11 @@ choices never all the same character: Most \
 Strategic (the plan that shaped a scene or fight), Best Decision (a choice \
 that changed where the story went), Line of the Night (an in-character line, \
 quoted exactly in "quote"), Clutch Moment (an action or roll when it counted \
-most), Unsung Hero (quiet help that made someone else's moment), and DM \
+most), Unsung Hero (quiet help that made someone else's moment), Biggest \
+Blunder (a plan, a choice or an attempt outside a fight that went memorably \
+wrong: good-humoured, about what the character did), Best Item Received (the \
+best thing a character was given or found that night, an item, a reward or a \
+boon; the "why" names it and how they got it), and DM \
 Shining Moment (the Dungeon Master's best moment of the night: a scene, a \
 voice, a reveal or a twist that landed; its nominees are different moments, \
 each "character" "The DM"). A nominee's "why" is one sentence saying what they \
@@ -165,7 +169,8 @@ MAJOR_MOST = 8  # key moments marked major in a draft: what Story shows first (f
 _REL_TYPES = list(REL_TYPES)
 
 CHAPTER_KINDS = ["fight", "story", "exploring", "rest"]
-AWARDS = ["Most Strategic", "Best Decision", "Line of the Night", "Clutch Moment", "Unsung Hero", "DM Shining Moment"]  # Brett's list, Nov 7
+AWARDS = ["Most Strategic", "Best Decision", "Line of the Night", "Clutch Moment", "Unsung Hero", "Biggest Blunder", "Best Item Received",
+          "DM Shining Moment"]  # Brett's list, Nov 7; Biggest Blunder and Best Item Received from a player's note (issue 373, Dec 16)
 DM_AWARD = "DM Shining Moment"  # (the DM's: its "character" is "The DM")
 _PROPS = {
     "title": {"type": "string", "description": "Short session title, 2-6 words"},
