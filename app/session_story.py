@@ -120,6 +120,19 @@ def match(db: Session, campaign: Campaign, names) -> dict[str, int | None]:
     return out
 
 
+def percents(values: list[float]) -> list[int]:
+    """Each value's share of their sum as whole percents that add up to exactly 100 (issue 372: rounded one by one they
+    could make 101): each rounded down, then the points left go to the largest remainders, the earlier first on a tie."""
+    whole = sum(values)
+    if whole <= 0:
+        return [0] * len(values)
+    exact = [100 * v / whole for v in values]
+    out = [int(x) for x in exact]
+    for i in sorted(range(len(exact)), key=lambda i: -(exact[i] - out[i]))[:100 - sum(out)]:
+        out[i] += 1
+    return out
+
+
 def who_talked(db: Session, session: GameSession, campaign: Campaign) -> dict:
     """{"rows": [{name, entity_id, dm, seconds, share}], "unmatched": [names], "names": [{name, seconds, user_id}]}:
     the table's share of the talking, most first. Names no one has matched aren't counted until they are."""
@@ -133,8 +146,8 @@ def who_talked(db: Session, session: GameSession, campaign: Campaign) -> dict:
         uid = matched.get(name)
         if uid and uid in people:
             totals[uid] = totals.get(uid, 0) + secs
-    whole = sum(totals.values()) or 1
-    rows = sorted(({**people[uid], "seconds": secs, "share": round(100 * secs / whole)} for uid, secs in totals.items()),
+    shares = percents(list(totals.values()))
+    rows = sorted(({**people[uid], "seconds": secs, "share": share} for (uid, secs), share in zip(totals.items(), shares, strict=True)),
                   key=lambda r: -r["seconds"])
     return {"rows": rows,
             "unmatched": sorted(n for n, uid in matched.items() if uid is None or (uid and uid not in people)),
@@ -176,8 +189,8 @@ def mix(session: GameSession, recap: Recap | None) -> dict | None:
     for i, c in enumerate(recap.tale):
         stop = times[i + 1] if i + 1 < len(times) else end
         spans[c.get("kind") if c.get("kind") in KINDS else "story"] += max(0, stop - times[i])
-    whole = sum(spans.values()) or 1
-    return {"parts": [{"kind": k, "label": KINDS[k], "seconds": v, "share": round(100 * v / whole)} for k, v in spans.items()],
+    shares = percents(list(spans.values()))
+    return {"parts": [{"kind": k, "label": KINDS[k], "seconds": v, "share": share} for (k, v), share in zip(spans.items(), shares, strict=True)],
             "length": length if length else end - times[0]}
 
 

@@ -111,7 +111,9 @@ running the Mini maxed out around 5:00, iOS in the simulator killed its own proc
 every morning; the Mini's crash dialogs are also off, `defaults write com.apple.CrashReporter DialogType none`, the
 reports still kept). What it finds goes to Sentry as "iPhone Safari: …" (environment `live-test`, its own issue). A device that couldn't run at all (Appium or the simulator, never
 something a page showed) gets one more try from a fresh start, the simulator booted again and Appium restarted if it
-stopped (Nov 10: Appium stopped one night, the iPad's Safari was slow to reach the debugger the next morning).
+stopped (Nov 10: Appium stopped one night, the iPad's Safari was slow to reach the debugger the next morning). A
+simulator command that doesn't answer in five minutes (`Stalled`) is never tried again: the devices after it are listed
+as not tried, and a stall before any device (listing the simulators, closing the seats) is still reported (issue 397).
 
 - **Run it by hand:** with the seats open (and free: `ls ~/askdnd-tests/logs/.seats-busy`), `.venv/bin/python
   iphone_check.py` in `~/askdnd-tests` (`--devices small,large,ipad`, `--seats dm,player2` for fewer).

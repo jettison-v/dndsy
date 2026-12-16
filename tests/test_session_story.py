@@ -288,7 +288,7 @@ def test_fights_and_story_come_from_when_each_chapter_began(db, story):
     db.expire_all()
     s = db.get(GameSession, story.id)
     mix = {p["kind"]: p["share"] for p in session_story.mix(s, s.recaps[-1])["parts"]}
-    assert mix == {"fight": 38, "story": 38, "exploring": 25, "rest": 0}  # (1 h, 1 h 30, 1 h 30 of 4 h)
+    assert mix == {"fight": 38, "story": 37, "exploring": 25, "rest": 0}  # (1 h 30, 1 h 30, 1 h of 4 h: 100 together, issue 372)
     s.recaps[-1].tale = [{**c, "at": None} for c in s.recaps[-1].tale]
     assert session_story.mix(s, s.recaps[-1]) is None  # (notes: no times, no bar)
 
@@ -811,3 +811,22 @@ def test_a_draft_cut_off_by_a_deploy_is_taken_again_and_its_half_done_run_closed
     run_queue(db, drafts.QUEUE)
     db.refresh(half)
     assert half.status == "error" and half.error == drafts.STALE and not drafts.busy(db)
+
+
+def test_the_nights_shares_always_add_up_to_100():
+    """Issue 372 (a player's note: 101%): who talked and the night's mix round their shares together, so they add up to
+    exactly 100, never 99 or 101, and the bigger leftover gets the point."""
+    assert session_story.percents([1, 1, 1]) == [34, 33, 33]
+    assert session_story.percents([50.5, 30.5, 19]) == [51, 30, 19]  # (one by one: 51 + 31 + 19 = 101)
+    assert session_story.percents([2, 1]) == [67, 33] and session_story.percents([]) == [] and session_story.percents([0, 0]) == [0, 0]
+    for vals in ([3, 3, 3, 3, 3, 3, 3], [1, 2, 3, 4, 5, 6], [997, 2, 1], [7.5, 7.5, 85]):
+        assert sum(session_story.percents(vals)) == 100
+
+
+def test_claude_can_give_biggest_blunder_and_best_item_received():
+    """Issue 373 (a player's ideas): Biggest Blunder and Best Item Received are Claude's to nominate from the recording,
+    asked for in the prompt and kept from its answer like the others; Most Kills isn't (askdnd counts no kills)."""
+    got = extraction._awards({"awards": [{"award": a, "nominees": [{"character": "Cole", "why": "x"}]}
+                                         for a in ("Biggest Blunder", "Best Item Received", "Most Kills")]})
+    assert [a["award"] for a in got] == ["Biggest Blunder", "Best Item Received"]
+    assert "Biggest Blunder (" in extraction.SYSTEM_PROMPT and "Best Item Received (" in extraction.SYSTEM_PROMPT

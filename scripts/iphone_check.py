@@ -93,13 +93,17 @@ MY_CHARACTER = """const a = [...document.querySelectorAll('a[href^="/characters/
   return a && a[1];"""
 
 
+class Stalled(RuntimeError):
+    """A command that didn't answer in its time (`sh`): the simulator itself is stuck, so nothing after it is tried."""
+
+
 def sh(*args: str, check: bool = True, seconds: int = 300) -> str:
     """A command's output, given five minutes at most (Dec 15, issue 385: after an Xcode update the simulator waited on
-    an admin password for two hours, holding the seats): one that doesn't answer is a RuntimeError, said, not waited on."""
+    an admin password for two hours, holding the seats): one that doesn't answer is `Stalled`, said, not waited on."""
     try:
         return subprocess.run(args, capture_output=True, text=True, check=check, timeout=seconds).stdout
     except subprocess.TimeoutExpired:
-        raise RuntimeError(f"{' '.join(args[:3])} didn't answer in {seconds} seconds") from None
+        raise Stalled(f"{' '.join(args[:3])} didn't answer in {seconds} seconds") from None
 
 
 def simulators() -> dict[str, dict]:
@@ -252,8 +256,12 @@ def run(devices: list[str], seats: list[str], close_seats: bool = False) -> list
             if close_seats:  # (issue 114: the seats' Chrome ran beside each simulator and the Mini maxed out, so iOS in the
                 # simulator killed its own processes and macOS showed a crash dialog each morning; their sign-ins are read)
                 sh(str(HERE / "real_table_seats.sh"), "close", check=False)
+            stalled = None
             for kind in (d for d in devices if d in found_devices):
                 sim = found_devices[kind]
+                if stalled:  # (issue 397: each further device would wait on the stuck simulator too, holding the seats)
+                    problems.append(f"{kind} · not tried: {stalled}")
+                    continue
                 name = f"{kind} ({sim['name']})"
                 print(f"== {name}", flush=True)
                 # A device that couldn't run (Appium or the simulator, not a page) gets one more try from a fresh start:
@@ -279,6 +287,8 @@ def run(devices: list[str], seats: list[str], close_seats: bool = False) -> list
                                 got = check_page(safari, sim["udid"], name, seat, path, shot, layout)
                                 print(f"  {seat} {path}: {len(got) or 'ok'}", flush=True)
                                 found += got
+                    except Stalled as e:
+                        failed, stalled = f"{name} · couldn't run: the simulator stopped answering ({e})", str(e)
                     except Exception as e:
                         failed = f"{name} · couldn't run: {type(e).__name__}: {str(e)[:200]}"
                     finally:
@@ -287,11 +297,14 @@ def run(devices: list[str], seats: list[str], close_seats: bool = False) -> list
                                 safari.quit()
                             except Exception:
                                 pass
-                        try:
-                            sh("xcrun", "simctl", "shutdown", sim["udid"], check=False)
-                        except RuntimeError as e:
-                            print(f"  {e}", flush=True)
-                    if failed and attempt == 1:
+                        if not stalled:  # (a simulator that stopped answering isn't waited on again to shut down)
+                            try:
+                                sh("xcrun", "simctl", "shutdown", sim["udid"], check=False)
+                            except Stalled as e:
+                                print(f"  {e}", flush=True)
+                                stalled = str(e)
+                                failed = failed or f"{name} · couldn't shut down: the simulator stopped answering ({e})"
+                    if failed and attempt == 1 and not stalled:
                         print(f"  {failed}\n  trying {kind} once more from a fresh start", flush=True)
                         if not appium_answers():
                             driver.terminate()
@@ -349,7 +362,10 @@ def main() -> int:
     if subprocess.run(["xcrun", "--find", "simctl"], capture_output=True).returncode or not APPIUM.exists():
         print("Not set up here: Xcode with its iOS simulator and Appium (docs/live-test-plan.md › iPhone Safari).")
         return 2
-    problems = run(args.devices.split(","), args.seats.split(","), args.close_seats)
+    try:
+        problems = run(args.devices.split(","), args.seats.split(","), args.close_seats)
+    except Exception as e:  # (issue 397: listing the simulators or closing the seats can stall too; it's still reported)
+        problems = [f"The check couldn't run: {type(e).__name__}: {str(e)[:200]}"]
     print("\n".join(problems) or "Everything holds together in iPhone and iPad Safari.")
     print(f"Screenshots: {SHOTS}")
     if problems and args.sentry:
