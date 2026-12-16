@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app import files
 from app.characters import campaign_characters, character_summary
 from app.config import TABLE_TIME
-from app.extraction import DM_AWARD
+from app.extraction import DM_AWARD, GUESSED
 from app.models import Campaign, CampaignMember, Character, GameSession, Recap, Role, TableRoll
 
 KINDS = {"fight": "Fights", "story": "Story", "exploring": "Exploring", "rest": "Rest and shopping"}
@@ -364,7 +364,8 @@ def names(db: Session, campaign_id: int) -> dict[str, Character]:
 
 def awards(db: Session, session: GameSession, recap: Recap | None, rolled: dict | None = None,
            by_name: dict[str, Character] | None = None) -> list[dict]:
-    """Claude's awards on this version, then the dice's, each with the character's entry (for its picture and link).
+    """Claude's awards on this version, then the dice's, each with the character's entry (for its picture and link), and
+    `guess` for one askdnd has no count for (`extraction.GUESSED`: Most Kills), which says it's Claude's guess.
     `rolled` (`dice`) and `by_name` (`names`) when a page already has them for many sessions (Trophies)."""
     by_name = names(db, session.campaign_id) if by_name is None else by_name
     def shown(award: str, n: dict) -> dict:
@@ -377,14 +378,15 @@ def awards(db: Session, session: GameSession, recap: Recap | None, rolled: dict 
     for i, a in enumerate(recap.awards if recap else []):
         nominees = [shown(a["award"], n) for n in nominees_of(a)]
         pick = picked(a)
-        out.append({**nominees[pick], "award": a["award"], "index": i, "nominees": nominees, "pick": pick, "dice": False})
+        out.append({**nominees[pick], "award": a["award"], "index": i, "nominees": nominees, "pick": pick, "dice": False,
+                    "guess": a["award"] in GUESSED})
     rolled = rolled if rolled is not None else dice(db, session)
     for award, key in zip(DICE_AWARDS, ("hardest_luck", "damage_king")):
         got = rolled.get(key)
         if got:
             ch: Character = got["character"]
             out.append({"award": award, "who": ch.name, "dm": False, "entity_id": ch.entity.id if ch.entity else None, "why": got["why"], "quote": "",
-                        "clock": "", "dice": True})
+                        "clock": "", "dice": True, "guess": False})
     return out
 
 

@@ -8,7 +8,7 @@
 {% call window("Trophies", r.name, body_class="trophy-view", pic=w_pic, sub=w_sub) %}
   <h3 class="tale-label">The shelf{% if r.awards %} · {{ r.awards | length }} award{{ "s" if r.awards | length != 1 }}{% endif %}</h3>
   {% if r.shelf %}<div class="tr-shelf">
-    {% for a in r.shelf %}<div class="tr-trophy{{ ' dice' if a.dice }}"><span class="award-name">{{ a.award }}</span><b>×{{ a.n }}</b><span class="note">{{ a.sessions | join(", ") }}</span></div>{% endfor %}
+    {% for a in r.shelf %}<div class="tr-trophy{{ ' dice' if a.dice }}"><span class="award-name">{{ a.award }}</span><b>×{{ a.n }}</b><span class="note"{% if a.guess %} data-guess{% endif %}>{% if a.guess %}Claude's guess · {% endif %}{{ a.sessions | join(", ") }}</span></div>{% endfor %}
   </div>{% else %}<p class="muted">No awards yet. They come with each published recap.</p>{% endif %}
 
   <h3 class="tale-label">Across the campaign</h3>
@@ -35,7 +35,7 @@
     <section class="numbers-card">
       <h3 class="tale-label">Awards, newest first</h3>
       {% if r.awards %}<ul class="plain tr-awards-list">
-        {% for a in r.awards %}<li><a href="{{ cbase }}/sessions/{{ a.session }}"><span class="tag{{ ' dice' if a.dice }}">{{ a.award }}</span></a> <span>{% if a.quote %}<q>{{ a.quote }}</q> {% endif %}{{ a.why }}</span> <span class="note">{{ a.label }}</span></li>{% endfor %}
+        {% for a in r.awards %}<li><a href="{{ cbase }}/sessions/{{ a.session }}"><span class="tag{{ ' dice' if a.dice }}">{{ a.award }}</span></a> <span>{% if a.quote %}<q>{{ a.quote }}</q> {% endif %}{{ a.why }}</span> <span class="note"{% if a.guess %} data-guess{% endif %}>{{ a.label }}{% if a.guess %} · Claude's guess{% endif %}</span></li>{% endfor %}
       </ul>{% else %}{{ empty_state("No awards yet.") }}{% endif %}
     </section>
   </div>

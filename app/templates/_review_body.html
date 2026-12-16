@@ -353,11 +353,11 @@
       <div id="t-awards" role="tabpanel"{% if tab != "awards" %} hidden{% endif %}>
       <section class="section" id="awards">
         <div class="section-head"><h2 class="plabel"><span class="num">6</span>Awards</h2>{{ count_pill(awards | length) }}</div>
-        <p class="note">On the session's page after the full tale. Claude gives them only where the session earned one, with a few nominees each: pick who it goes to (Claude's first choice until you do). Hardest Luck and Damage King come from the rolls everyone saw that night.</p>
+        <p class="note">On the session's page after the full tale. Claude gives them only where the session earned one, with a few nominees each: pick who it goes to (Claude's first choice until you do). Hardest Luck and Damage King come from the rolls everyone saw that night. Most Kills is Claude's guess from the recording, and says so.</p>
         {% for a in awards %}{% set aid = "aw" ~ loop.index0 %}
         <div class="item">
           <div id="{{ aid }}-view">
-            <div class="row"><span class="tag">{{ a.award }}</span><b class="grow">{{ a.who }}</b>
+            <div class="row"><span class="tag">{{ a.award }}</span><b class="grow">{{ a.who }}</b>{% if a.guess %}<span class="note" data-guess>Claude's guess</span>{% endif %}
               {% if a.dice %}<span class="note">From Table rolls</span>{% else %}
               <button type="button" class="btn link" data-show="{{ aid }}-form" data-hide="{{ aid }}-view">Edit</button>
               <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/awards/{{ a.index }}/drop" {{ hx | safe }}><button type="submit" class="btn link danger">Take away</button></form>{% endif %}</div>
