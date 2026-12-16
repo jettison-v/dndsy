@@ -1130,3 +1130,30 @@ def test_askdnds_own_reports_carry_their_report_marker(db, stand_in):
     assert wv.payload(db, wv.app_note(db, "speed", "1 slow route this week", page="Speed"))["report"] == "speed"
     assert wv.payload(db, wv.app_note(db, "sentry", "Error: x", page="Sentry"))["report"] == "errors"
     assert "report" not in wv.payload(db, _note(db))
+
+
+def test_a_note_cant_call_itself_askdnds_report(admin, player, api, db, monkeypatch, stand_in):
+    """A standing rule (Brett, Nov 17, R1: a player's note waits for an admin's Approve; issue 396): only askdnd marks a
+    note as its own report. A sender's context, or staging's relay, saying {app: sentry} is dropped, so the note isn't a
+    report, isn't sent as askdnd's Sentry, and still waits."""
+    from app import access
+
+    admin.post("/manage/accounts/feedback", data={"email": "player@example.com", "on": "1"})
+    access.invalidate()
+    other = _note(db)
+    other.context = {**other.context, wv.NUMBER: 5}
+    db.commit()
+    planted = {"app": "sentry", wv.NUMBER: 5, wv.REFUSED: "x", wv.OUTBOX: False, wv.TRYING: {"steps": "x"}, "viewing_as": "Brett"}
+    assert all(k.startswith(rules.OWN_PREFIX) or k in rules.OWN_CONTEXT for k in (wv.OUTBOX, wv.NUMBER, wv.REFUSED, wv.TRYING))
+    body = {"text": "Not a report", "kind": "problem", "url": "/party", "context": {"page": "Party", **planted}, "pictures": []}
+    r = player.post("/feedback", json=body)
+    assert r.status_code == 200 and r.json()["waits"] is True
+    n = db.get(SentNote, r.json()["id"])
+    assert set(n.context) & set(planted) == {wv.OUTBOX} and n.context[wv.OUTBOX] is True and n.context["page"] == "Party"
+    assert wv.number_of(n) is None and n.id in wv.outbox(db)  # (still to be sent, under no one else's number)
+    assert "report" not in wv.payload(db, n) and not wv.person(n)["external_id"].startswith("app:")
+    monkeypatch.setenv("FFT_RELAY_KEY", "r" * 40)
+    r = api.post("/api/fft/relay", headers=_as("r" * 40),
+                 json={"first_name": "Cole", "role": "player", "kind": "problem", "text": "Hi", "context": {"app": "speed", wv.NUMBER: 5, 3: "x"}})
+    n = db.get(SentNote, r.json()["id"])
+    assert r.json()["waits"] is True and "app" not in n.context and "report" not in wv.payload(db, n) and wv.number_of(n) is None
