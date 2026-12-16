@@ -137,7 +137,10 @@ choices never all the same character: Most \
 Strategic (the plan that shaped a scene or fight), Best Decision (a choice \
 that changed where the story went), Line of the Night (an in-character line, \
 quoted exactly in "quote"), Clutch Moment (an action or roll when it counted \
-most), Unsung Hero (quiet help that made someone else's moment), Biggest \
+most), Unsung Hero (quiet help that made someone else's moment), Most Kills \
+(the character who finished off the most enemies that night, by your reading of \
+the recording; the "why" says how many and which; nothing counts these, so it is \
+shown as your guess), Biggest \
 Blunder (a plan, a choice or an attempt outside a fight that went memorably \
 wrong: good-humored, about what the character did), Best Item Received (the \
 best thing a character was given or found that night, an item, a reward or a \
@@ -169,8 +172,9 @@ MAJOR_MOST = 8  # key moments marked major in a draft: what Story shows first (f
 _REL_TYPES = list(REL_TYPES)
 
 CHAPTER_KINDS = ["fight", "story", "exploring", "rest"]
-AWARDS = ["Most Strategic", "Best Decision", "Line of the Night", "Clutch Moment", "Unsung Hero", "Biggest Blunder", "Best Item Received",
-          "DM Shining Moment"]  # Brett's list, Nov 7; Biggest Blunder and Best Item Received from a player's note (issue 373, Dec 16)
+AWARDS = ["Most Strategic", "Best Decision", "Line of the Night", "Clutch Moment", "Unsung Hero", "Most Kills", "Biggest Blunder",
+          "Best Item Received", "DM Shining Moment"]  # Brett's list, Nov 7; the three before DM Shining Moment from a player's note (issue 373, Dec 16)
+GUESSED = frozenset({"Most Kills"})  # (awards askdnd has no count for: shown as Claude's guess, Brett on question 92, Dec 16)
 DM_AWARD = "DM Shining Moment"  # (the DM's: its "character" is "The DM")
 _PROPS = {
     "title": {"type": "string", "description": "Short session title, 2-6 words"},

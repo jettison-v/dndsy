@@ -115,7 +115,7 @@ def gather(db: Session, campaign: Campaign) -> dict:
             if key is None:
                 continue
             rows[key]["awards"].append({"award": a["award"], "session": s.id, "label": label, "why": a.get("why") or "",
-                                        "quote": a.get("quote") or "", "dice": a["dice"], "on": s.played_on})
+                                        "quote": a.get("quote") or "", "dice": a["dice"], "guess": a["guess"], "on": s.played_on})
             rows[key]["played"].add(s.id)
         for e in moments(s):
             for key in {by_entity[x.id] for x in e.entities if x.id in by_entity}:

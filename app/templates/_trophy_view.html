@@ -35,7 +35,7 @@
     <section class="numbers-card">
       <h3 class="tale-label">Awards, newest first</h3>
       {% if r.awards %}<ul class="plain tr-awards-list">
-        {% for a in r.awards %}<li><a href="{{ cbase }}/sessions/{{ a.session }}"><span class="tag{{ ' dice' if a.dice }}">{{ a.award }}</span></a> <span>{% if a.quote %}<q>{{ a.quote }}</q> {% endif %}{{ a.why }}</span> <span class="note">{{ a.label }}</span></li>{% endfor %}
+        {% for a in r.awards %}<li><a href="{{ cbase }}/sessions/{{ a.session }}"><span class="tag{{ ' dice' if a.dice }}">{{ a.award }}</span></a> <span>{% if a.quote %}<q>{{ a.quote }}</q> {% endif %}{{ a.why }}</span> <span class="note"{% if a.guess %} data-guess{% endif %}>{{ a.label }}{% if a.guess %} · Claude's guess{% endif %}</span></li>{% endfor %}
       </ul>{% else %}{{ empty_state("No awards yet.") }}{% endif %}
     </section>
   </div>
