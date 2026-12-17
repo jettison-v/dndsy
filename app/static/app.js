@@ -5309,7 +5309,7 @@ document.addEventListener('click', e => {
         if (!tick.dataset.touched) tick.checked = root.dataset.occ !== 'level-wizard';
       }
       const warns = [], paid = root.querySelector('[data-chg-paying]');
-      const found = g => g.id.endsWith(':book') && paid && paid.checked;  // (a spell found and paid for is copied in any time)
+      const found = g => g.id.endsWith(':book') && !g.drops.length && paid && paid.checked && !paid.closest('[hidden]');  // (a spell found and paid for is copied in any time; a Take out still keeps its rule)
       ch.forEach(g => {
         if (root.dataset.occ !== 'look' && !g.L.occ.includes(root.dataset.occ) && !found(g)) warns.push(`${g.L.label}: ${g.L.when}, not ${occText()}.`);
         const swaps = Math.max(g.adds.length, g.drops.length);

@@ -210,7 +210,7 @@ def forms_window(request: Request, character_id: int, why: str = "", db: Session
     return _window(request, db, character_id, "forms", "", why)
 
 
-def _send(db: Session, ch, kind: str, data: dict, name: str, on: bool) -> str:
+def _send(db: Session, ch, kind: str, data: dict, name: str, on: bool, book: bool = False) -> str:
     """One change through the bridge; what the corner card says of it."""
     if kind == "wildshape":
         ddb_bridge.add(db, ch, "set", {"field": f"wildshape:{data['mid']}", "value": 1 if on else 0},
@@ -220,6 +220,8 @@ def _send(db: Session, ch, kind: str, data: dict, name: str, on: bool) -> str:
     ddb_bridge.add(db, ch, "prepare" if kind == "prep" else "learn", body, f"{ch.name}: {ddb_bridge.describe('prepare' if kind == 'prep' else 'learn', body, {})}")
     if kind == "prep":
         return f"{name} {'prepared' if on else 'unprepared'}"
+    if book:
+        return f"{name} {'copied into the spellbook' if on else 'taken out of the spellbook'}"
     return f"{name} {'learned' if on else 'let go'}"
 
 
@@ -268,7 +270,7 @@ def make(request: Request, character_id: int, body=web.JsonBody, db: Session = D
                 raise HTTPException(409, f"{L['label']}: {after} of {L['cap']}; {L['first']}.")
     paid = _pay(sheet, todo) if body.get("pay") is True else {}
     todo.sort(key=lambda t: t[4])  # (letting go first: the sheet never holds more than its number)
-    made = [_send(db, ch, t[1], t[2], t[3], t[4]) for t in todo]
+    made = [_send(db, ch, t[1], t[2], t[3], t[4], t[0]["id"].endswith(":book")) for t in todo]
     if paid:
         cp = -sum(d * coins.CP[f[5:]] for f, d in paid.items())
         coins.make(db, ch, paid, f"paid {coins.money(cp)} to copy {_names(todo)} into the spellbook")

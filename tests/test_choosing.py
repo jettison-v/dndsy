@@ -358,7 +358,7 @@ def test_a_found_spell_copied_into_the_spellbook_is_paid_from_the_purse_and_undo
     r = player.post(spells_url(db), json={"changes": [copy], "pay": True})
     assert r.status_code == 200, r.text
     j = r.json()
-    assert "Alter Self learned" in j["text"] and "100 gp paid" in j["text"]
+    assert "Alter Self copied into the spellbook" in j["text"] and "100 gp paid" in j["text"]
     made = [(i.kind, i.data.get("name") or i.data.get("said")) for i in intents(db)]
     assert ("learn", "Alter Self") in made
     assert [i.data["deltas"] for i in intents(db) if i.kind == "coins"] == [{"coin:gp": -100}]
