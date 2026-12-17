@@ -3443,6 +3443,7 @@ main > .records:not(:last-child) { margin-bottom: 24px; }  /* (a page's list, th
 .record details.fold { border-top: 0; padding-top: 0; margin-top: var(--sp-1); }
 .record-main b { color: var(--text-strong); font-size: var(--fs-md); }
 .record-main .note, .record-main .tag + .note { display: block; margin-top: 2px; }
+.record-main .unreached { display: block; margin: var(--sp-1) 0 0; }  /* (the shared can't-be-reached line, inside a record: DM Tools' Give window) */
 .record-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; align-items: center; }
 .record.faded .record-main b { color: var(--muted); }
 .records > .records-head { color: var(--muted); font: 700 var(--fs-xs) var(--cond); letter-spacing: .06em; text-transform: uppercase; padding: 0 0 var(--sp-2); border-bottom: 1px solid var(--line); }

@@ -50,7 +50,7 @@ STATES: dict[str, tuple[str, str]] = {
     # a document (Documents)
     "waiting": ("Yours", "ask"), "current": ("Current", "passed"), "earlier": ("Earlier", "quiet"),
     # a homebrew item (Items)
-    "in play": ("In play", "passed"), "unused": ("Unused", "quiet"),
+    "in play": ("In play", "passed"), "offered": ("Offered", "quiet"), "unused": ("Unused", "quiet"),  # (offered: given, waiting to be taken)
     # a piece of sync work (the Sync page, app/sync_page.py)
     "queued": ("Waiting", "quiet"), "not yet": ("Not yet", "ask"),
     # the D&D Beyond bridge's health (its needs-you line; app.js keeps it current with the same words)
