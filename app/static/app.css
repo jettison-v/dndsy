@@ -3443,6 +3443,7 @@ main > .records:not(:last-child) { margin-bottom: 24px; }  /* (a page's list, th
 .record details.fold { border-top: 0; padding-top: 0; margin-top: var(--sp-1); }
 .record-main b { color: var(--text-strong); font-size: var(--fs-md); }
 .record-main .note, .record-main .tag + .note { display: block; margin-top: 2px; }
+.record-main .unreached { display: block; margin: var(--sp-1) 0 0; }  /* (the shared can't-be-reached line, inside a record: DM Tools' Give window) */
 .record-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; align-items: center; }
 .record.faded .record-main b { color: var(--muted); }
 .records > .records-head { color: var(--muted); font: 700 var(--fs-xs) var(--cond); letter-spacing: .06em; text-transform: uppercase; padding: 0 0 var(--sp-2); border-bottom: 1px solid var(--line); }
@@ -3848,6 +3849,7 @@ button.chg-card:hover { border-color: var(--faint); }
 .chg-tray { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0 -22px; padding: var(--sp-3) 22px; background: var(--surface-2); border-top: 1px solid var(--line); }
 .chg-list, .chg-list [data-chg-list] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-width: 0; }
 .chg-list { margin-right: auto; }
+.chg-pay { display: inline-flex; align-items: center; gap: var(--sp-2); }  /* (copying a found spell: Pay N gp from the purse, and the purse) */
 .chg-chip { padding: 2px 8px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); font-size: var(--fs-sm); white-space: nowrap; }
 .chg-chip.add { color: var(--green); }
 .chg-chip.drop { color: var(--muted); text-decoration: line-through; }

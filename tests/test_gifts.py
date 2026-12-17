@@ -2,6 +2,7 @@
 homebrew item given from DM Tools, each onto the D&D Beyond sheet through the bridge (`hpbonus`, `customitem:<name>`)."""
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import select
@@ -275,7 +276,9 @@ def test_the_dm_gives_a_homebrew_item_and_its_player_takes_it_onto_their_sheet(d
     assert 'data-dm-give' in window and f'data-give-to="{cole.id}"' in window
     r = dm.post(f"/c/main/dm/items/{row.key}/give", data={"character": str(cole.id)}, follow_redirects=False)
     assert r.status_code == 303 and intents(db, cole) == []
-    assert "waiting for Cole to take it" in dm.get("/c/main/dm").text
+    tools = dm.get("/c/main/dm").text
+    assert "waiting for Cole to take it" in tools
+    assert f'data-item="{row.key}"' in tools and 'data-state="offered"' in tools and 'data-state="unused"' not in tools  # (issue 379)
     card = player.get("/heals/waiting").json()["gifts"]
     assert [(c["kind"], c["go"]) for c in card] == [("item", "Take it")] and "Leviathan Compass" in card[0]["title"]
     t = player.post(card[0]["url"])
@@ -288,6 +291,13 @@ def test_the_dm_gives_a_homebrew_item_and_its_player_takes_it_onto_their_sheet(d
     assert not impossible and extra["customitem:Leviathan Compass"]["description"].startswith("<p>")
     w = ddb_fields.write(int(cole.ddb_id), "customitem:Leviathan Compass", True, n["raw"], extra["customitem:Leviathan Compass"])
     assert w["method"] == "POST" and w["body"]["name"] == "Leviathan Compass" and "<p>And to the heart.</p>" in w["body"]["description"]
+    # (on their sheet with the sheet out of reach: the Give window says so in the shared can't-be-reached line, issue 378)
+    g = db.scalar(select(Gift))
+    g.state = gifts.ON
+    db.commit()
+    with patch.object(ddb_bridge, "reachable", lambda ch: False):
+        shut = dm.get(f"/c/main/dm/items/{row.key}/give").text
+    assert 'class="unreached"' in shut and "take it back" in shut and 'data-do="hb-take-back" disabled' in shut
     # (given twice: refused while it's theirs)
     dm.post(f"/c/main/dm/items/{row.key}/give", data={"character": str(cole.id)})
     assert db.query(Gift).count() == 1

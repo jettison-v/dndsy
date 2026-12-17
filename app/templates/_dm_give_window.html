@@ -24,7 +24,7 @@
   <ul class="records" data-gifts>
     {% for x in given %}
     <li class="record"><span class="record-main"><b>{{ x.name }}</b><span class="note">{{ "On their D&D Beyond sheet" if x.gift.state == "on" else "Waiting for their player to take it" }}</span>
-      {% if x.gift.state == "on" and not x.open %}<span class="note">{{ unreached_says(x.c, "take it back") }}</span>{% endif %}</span>
+      {% if x.gift.state == "on" and not x.open %}<span class="unreached">{{ unreached_says(x.c, "take it back") }}</span>{% endif %}</span>
       <span class="record-actions"><button class="btn small" type="submit" name="gift" value="{{ x.gift.id }}" formaction="{{ cbase }}/dm/items/{{ key }}/take-back" formnovalidate data-do="hb-take-back"{% if x.gift.state == "on" and not x.open %} disabled{% endif %}>{{ "Take back" if x.gift.state == "on" else "Withdraw" }}</button></span></li>
     {% endfor %}
   </ul>
