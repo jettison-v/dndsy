@@ -762,6 +762,8 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
     if not waiting:
         return None
     if got is not None:
+        if _taken_before_a_write(db, character, got):  # (D&D Beyond's copy from before the write just confirmed: issue
+            return None                                 # 366, Dec 16, an End planned on it was never sent; the next ask goes on askdnd's copy)
         chars.store(db, character, got, over_sheet=True)  # (read to plan this batch: the extension checks each total)
     else:
         snap = character.snapshot

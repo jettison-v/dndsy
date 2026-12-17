@@ -1739,6 +1739,26 @@ def test_a_condition_just_ended_doesnt_come_back_from_an_older_read(player, db, 
     assert f'data-mark="{cole.id}:cond:Poisoned"' not in player.get(f"/characters/{cole.id}/battle").text
 
 
+def test_an_end_planned_on_an_older_fresh_read_still_goes(player, db, sheet):
+    """Issue 366, Dec 16 (the Mac Mini, 8:58 PM: "Poisoned" sent, no "no longer Poisoned" after it): the read askdnd makes
+    to plan a change can be D&D Beyond's older copy, from before the write it just confirmed. Kept, it made the End look
+    made already, and it was never sent. It isn't kept (as the regular pull isn't), and the End goes on the next ask."""
+    cole = char(db, "Cole")
+    before = copy.deepcopy(sheet)
+    assert player.post(f"/characters/{cole.id}/conditions", data={"name": "Poisoned"}, headers=HX).status_code == 200
+    batch = ddb_bridge.outbox(db, cole)
+    make(sheet, batch)
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    db.commit()
+    assert player.post(f"/characters/{cole.id}/conditions/end", data={"name": "Poisoned"}, headers=HX).status_code == 200
+    assert ddb_bridge.outbox(db, cole, got=sheet_read(cole, before)) is None  # (the older copy: not kept, nothing planned on it)
+    db.commit()
+    db.expire_all()
+    assert poisoned_on(db, cole)
+    batch = ddb_bridge.outbox(db, cole)  # (the next ask, on askdnd's copy with the write)
+    assert batch and any("condition" in str(op) for op in batch["ops"])
+
+
 def test_a_change_made_on_d_and_d_beyond_after_the_write_is_still_read(player, db, sheet, monkeypatch):
     """Only a pull that shows the field as it was before askdnd's write, within ddb_bridge.JUST_WRITTEN, is taken for an
     older read: a person's own save on the sheet is kept at once (Brett, Nov 3), a pull showing another number changed
