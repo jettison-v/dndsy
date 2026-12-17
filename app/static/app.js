@@ -1299,9 +1299,15 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // a copy of the page asked for before one of them landed is older than what the press drew, so it isn't drawn over
   // it (issue 366, Dec 17: End's answer took the condition off Battle, then a copy fetched a moment before it put the
   // pill back for two seconds; the other way, a new condition vanished). It's asked for again.
+  // (counted when its answer arrives, before htmx fires its HX-Trigger events: a copy asked for by that same answer's
+  // characterChanged is after it, and kept; a plain form's press counts once its answer is drawn, askdnd:changed)
   let presses = 0;
-  document.body.addEventListener('htmx:afterSwap', e => { const v = e.detail.requestConfig && e.detail.requestConfig.verb; if (v && v !== 'get') presses += 1; });
+  document.body.addEventListener('htmx:beforeOnLoad', e => {
+    const v = e.detail.requestConfig && e.detail.requestConfig.verb, x = e.detail.xhr;
+    if (v && v !== 'get' && x && x.status < 400) presses += 1;
+  });
   document.body.addEventListener('characterChanged', () => { presses += 1; });
+  document.addEventListener('askdnd:changed', () => { presses += 1; });
   function showsAny(ids) {  // ids: character ids as text, or '*' for any
     const page = document.querySelector('main[data-character]');
     const mine = document.querySelector('[data-cond-dots]');  // your character's button in the menu bar shows its conditions
@@ -1473,7 +1479,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         showing = false;
         const queued = again, queuedNow = againNow;
         again = againNow = false;
-        if (presses !== seen) return showInPlace(true);  // (a press of yours landed meanwhile: this copy is from before it)
+        if (presses !== seen) return showInPlace(now || queuedNow);  // (a press of yours landed meanwhile: this copy is from before it; asked again as this one was, waiting while you're busy)
         // (the page moved on meanwhile, a press answered with another view of it: this copy is of the old one, so
         // it's dropped and the new address asked for; Feedback's Approve, the Live UI Audit, Nov 19)
         if (asked !== location.pathname + location.search) return showInPlace(queuedNow);

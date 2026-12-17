@@ -149,12 +149,12 @@ def test_on_a_phone_wild_shape_folds_to_a_line_that_opens_and_stays_open(people,
 def test_a_copy_of_the_page_from_before_your_press_never_draws_over_it(people, server):
     """Issue 366 (Dec 17, the Mac Mini: Battle showed an ended condition again for two seconds, and once lost a new one):
     a change from elsewhere starts a fresh copy of the page; you press End before it lands; the copy, from before your
-    End, mustn't put the pill back. It's asked for again, and what changed elsewhere still shows."""
+    End, mustn't put the pill back. It's asked for again: the badge after the name (outside Battle's body, which End's
+    own answer redraws) goes only with that new copy."""
     mine, other = people("player", "player")
     page = battle(mine, server)
-    change(other, "Poisoned")
-    poisoned = 'details.cond-pill[data-cond="poisoned"]'
-    page.locator(poisoned).wait_for(timeout=6000)
+    poisoned, battle_url = 'details.cond-pill[data-cond="poisoned"]', f"**/characters/{server['cole']}/battle*"
+    badge = '.char-name .cond-badge[data-cond="poisoned"]'
     held = []
 
     def hold(route):  # (the copy as the server draws it now, given to the page only later)
@@ -162,21 +162,24 @@ def test_a_copy_of_the_page_from_before_your_press_never_draws_over_it(people, s
             held.append((route, route.fetch()))
         else:
             route.continue_()
-    page.route(f"**/characters/{server['cole']}/battle*", hold)
-    change(other, "Prone")  # (from elsewhere: the page asks for a fresh copy, held)
-    for _ in range(100):
-        if held:
-            break
-        page.wait_for_timeout(50)
-    assert held, "the page never asked for its new copy"
-    page.locator(f"{poisoned} > summary").click()
-    page.locator(f'{poisoned} button[hx-post$="/conditions/end"]').click()
-    page.locator(poisoned).wait_for(state="detached", timeout=6000)
-    page.evaluate("""s => { window.__back = false; new MutationObserver(() => { if (document.querySelector(s)) window.__back = true; })
-        .observe(document.body, { childList: true, subtree: true }); }""", poisoned)  # (back for a moment is the miss)
-    route, copy = held[0]
-    route.fulfill(response=copy)  # (the copy from before End lands now)
-    page.unroute(f"**/characters/{server['cole']}/battle*")
-    page.locator(PRONE).wait_for(timeout=6000)  # (asked for again: Prone, from elsewhere, shows)
-    page.wait_for_timeout(1000)
-    assert not page.evaluate("window.__back") and page.locator(poisoned).count() == 0 and mine.errors == []
+    try:
+        change(other, "Poisoned")
+        page.locator(poisoned).wait_for(timeout=6000)
+        page.locator(badge).wait_for(timeout=6000)
+        page.route(battle_url, hold)
+        with page.expect_request(lambda r: r.method == "GET" and "/battle" in r.url and r.headers.get("hx-request")):
+            change(other, "Prone")  # (from elsewhere: the page asks for a fresh copy, held)
+        page.locator(f"{poisoned} > summary").click()
+        page.locator(f'{poisoned} button[hx-post$="/conditions/end"]').click()
+        page.locator(poisoned).wait_for(state="detached", timeout=6000)
+        page.evaluate("""s => { window.__back = false; new MutationObserver(() => { if (document.querySelector(s)) window.__back = true; })
+            .observe(document.body, { childList: true, subtree: true }); }""", poisoned)  # (back for a moment is the miss)
+        assert held and page.locator(badge).count() == 1  # (End's answer redrew Battle's body only)
+        route, copy = held[0]
+        route.fulfill(response=copy)  # (the copy from before End lands now)
+        page.unroute(battle_url)
+        page.locator(badge).wait_for(state="detached", timeout=6000)  # (asked for again: the new copy has it ended)
+        assert not page.evaluate("window.__back") and page.locator(poisoned).count() == 0 and mine.errors == []
+    finally:
+        change(other, "Prone", "/end")
+        change(other, "Poisoned", "/end")
