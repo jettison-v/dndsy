@@ -11,8 +11,12 @@
 // Who's in the fight comes in two steps, as in the VTT: someone added to the encounter waits in a group (mid-fight,
 // "Pending") with their initiative, and joins the order when the DM adds them to combat, the order sorted again
 // (Brett, 2026-10-29: two characters added mid-fight were missed while only the order itself was followed). So the
-// groups are followed too. Each action does what the VTT's own does (its reducer, read Oct 29); one askdnd doesn't
-// know is kept in `log`, and the next SYNC (any VTT page opening) puts everything right.
+// groups are followed too. Each action does what the VTT's own does (its reducer, read Oct 29 and again Dec 17), to
+// the letter where the order depends on it: the same keys, the same numbers (Number(), so a creature without a number
+// counts as 0 and the VTT's tie-breaks decide), the same comparison, sorted by the same engine, so Next Turn lands on
+// the same one (issue 414: a Homunculus and an Owl the VTT filed under their creature's id, missed here, put every turn
+// after them one off). One askdnd doesn't know is kept in `log`, and the next SYNC (any VTT page opening) puts
+// everything right.
 (() => {
   if (window.__askdndVtt) return;
   const V = window.__askdndVtt = { fight: null, groups: {}, tokens: {}, log: [] };
@@ -25,11 +29,11 @@
   function told() {
     const f = V.fight;
     let list = f ? f.combatants : [];
-    if (!f) {
+    if (!f) {  // (as Start Combat will order them)
       for (const [group, entries] of Object.entries(V.groups)) {
         if (group === 'Pending') continue;
         for (const e of Object.values(entries || {})) for (const t of e.tokenIds || [])
-          if (V.tokens[t]) list.push({ tokenId: String(t), initiative: num(e.initiative), initiativeBonus: num(e.initiativeBonus) });
+          if (V.tokens[t]) list.push(fighter(t, e.initiative, e.initiativeBonus));
       }
       if (!list.length) return null;
       list.sort(before);
@@ -41,7 +45,7 @@
       return { key: x.tokenId, name: (t.name || '?') + (counts[t.entityId] > 1 && t.nameSuffix ? ' ' + t.nameSuffix : ''),
         kind: t.type === 'CHARACTER' ? 'character' : t.type === 'MONSTER' ? 'monster' : 'companion',  // (the VTT's "Enemy" is its monsters)
         ddb_id: t.type === 'CHARACTER' ? String(t.entityId) : null, monster_id: t.type === 'MONSTER' && t.entityId ? String(t.entityId) : null,
-        initiative: x.initiative, hidden: !!t.hidden, active: !!f && x.tokenId === f.activeId,
+        initiative: x.shown === undefined ? num(x.initiative) : x.shown, hidden: !!t.hidden, active: !!f && x.tokenId === f.activeId,
         image: t.customImageUrl || t.imageUrl || t.fallbackImageUrl || null,  // (the picture the VTT draws it with)
         group: at ? at.group : null, gkey: at ? at.key : null };
     });
@@ -50,11 +54,14 @@
   let last = '';
   function tell() { const t = told(); const s = JSON.stringify(t); if (s === last) return; last = s; post({ type: 'fight', fight: t }); }
 
-  const num = v => (v === null || v === undefined || v === '' ? null : Number(v));
+  const num = v => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+  // One in the fight as the VTT keeps it (Number(): no number is 0, none at all NaN), and the number askdnd shows for
+  // it (none: "—")
+  const fighter = (tokenId, initiative, bonus) => ({ tokenId: String(tokenId), initiative: Number(initiative), initiativeBonus: Number(bonus), shown: num(initiative) });
   function keepToken(id, t) {
     if (!t) return;
     const known = V.tokens[id] || (V.tokens[id] = {});
-    for (const k of ['name', 'type', 'entityId', 'hidden', 'nameSuffix', 'customImageUrl', 'imageUrl', 'fallbackImageUrl']) if (t[k] !== undefined) known[k] = t[k];
+    for (const k of ['name', 'displayName', 'type', 'entityId', 'hidden', 'nameSuffix', 'customImageUrl', 'imageUrl', 'fallbackImageUrl']) if (t[k] !== undefined) known[k] = t[k];
   }
   function fromGame(game) {
     V.tokens = {};
@@ -62,16 +69,16 @@
     const e = game.encounter || {};
     V.groups = JSON.parse(JSON.stringify(e.groups || {}));
     V.fight = e.combat && e.combat.combatants ? { round: e.round, turn: e.turn, activeId: e.combat.activeId,
-      combatants: e.combat.combatants.map(x => ({ tokenId: String(x.tokenId), initiative: num(x.initiative), initiativeBonus: num(x.initiativeBonus) })) } : null;
+      combatants: e.combat.combatants.map(x => ({ tokenId: String(x.tokenId), initiative: x.initiative, initiativeBonus: x.initiativeBonus, shown: num(x.initiative) })) } : null;
   }
 
-  // The VTT's order: higher initiative first, then the higher bonus, then monsters before characters, then by name;
-  // whose turn it is stays theirs (its turn number follows them)
+  // The VTT's order, its own comparison (compareEntities): higher initiative first, then the higher bonus, then
+  // monsters before the rest, then by name; whose turn it is stays theirs (its turn number follows them)
   const before = (a, b) => {
     const name = x => (V.tokens[x.tokenId] || {}).name || '', monster = x => (V.tokens[x.tokenId] || {}).type === 'MONSTER';
-    return a.initiative !== b.initiative ? (b.initiative || 0) - (a.initiative || 0)
-      : a.initiativeBonus !== b.initiativeBonus ? (b.initiativeBonus || 0) - (a.initiativeBonus || 0)
-      : monster(a) !== monster(b) ? (monster(a) ? -1 : 1) : name(a).localeCompare(name(b));
+    return a.initiative !== b.initiative ? (b.initiative ?? 0) - (a.initiative ?? 0)
+      : a.initiativeBonus !== b.initiativeBonus ? (b.initiativeBonus ?? 0) - (a.initiativeBonus ?? 0)
+      : monster(a) && !monster(b) ? -1 : !monster(a) && monster(b) ? 1 : name(a) !== name(b) ? name(a).localeCompare(name(b)) : 0;
   };
   function sort() {
     const f = V.fight;
@@ -105,15 +112,29 @@
     if (V.fight && V.fight.combatants.some(x => x.tokenId === id)) removeFromFight(id);
     else { const at = entryOf(id); if (at) { at.entry.tokenIds = at.entry.tokenIds.filter(t => String(t) !== id); if (!at.entry.tokenIds.length) delete V.groups[at.group][at.key]; if (!Object.keys(V.groups[at.group]).length) delete V.groups[at.group]; } }
   }
-  function addToEncounter(ids) {  // someone added from the map: waiting (mid-fight, "Pending") until added to combat
+  // Someone added from the map waits in a group (mid-fight, "Pending") until added to combat (`toCombat`), as the VTT's
+  // addToEncounter does: a character, or a token the DM named, under its token's id; any other (a monster, a creature
+  // like a Homunculus or a familiar) under its creature's id, with the others of its kind
+  const home = type => (type === 'MONSTER' ? 'Enemy' : 'Party Member');
+  const groupHolding = (type, id) => Object.keys(V.groups).find(g => Object.values(V.groups[g] || {}).some(e => (e.tokenIds || []).includes(id))) || home(type);
+  function addToEncounter(ids, toCombat) {
+    const f = V.fight;
     for (const id of ids.map(String)) {
-      if (entryOf(id)) continue;
-      const t = V.tokens[id] || {}, fighting = !!V.fight;
-      const group = fighting ? 'Pending' : (t.type === 'MONSTER' ? 'Enemy' : 'Party Member');
-      const key = t.type === 'MONSTER' && !fighting ? String(t.entityId) : id;
-      const g = V.groups[group] || (V.groups[group] = {});
-      if (g[key]) g[key].tokenIds.push(id); else g[key] = { tokenIds: [id], initiative: null, initiativeBonus: null };
+      const t = V.tokens[id] || {}, ent = String(t.entityId);
+      const group = f && f.round ? (toCombat ? home(t.type) : 'Pending') : groupHolding(t.type, id);
+      if (t.displayName || t.type === 'CHARACTER' || toCombat) {
+        const own = !!t.displayName || !!((V.groups[toCombat ? 'Pending' : group] || {})[id] || {}).ungrouped;
+        const key = t.type === 'CHARACTER' || own ? id : group === 'Pending' || group === home(t.type) ? ent : `${ent}_${home(t.type)}`;
+        const waited = (V.groups.Pending || {})[key] || {};
+        if (toCombat) f.combatants.push(fighter(id, waited.initiative, waited.initiativeBonus));
+        else V.groups[group] = { ...V.groups[group], [id]: { tokenIds: [id], initiative: null, initiativeBonus: null } };
+      } else {
+        const e = (V.groups[group] || {})[ent] || {}, held = e.tokenIds || [];
+        if (held.includes(id)) continue;
+        V.groups[group] = { ...V.groups[group], [ent]: { tokenIds: [...held, id], initiative: e.initiative || null, initiativeBonus: null } };
+      }
     }
+    if (toCombat) sort();
   }
 
   function apply(a) {
@@ -129,25 +150,19 @@
         f.activeId = f.combatants[f.turn - 1].tokenId; return true;
       case 'END_COMBAT': V.fight = null; V.groups = {}; return true;  // (the sidebar starts again from Add all tokens)
       case 'CLEAR_ENCOUNTER': V.fight = null; V.groups = {}; return true;
-      case 'START_COMBAT': {
+      case 'START_COMBAT': {  // everyone in the groups, in the groups' order, then sorted
         const combatants = [];
-        for (const entries of Object.values(V.groups)) for (const e of Object.values(entries || {}))  // (only tokens still on the map)
-          for (const t of e.tokenIds || []) if (V.tokens[t]) combatants.push({ tokenId: String(t), initiative: num(e.initiative), initiativeBonus: num(e.initiativeBonus) });
+        for (const entries of Object.values(V.groups)) for (const e of Object.values(entries || {}))
+          for (const t of e.tokenIds || []) combatants.push(fighter(t, e.initiative, e.initiativeBonus));
         if (!combatants.length) return true;
-        V.fight = { round: 1, turn: 1, activeId: null, combatants };
-        sort(); V.fight.activeId = V.fight.combatants[0].tokenId; V.fight.turn = 1; return true;
+        combatants.sort(before);
+        V.fight = { round: 1, turn: 1, activeId: combatants[0].tokenId, combatants }; return true;
       }
-      case 'ADD_TO_ENCOUNTER': if (Array.isArray(p)) addToEncounter(p); return true;
-      case 'ADD_TO_COMBAT': {  // the waiting ones join the order, with the initiative set for them
+      case 'ADD_TO_ENCOUNTER': if (Array.isArray(p)) addToEncounter(p, false); return true;
+      case 'ADD_TO_COMBAT':  // the waiting ones join the order, with the initiative set for them
         if (!f || !Array.isArray(p)) return true;
-        for (const id of p.map(String)) {
-          if (f.combatants.some(x => x.tokenId === id)) continue;
-          const at = entryOf(id), e = at ? at.entry : {};
-          f.combatants.push({ tokenId: id, initiative: num(e.initiative), initiativeBonus: num(e.initiativeBonus) });
-        }
-        delete V.groups.Pending;
-        sort(); return true;
-      }
+        addToEncounter(p, true);
+        delete V.groups.Pending; return true;
       case 'UPDATE_INITIATIVE': {
         if (!Array.isArray(p)) return true;
         let moved = false;
@@ -156,7 +171,7 @@
           if (e) e.initiative = x.initiative;
           if (!f || x.initiative === null || x.syncCombatants === false) continue;
           const ids = new Set(((e && e.tokenIds) || [x.key]).map(String));
-          f.combatants.forEach(c => { if (ids.has(c.tokenId)) { c.initiative = num(x.initiative); moved = true; } });
+          f.combatants.forEach(c => { if (ids.has(c.tokenId)) { c.initiative = x.initiative; c.shown = num(x.initiative); moved = true; } });
         }
         if (moved) sort();
         return true;

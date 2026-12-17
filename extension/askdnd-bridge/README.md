@@ -24,6 +24,11 @@ Each read the sheet makes for askdnd says how long ago it was made (0.15.1), so 
 arrives, and never keeps one older than its copy; a save's read waits while askdnd's own change is being written here.
 The sheet asking D&D Beyond which features are on (its `featureflag` POST, as it opens) isn't heard as a save.
 
+On the VTT page the fight's order follows the VTT's own rules to the letter (0.15.2, issue 414): a creature without a
+name of its own (a Homunculus, a familiar) is filed under its creature's id as the VTT files it, so numbers set for it
+are heard, and Start Combat sorts with the VTT's own comparison and numbers (none counts as 0), so Next Turn lands on
+the same one askdnd shows.
+
 After askdnd changes the character, every open copy of the sheet shows D&D Beyond's numbers in place, through the
 sheet's own store (no reload, no request but the read the sheet makes when it opens); only if D&D Beyond's page has
 changed so that doesn't work does the sheet reload.
