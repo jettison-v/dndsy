@@ -20,6 +20,10 @@ Left out: experience points, custom names and custom items. Prepared spells come
 The moment D&D Beyond answers askdnd's writes as saved, the sheet tells askdnd (0.15.0), and the change's ↻ mark in
 askdnd clears then, about a second; the sheet still reads the character back right after, and that read decides it.
 
+Each read the sheet makes for askdnd says how long ago it was made (0.15.1), so askdnd dates it then, not when it
+arrives, and never keeps one older than its copy; a save's read waits while askdnd's own change is being written here.
+The sheet asking D&D Beyond which features are on (its `featureflag` POST, as it opens) isn't heard as a save.
+
 After askdnd changes the character, every open copy of the sheet shows D&D Beyond's numbers in place, through the
 sheet's own store (no reload, no request but the read the sheet makes when it opens); only if D&D Beyond's page has
 changed so that doesn't work does the sheet reload.

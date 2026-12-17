@@ -17,6 +17,7 @@ Say "run the live tests" and Claude does part 1, then gives you what's left in p
 - [ ] Beta has the change to test: the runs test beta, never unmerged work
 - [ ] After an extension update: reopen the seats (`real_table_seats.sh close`, then `open`). They update themselves from the store like any Chrome, so don't `copy` for this: a copy from a profile that hasn't updated yet puts the old version back
 - [ ] Open the seats: `real_table_seats.sh open`
+- [ ] Never start a seat's Chrome yourself over SSH (its binary run directly, with a debugging pipe or `--load-extension`): it can't reach the Mini's keychain, and Chrome throws away every sign-in it can't decrypt (Dec 17: player2's seat lost askdnd and D&D Beyond that way, and `copy` didn't bring them back; a person signs in again in the seat's own window). Only `real_table_seats.sh open`. A new extension version is tried before the store has it by Load unpacked in the seat's own window, by a person
 - [ ] After Chrome updates itself on the Mini: check the seats are still signed in (Nov 23: Chrome 158's first start emptied every seat's sign-ins, askdnd and D&D Beyond, and the after-deploy check said only "seats ready: none"). Sign in again inside each seat's own window, then close and open the seats to see the sign-ins hold
 
 ## Part 1: automatic, about 12 minutes

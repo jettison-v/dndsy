@@ -457,6 +457,26 @@ def test_a_save_on_the_sheet_reaches_askdnd_from_the_sheets_own_read(chrome, ser
     assert want in got, got[got.find("Charges") - 20:got.find("Charges") + 160]
 
 
+def test_the_sheet_asking_for_d_and_d_beyonds_features_isnt_heard_as_a_save(chrome, server, browser_db):
+    """Issue 366, Dec 17 (the Mac Mini, with a recorder on the sheet page): the sheet POSTs to ask which of D&D Beyond's
+    features are on as it opens, and the extension took each for a save; the read it made for askdnd 1.5 s later began
+    as askdnd's own write did, and replaced the write's read-back. That request changes nothing on the character: it
+    isn't a save. A real save still is, and the read that follows says when it was made (0.15.1)."""
+    _page, sheet, _held, _ = cole_at_the_table(chrome, server, browser_db)
+    sheet.evaluate("""() => { window.__said = []; window.addEventListener('message', e => {
+        if (e.source === window && e.data && e.data.askdndBridge === 'from-page' && ['saved', 'fresh'].includes(e.data.type))
+          window.__said.push({type: e.data.type, why: e.data.why || '', took: e.data.took || null}); }); }""")
+    sheet.evaluate("""() => fetch('https://character-service.dndbeyond.com/character/v5/featureflag',
+        {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({flags: ['a']})})""")
+    sheet.wait_for_timeout(2500)  # (a save's read for askdnd comes 1.5 s after it)
+    assert [x for x in sheet.evaluate("window.__said") if x["why"] != "pull"] == []
+    sheet.evaluate("""() => fetch('https://character-service.dndbeyond.com/character/v5/inventory/item/charge',
+        {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({characterId: 75423618, id: 992695540, uses: 1, charges: 1})})""")
+    sheet.wait_for_function("window.__said.some(x => x.type === 'fresh' && x.why === 'saved')", timeout=8000)
+    said = [x for x in sheet.evaluate("window.__said") if x["why"] != "pull"]
+    assert said[0]["type"] == "saved" and said[-1]["type"] == "fresh" and isinstance(said[-1]["took"], int | float)
+
+
 def stand_in_ddb(context, held, rules):
     """D&D Beyond's own servers, standing in: the sheet (`held`) as the signed-in read gets it, and the writes the bridge
     and the sheet send kept in it, stamped as D&D Beyond stamps a save (`rules["keeps"]` False drops each one while

@@ -4,6 +4,7 @@ a fake sheet stands in, and each test changes it the way the extension, a player
 import copy
 import json
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import select, update
@@ -13,7 +14,7 @@ from app.importer import import_bundle
 from app.models import BridgeBatch, BridgeIntent, Campaign, Character
 from tests.menu import tone
 from tests.roles import set_role
-from tests.table_setup import BUNDLE, COLE, char, owned_by
+from tests.table_setup import BUNDLE, COLE, char, owned_by, plain_id
 from tests.test_suggestions import HX
 
 POTION = 758022089  # Cole's Potion of Healing (×2 in the fixture)
@@ -1883,3 +1884,61 @@ def test_an_end_sent_nowhere_is_reported_with_states_only(player, db, sheet, mon
     assert got["batches"][0]["target"] == {"condition:11": True, "creature_name": "…", "customitem": "…"} and list(got["kept"]) == ["condition:11"]
     monkeypatch.setattr(ddb_bridge, "diagnosis", lambda *a: 1 / 0)
     ddb_bridge.diagnose(db, cole, "another", [])  # (a diagnostic that fails never fails its caller)
+
+
+def signed_in_read(data):
+    """The sheet as the extension sends it, read signed in (never with what askdnd adds to a public read)."""
+    data = copy.deepcopy(data)
+    data.pop("askdnd", None)
+    return data
+
+
+def test_a_read_made_before_the_write_and_sent_as_a_save_isnt_kept_over_the_read_back(player, db, sheet):
+    """Issue 366, Dec 17 (the Mac Mini, with a recorder on the sheet page): the sheet asked D&D Beyond which features are
+    on as it opened, which the extension took for a save; its read for askdnd began just before askdnd wrote Poisoned,
+    waited behind another, and arrived after the write's read-back. Dated on arrival it replaced the read-back, and End
+    looked made already and was never sent. Extension 0.15.1 says how old each read is: an older read isn't kept."""
+    cole = char(db, "Cole")
+    before = signed_in_read(sheet)
+    assert player.post(f"/characters/{cole.id}/conditions", data={"name": "Poisoned"}, headers=HX).status_code == 200
+    batch = ddb_bridge.outbox(db, cole)
+    db.commit()
+    make(sheet, batch)
+    assert player.post(f"/bridge/delivered/{batch['id']}", json={"ok": True, "wrote": True, "data": signed_in_read(sheet), "age": 1}).status_code == 200
+    assert player.post("/bridge/heard/75423618", json={"data": before, "age": 2500}).status_code == 200  # (a "save": read 2.5 s ago)
+    db.expire_all()
+    assert poisoned_on(db, cole)
+    assert player.post(f"/characters/{cole.id}/conditions/end", data={"name": "Poisoned"}, headers=HX).status_code == 200
+    assert [i.label for i in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cole.id, BridgeIntent.state == "waiting"))] == ["Cole: no longer Poisoned"]
+
+
+@pytest.mark.parametrize("age", [None, True, -5, 0, float("nan"), "2500", 2500.0, 600_000], ids=plain_id)
+def test_a_reads_age_is_taken_only_when_it_is_a_plausible_number(player, db, sheet, age):
+    """`age` comes from the browser: only a number of milliseconds dates the read earlier (a float too), and one over
+    MAX_READ_AGE_MS a minute back, never as new (the independent review); anything else leaves it dated on arrival, as
+    an older extension's."""
+    cole = char(db, "Cole")
+    user = {"email": "player@example.com", "role": "player"}
+    with patch.object(ddb_bridge.picks, "can_edit", return_value=True):
+        got = ddb_bridge.fresh_read(db, user, cole, signed_in_read(sheet), age)
+    took = (datetime.now(UTC) - got.at).total_seconds()
+    assert (2.4 < took < 4) if age == 2500.0 else (59.9 < took < 62) if age == 600_000 else took < 1
+
+
+def test_the_extensions_read_back_decides_its_write_when_askdnd_kept_a_newer_read(player, db, sheet):
+    """The independent review of issue 366's fix (Dec 17): with reads dated when they were made, a save's read made just
+    after askdnd's write (the person changing the same number again) can be kept before the write's read-back arrives,
+    which is then the older and isn't kept. The read-back still decides the write: made, not "isn't what askdnd wrote"
+    (that would ask the person to make it by hand, twice over)."""
+    cole = char(db, "Cole")
+    drink(db, cole)
+    batch = ddb_bridge.outbox(db, cole)
+    db.commit()
+    make(sheet, batch)
+    after_write = signed_in_read(sheet)
+    sheet["removedHitPoints"] = 30  # the person's own change, right after askdnd's
+    assert player.post("/bridge/heard/75423618", json={"data": signed_in_read(sheet)}).status_code == 200  # (dated on arrival)
+    assert player.post(f"/bridge/delivered/{batch['id']}", json={"ok": True, "wrote": True, "data": after_write, "age": 1500}).status_code == 200
+    db.expire_all()
+    assert db.get(BridgeBatch, batch["id"]).state == "done"
+    assert ddb_bridge.numbers(cole)["removed"] == 30  # (the newer read stays askdnd's copy)

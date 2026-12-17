@@ -168,24 +168,27 @@ function heardSoon(ddbId, tabId) {
 // another is on its way waits, and every one asked for meanwhile becomes a single next one, with the newest sheet, a
 // save's (not a pull's) if any of them was one.
 const sending = new Map();  // sheet → the next one to send once this one is done (null: none yet)
-async function heard(ddbId, pull, tabId, data) {
+async function heard(ddbId, pull, tabId, data, took) {
   if (sending.has(ddbId)) {
     const was = sending.get(ddbId) || { pull: true };
-    sending.set(ddbId, { pull: was.pull && pull, tabId: tabId || was.tabId, data: data || was.data });
+    const newer = data && !(was.data && was.took > took);  // (the newest read waiting is sent, not the last to come)
+    sending.set(ddbId, { pull: was.pull && pull, tabId: tabId || was.tabId, ...(newer ? { data, took } : { data: was.data, took: was.took }) });
     return;
   }
   sending.set(ddbId, null);
   try {
-    return await heardOnce(ddbId, pull, tabId, data);
+    return await heardOnce(ddbId, pull, tabId, data, took);
   } finally {
     const next = sending.get(ddbId);
     sending.delete(ddbId);
-    if (next) heard(ddbId, next.pull, next.tabId, next.data);
+    if (next) heard(ddbId, next.pull, next.tabId, next.data, next.took);
   }
 }
-async function heardOnce(ddbId, pull, tabId, data) {
+// How long ago a read was made (`took`, by this computer's clock), so askdnd dates it then (0.15.1, issue 366)
+const age = took => (typeof took === 'number' ? Math.max(0, Date.now() - took) : undefined);
+async function heardOnce(ddbId, pull, tabId, data, took) {
   if (!(await sheetTabs(ddbId)).length) return;  // (its last tab closed since this was asked for)
-  const st = await api('POST', '/bridge/heard/' + ddbId + (pull ? '?pull=1' : ''), data ? { data } : undefined, true).catch(() => null);
+  const st = await api('POST', '/bridge/heard/' + ddbId + (pull ? '?pull=1' : ''), data ? { data, age: age(took) } : undefined, true).catch(() => null);
   if (await stillClosed(ddbId)) return;
   // What askdnd just read from D&D Beyond: an open copy of the sheet holding anything else shows D&D Beyond's numbers
   // (not the copy that just saved: it has its own change)
@@ -218,7 +221,7 @@ async function applied(ddbId, m, tabId) {
   // Every other open copy of this sheet shows the old numbers, and D&D Beyond's page would save them back over the
   // new ones on its next change: each shows D&D Beyond's numbers now, in place (the tab that wrote does it itself)
   if (m.wrote) for (const t of await sheetTabs(ddbId)) if (t.id !== tabId) chrome.tabs.sendMessage(t.id, { type: 'show' }).catch(() => {});
-  await api('POST', '/bridge/delivered/' + m.batch, { ok: m.ok, error: m.error, conflicts: m.conflicts, data: m.data }).catch(() => {});
+  await api('POST', '/bridge/delivered/' + m.batch, { ok: m.ok, error: m.error, conflicts: m.conflicts, data: m.data, age: m.data ? age(m.took) : undefined }).catch(() => {});
   busy.delete(ddbId);
   await refreshPanels(ddbId); toAskdndTabs({ type: 'bridge-update' });
   return deliver(ddbId);  // the next batch, if any
@@ -303,7 +306,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       return deliver(here, sender.tab.id);
     }
     if (m.type === 'ddb-saved') return m.fresh ? null : heardSoon(here, sender.tab.id);  // (a fresh read follows: 'ddb-fresh')
-    if (m.type === 'ddb-fresh') return m.data ? heard(here, m.why === 'pull', sender.tab.id, m.data) : heardSoon(here, sender.tab.id);
+    if (m.type === 'ddb-fresh') return m.data ? heard(here, m.why === 'pull', sender.tab.id, m.data, m.took) : heardSoon(here, sender.tab.id);
     if (m.type === 'ddb-roll') return api('POST', '/bridge/roll/' + here, m.roll).catch(() => {});  // into Table rolls, "on D&D Beyond"
     if (m.type === 'ddb-heard') return api('POST', '/bridge/others-roll/' + here, m.message).catch(() => {});  // someone else's roll in the game
     if (m.type === 'ddb-applied') return applied(String(m.ddb || here), m, sender.tab.id);  // (the DM's browser can make another character's on a sheet)

@@ -66,6 +66,7 @@ browser blocking third-party cookies sends it no cookie.
 import copy
 import hashlib
 import json
+import math
 import secrets
 import time
 from datetime import UTC, datetime, timedelta
@@ -974,7 +975,8 @@ def delivered(db: Session, batch_id: int, ok: bool, error: str = "", conflicts: 
             time.sleep(1)
         if not _reread(db, b, character, fresh if attempt == 0 else None):
             return
-        n = numbers(character)
+        # (the extension's own read-back decides by itself: askdnd's copy can be a newer read, of a change made since)
+        n = _numbers(fresh.raw, fresh.summary) if attempt == 0 and fresh is not None and fresh.raw is not None else numbers(character)
         now = {f: _value(n, f) for f in b.target} if n else {}
         missing = [f for f, v in b.target.items() if now.get(f) != v]
         if not missing:
@@ -996,12 +998,17 @@ def _classes(data: dict) -> list[tuple]:
                   for c in data.get("classes") or [] if isinstance(c, dict))
 
 
-def fresh_read(db: Session, user: dict, character: Character, data) -> chars.Read | None:
+def fresh_read(db: Session, user: dict, character: Character, data, age=None, arrived: datetime | None = None) -> chars.Read | None:
     """The sheet as the extension just read it, signed in as the sheet itself reads it: never D&D Beyond's public copy,
     which can trail a save by minutes (Nov 3: a Soul Coin's use given back on D&D Beyond stayed spent in askdnd, and the
     bridge took it for its own write lost). It keeps the class spell lists askdnd's last read added (the sheet itself has
     none); a new class or level waits for a public read, which fetches them. Only this character's, only from its player or the DM (whose browser makes
-    a closed sheet's changes), and only a sheet that parses; anything else is None and askdnd reads the public copy."""
+    a closed sheet's changes), and only a sheet that parses; anything else is None and askdnd reads the public copy.
+    `age`: how many milliseconds ago the sheet was read (extension 0.15.1), so the read is dated when it was taken, not
+    when it arrived (issue 366, Dec 17: a read made as askdnd's write began waited behind another, arrived after the
+    write's read-back, and replaced it, so an End looked made already), counted back from when its request arrived
+    (`arrived`, before the route's own database work); one older than MAX_READ_AGE_MS is dated that far back. Older
+    extensions send none: dated on arrival, as before."""
     if not isinstance(data, dict) or str(data.get("id")) != str(character.ddb_id) or not data.get("name"):
         return None
     if not (picks.can_edit(db, user, character) or is_dm(user) or is_admin(user)):
@@ -1016,7 +1023,14 @@ def fresh_read(db: Session, user: dict, character: Character, data) -> chars.Rea
     except Exception:  # (a sheet D&D Beyond never sent: nothing of it is kept)
         return None
     got.sheet = True  # (a public read for a while after it can be behind it: characters.PUBLIC_TRAILS)
+    if isinstance(age, int | float) and not isinstance(age, bool) and age > 0 and math.isfinite(age):
+        got.at = (arrived or got.at) - timedelta(milliseconds=min(age, MAX_READ_AGE_MS))  # (`characters.store` keeps no read older than its copy)
     return got if got.raw is not None else None
+
+
+# The furthest back a read the extension sends is dated (`fresh_read`): a sheet's reads wait at most 10 seconds for a
+# save or askdnd's own write to finish, then for the one before them to be sent; an older one is dated this far back
+MAX_READ_AGE_MS = 60_000
 
 
 def _reread(db: Session, b: BridgeBatch, character: Character, fresh: chars.Read | None = None) -> bool:
@@ -1637,6 +1651,7 @@ def bridge_carry(request: Request, body=web.JsonBody, db: Session = Depends(get_
 @router.post("/bridge/delivered/{batch_id:int}")
 def bridge_delivered(batch_id: int, request: Request, body=web.JsonBody, db: Session = Depends(get_db)):
     """The extension made a batch (or couldn't): settled with its read-back (a plain route: that waits on D&D Beyond)."""
+    arrived = datetime.now(UTC)  # (a read it carries is dated back from here: `fresh_read`)
     user = _signed_in(request, db)
     body = body if isinstance(body, dict) else {}
     b = db.get(BridgeBatch, batch_id)
@@ -1645,7 +1660,7 @@ def bridge_delivered(batch_id: int, request: Request, body=web.JsonBody, db: Ses
     # or its DM's carrying it; anyone else signed in can't mark another's change made or failed
     if not character or not (picks.can_edit(db, user, character) or is_dm(user, character.campaign_id)):
         raise HTTPException(404, "askdnd doesn't know this change.")
-    fresh = fresh_read(db, user, character, body.get("data")) if character else None
+    fresh = fresh_read(db, user, character, body.get("data"), body.get("age"), arrived) if character else None
     delivered(db, batch_id, bool(body.get("ok")), str(body.get("error") or "")[:200], [str(c) for c in body.get("conflicts") or []], fresh)
     db.commit()
     return _json({"ok": True})
@@ -1681,11 +1696,14 @@ def bridge_written(batch_id: int, request: Request, body=web.JsonBody, db: Sessi
 @router.post("/bridge/heard/{ddb_id}")
 def bridge_heard(ddb_id: str, request: Request, pull: int = 0, body=web.JsonBody, db: Session = Depends(get_db)):
     """The sheet saved a change (the extension heard it), or the extension's regular pull (`?pull=1`). A newer extension
-    sends the sheet as it just read it, signed in (`data`): askdnd keeps that instead of reading D&D Beyond's public copy."""
+    sends the sheet as it just read it, signed in (`data`), and how long ago (`age`, ms): askdnd keeps that instead of
+    reading D&D Beyond's public copy."""
+    arrived = datetime.now(UTC)  # (a read it carries is dated back from here: `fresh_read`)
     character, user = _by_ddb(db, request, ddb_id)
     if picks.can_edit(db, user, character):  # (a copy open in the DM's browser isn't its own sheet: the DM carries it)
         sheet_is_open(db, character)
-    heard(db, character, saved=not pull, fresh=fresh_read(db, user, character, (body or {}).get("data") if isinstance(body, dict) else None))
+    body = body if isinstance(body, dict) else {}
+    heard(db, character, saved=not pull, fresh=fresh_read(db, user, character, body.get("data"), body.get("age"), arrived))
     db.commit()
     return _json({**state(db, character, user), "check": check(character)})
 
