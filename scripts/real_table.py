@@ -405,10 +405,18 @@ def heal_apply(t: Table, seat: str = "player2") -> None:
 
 
 def condition(t: Table, seat: str = "player2", name: str = "Poisoned") -> None:
-    """A condition started in askdnd lands on the real sheet; ended in askdnd, it leaves it."""
+    """A condition started in askdnd lands on the real sheet; ended in askdnd, it leaves it. On a miss it prints what the
+    sheet's page itself sent to D&D Beyond meanwhile (issue 366, Dec 17: an End never sent, askdnd's copy having lost the
+    condition just after its write; the bridge keeps any read after the sheet's own save at once, so a save of the
+    page's own is the suspect)."""
     sheet = t.sheet(seat)
     page = t.battle(seat)
     connects(t, page)
+    sent: list[str] = []
+    if hasattr(sheet, "on"):  # (the sheet's own page; through the DM it's the DM's page standing in, `Remote`)
+        sheet.on("request", lambda r: sent.append(f"{time.strftime('%H:%M:%S', time.gmtime())} {r.method} {r.url.split('?')[0][-70:]}")
+                 if r.method != "GET" and "character-service" in r.url else None)
+    misses = len([x for x in t.results if x[0] is False])
     pill = f'details.cond-pill:not(.cond-add):has-text("{name}")'
     page.locator("details.cond-add").wait_for(timeout=10000)  # (the condition row is drawn: its pills with it)
     if page.locator(pill).count():  # (left over from a first try that missed: ended in askdnd too, not only on the sheet; Nov 23)
@@ -428,6 +436,8 @@ def condition(t: Table, seat: str = "player2", name: str = "Poisoned") -> None:
     gone = t.expect("it ends on Battle", lambda: page.locator(pill).count() == 0, 15)
     left = t.expect("it leaves the real sheet", lambda: not on_sheet_condition(sheet, name), SLOW)
     watch_condition(t, page, sheet, pill, name, ended, gone and left)
+    if len([x for x in t.results if x[0] is False]) > misses:
+        print(f"  the sheet's page sent: {'; '.join(sent[-12:]) or 'nothing but reads'} (End at {time.strftime('%H:%M:%S', time.gmtime(ended))} UTC)", flush=True)
 
 
 WATCH = 45  # (seconds the condition is watched after End: Dec 15, issue 366)

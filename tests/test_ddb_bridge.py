@@ -1856,3 +1856,21 @@ def test_a_pull_waiting_on_the_lock_compares_with_the_copy_kept_meanwhile(player
     db.commit()
     db.expire_all()
     assert poisoned_on(db, cole)
+
+
+def test_an_end_sent_nowhere_is_reported_with_states_only(player, db, sheet, monkeypatch):
+    """Issue 366's diagnostic (Dec 17): an End for a D&D Beyond condition askdnd doesn't list (the page showed it) goes to
+    Sentry once, with states, field keys and seconds only."""
+    from app import errors
+
+    sent = []
+    monkeypatch.setattr(errors, "on", lambda: True)
+    monkeypatch.setattr("sentry_sdk.capture_message", lambda m, level=None: sent.append((m, level)))
+    monkeypatch.setattr(ddb_bridge, "_diagnosed", {})
+    cole = char(db, "Cole")
+    assert player.post(f"/characters/{cole.id}/conditions/end", data={"name": "Poisoned"}, headers=HX).status_code == 200
+    assert sent == [("Issue 366: an End for a condition askdnd doesn't list", "warning")]
+    player.post(f"/characters/{cole.id}/conditions/end", data={"name": "Poisoned"}, headers=HX)
+    assert len(sent) == 1  # (once every 10 minutes)
+    ddb_bridge.diagnose(db, cole, "test", ["condition:11"])
+    assert len(sent) == 2 and "Cole" not in str(sent)

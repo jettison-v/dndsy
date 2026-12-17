@@ -731,6 +731,41 @@ def _shown(character: Character, summary: dict, rows: list, saved: set[int] = fr
     return {**shown, "conditions": conditions, "sync": sync, "ending": ending}
 
 
+def diagnose(db: Session, character: Character, what: str, fields: list[str]) -> None:
+    """Issue 366 (Dec 17): a condition's End sometimes never reaches D&D Beyond, though both fixes so far hold in the tests.
+    What askdnd held at that moment goes to Sentry, as a warning, once per kind every 10 minutes: each open change's state,
+    the last batches' states and ages, and whether askdnd's copy has each field. Only states, field keys and seconds:
+    nothing anyone wrote, no names. Taken out once the cause is found."""
+    from app import errors
+
+    key, at = f"366:{what}", time.monotonic()
+    if not errors.on() or at - _diagnosed.get(key, -600.0) < 600:
+        return
+    _diagnosed[key] = at
+    import sentry_sdk
+
+    now = time.time()
+    snap = character.snapshot
+    kept = numbers(character)
+    intents = [{"kind": i.kind, "state": i.state, "fields": (i.data or {}).get("fields") or [(i.data or {}).get("field")]}
+               for i in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id).order_by(BridgeIntent.id.desc()).limit(6))]
+    batches = [{"state": b.state, "target": b.target, "attempts": b.attempts, "written_ago": round(now - b.written_at, 1) if b.written_at else None,
+                "updated_ago": round(now - b.updated_at.timestamp(), 1) if b.updated_at else None}
+               for b in db.scalars(select(BridgeBatch).where(BridgeBatch.character_id == character.id).order_by(BridgeBatch.id.desc()).limit(4))]
+    with sentry_sdk.new_scope() as scope:
+        scope.set_tag("source", "issue-366")
+        scope.set_extra("kept", {f: _value(kept, f) if kept else None for f in fields})
+        scope.set_extra("copy", {"fetched_ago": round(now - snap.fetched_at.timestamp(), 1) if snap and snap.fetched_at else None,
+                                 "sheet_ago": round(now - snap.sheet_at.timestamp(), 1) if snap and snap.sheet_at else None})
+        scope.set_extra("intents", intents)
+        scope.set_extra("batches", batches)
+        scope.fingerprint = ["issue-366", what]
+        sentry_sdk.capture_message(f"Issue 366: {what}", level="warning")
+
+
+_diagnosed: dict[str, float] = {}
+
+
 def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read | None = None) -> dict | None:
     """The batch the extension should make on this character's sheet now, or None. A new batch is built on askdnd's
     copy of the sheet when it's recent (COPY_SECONDS), else on a fresh read; either way the extension checks each total
@@ -790,6 +825,8 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
         it.state, it.error = "not_yet", why
     keep = [i for i in waiting if i.state == "waiting"]
     if keep and not target:  # D&D Beyond has the end state already (a change and its undo): nothing to write
+        if any(_mark(f).startswith("cond:") for d in dicts for f in plan([d], n, every=True)[0]):
+            diagnose(db, character, "a condition's change found made already", sorted({f for d in dicts for f in plan([d], n, every=True)[0]}))
         for i in keep:
             i.state = "live"
             _log(db, character.id, i.label, "live")
