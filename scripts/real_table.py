@@ -406,9 +406,8 @@ def heal_apply(t: Table, seat: str = "player2") -> None:
 
 def condition(t: Table, seat: str = "player2", name: str = "Poisoned") -> None:
     """A condition started in askdnd lands on the real sheet; ended in askdnd, it leaves it. On a miss it prints what the
-    sheet's page itself sent to D&D Beyond meanwhile (issue 366, Dec 17: an End never sent, askdnd's copy having lost the
-    condition just after its write; the bridge keeps any read after the sheet's own save at once, so a save of the
-    page's own is the suspect)."""
+    sheet's page sent to D&D Beyond meanwhile, askdnd's own writes among them (issue 366, Dec 17: an End never sent; the
+    first such run showed only askdnd's own write, so no save of the sheet's own caused it)."""
     sheet = t.sheet(seat)
     page = t.battle(seat)
     connects(t, page)
@@ -437,7 +436,8 @@ def condition(t: Table, seat: str = "player2", name: str = "Poisoned") -> None:
     left = t.expect("it leaves the real sheet", lambda: not on_sheet_condition(sheet, name), SLOW)
     watch_condition(t, page, sheet, pill, name, ended, gone and left)
     if len([x for x in t.results if x[0] is False]) > misses:
-        print(f"  the sheet's page sent: {'; '.join(sent[-12:]) or 'nothing but reads'} (End at {time.strftime('%H:%M:%S', time.gmtime(ended))} UTC)", flush=True)
+        what = ("; ".join(sent[-12:]) or "nothing but reads") if hasattr(sheet, "on") else "not watched (through the DM)"
+        print(f"  the sheet's page sent (askdnd's own writes too): {what} (End at {time.strftime('%H:%M:%S', time.gmtime(ended))} UTC)", flush=True)
 
 
 WATCH = 45  # (seconds the condition is watched after End: Dec 15, issue 366)
