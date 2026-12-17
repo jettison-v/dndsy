@@ -150,9 +150,12 @@ def window(request: Request, character_id: int, kind: str, db: Session = Depends
     from app import rules_book
 
     after = rules_book.reminded(sheet, "rest")  # (what comes into play after it: Celestial Resilience, Inspiring Leader)
+    from app import gifts
+
+    aid = gifts.aid_now(ch) if kind == "long" else None  # (Aid: its 8 hours pass, its maximum comes off)
     return templates.TemplateResponse(request, "_rest_window.html", {"c": ch, "kind": kind, "title": TITLE[kind], "p": p, "lines": lines(p, kind),
                                                                      "reachable": ddb_bridge.reachable(ch), "prepare": prepare, "forms": forms, "mastery": mastery, "wild": wild, "items": items,
-                                                                     "after": after})
+                                                                     "after": after, "aid": aid})
 
 
 @router.post("/characters/{character_id:int}/rest")
@@ -180,6 +183,11 @@ def _make(request: Request, db: Session, character_id: int, kind: str, form) -> 
         from app import item_creatures
 
         said += [f"{n} ready again" for n in item_creatures.rest(ch, sheet, kind)]
+    if kind == LONG and form.get("aid_ends"):  # Aid's maximum off (ticked: the DM may rule otherwise; app/gifts.py)
+        from app import gifts
+
+        if gifts.long_rest(db, ch):
+            said.append("Aid ended")
     for c in p["counts"]:
         fk, arg = c["field"].split(":", 1)
         ddb_bridge.add(db, ch, "use", {"field": c["field"], "delta": -c["back"], "max": ddb_sheet.most(ch.snapshot.raw, fk, arg)}, f"{ch.name}: {c['name']} back")

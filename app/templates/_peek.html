@@ -16,7 +16,7 @@
   {% if sheet %}<a class="btn" href="/characters/{{ sheet }}" data-no-peek>Character sheet</a>{% endif %}
   <a class="btn link" href="{{ cbase }}/campaign?open={{ e.id }}">Open in Campaign</a>
 {% endset %}
-{% call window(w_kind, e.name, foot=w_foot, body_class="", sub=w_sub | trim) %}
+{% call window(w_kind, e.name, foot=w_foot, body_class="", sub=w_sub | trim, attrs=hidden_mark(e), body_attrs=hidden_mark(e)) %}
   {% if picture %}<img class="peek-pic" data-shape="{{ shape }}" src="{{ picture.full }}" alt="{{ e.name }}" referrerpolicy="no-referrer"{% if picture.pos %} style="object-position: {{ picture.pos }}"{% endif %}>{% if not picture.uploaded %}<p class="note byline">From D&amp;D Beyond</p>{% endif %}{% endif %}
   {% if e.summary %}<div class="story">{{ ln.text(e.summary) }}</div>{% elif not companion %}<p class="muted">No description yet.{% if can_edit %} Use <b>Edit</b> to write one.{% endif %}</p>{% endif %}
   {% if companion %}{# A familiar's or steed's (app/companion_story.py; Creatures as Characters board 4), from what the table did #}
@@ -30,11 +30,11 @@
   {% endif %}
   {% if part_of %}
   <h3>Part of</h3>
-  <div class="part-of">{% for q in part_of %}<a class="chip-link" href="{{ cbase }}/campaign?tab=quests&amp;open={{ q.id }}" data-goto-quest="{{ q.id }}" data-no-peek>{{ q.name }} <span class="tag {{ 'done' if q.quest_open == false else 'draft' }}">{{ "Done" if q.quest_open == false else "Open" }}</span></a>{% endfor %}</div>
+  <div class="part-of">{% for q in part_of %}<a class="chip-link" href="{{ cbase }}/campaign?tab=quests&amp;open={{ q.id }}" data-goto-quest="{{ q.id }}" data-no-peek{{ hidden_mark(q) }}>{{ q.name }} <span class="tag {{ 'done' if q.quest_open == false else 'draft' }}">{{ "Done" if q.quest_open == false else "Open" }}</span></a>{% endfor %}</div>
   {% endif %}
   {% if relations %}
   <h3>Relationships{% if e.kind.value != "quest" %} <a class="head-link" href="{{ cbase }}/campaign?open={{ e.id }}">See connections</a>{% endif %}</h3>
-  <ul class="plain">{% for r in relations %}<li><span class="muted">{{ r.label | capitalize }}</span> <a class="ent" href="{{ entry_url(r.other.id) }}" data-entity="{{ r.other.id }}">{{ r.other.name }}</a>{% if r.note %} <span class="note">· {{ r.note }}</span>{% endif %}</li>{% endfor %}</ul>
+  <ul class="plain">{% for r in relations %}<li{{ hidden_mark(r.other) }}><span class="muted">{{ r.label | capitalize }}</span> <a class="ent" href="{{ entry_url(r.other.id) }}" data-entity="{{ r.other.id }}">{{ r.other.name }}</a>{% if r.note %} <span class="note">· {{ r.note }}</span>{% endif %}</li>{% endfor %}</ul>
   {% endif %}
 
 {% include "_entry_facts.html" %}

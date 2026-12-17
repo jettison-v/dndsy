@@ -110,7 +110,7 @@ def paths(stem: str) -> dict[str, Path]:
 def upload_settings() -> tuple[str, str]:
     """(askdnd URL, upload token) from the repo's local .env, read fresh each time."""
     env = dotenv_values(ENV_FILE) if ENV_FILE.exists() else {}
-    url = (env.get("ASKDND_URL") or os.getenv("ASKDND_URL") or "https://beta.askdnd.ai").rstrip("/")
+    url = (env.get("ASKDND_URL") or os.getenv("ASKDND_URL") or "https://askdnd.ai").rstrip("/")
     token = env.get("UPLOAD_TOKEN") or os.getenv("UPLOAD_TOKEN") or ""
     return url, token
 

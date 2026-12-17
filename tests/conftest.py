@@ -60,6 +60,8 @@ if WORKER := os.getenv("PYTEST_XDIST_WORKER"):
 # The app's own database connection (app.db) also points at the test database, so no test
 # ever touches a development or production database (set before the app is imported).
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+for _name in ("WV_URL", "WV_KEY", "WV_PRODUCT"):  # (a session's Workshop Vibes plugin settings, never the tests')
+    os.environ.pop(_name, None)
 
 
 # Browser test files that run each of their cases on a worker of its own: each case is long (a party sheet's every roll,
@@ -106,11 +108,18 @@ def drop_everything(engine) -> None:
     """Every table askdnd's models make, each dropped in its own transaction (with what depends on it): one
     transaction dropping them all ran out of Postgres's locks once there were enough tables (Nov 17,
     "max_locks_per_transaction"), however the run was split."""
+    from sqlalchemy import inspect
+
     from app.db import Base
 
     for table in reversed(Base.metadata.sorted_tables):
         with engine.begin() as conn:
             conn.execute(text(f'DROP TABLE IF EXISTS "{table.name}" CASCADE'))
+    # And every table today's models no longer name (the fft_* ones an interrupted run on an older commit left: the
+    # independent review of #635), plus alembic_version, so each run starts from nothing
+    for name in inspect(engine).get_table_names():
+        with engine.begin() as conn:
+            conn.execute(text(f'DROP TABLE IF EXISTS "{name}" CASCADE'))
 
 
 @pytest.fixture(scope="session")

@@ -59,6 +59,28 @@ def press(locator: Locator) -> None:
     locator.page.wait_for_function("() => !document.documentElement.dataset.pressing")
 
 
+def search(page: Page, words: str) -> None:
+    """Search (⌘K or Ctrl+K) for these words and press Enter on the best match, once the list is drawn for them. Enter
+    acts on the list shown, which waits for the page's search index: a fixed pause before it left Enter on a list still
+    loading, where nothing happens (issue 289, the index read again as a sheet connected). The list says which words
+    it was drawn for (`data-q`)."""
+    page.keyboard.press("ControlOrMeta+k")  # (Ctrl+K on Linux, where GitHub runs it)
+    page.locator("#search-q").fill(words)
+    drawn = words.strip().lower().replace('"', '\\"')
+    page.locator(f'#search-list[data-q="{drawn}"] .search-res.on').wait_for()
+    page.locator("#search-q").press("Enter")
+
+
+def box_now(page: Page, css: str) -> dict:
+    """The box of the first element matching `css` that's on screen, found and measured in one step inside the page
+    (waiting until there is one). A locator's bounding_box finds it and measures it in two, and a page that shows a new
+    copy of itself in between gave None (issue 288: the table's map, drawn again after Place the party). Returns the box
+    itself because tests/browser/conftest.py's wait_for_function returns the value, not Playwright's handle."""
+    return page.wait_for_function("""css => { const el = [...document.querySelectorAll(css)].find(e => e.checkVisibility());
+      const r = el && el.getBoundingClientRect();
+      return r && r.width && r.height ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; }""", arg=css)
+
+
 def click_now(page: Page, css: str, nth: int = 0) -> None:
     """Click the nth button matching `css` as the page has it now: found and clicked in one step inside the page.
     A locator's evaluate finds the element and runs its script in two, so a list that redraws itself in between (Table

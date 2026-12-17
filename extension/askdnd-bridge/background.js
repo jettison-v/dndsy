@@ -223,6 +223,12 @@ async function applied(ddbId, m, tabId) {
   await refreshPanels(ddbId); toAskdndTabs({ type: 'bridge-update' });
   return deliver(ddbId);  // the next batch, if any
 }
+// D&D Beyond answered a batch's writes as saved, before the sheet reads them back (0.15.0): askdnd clears the change's
+// mark now (app/ddb_bridge.py `written`), and its pages redraw; the read-back still decides it ('ddb-applied')
+async function written(batch, attempt) {
+  await api('POST', '/bridge/written/' + batch, { attempt }).catch(() => {});
+  toAskdndTabs({ type: 'bridge-update' });
+}
 chrome.alarms.create('askdnd-bridge', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'askdnd-bridge') hello(); });
 chrome.runtime.onStartup.addListener(hello);
@@ -276,6 +282,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       return;
     }
     if (m.type === 'carry-applied' && m.ddb) return applied(String(m.ddb), m, sender.tab && sender.tab.id);
+    if ((m.type === 'carry-written' || m.type === 'ddb-written') && /^\d+$/.test(String(m.batch))) return written(m.batch, m.attempt);
     // D&D Beyond's VTT open in this browser: the fight as it changes (vtt-page.js; askdnd only listens), for a game
     // askdnd follows only
     if (m.type === 'vtt-fight') {

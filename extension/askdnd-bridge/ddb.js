@@ -21,7 +21,7 @@
   window.addEventListener('message', e => {
     if (e.source !== window || !e.data || e.data.askdndBridge !== 'from-page') return;
     if (e.data.type === 'gamelog') return;  // (sent, or no game log open: Table rolls has the roll either way)
-    send({ ...e.data, type: { saved: 'ddb-saved', roll: 'ddb-roll', heard: 'ddb-heard', fresh: 'ddb-fresh' }[e.data.type] || 'ddb-applied' });  // (the page's own type last would win)
+    send({ ...e.data, type: { saved: 'ddb-saved', roll: 'ddb-roll', heard: 'ddb-heard', fresh: 'ddb-fresh', written: 'ddb-written' }[e.data.type] || 'ddb-applied' });  // (the page's own type last would win)
   });
   chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (m.type === 'apply') { window.postMessage({ askdndBridge: 'apply', batch: m.batch }, location.origin); reply({ took: true }); }  // (so the extension knows this tab is alive)

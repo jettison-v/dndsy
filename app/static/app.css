@@ -21,7 +21,7 @@
   --book-phb: #2f4f7a; --book-phb-lo: #18273d; --book-dmg: #4c3a72; --book-dmg-lo: #241a38; --book-mm: #7a2f2a; --book-mm-lo: #3d1715; --book-ink: #fff;  /* a rule book's drawn cover (issue 117) */
   --map-bg: #101214; --map-grid: rgba(255, 255, 255, .14); --pin: #c7aaff; --readaloud-bg: #2b2620; --readaloud-line: #5a4b3a; --readaloud-ink: #e9dcc4; --fog: #0b0c0e; --terrain: #d39b48; --area: #ff7a59; --ruler: #ffd166;  /* askdnd's table (the map is always dark) */
   /* Shadows and dimming behind panels; the lift is for anything that floats over the page (a menu, a window, a card) */
-  --lift: var(--lift);
+  --lift: 0 12px 30px var(--shadow);  /* (it once named itself, which empties it: no menu, window or card had a shadow from Oct 31, issue 250) */
   --shadow: rgba(0, 0, 0, .45); --backdrop: rgba(0, 0, 0, .45); --backdrop-strong: rgba(0, 0, 0, .55); --backdrop-soft: rgba(0, 0, 0, .35);
   --backdrop-dark: #000;  /* thrown dice: Dice tuning's Darkness mixes it in (app/dice.py) */
   /* Player colors in table rolls (background, then text), one per character */
@@ -174,7 +174,6 @@ a.char-btn > span:not(.char-av, .cond-dots) { overflow: hidden; text-overflow: e
 .live-pill.dot { width: var(--bar-h); padding: 0; justify-content: center; }  /* connected: the green dot alone (Menu Bar by Person, Nov 13) */
 body.no-bridge:not(.bridge-elsewhere) .live-pill[data-wants-bridge] .live-noext { display: inline; }  /* the extension isn't in this browser (app.js), and this campaign has the bridge: say so, with the steps in the window */
 body.no-bridge .live-noext-box { display: grid; gap: var(--sp-3); }
-body:not(.bridge-0-14) [data-needs-bridge="0.14"] { display: none !important; }  /* needs this browser's bridge to be 0.14.0 or newer (app.js): a weapon mastery changed */
 .bridge-head { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--sp-3); align-items: center; }
 .bridge-head img { border-radius: var(--r-md); display: block; }
 .bridge-head h3 { margin: 0; font-size: var(--fs-md); font-weight: 700; color: var(--text-strong); }
@@ -3444,6 +3443,7 @@ main > .records:not(:last-child) { margin-bottom: 24px; }  /* (a page's list, th
 .record details.fold { border-top: 0; padding-top: 0; margin-top: var(--sp-1); }
 .record-main b { color: var(--text-strong); font-size: var(--fs-md); }
 .record-main .note, .record-main .tag + .note { display: block; margin-top: 2px; }
+.record-main .unreached { display: block; margin: var(--sp-1) 0 0; }  /* (the shared can't-be-reached line, inside a record: DM Tools' Give window) */
 .record-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; align-items: center; }
 .record.faded .record-main b { color: var(--muted); }
 .records > .records-head { color: var(--muted); font: 700 var(--fs-xs) var(--cond); letter-spacing: .06em; text-transform: uppercase; padding: 0 0 var(--sp-2); border-bottom: 1px solid var(--line); }
@@ -3849,6 +3849,7 @@ button.chg-card:hover { border-color: var(--faint); }
 .chg-tray { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0 -22px; padding: var(--sp-3) 22px; background: var(--surface-2); border-top: 1px solid var(--line); }
 .chg-list, .chg-list [data-chg-list] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-width: 0; }
 .chg-list { margin-right: auto; }
+.chg-pay { display: inline-flex; align-items: center; gap: var(--sp-2); }  /* (copying a found spell: Pay N gp from the purse, and the purse) */
 .chg-chip { padding: 2px 8px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); font-size: var(--fs-sm); white-space: nowrap; }
 .chg-chip.add { color: var(--green); }
 .chg-chip.drop { color: var(--muted); text-decoration: line-through; }

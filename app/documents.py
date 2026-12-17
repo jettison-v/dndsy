@@ -210,7 +210,7 @@ def document_file(key: str, rel: str):
     try:
         folder = _signer().loads(key, max_age=KEY_SECONDS)
     except BadSignature:
-        return Response("This link has run out. Open the document again from Backstage › Global › Documents.", status_code=403)
+        return Response("This link has run out. Open the document again from Workshop Vibes' Documents.", status_code=403)
     data = read(rel) if (folder == "" or rel.startswith(folder + "/")) and not (folder == "" and "/" in rel) else None
     if data is None:
         return Response("Not found", status_code=404)

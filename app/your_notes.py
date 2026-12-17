@@ -28,7 +28,7 @@ from app.db import get_db
 from app.extraction import session_label
 from app.fft import rules, sending, wv
 from app.fft import views as fft_views
-from app.fft.models import FftIssue, FftLine, FftNote, FftPicture
+from app.fft.models import NoteIssue, NoteLine, NotePicture, SentNote
 from app.models import Entity, Fact, GameSession, GlossaryTerm, Status, Suggestion
 from app.suggestions import outcome
 from app.templating import templates
@@ -137,15 +137,15 @@ def _me(db: Session, user: dict | None):
     return picks.user_row(db, user) if user else None
 
 
-def fft_note(db: Session, note: FftNote, me_id: int | None) -> dict:
+def fft_note(db: Session, note: SentNote, me_id: int | None) -> dict:
     """A note about askdnd as its sender reads it."""
     says = fft_views.sender_says(db, note, me_id)
-    issue = db.get(FftIssue, note.issue_id) if note.issue_id else None
+    issue = db.get(NoteIssue, note.issue_id) if note.issue_id else None
     lines = fft_views.sender_lines(db, note)
-    pics = list(db.scalars(select(FftPicture).where(or_(FftPicture.note_id == note.id, FftPicture.line_id.in_([x.id for x in lines] or [0])))
-                           .order_by(FftPicture.id)))
+    pics = list(db.scalars(select(NotePicture).where(or_(NotePicture.note_id == note.id, NotePicture.line_id.in_([x.id for x in lines] or [0])))
+                           .order_by(NotePicture.id)))
     trying = None
-    for other in [db.get(FftIssue, x) for x in rules.issues_of_note(db, note)[1:]]:  # (a part it was split into, issue 22)
+    for other in [db.get(NoteIssue, x) for x in rules.issues_of_note(db, note)[1:]]:  # (a part it was split into, issue 22)
         if issue is not None and not (issue.state == "ready" and issue.confirm_by == me_id) and other.state == "ready" and other.confirm_by == me_id:
             issue = other
     if issue is not None and issue.state == "ready" and issue.confirm_by and issue.confirm_by == me_id:
@@ -206,9 +206,9 @@ def _mark(db: Session, rows: list[dict], notes: list, tab: str, me_id: int | Non
             n.seen = n.told = marks[n.id]
 
 
-def _own(db: Session, request: Request, note_id: int) -> tuple[FftNote, int]:
+def _own(db: Session, request: Request, note_id: int) -> tuple[SentNote, int]:
     me = _me(db, current_user(request))
-    note = db.get(FftNote, note_id)
+    note = db.get(SentNote, note_id)
     if me is None or note is None or note.user_id != me.id:
         raise HTTPException(404)
     return note, me.id
@@ -217,10 +217,10 @@ def _own(db: Session, request: Request, note_id: int) -> tuple[FftNote, int]:
 @router.get("/your-notes/pictures/{pic_id:int}")
 def own_picture(request: Request, pic_id: int, db: Session = Depends(get_db)):
     """A picture you sent: the full copy, yours alone (T5). An admin viewing as you sees its safe copy."""
-    pic = db.get(FftPicture, pic_id)
+    pic = db.get(NotePicture, pic_id)
     if pic is None:
         raise HTTPException(404)
-    line = db.get(FftLine, pic.line_id) if pic.line_id else None
+    line = db.get(NoteLine, pic.line_id) if pic.line_id else None
     _own(db, request, pic.note_id or (line.note_id if line else 0))
     key = pic.safe_key if _looking(request) else pic.key
     if not key:  # (a carried-over picture with no safe copy: never shown to anyone viewing as its sender)
@@ -273,7 +273,7 @@ def add_to(request: Request, note_id: int, text: str = Form(""), pics: list[Uplo
         raise HTTPException(400, "Write what you'd add first.")
     admin = note.role == "admin"
     stored = sending.store_pictures(db, added)  # (uploaded before the line's event: T8, the review of PR #417)
-    line = rules.add_line(db, f"user:{me_id}", text.strip() or "(a picture)", note=note, user_id=me_id,
+    line = rules.add_line(db, f"user:{me_id}", text.strip() or "(a picture)", note=note,
                           approved=admin or note.state == "waiting")  # (on a waiting note it waits with the note)
     sending.attach_pictures(db, stored, line_id=line.id)
     note.seen = note.told = fft_views.marker(db, note, me_id)
@@ -287,7 +287,7 @@ def works(request: Request, note_id: int, answer: str = Form(""), text: str = Fo
     """Does it work now? (R5): the player whose note prompted a fix says. Yes closes it as working; Still broken makes it
     Claude's again, their words waiting for an admin (T1)."""
     note, me_id = _own(db, request, note_id)
-    issue = db.get(FftIssue, note.issue_id) if note.issue_id else None
+    issue = db.get(NoteIssue, note.issue_id) if note.issue_id else None
     if _looking(request) or issue is None or answer not in ("yes", "no"):
         raise HTTPException(404)
     try:

@@ -17,6 +17,9 @@ player changes in play:
   UPDATE_INITIATIVE on the page's game connection; and before Start Combat it tells askdnd who's waiting.
 Left out: experience points, custom names and custom items. Prepared spells come with casting (roadmap Phase 2).
 
+The moment D&D Beyond answers askdnd's writes as saved, the sheet tells askdnd (0.15.0), and the change's ↻ mark in
+askdnd clears then, about a second; the sheet still reads the character back right after, and that read decides it.
+
 After askdnd changes the character, every open copy of the sheet shows D&D Beyond's numbers in place, through the
 sheet's own store (no reload, no request but the read the sheet makes when it opens); only if D&D Beyond's page has
 changed so that doesn't work does the sheet reload.

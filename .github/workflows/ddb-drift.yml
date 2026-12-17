@@ -2,12 +2,20 @@
 # The tests read D&D Beyond through copies in tests/fixtures/ddb; this reads today's test sheets and compares. A miss
 # fails the run, and GitHub emails Brett. It never deploys or blocks a merge. Run it by hand from the Actions tab
 # (D&D Beyond drift › Run workflow).
+# Who starts it (issue 350, Dec 8): the Mac Mini's 4:00 nightly, once its part 1 is done (scripts/real_table_nightly.sh,
+# a workflow_dispatch), as GitHub's own daily timer started it 8 to 14 hours late and once skipped a day. The timer
+# below stays as the backup: when the Mini (or a person) started it from main in the last 24 hours and that run went
+# ahead, the timer's run does nothing and reports nothing, so Workshop Vibes hears one run a day.
 name: D&D Beyond drift
 
 on:
   schedule:
-    - cron: "30 12 * * *"  # 12:30 UTC, early morning on the West Coast, after the Mini's 4:00 nightly
+    - cron: "0 16 * * *"  # 16:00 UTC, 8 or 9 AM on the West Coast: after the Mini's nightly has started it (about 12:30-13:30 UTC)
   workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read  # (the timer's run looks for one started today)
 
 jobs:
   drift:
@@ -17,20 +25,39 @@ jobs:
     env:
       FFT_GITHUB_KEY: ${{ secrets.FFT_GITHUB_KEY }}  # (reports its run to askdnd.ai; unset, the report step is skipped)
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      # The timer's run only: was the check started from main (the Mini, or by hand) in the last 24 hours, and did that
+      # run go ahead (passed, failed, or still running)? Then that run is today's. One cancelled, or a lookup that fails,
+      # leaves it to this run
+      - id: today
+        name: Started already today?
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          n=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ddb-drift.yml --event workflow_dispatch --branch main \
+                --created ">=$since" --json status,conclusion \
+                --jq '[.[] | select(.status != "completed" or .conclusion == "success" or .conclusion == "failure")] | length' || echo 0)
+          if [ "${n:-0}" -gt 0 ]; then echo "Started $n time(s) since $since: that's today's check"; echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.today.outputs.skip != 'true'
+        uses: actions/checkout@v7
+      - if: steps.today.outputs.skip != 'true'
+        uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-      - run: uv python install
-      - run: uv sync --frozen
+      - if: steps.today.outputs.skip != 'true'
+        run: uv python install
+      - if: steps.today.outputs.skip != 'true'
+        run: uv sync --frozen
       - id: drift
+        if: steps.today.outputs.skip != 'true'
         run: uv run python scripts/ddb_drift.py
         env:
           FIXTURES_KEY: ${{ secrets.FIXTURES_KEY }}  # (the saved sheets are locked: scripts/fixtures.py)
       # Its run on askdnd.ai's Development › Scheduled (the jobs audit, Brett's pick 1, Nov 21): FFT_GITHUB_KEY may report
-      # only this job (app/fft/keys.py JOBS_OF). Never fails the run itself.
+      # only this job (app/fft/keys.py JOBS_OF). Never fails the run itself. Not on a timer's run that stood aside.
       - name: Report the run to askdnd
-        if: always() && env.FFT_GITHUB_KEY != ''
+        if: always() && env.FFT_GITHUB_KEY != '' && steps.today.outputs.skip != 'true'
         env:
           RESULT: ${{ steps.drift.outcome == 'success' && 'ok' || 'failed' }}
         run: |

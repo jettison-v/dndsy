@@ -3,8 +3,9 @@ askdnd keeps no Workshop of its own): a shim to the workshop-vibes plugin's own 
 in .claude/settings.json and the scheduled tasks keep working unchanged.
 
 feedback.py asks askdnd where Workshop Vibes is (`GET /api/fft/home`, kept 5 minutes in private/fft/home.json). Each
-command runs as `wv …` with WV_PRODUCT=askdnd, WV_URL from askdnd's answer (or the environment), and Brett's claude key
-for Workshop Vibes (WV_KEY, from the environment or .env), with these renames: `--whose brett` and `--to brett` say
+command runs as `wv …` with WV_PRODUCT=askdnd, WV_URL from askdnd's answer (or the environment), and this computer's
+sign-in (`wv login`, every product or askdnd's: Brett, Dec 8; `signed_in`), else Brett's claude key for Workshop Vibes
+(WV_KEY, from the environment or .env), with these renames: `--whose brett` and `--to brett` say
 owner; `mini --area N` is `run done N`; `lane --area` reads the lane rules with `wv lanes`, picks as before, then runs
 `wv lane` (and `wv run wanted` for the Mac Mini's run);
 a Product Area's key becomes its plan's number; `sync` says nothing is in play (Workshop Vibes keeps the pages now);
@@ -15,6 +16,7 @@ Where the tool is: WV_TOOL (the environment or .env), else `wv` on the PATH, els
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -122,25 +124,75 @@ def safe_url(url: str) -> bool:
     return bool(parts.hostname) and (parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1")))
 
 
+DEFAULT_URL = "https://workshop-vibes.com"  # (wv's own default address, plugin 0.15.1)
+RAILWAY_URL = "https://workshop-vibes-production.up.railway.app"  # (its default before 0.15.1)
+
+
+def signed_in(url: str = "") -> bool:
+    """Whether this computer is signed in to Workshop Vibes at `url` (`wv login`) for askdnd: its sign-in, kept by wv in
+    ~/.config/workshop-vibes/credentials.json under each address, is for every product or for askdnd. Only the file's
+    shape is read here, never the credential, which wv alone uses (Brett, Dec 8: one sign-in per computer, every product,
+    in place of the shared key)."""
+    try:
+        kept = json.loads((Path.home() / ".config" / "workshop-vibes" / "credentials.json").read_text())
+    except (OSError, ValueError):
+        return False
+    servers = kept.get("servers") if isinstance(kept, dict) else None  # (wv's own layout: wv_tool._keep_credentials)
+    if not isinstance(servers, dict):
+        return False
+    address = (url or os.getenv("WV_URL") or "").strip().rstrip("/") or DEFAULT_URL
+    entry = servers.get(address)
+    if entry is None and address == DEFAULT_URL:
+        entry = servers.get(RAILWAY_URL)  # (signed in before plugin 0.15.1, at the host's address: wv carries it over)
+    return (isinstance(entry, dict) and str(entry.get("credential") or "").startswith("wvc_")
+            and (entry.get("product") or "askdnd") == "askdnd")
+
+
 def env_for(where: dict, root: Path) -> dict:
     """The tool's settings: Workshop Vibes' address and askdnd's slug as askdnd says (an address only when it's https or
-    this machine: askdnd's answer, or the file kept from it, never sends the key anywhere else), and Brett's claude key
-    (WV_KEY)."""
+    this machine: askdnd's answer, or the file kept from it, never sends the key anywhere else), and, only on a computer
+    not signed in for askdnd (`signed_in`), Brett's claude key from .env (WV_KEY): wv reads a key before the sign-in, so
+    one put in here would hide the sign-in, and once its key is revoked every command would be refused."""
     env = dict(os.environ)
     env["WV_PRODUCT"] = where.get("product") or "askdnd"
     if where.get("wv_url") and not os.getenv("WV_URL"):
         if not safe_url(where["wv_url"]):
             raise SystemExit(f"askdnd says Workshop Vibes is at {where['wv_url']!r}, which isn't https: set WV_URL yourself.")
         env["WV_URL"] = where["wv_url"]
-    got = _dotenv(root, "WV_KEY")
-    if got:
-        env["WV_KEY"] = got
+    if not env.get("WV_KEY", "").strip() and not signed_in(env.get("WV_URL", "")):
+        got = _dotenv(root, "WV_KEY")
+        if got:
+            env["WV_KEY"] = got
     return env
 
 
+PLUGIN = "workshop-vibes@workshop-vibes"
+
+
+def plugin_hooks_on(root: Path) -> bool:
+    """Whether the workshop-vibes plugin's own hooks save Brett's messages and hold the turn in this folder: the plugin is
+    enabled here (Claude Code's settings, the folder's own winning over yours: `.claude/settings.local.json`, then
+    `.claude/settings.json`, then `~/.claude/settings.json`) and its hooks can act as askdnd (WV_PRODUCT askdnd in the
+    session's environment, from the local settings' env, and a key there, WV_KEY, or this computer signed in for askdnd:
+    `signed_in`). Read each time, so switching it off brings askdnd's own
+    hooks straight back."""
+    if os.getenv("WV_PRODUCT", "").strip() != "askdnd" or not (os.getenv("WV_KEY", "").strip() or signed_in()):
+        return False
+    for f in (root / ".claude" / "settings.local.json", root / ".claude" / "settings.json", Path.home() / ".claude" / "settings.json"):
+        try:
+            on = json.loads(f.read_text()).get("enabledPlugins", {}).get(PLUGIN)
+        except (OSError, ValueError, AttributeError):
+            continue
+        if on is not None:
+            return on is True
+    return False
+
+
 def _listener(listener: str) -> list[str]:
-    tail = listener.removeprefix("area-")
-    return ["--listener", listener] + (["--area", tail] if listener.startswith("area-") and tail.isdigit() else [])
+    """A listener named on the command line, only when it's one Workshop Vibes issued (`L-<n>`, `wv listen` lists them).
+    Since plugin 0.14.0 each session has its own, used when none is named, and Workshop Vibes sends a plan's messages to
+    the session that claimed it: the old per-product names ("main", "area-<id>") answer 404, so they name none."""
+    return ["--listener", listener] if re.fullmatch(r"L-[1-9][0-9]{0,8}", listener or "") else []  # (as wv issues them)
 
 
 def _opt(flag: str, v) -> list[str]:
@@ -162,7 +214,7 @@ def argv(a, area_number) -> list[str] | str:
     if c in ("next", "notes", "areas", "available"):
         return [c]
     if c == "claim":
-        return ["claim", *_opt("--area", a.area), *_opt("--release", a.release), "--listener", a.listener]
+        return ["claim", *_opt("--area", a.area), *_opt("--release", a.release), *_listener(a.listener)]
     if c == "pulls":
         return ["pulls", *_opt("--all", a.all)]
     if c == "gaps":
@@ -237,7 +289,7 @@ def argv(a, area_number) -> list[str] | str:
     if c == "usage":
         return ["usage", *([a.do] if a.do else []), *_opt("--five", a.five), *_opt("--week", a.week), *_opt("--extra", a.extra),
                 *_opt("--extra-limit", a.extra_limit), *_opt("--five-resets", a.five_resets), *_opt("--week-resets", a.week_resets),
-                "--listener", a.listener]
+                *_opt("--extra-off", a.extra_off), *_listener(a.listener)]
     if c == "page":
         return ["page", a.do, a.path]
     if c == "sync":
@@ -309,6 +361,8 @@ def run(a, where: dict, root: Path, branch_files, pr_files) -> int:
     """One feedback.py command, through `wv`: its exit code. `branch_files(a)` and `pr_files(pr)` are feedback.py's
     (files, read) of this branch's change and of a pull request's."""
     hook = (a.cmd == "chat" and a.do == "said") or (a.cmd == "gaps" and a.hook)
+    if hook and plugin_hooks_on(root):
+        return 0  # (the Workshop Vibes plugin's own hooks save the message and hold the turn here: never twice)
     path = tool(root)
     if path is None:
         if hook:

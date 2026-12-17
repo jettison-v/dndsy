@@ -7,12 +7,12 @@ from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app import realtime
-from app.fft.models import FftEvent
+from app.fft.models import NoteEvent
 
 
 @event.listens_for(Session, "after_flush")
 def _heard(db: Session, flush_context) -> None:
-    if any(isinstance(x, FftEvent) for x in db.new) and not db.info.get("fft_announced"):
+    if any(isinstance(x, NoteEvent) for x in db.new) and not db.info.get("fft_announced"):
         db.info["fft_announced"] = True
         realtime.announce(db, realtime.EVERYONE, "fft")
 

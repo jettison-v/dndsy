@@ -1,7 +1,7 @@
 """A key per actor and place, each allowed only what it does (T6), for what still answers at /api/fft (app/fft/api.py).
 Today's keys come from the environment (Railway variables; `.env` locally): FEEDBACK_KEY is Claude's on askdnd.ai (it
 asks where the Workshop lives), FFT_RELAY_KEY staging's relay (it may only send notes, which always wait for an admin),
-FFT_MINI_KEY the Mac Mini's job reports. GitHub's key was made in the app and lives hashed in `fft_keys`."""
+FFT_MINI_KEY the Mac Mini's job reports. GitHub's key was made in the app and lives hashed in `api_keys`."""
 
 import hashlib
 import os
@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import config
-from app.fft.models import FftKey
+from app.fft.models import ApiKey
 
 SCOPES = {
     "claude": frozenset({"read", "write", "ask", "check", "deploy"}),
@@ -50,7 +50,7 @@ def actor_for(db: Session, key: str | None) -> Actor | None:
     for name, value in _env_keys():
         if secrets.compare_digest(key.encode(), value.encode()):  # (bytes: a key with other characters is no one, never a 500)
             return Actor(name, SCOPES[name])
-    row = db.scalar(select(FftKey).where(FftKey.key_hash == digest(key), FftKey.revoked.is_(False)))
+    row = db.scalar(select(ApiKey).where(ApiKey.key_hash == digest(key), ApiKey.revoked.is_(False)))
     if row is not None and row.actor in SCOPES:
         return Actor(row.actor, frozenset(row.scopes or []) & SCOPES[row.actor])
     return None
@@ -71,5 +71,5 @@ def make(db: Session, name: str, actor: str, scopes: list[str] | None = None) ->
     if actor not in SCOPES:
         raise ValueError(actor)
     key = secrets.token_urlsafe(32)
-    db.add(FftKey(name=name[:60], key_hash=digest(key), actor=actor, scopes=sorted(set(scopes or SCOPES[actor]) & SCOPES[actor])))
+    db.add(ApiKey(name=name[:60], key_hash=digest(key), actor=actor, scopes=sorted(set(scopes or SCOPES[actor]) & SCOPES[actor])))
     return key

@@ -12,7 +12,7 @@ import pytest
 from playwright.sync_api import expect
 from sqlalchemy import create_engine, text
 
-from tests.browser.pages import tone, wait_tone
+from tests.browser.pages import search, tone, wait_tone
 
 ITEMS = os.path.join(os.path.dirname(__file__), "..", "fixtures", "ddb", "items.json")
 SERVER_ENV = {"DDB_BRIDGE": "1", "DDB_ITEMS_URL": "file://" + os.path.abspath(ITEMS)}  # (the item browser's list: made up)
@@ -235,10 +235,7 @@ def test_use_and_roll_spends_the_item_and_rolls_its_plan_at_once(chrome, server)
     sheet.goto(SHEET)
     wait_tone(page, "step", timeout=45000)
     page.bring_to_front()
-    page.keyboard.press("ControlOrMeta+k")  # (Ctrl+K on Linux, where GitHub runs it)
-    page.locator("#search-q").fill("soul coin")
-    page.wait_for_timeout(500)
-    page.locator("#search-q").press("Enter")
+    search(page, "soul coin")
     page.locator(".roll-win [data-then-roll]").click()
     page.locator(".roll-card [data-done]").wait_for(timeout=15000)  # (rolled at once)
     page.locator("#cards > .card", has_text="Used Soul Coin").wait_for(timeout=5000)
@@ -263,10 +260,7 @@ def test_a_prayer_bead_casts_its_spell_at_the_beads_level(chrome, server, browse
         sheet.goto(SHEET)
         wait_tone(page, "step", timeout=45000)
         page.bring_to_front()
-        page.keyboard.press("ControlOrMeta+k")
-        page.locator("#search-q").fill("necklace of prayer")
-        page.wait_for_timeout(500)
-        page.locator("#search-q").press("Enter")
+        search(page, "necklace of prayer")
         go = page.locator(".roll-win [data-use-go]")
         go.first.wait_for()
         assert go.first.inner_text().strip() == "Use"  # (Bead of Blessing: Bless rolls nothing)
@@ -530,6 +524,141 @@ def test_the_corner_card_follows_its_change_to_d_and_d_beyond(chrome, server, br
     card.wait_for(timeout=5000)
     card.locator(".card-sub", has_text="On D&D Beyond").wait_for(timeout=20000)
     assert held["removedHitPoints"] == before + 3
+
+
+def test_the_mark_clears_when_d_and_d_beyond_answers_before_the_read_back(chrome, server, browser_db):
+    """Roadmap item 19, step 105 (Brett, Nov 25, kept Dec 8; extension 0.15.0): the ↻ on a changed number goes as soon as
+    D&D Beyond answers the write as saved, about a second, not once the sheet's read-back is done (3 to 10). Here
+    D&D Beyond's reads after the write are held, so the read-back can't finish, and the mark still clears."""
+    from app import ddb
+
+    page, sheet, held, _ = cole_at_the_table(chrome, server, browser_db)
+    before = held["removedHitPoints"]
+    reads, wrote = [], []
+    answer = lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"data": held}))
+
+    def slow_reads(route):  # (the stand-in's writes as before; every read after the first write waits)
+        if route.request.method != "GET":
+            wrote.append(route.request.url)
+            return route.fallback()
+        if wrote:
+            return reads.append(route)
+        answer(route)
+
+    chrome.route(re.compile(r"https://character-service\.dndbeyond\.com/.*"), slow_reads)
+    tile = page.locator(f".nt[data-mark='{server['cole']}:hp']:visible").first
+    take_damage(page, 3)
+    for _ in range(60):  # the extension writes, then reads back (held)
+        if reads:
+            break
+        page.wait_for_timeout(250)
+    assert held["removedHitPoints"] == before + 3 and reads, "the write reached the stand-in, its read-back is held"
+    expect(tile).not_to_have_attribute("data-sync", re.compile(".*"), timeout=10000)
+    hp = str(ddb.parse_character(held)["hit_points"]["current"])  # (what D&D Beyond holds now: the number shown, kept)
+    expect(tile.locator(".nt-val b")).to_have_text(hp)
+    engine = create_engine(browser_db[0])
+    newest = "SELECT state, written_at FROM bridge_batches WHERE character_id = :c ORDER BY id DESC LIMIT 1"
+    with engine.connect() as conn:
+        state, at = conn.execute(text(newest), {"c": server["cole"]}).one()
+    assert state == "sending" and at, "the read-back hasn't settled it yet: the mark cleared on D&D Beyond's answer"
+    chrome.unroute(re.compile(r"https://character-service\.dndbeyond\.com/.*"), slow_reads)
+    for r in reads:
+        answer(r)
+    for _ in range(40):  # the read-back settles it, and the mark stays off
+        with engine.connect() as conn:
+            state = conn.execute(text(newest), {"c": server["cole"]}).one()[0]
+        if state == "done":
+            break
+        page.wait_for_timeout(500)
+    engine.dispose()
+    assert state == "done" and tile.get_attribute("data-sync") is None
+    expect(tile.locator(".nt-val b")).to_have_text(hp)
+
+
+DDB_SERVICE = re.compile(r"https://character-service\.dndbeyond\.com/.*")
+
+
+def ddb_answer(route, data):
+    route.fulfill(status=200, content_type="application/json", body=json.dumps({"data": data}))
+
+
+def test_the_corner_card_says_saved_and_still_follows_until_the_read_back_decides(chrome, server, browser_db):
+    """The review of #643, finding 2: once D&D Beyond answers that it saved the change the card shows ✓, but keeps
+    following it, so a read-back that then finds it missing still turns it amber, with Try again and Undo."""
+    page, sheet, held, _ = cole_at_the_table(chrome, server, browser_db)
+    reads, wrote = [], []
+
+    def slow_reads(route):  # (every read after the write waits, so the read-back can't decide it yet)
+        if route.request.method != "GET":
+            wrote.append(route.request.url)
+            return route.fallback()
+        if wrote:
+            return reads.append(route)
+        ddb_answer(route, held)
+
+    chrome.route(DDB_SERVICE, slow_reads)
+    take_damage(page, 3)
+    card = page.locator("#cards > .card[data-follow]").first
+    expect(card).to_have_attribute("data-follow", "written", timeout=15000)
+    expect(card).not_to_have_class(re.compile(r"\bfollowing\b"))  # (✓, not turning)
+    engine = create_engine(browser_db[0])
+    with engine.connect() as conn:  # the read-back finds it isn't there after all, and it gives up (at once, here)
+        conn.execute(text("UPDATE bridge_intents SET state = 'not_yet', error = 'D&D Beyond didn''t keep it (3 tries).' WHERE character_id = :c AND state <> 'live'"), {"c": server["cole"]})
+        conn.execute(text("UPDATE bridge_batches SET state = 'stopped' WHERE character_id = :c AND state IN ('sending', 'ready')"), {"c": server["cole"]})
+        conn.commit()
+    engine.dispose()
+    expect(card).to_have_attribute("data-follow", "failed", timeout=10000)
+    expect(card.locator(".card-follow-acts .card-act")).to_have_count(2)  # Try again and Undo
+    chrome.unroute(DDB_SERVICE, slow_reads)
+    for r in reads:
+        ddb_answer(r, held)
+
+
+def test_a_try_that_finds_d_and_d_beyond_has_it_already_clears_the_mark_too(chrome, server, browser_db):
+    """The review of #643, finding 3: a second try that finds D&D Beyond has the change already (its first read-back
+    was too early) writes nothing, and said nothing either, so the ↻ stayed through its whole read-back. It says so now:
+    D&D Beyond has every total."""
+    import copy
+
+    page, sheet, held, _ = cole_at_the_table(chrome, server, browser_db)
+    engine = create_engine(browser_db[0])
+    newest = "SELECT attempts, state, written_at FROM bridge_batches WHERE character_id = :c ORDER BY id DESC LIMIT 1"
+    old, checked, reads = {}, [], []
+
+    def reads_late(route):
+        if route.request.method != "GET":
+            if not old:
+                old.update(copy.deepcopy(held))  # (as it was before the write)
+            return route.fallback()
+        if not old:
+            return ddb_answer(route, held)
+        with engine.connect() as conn:
+            tries = conn.execute(text(newest), {"c": server["cole"]}).one()[0]
+        if tries < 2:  # the first try's read-back (and anything else meanwhile): D&D Beyond doesn't show it yet
+            return ddb_answer(route, old)
+        if not checked:  # the second try's check: it's there now, so nothing is written
+            checked.append(1)
+            return ddb_answer(route, held)
+        reads.append(route)  # the second try's read-back: held
+
+    chrome.route(DDB_SERVICE, reads_late)
+    tile = page.locator(f".nt[data-mark='{server['cole']}:hp']:visible").first
+    take_damage(page, 3)
+    row = None
+    for _ in range(60):  # the second try, written by its check
+        with engine.connect() as conn:
+            row = conn.execute(text(newest), {"c": server["cole"]}).first()  # (none until the change is planned)
+        if row and row[0] == 2 and row[2]:
+            break
+        page.wait_for_timeout(250)
+    engine.dispose()
+    chrome.unroute(DDB_SERVICE, reads_late)
+    for r in reads:
+        ddb_answer(r, held)
+    # The second try said written while it was on its way (askdnd takes it from no other try, and from none settled),
+    # its read-back still held. (The sheet's own read reaching askdnd may settle it meanwhile: D&D Beyond has it.)
+    assert row and row[0] == 2 and row[2], row
+    expect(tile).not_to_have_attribute("data-sync", re.compile(".*"), timeout=10000)
 
 
 def test_try_again_in_the_panel_beside_the_sheet(chrome, server, browser_db):

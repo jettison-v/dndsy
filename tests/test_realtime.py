@@ -1,6 +1,8 @@
 """The live table connection (VTT 0.3, app/realtime.py): pages at a campaign's table hear within a second that
 something changed (a roll, a character), never what it was, and only after it's saved."""
 
+import time
+
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
@@ -113,6 +115,60 @@ def test_someone_removed_from_the_campaign_is_cut_off(table, db, monkeypatch):
         with pytest.raises(WebSocketDisconnect) as cut:
             ws.receive_text()
     assert cut.value.code == realtime.REFUSED and realtime.connected(cole.campaign_id) == 0
+
+
+def test_sync_is_heard_by_admins_pages_alone(table, db, monkeypatch):
+    """Issue 261: every job's every step said "sync" to every page of every campaign, for Backstage › Sync, which only
+    admins open and which lists every campaign's work. Admins' pages hear it wherever they are; a player's and the DM's
+    don't; a message to every page still reaches an admin's page once."""
+    from app import access, auth
+
+    cole = char(db, "Cole")
+    c = cole.campaign_id
+    monkeypatch.setattr(auth, "is_admin", lambda user: (user or {}).get("email") == "dm@example.com")  # (the DM, made an admin)
+    assert realtime._rooms({"email": "dm@example.com"}, "dm@example.com", c) == (c, realtime.ADMINS)
+    assert realtime._rooms({"email": "player@example.com"}, "player@example.com", c) == (c,)
+    assert realtime._rooms({"email": "player@example.com"}, "player@example.com", c + 999) == ()
+    assert access.campaigns_for("dm@example.com")
+    with table["dm"].websocket_connect(f"/live/connect?c={c}"), table["player"].websocket_connect(f"/live/connect?c={c}"):
+        assert realtime.connected(c) == 2 and realtime.connected(realtime.ADMINS) == 1
+        heard: dict[str, list] = {"admin": [], "page": []}
+        with realtime._lock:
+            admin_page = next(iter(realtime._pages[realtime.ADMINS]))
+            player_page = next(p for p in realtime._pages[c] if p is not admin_page)
+        for who, page in (("admin", admin_page), ("page", player_page)):
+            monkeypatch.setattr(page, "loop", type("L", (), {"call_soon_threadsafe": lambda self, fn, m, w=who: heard[w].append(m)})())
+        realtime.deliver(realtime.ADMINS, '{"type": "sync"}')
+        realtime.deliver(realtime.EVERYONE, '{"type": "fft"}')
+        assert heard == {"admin": ['{"type": "sync"}', '{"type": "fft"}'], "page": ['{"type": "fft"}']}
+    assert realtime.connected(c) == 0 and realtime.connected(realtime.ADMINS) == 0  # (both rooms let go)
+
+
+def test_no_page_connects_to_every_page_or_to_the_admins_room(table, db):
+    """The review of #640: EVERYONE and ADMINS are rooms no campaign has; asking for either by number is refused."""
+    for c in (realtime.EVERYONE, realtime.ADMINS):
+        with table["dm"].websocket_connect(f"/live/connect?c={c}") as ws:
+            with pytest.raises(WebSocketDisconnect) as refused:
+                ws.receive_text()
+        assert refused.value.code == realtime.REFUSED and realtime.connected(realtime.ADMINS) == 0
+
+
+def test_an_admin_no_longer_one_stops_hearing_sync(table, db, monkeypatch):
+    """The review of #640: the minute's recheck takes a page out of the admins' room once its person isn't an admin."""
+    from app import auth
+
+    c = char(db, "Cole").campaign_id
+    monkeypatch.setattr(realtime, "RECHECK_SECONDS", 0.05)
+    admins = {"dm@example.com"}
+    monkeypatch.setattr(auth, "is_admin", lambda user: (user or {}).get("email") in admins)
+    with table["dm"].websocket_connect(f"/live/connect?c={c}"):
+        assert realtime.connected(realtime.ADMINS) == 1
+        admins.clear()
+        for _ in range(100):
+            if realtime.connected(realtime.ADMINS) == 0:
+                break
+            time.sleep(0.02)
+        assert realtime.connected(realtime.ADMINS) == 0 and realtime.connected(c) == 1
 
 
 def test_a_slow_page_holds_each_message_once():

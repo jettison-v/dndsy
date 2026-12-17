@@ -62,7 +62,7 @@
     <h1 class="tbl-name">{{ place.name if place else "The table" }}</h1>
     {% endif %}
     {% if notes and scenes %}<details class="tbl-more tbl-scenes"><summary class="btn small">Scenes ▾</summary><div class="menu">
-      {% for s in scenes %}<button type="button" data-panel-url="{{ cbase }}/table/scenes/{{ s.id }}">{{ s.name }}{% if s.place_id and place and s.place_id != place.id %} <small>· another place</small>{% elif s.x is none %} <small>· no pin</small>{% endif %}</button>{% endfor %}
+      {% for s in scenes %}<button type="button" data-panel-url="{{ cbase }}/table/scenes/{{ s.id }}" data-private>{{ s.name }}{% if s.place_id and place and s.place_id != place.id %} <small>· another place</small>{% elif s.x is none %} <small>· no pin</small>{% endif %}</button>{% endfor %}
       <button type="button" hx-post="{{ cbase }}/table/scenes" hx-vals='{{ {"place": place.id if place else 0} | tojson }}' hx-swap="none">+ A scene with no pin</button>
     </div></details>{% elif notes %}<button type="button" class="btn small link" hx-post="{{ cbase }}/table/scenes" hx-vals='{{ {"place": place.id if place else 0} | tojson }}' hx-swap="none">+ Scene notes</button>{% endif %}
   </div>
@@ -80,7 +80,7 @@
       {% if layers.areas %}<svg class="tmap-layer tmap-areas" style="{{ sq }}" viewBox="0 0 {{ g.cols }} {{ g.rows }}" preserveAspectRatio="none" aria-hidden="true">
         {% for a in layers.areas %}{% if a.circle %}<circle cx="{{ a.circle[0] }}" cy="{{ a.circle[1] }}" r="{{ a.circle[2] }}"/>{% elif a.rect %}<rect x="{{ a.rect[0] }}" y="{{ a.rect[1] }}" width="{{ a.rect[2] }}" height="{{ a.rect[3] }}" rx="{{ a.rect[4] }}"/>{% else %}<polygon points="{{ a.points }}"/>{% endif %}{% endfor %}</svg>{% endif %}
       {% if layers.fog %}<svg class="tmap-layer tmap-fog{{ ' dm' if dm }}" style="{{ sq }}" viewBox="0 0 {{ g.cols }} {{ g.rows }}" preserveAspectRatio="none" aria-hidden="true"><path d="{% for x, y, w in layers.fog %}M{{ x }} {{ y }}h{{ w }}v1h-{{ w }}z{% endfor %}"/></svg>{% endif %}
-      {% for s in pins %}<button type="button" class="tmap-pin" style="left: {{ g.x + s.x * g.size }}px; top: {{ g.y + s.y * g.size }}px" data-panel-url="{{ cbase }}/table/scenes/{{ s.id }}" data-pin="{{ s.id }}" title="{{ s.name }} (only you see this pin)"><span>{{ s.name }}</span></button>{% endfor %}
+      {% for s in pins %}<button type="button" class="tmap-pin" style="left: {{ g.x + s.x * g.size }}px; top: {{ g.y + s.y * g.size }}px" data-panel-url="{{ cbase }}/table/scenes/{{ s.id }}" data-pin="{{ s.id }}" title="{{ s.name }} (only you see this pin)" data-private><span>{{ s.name }}</span></button>{% endfor %}
       {% for t in tokens %}
       <button type="button" class="tok-m{{ ' foe' if t.kind == 'monster' }}{{ ' pet' if t.kind == 'creature' }}{{ ' mine' if t.mine }}{{ ' hid' if t.hidden }}{{ ' fogged' if t.fogged }}{{ ' down' if t.status == 'Down' }}{{ ' now' if t.now }}"
               style="left: {{ g.x + t.x * g.size }}px; top: {{ g.y + t.y * g.size }}px; width: {{ t.size * g.size }}px; height: {{ t.size * g.size }}px"

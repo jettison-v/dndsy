@@ -5,7 +5,8 @@
 {% macro runs(rs) %}{% for r in rs %}{% if r.scene %}<button type="button" class="link-plain at" data-panel-url="{{ cbase }}/table/scenes/{{ r.scene }}">@{{ r.text }}</button>{% else %}{{ r.text }}{% endif %}{% endfor %}{% endmacro %}
 {% from "_window.html" import window %}
 {% set w_sub %}{% if place %}{{ place.name }}{% if s.x is not none %} · pinned on its map{% endif %}{% else %}Not on a map{% endif %} · <span class="secret-tag">Only you</span>{% endset %}
-{% call window("", s.name, body_class="scene-panel", sub=w_sub) %}
+{# (the DM's alone, so data-private: a note's picture covers it and the page as drawn is sent without it, issue 323) #}
+{% call window("", s.name, body_class="scene-panel", sub=w_sub, attrs=" data-private", body_attrs=" data-private") %}
 {% if editing %}
   <form class="scene-form" hx-post="{{ cbase }}/table/scenes/{{ s.id }}" hx-swap="none">
     {% call field("Name") %}<input name="name" value="{{ s.name }}" maxlength="200" required>{% endcall %}

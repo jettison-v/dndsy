@@ -95,17 +95,18 @@ def check(person, server, paths, widths=WIDTHS, hard_below: int = 0) -> list[str
     return found
 
 
-def test_a_players_pages_hold_together_at_every_width(people, server, long_names, told_session):
+# (a width a case, each on a worker of its own: every page at every width in one case was the slowest test of every
+# run, 58-119 s on GitHub, issue 291)
+@pytest.mark.parametrize("width", WIDTHS)
+def test_a_players_pages_hold_together_at_every_width(people, server, long_names, told_session, width):
     player = people("player")
-    found = check(player, server, PAGES["player"] + (told_session,))
+    found = check(player, server, PAGES["player"] + (told_session,), widths=(width,))
     player.open(f"/characters/{server['cole']}/battle")  # Battle's side panel (+ Add)
-    for width in WIDTHS:
-        player.page.set_viewport_size({"width": width, "height": 900 if width > 640 else 812})
-        player.page.locator(".head-add:visible").first.click()
-        player.page.wait_for_selector(".peek.open")
-        player.page.wait_for_timeout(300)
-        found += problems(player.page, f"+ Add panel at {width}px")
-        player.page.keyboard.press("Escape")
+    player.page.locator(".head-add:visible").first.click()
+    player.page.wait_for_selector(".peek.open")
+    player.page.wait_for_timeout(300)
+    found += problems(player.page, f"+ Add panel at {width}px")
+    player.page.keyboard.press("Escape")
     assert not found, "\n".join(found)
     assert player.errors == []
 
@@ -116,18 +117,17 @@ def test_a_players_pages_hold_together_at_every_width(people, server, long_names
 SAFARI = {375: "iPhone 13 Mini", 768: "iPad Mini"}
 
 
+@pytest.mark.parametrize("width", SAFARI)  # (a device a case, each on a worker of its own: issue 291)
 @pytest.mark.parametrize("who", ["player", "admin"])
-def test_pages_hold_together_in_safari_on_a_phone_and_a_tablet(webkit, playwright, server, long_names, who):
+def test_pages_hold_together_in_safari_on_a_phone_and_a_tablet(webkit, playwright, server, long_names, who, width):
     if LAPTOP_ONLY:
         pytest.skip("laptop widths only (LAYOUT_LAPTOP): GitHub runs Safari")
-    found = []
-    for width, device in SAFARI.items():
-        person = Person(webkit, server, who, **{k: v for k, v in playwright.devices[device].items() if k != "default_browser_type"})
-        try:
-            found += [f"Safari · {f}" for f in check(person, server, PAGES[who], widths=(width,), hard_below=POLISH_FROM if who == "admin" else 0)]
-            assert person.errors == [], person.errors
-        finally:
-            person.context.close()
+    person = Person(webkit, server, who, **{k: v for k, v in playwright.devices[SAFARI[width]].items() if k != "default_browser_type"})
+    try:
+        found = [f"Safari · {f}" for f in check(person, server, PAGES[who], widths=(width,), hard_below=POLISH_FROM if who == "admin" else 0)]
+        assert person.errors == [], person.errors
+    finally:
+        person.context.close()
     assert not found, "\n".join(found)
 
 
@@ -248,12 +248,21 @@ def test_tap_targets_on_a_phone(people, server):
     assert not small, small
 
 
-def test_manage_pages_hold_together_at_every_width(people, server, long_names, told_session):
+@pytest.mark.parametrize("width", WIDTHS)  # (a width a case, as a player's pages: issue 291)
+def test_manage_pages_hold_together_at_every_width(people, server, long_names, told_session, width):
     admin = people("admin")
     review = told_session.replace("/sessions/", "/manage/sessions/")  # (the review wizard: every step's tab is checked)
-    found = check(admin, server, PAGES["admin"] + (review,), hard_below=POLISH_FROM)
-    # The review's seven steps fit a laptop's column, with Table rolls open beside it and closed (the UI review, Nov 16:
-    # "6 Award…" at 1440)
+    found = check(admin, server, PAGES["admin"] + (review,), widths=(width,), hard_below=POLISH_FROM)
+    assert not found, "\n".join(found)
+    assert admin.errors == []
+
+
+def test_the_reviews_steps_fit_a_laptops_column_beside_table_rolls(people, server, long_names, told_session):
+    """The review's seven steps fit a laptop's column, with Table rolls open beside it and closed (the UI review, Nov 16:
+    "6 Award…" at 1440)."""
+    admin = people("admin")
+    review = told_session.replace("/sessions/", "/manage/sessions/")
+    found = []
     for width, rolls in ((1000, "closed"), (1280, "open"), (1280, "closed"), (1440, "open"), (1440, "closed"), (1512, "open")):
         admin.page.set_viewport_size({"width": width, "height": 900})
         admin.open(review)

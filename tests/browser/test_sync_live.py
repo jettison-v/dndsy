@@ -22,7 +22,7 @@ def test_the_sync_page_shows_a_change_moving_on_without_a_reload(people, server,
     page.wait_for_function("window.askdndLive && window.askdndLive.up")  # (its live connection open, to hear the change)
     with engine.begin() as conn:
         conn.execute(text("UPDATE bridge_intents SET state = 'live', updated_at = now() WHERE id = :id"), {"id": change})
-        conn.execute(text("SELECT pg_notify('askdnd_table', :p)"), {"p": json.dumps({"c": 0, "m": json.dumps({"type": "sync"})})})
+        conn.execute(text("SELECT pg_notify('askdnd_table', :p)"), {"p": json.dumps({"c": -1, "m": json.dumps({"type": "sync"})})})  # (to admins' pages: issue 261)
     engine.dispose()
     page.wait_for_function(f"""() => {{ const r = document.querySelector('{row}'); return r && r.querySelector('[data-state="done"]'); }}""")
     assert page.evaluate("window.__same === document.body"), "the page reloaded"

@@ -221,3 +221,31 @@ def test_a_key_moments_line_opens_to_its_whole_words_and_keeps_them_short(db, ad
     assert long[:40] in summary and long not in summary  # (the line: short)
     opened = opened.split("</section>", 1)[0]
     assert long in opened and "Session 12" in opened  # (opened: whole)
+
+
+def test_a_standing_rule_history_of_a_hidden_entry_deleted_since_stays_private(db, admin):
+    """A standing rule (CLAUDE.md › Hidden is as if it didn't exist; issue 323): History's lines about a hidden entry are
+    drawn data-private, so a note sent from History never carries them, even after the entry is deleted (or merged
+    away): its own changes go by the content its deletion kept, and a fact on it by the entry that fact named. A
+    published entry's lines stay."""
+    from app.fft.sending import safe_html
+    from app.models import Fact, Status
+
+    import_bundle(db, {**STORY, "entities": STORY["entities"] + [{"kind": "npc", "name": "Gonemark Shade", "summary": "Lurks."}]})
+    shade, mounts = entity(db, "Gonemark Shade"), entity(db, "Star Mounts")
+    shade.status = Status.DRAFT
+    db.flush()
+    fact = Fact(entity_id=shade.id, text="Factmark: it fears bells.", author_email="dm@example.com")
+    db.add(fact)
+    db.flush()
+    shade.summary, fact.text, mounts.summary = "Lurks below.", "Factmark: it fears bells and salt.", "Shownmark peaks."
+    db.flush()
+    db.delete(fact)
+    db.delete(shade)
+    db.flush()
+    gone = admin.get("/manage/history").text  # (a deleted entry's changes: askdnd's own, its campaign gone with it)
+    page = admin.get("/c/main/manage/history").text
+    assert "Gonemark Shade" in gone and "Factmark" in gone and "Shownmark" in page  # (the pages draw them)
+    for kept in (safe_html(gone), safe_html(page)):
+        assert "Gonemark" not in kept and "Lurks below" not in kept and "Factmark" not in kept
+    assert "Shownmark peaks." in safe_html(page)  # (a published entry's line stays)

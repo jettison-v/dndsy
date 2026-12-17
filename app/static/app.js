@@ -65,9 +65,10 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // the piece yet, a line made after the box. Empty words clear it.
   // A page or window fetched with HX-Request, as HTMX itself would read it: an answer that says the page is elsewhere
   // (HX-Redirect: a Workshop page now in Workshop Vibes, app/fft/host.py `forward`) goes there; an error is refused.
+  const MOVED = 'moved';  // (pageText's refusal when it's already on its way to the page's new home: no fallback after it, issue 328)
   function pageText(r) {
     const there = r.headers.get('HX-Redirect');
-    if (there) { location.href = there; return Promise.reject(r.status); }
+    if (there) { location.href = there; return Promise.reject(MOVED); }
     return r.ok ? r.text() : Promise.reject(r.status);
   }
 
@@ -157,6 +158,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (!el.isConnected) return;
       let s = null;
       try { const r = await fetch('/bridge/follow/' + d.character + '?upto=' + d.upto, { headers: { Accept: 'application/json' } }); if (r.ok) s = await r.json(); } catch (e) { /* offline: ask again */ }
+      if (s) el.dataset.follow = s.state;  // (where it stands, for whatever reads the card: never its words)
       if (s && s.state === 'done') {
         el.className = 'card k-ok'; if (ic) ic.textContent = '✓'; sub.textContent = 'On D&D Beyond';
         return settle(4000);
@@ -179,7 +181,17 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       }
       if (s && s.says !== sub.textContent && sub.textContent !== 'On its way to D&D Beyond') window.postMessage({ askdndBridge: 'deliver', ddbId: String(d.ddbId) }, location.origin);  // (moved on: one that waited for another may go now)
       if (s) sub.textContent = s.says;
-      if (Date.now() > end) { sub.textContent = 'Still on its way: the Live pill has it'; return settle(10000); }
+      // D&D Beyond answered that it saved it (extension 0.15.0, ddb_bridge `follow` "written"): ✓ now, as the marks clear,
+      // and still following while askdnd reads it back, so one the read-back misses turns back to Trying again, or amber
+      if (s) {
+        const saved = s.state === 'written';
+        el.classList.toggle('following', !saved);
+        if (ic) ic.textContent = saved ? '✓' : '↻';
+      }
+      if (Date.now() > end) {
+        if (el.dataset.follow === 'written') return settle(4000);  // (as good as made: no "still on its way")
+        sub.textContent = 'Still on its way: the Live pill has it'; return settle(10000);
+      }
       el._tick = setTimeout(tick, 1500);
     };
     setTimeout(tick, 800);
@@ -220,10 +232,47 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         })
         .catch(err => { toast(h.name + ': ' + err.message, null, 'warn'); shown.delete(h.id); setTimeout(check, 500); });
     }
+    // Aid or a homebrew item given to a character you play (app/gifts.py) waits the same way: Apply or Take it through its
+    // own route, with Undo on its corner card; a sheet that can't be reached says so in place of the button
+    const sent = (url, fields) => fetch(url, { method: 'POST', body: new URLSearchParams(fields), headers: { 'X-Requested-With': 'fetch' } })
+      .then(r => r.json().catch(() => ({})).then(j => { if (!r.ok) throw new Error(j.detail || "askdnd couldn't do that"); return j; }));
+    const changed = j => { document.body.dispatchEvent(new CustomEvent('bridgeDeliver', { detail: j.deliver })); document.body.dispatchEvent(new CustomEvent('characterChanged')); };
+    function take(g) {
+      sent(g.url, {}).then(j => {
+        toast(j.text, j.undo ? { label: 'Undo', run: () => sent(j.undoUrl, j.undo).then(u => { toast(u.text); changed(u); }).catch(err => toast(err.message, null, 'warn')) } : null);
+        changed(j);
+        shown.delete('g' + g.id);
+      }).catch(err => { toast(g.name + ': ' + err.message, null, 'warn'); shown.delete('g' + g.id); setTimeout(check, 500); });
+    }
+    // End Aid in Hit Points' panel: its maximum off now, with Undo while its 8 hours last
+    document.addEventListener('click', e => {
+      const b = e.target.closest && e.target.closest('[data-gift-end]');
+      if (!b || b.disabled) return;
+      b.disabled = true;
+      sent(b.dataset.giftEnd, {}).then(j => {
+        toast(j.text, j.undo ? { label: 'Undo', run: () => sent(j.undoUrl, j.undo).then(u => { toast(u.text); changed(u); }).catch(err => toast(err.message, null, 'warn')) } : null);
+        changed(j);
+      }).catch(err => { b.disabled = false; toast(err.message, null, 'warn'); });
+    });
+    const told = new Set(JSON.parse(sessionStorage.getItem('askdnd-gifts-told') || '[]'));  // (an Aid that ended: said once a tab)
     function check() {
       fetch('/heals/waiting', { headers: { 'X-Requested-With': 'fetch' } }).then(r => (r.ok ? r.json() : { heals: [] })).then(j => {
-        const ids = new Set(j.heals.map(h => h.id));
+        const ids = new Set([...j.heals.map(h => h.id), ...(j.gifts || []).map(g => 'g' + g.id)]);
         shown.forEach((el, id) => { if (!ids.has(id)) { if (el._close) el._close(); shown.delete(id); } });
+        (j.gifts || []).forEach(g => {
+          const id = 'g' + g.id;
+          if (later.has(id) || (shown.get(id) && shown.get(id).isConnected)) return;
+          const text = document.createElement('span');
+          text.append(line('b', g.title), document.createElement('br'), line('small', g.says || g.sub));
+          const el = card(text, { kind: 'heal', stay: true, actions: [...(g.says ? [] : [{ label: g.go, run: () => take(g) }]), { label: 'Not now', run: () => later.add(id) }] });
+          if (el) { el.dataset.gift = g.id; shown.set(id, el); }
+        });
+        (j.ended || []).forEach(n => {
+          if (told.has(n.id)) return;
+          told.add(n.id);
+          sessionStorage.setItem('askdnd-gifts-told', JSON.stringify([...told]));
+          toast({ text: n.text, kind: 'info' });
+        });
         j.heals.forEach(h => {
           if (later.has(h.id) || (shown.get(h.id) && shown.get(h.id).isConnected)) return;
           const text = document.createElement('span');
@@ -235,7 +284,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     }
     window.askdndHeals = check;
     check();
-    document.addEventListener('askdnd:live', e => { if (e.detail.type === 'rolls' || e.detail.type === 'resync') check(); });
+    document.addEventListener('askdnd:live', e => { if (['rolls', 'gifts', 'resync'].includes(e.detail.type)) check(); });
   })();
   // A change's corner card: the one just shown, or the next one (web.changed sends the change before its message)
   window.askdndFollow = d => {
@@ -617,6 +666,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       opt.dataset.i = i;
       opt.setAttribute('role', 'option');
       opt.setAttribute('aria-selected', i === mention.active ? 'true' : 'false');
+      if (item.p) opt.setAttribute('data-private', '');  // (a hidden entry, for the DM: never in a note's copy; issue 323)
       opt.textContent = item.name;
       const small = document.createElement('small');
       small.textContent = [item.kind, item.via && 'matches \u201c' + item.via + '\u201d'].filter(Boolean).join(' \u00b7 ');
@@ -783,7 +833,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       const typed = [...panel.querySelectorAll('input, textarea, select')].some(f => (f.type === 'checkbox' || f.type === 'radio') ? f.checked !== f.defaultChecked
         : f.tagName === 'SELECT' ? [...f.options].some(o => o.selected !== o.defaultSelected) : f.type !== 'hidden' && f.value !== f.defaultValue);
       layer.history.push({ url: panel.dataset.url, modal: panel.classList.contains('full') ? 'full' : panel.classList.contains('large') ? 'large' : panel.classList.contains('modal'), scroll: (panel.querySelector('.peek-body') || {}).scrollTop || 0,
-                           title: title ? title.textContent.trim() : '', layer, nodes: typed ? [...panel.childNodes] : null });
+                           title: title ? title.textContent.trim() : '', layer, nodes: typed ? [...panel.childNodes] : null,
+                           // (a private window's title: a player's note, the DM's scene, a hidden entry; Back names it privately too, issue 323)
+                           private: !!(title && title.closest('[data-private]')) });
     } else layer.history = [];
     if (!inside && !back) { if (layer.name === 'top') layer.focus = opener; else lastFocus = opener; }
     panel.classList.toggle('modal', !!modal);
@@ -811,7 +863,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         panel.focus({ preventScroll: true });  // focus the dialog itself, so no focus ring sits on ✕
         panel.dispatchEvent(new CustomEvent('panel:loaded', { bubbles: true }));
       })
-      .catch(() => { if (fallback) location.href = fallback; });
+      .catch(e => { if (fallback && e !== MOVED) location.href = fallback; });  // (moved: already going there, issue 328)
   }
   function addBack(layer) {  // "← Back" to what the layer showed before
     const prev = layer.history[layer.history.length - 1], head = layer.panel.querySelector('.peek-head > div');
@@ -819,6 +871,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'btn link peek-back';
     b.textContent = '← Back' + (prev.title ? ' to ' + prev.title : '');
+    if (prev.private) b.setAttribute('data-private', '');  // (never in a note's copy of the page or its safe picture)
     b.addEventListener('click', () => {
       const p = layer.history.pop();
       openPanel(p.url, null, null, p.modal, p);
@@ -2475,11 +2528,14 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       at = Math.min(at, Math.max(0, shown.length - 1));
       let i = 0;
       list.innerHTML = shown.length ? order.filter(g => shown.some(r => r.g === g)).map(g => '<div class="search-grp">' + (t ? g : 'Your character') + '</div>'
-        + shown.filter(r => r.g === g).map(r => { const k = i++; return '<div class="search-res' + (k === at ? ' on' : '') + '" role="option" id="sr-' + k + '" aria-selected="' + (k === at) + '" data-i="' + k + '">'
+        + shown.filter(r => r.g === g).map(r => { const k = i++; return '<div class="search-res' + (k === at ? ' on' : '') + '" role="option" id="sr-' + k + '" aria-selected="' + (k === at) + '" data-i="' + k + '"' + (r.p ? ' data-private' : '') + '>'
           + '<b>' + esc(r.n) + '</b><span class="search-act">' + esc(r.a) + ' ↵</span><small>' + esc(r.s || '') + '</small></div>'; }).join('')).join('')
         : '<p class="note search-none">' + (data.failed ? 'Search can\'t reach askdnd right now. Type again in a moment.'
           : t ? 'Nothing by that name. ' + findKey + ' again finds it on this page.' : data.rows ? 'Type a rule, an entry in the story or a page.' : 'Loading…') + '</p>';
       q.setAttribute('aria-activedescendant', shown.length ? 'sr-' + at : '');
+      // (the words this list was drawn for: Enter acts on what's shown, so a test waits for its own words' list before
+      // pressing it, not the list from before the index came: issue 289)
+      list.dataset.q = t;
       list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
     }
     const redraw = () => load().then(draw);
@@ -3601,7 +3657,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     w._use = btn.dataset.useUrl;
     fetch(w._use, { headers: { 'X-Requested-With': 'fetch' } })
       .then(r => { if (!r.ok) throw new Error(); return r.text(); })
-      .then(html => { if (win === w) { w.innerHTML = html; if (window.htmx) htmx.process(w); coinsWin(w); place(w, btn); w.querySelector('[autofocus]')?.focus(); } })
+      .then(html => { if (win === w) { w.innerHTML = html; if (window.htmx) htmx.process(w); coinsWin(w); aidReady(w); place(w, btn); w.querySelector('[autofocus]')?.focus(); } })
       .catch(() => { if (win === w) useFailed(w, "Couldn't reach askdnd.", () => openUse(btn)); });
   }
   // The Coins window (app/coins.py; docs/mockups/coins/ A): its button says what it will do ("Spend 25 gp"), and a line
@@ -3648,7 +3704,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     w._use = url;
     fetch(url, { headers: { 'X-Requested-With': 'fetch' } })
       .then(r => { if (!r.ok) throw new Error(); return r.text(); })
-      .then(html => { if (win === w) { w.innerHTML = html; if (window.htmx) htmx.process(w); coinsWin(w); place(w); w.querySelector('[autofocus]')?.focus(); } })
+      .then(html => { if (win === w) { w.innerHTML = html; if (window.htmx) htmx.process(w); coinsWin(w); aidReady(w); place(w); w.querySelector('[autofocus]')?.focus(); } })
       .catch(() => { if (win === w) useFailed(w, "Couldn't reach askdnd.", () => swapUse(w, url)); });
   }
   // The hit points window in it: its working redraws as you type, and taking it closes it
@@ -3705,6 +3761,21 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (needs && who) { needs.textContent = +who.dataset.needs ? who.dataset.name + ' is missing ' + who.dataset.needs : who.dataset.name + ' is at full Hit Points'; }
     if (go && way) go.textContent = way.dataset.label;
   });
+  // Aid in the Cast window (app/gifts.py): up to 3 ticked (the rest wait until one is unticked), and what each gets follows
+  // the level it's cast at (5, and 5 more for each level above 2nd)
+  function aidReady(w) {
+    const box = w && w.querySelector('[data-aid]');
+    if (!box) return;
+    const ticks = [...box.querySelectorAll('input[name=aid]')];
+    const most = +box.dataset.most || 3, on = ticks.filter(t => t.checked).length;
+    ticks.forEach(t => { t.disabled = !t.checked && on >= most; });
+    const level = +(w.querySelector('select[name=way]')?.selectedOptions[0]?.dataset.level || 2);
+    w.querySelectorAll('[data-aid-n]').forEach(n => { n.textContent = String(5 * Math.max(1, level - 1)); });
+    // (none ticked still casts: the slot spent, for someone askdnd doesn't list)
+  }
+  document.addEventListener('change', e => {
+    if (e.target.matches && e.target.matches('[data-aid] input, select[name=way]')) aidReady(e.target.closest('.roll-win'));
+  });
   // A Necklace of Prayer Beads' window: its button says "and roll" only for a bead whose spell rolls (Cure Wounds, Shining Smite)
   document.addEventListener('change', e => {
     if (!e.target.matches || !e.target.matches('[data-use-bead]')) return;
@@ -3715,7 +3786,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   function useItem(btn) {
     const w = win, said = w.querySelector('.use-said');
     w.querySelectorAll('button').forEach(b => { b.disabled = true; });
-    const chosen = Object.fromEntries([...w.querySelectorAll('select[name], input[name]')].filter(s => !/^(checkbox|radio)$/.test(s.type) || s.checked).map(s => [s.name, s.value]));
+    const chosen = {};  // (ticked boxes that share a name go together, by commas: Aid's For)
+    [...w.querySelectorAll('select[name], input[name]')].filter(s => !/^(checkbox|radio)$/.test(s.type) || s.checked)
+      .forEach(s => { chosen[s.name] = s.type === 'checkbox' && s.name in chosen ? chosen[s.name] + ',' + s.value : s.value; });
     posted(w._use, { ...chosen, to: btn.dataset.to || '' }).then(j => {
       // Cast and roll: the roll opens where the Cast window was, at the level just cast
       const bead = w.querySelector('[data-use-bead]');  // (a Necklace of Prayer Beads: the chosen bead's spell, at its level)
@@ -4990,10 +5063,6 @@ document.addEventListener('click', e => {
       if (e.source !== window || !e.data || e.data.askdndBridge !== 'hello') return;
       heard = true;
       document.body.dataset.bridgeVersion = e.data.version || 'before 0.9.9';  // which extension this browser has (0.9.9 on says)
-      // (a control that needs a newer bridge than the Chrome Web Store's shows only once this browser has it: app.css
-      // [data-needs-bridge]; 0.14.0, Roadmap item 19, a weapon mastery changed: 0.13.0 has the numbered fight reports only)
-      const v = String(e.data.version || '0').split('.').map(Number);
-      document.body.classList.toggle('bridge-0-14', v[0] > 0 || (v[1] || 0) >= 14);
       document.body.classList.remove('no-bridge');
       document.dispatchEvent(new Event('askdnd:pill'));  // (an open roll card's Game Log line)
     });
@@ -5228,11 +5297,26 @@ document.addEventListener('click', e => {
       box.replaceChildren(...(n ? ch.flatMap(g => [...g.adds.map(x => ['add', '+ ' + x]), ...g.drops.map(x => ['drop', x])]).map(([k, t]) => {
         const s = document.createElement('span'); s.className = 'chg-chip ' + k; s.textContent = t; return s;
       }) : [Object.assign(document.createElement('span'), { className: 'note', textContent: 'None yet' })]));
-      const warns = [];
+      // Copying found spells into a Wizard's spellbook: what it costs, paid from the purse unless unticked (not ticked by
+      // itself on a Wizard level, whose two copies are free)
+      const pay = root.querySelector('[data-chg-pay]');
+      if (pay) {
+        const tick = pay.querySelector('[data-chg-paying]');
+        const gp = ch.filter(g => g.id.endsWith(':book')).reduce((a, g) => a + rows.filter(r => r.dataset.pickList === g.id && moved(r) && on(r))
+          .reduce((b, r) => b + Number(r.dataset.level || 0) * Number(tick.dataset.gp), 0), 0);
+        pay.hidden = !gp;
+        pay.querySelector('[data-chg-cost]').textContent = gp.toLocaleString() + ' gp';
+        if (!tick.dataset.touched) tick.checked = root.dataset.occ !== 'level-wizard';
+      }
+      const warns = [], paid = root.querySelector('[data-chg-paying]');
+      const found = g => g.id.endsWith(':book') && !g.drops.length && paid && paid.checked && !paid.closest('[hidden]');  // (a spell found and paid for is copied in any time; a Take out still keeps its rule)
       ch.forEach(g => {
-        if (root.dataset.occ !== 'look' && !g.L.occ.includes(root.dataset.occ)) warns.push(`${g.L.label}: ${g.L.when}, not ${occText()}.`);
+        if (root.dataset.occ !== 'look' && !g.L.occ.includes(root.dataset.occ) && !found(g)) warns.push(`${g.L.label}: ${g.L.when}, not ${occText()}.`);
         const swaps = Math.max(g.adds.length, g.drops.length);
         if (g.L.one && swaps > 1) warns.push(`${g.L.label}: ${g.L.when}; this swaps ${swaps}.`);
+        // (a Wizard level's copies are free, 2 of them: more, unpaid, is past the rule; a found one is ticked Pay)
+        if (g.id.endsWith(':book') && root.dataset.occ === 'level-' + g.L.cls.toLowerCase() && g.adds.length > 2 && !(paid && paid.checked))
+          warns.push(`${g.L.label}: 2 free on a Wizard level; this copies ${g.adds.length} (tick Pay for a spell you found).`);
       });
       root.querySelector('[data-chg-warns]').replaceChildren(...warns.map(w => {
         const p = document.createElement('p'); p.className = 'chg-warn';
@@ -5256,7 +5340,8 @@ document.addEventListener('click', e => {
       if (make && !make.disabled) {
         const said = root.querySelector('[data-chg-said]');
         make.disabled = true;
-        post({ changes: rows.filter(moved).map(r => ({ id: r.dataset.pick, on: on(r) })) })
+        const paying = root.querySelector('[data-chg-pay]:not([hidden]) [data-chg-paying]');
+        post({ changes: rows.filter(moved).map(r => ({ id: r.dataset.pick, on: on(r) })), pay: !!(paying && paying.checked) })
           .then(j => {
             told(j);
             window.askdndToast(j.text, j.undo ? { label: 'Undo', run: () => post({ undo: j.undo }).then(u => { told(u); window.askdndToast(u.text); }).catch(err => window.askdndToast(err.message, null, 'warn')) } : null);
@@ -5282,6 +5367,7 @@ document.addEventListener('click', e => {
       draw();
     }
     root.addEventListener('click', e => { const t = e.target.closest('[data-chg-ask] [data-chg-occ]'); if (t) choose(t.dataset.chgOcc); });
+    root.addEventListener('change', e => { if (e.target.matches('[data-chg-paying]')) { e.target.dataset.touched = '1'; draw(); } });  // (theirs once changed)
     if (head) head.addEventListener('click', e => {
       const b = e.target.closest('[data-chg-occ]');
       if (b) { choose(b.dataset.chgOcc); return; }
@@ -5410,7 +5496,7 @@ document.addEventListener('click', e => {
 // and More's, and pressing and holding the askdnd logo. What it is is picked each time. The page's picture is drawn just
 // after the window shows (html-to-image, vendored; the window left out), only what's on screen, and comes as two copies:
 // the full one, its sender's alone, and the safe copy with every [data-private] part on screen (a player's character
-// notes) covered, which an admin, the DM and Claude see (T5). More pictures are pasted (⌘V), dropped or chosen. Each
+// notes; the DM's scene notes and hidden World entries, issue 323) covered, which an admin, the DM and Claude see (T5). More pictures are pasted (⌘V), dropped or chosen. Each
 // picture is marked with Box, Arrow, Draw and Text; Undo and Clear sit apart. Take a screenshot puts the window away,
 // keeping everything, until Back to it (or a paste) brings it back; Cancel closes it (Brett's pick 3A, issue 18).
 (function () {
@@ -5443,7 +5529,7 @@ document.addEventListener('click', e => {
     return (r.width || r.height) && (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth);
   };
   const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-  // The parts of the page that are a player's own (their character's notes): where they are on screen, to cover
+  // The parts of the page that are private (a player's character notes, the DM's scene notes, a hidden World entry): where they are on screen, to cover
   const privateRects = () => [...document.querySelectorAll('[data-private]')].map(el => el.getBoundingClientRect())
     .filter(r => r.width && r.height && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth);
   function cover(c, rects) {  // the safe copy: each private part painted over, hatched, saying what it was
@@ -5455,7 +5541,7 @@ document.addEventListener('click', e => {
       g.strokeStyle = 'rgba(128,128,128,.35)'; g.lineWidth = 2;
       for (let x = r.left - r.height; x < r.right; x += 14) { g.beginPath(); g.moveTo(x, r.bottom); g.lineTo(x + r.height, r.top); g.stroke(); }
       g.fillStyle = 'rgba(128,128,128,.9)'; g.font = '600 13px system-ui, sans-serif';
-      g.fillText('Private notes', r.left + 10, r.top + 22);
+      g.fillText('Private', r.left + 10, r.top + 22);
       g.restore();
     });
   }
@@ -5639,16 +5725,26 @@ document.addEventListener('click', e => {
       blanked.forEach(([im, src, srcset, w, hgt]) => { if (srcset !== null) im.setAttribute('srcset', srcset); if (src !== null) im.setAttribute('src', src); else im.removeAttribute('src'); im.style.width = w; im.style.height = hgt; });
     }
   }
-  // The page as drawn, with its private parts emptied (only ever shown to an admin as text, and to Claude on request)
+  // The page as drawn, with its private parts emptied (only ever shown to an admin as text, and to Claude on request):
+  // [data-private] (a player's character notes, the DM's scene notes, a hidden World entry and what names it), and
+  // what isn't on screen at all, a <template> (a closed window's) and anything [hidden] (a closed menu, another tab),
+  // whose words the sender never saw, and the corner cards (issue 323; app/fft/sending.py `safe_html` makes sure)
+  const emptied = (el, keep) => {  // (its words, and any attribute that could carry them: a title, a value)
+    el.replaceChildren();
+    if (el.tagName === 'TEMPLATE') el.content.replaceChildren();  // (a <template>'s words are in its content)
+    [...el.attributes].forEach(a => { if (!keep.includes(a.name)) el.removeAttribute(a.name); });
+    el.setAttribute('data-private', 'emptied');
+  };
   function drawn() {
     const copy = document.documentElement.cloneNode(true);
-    copy.querySelectorAll('[data-private]').forEach(el => {  // (its words, and any attribute that could carry them: a title)
-      el.replaceChildren();
-      [...el.attributes].forEach(a => { if (a.name !== 'class' && a.name !== 'data-private') el.removeAttribute(a.name); });
-      el.setAttribute('data-private', 'emptied');
+    copy.querySelectorAll('[data-private]').forEach(el => {
+      emptied(el, ['class', 'data-private']);
       // (a window holding it is labelled with its title, a player's note's own: never in the copy; the review of #417)
       for (let up = el.parentElement; up; up = up.parentElement) ['aria-label', 'title'].forEach(n => up.removeAttribute(n));
     });
+    copy.querySelectorAll('template, [hidden]').forEach(el => emptied(el, ['class', 'hidden', 'data-private']));
+    // (the corner cards: "<a scene> is gone.", a merge's or a delete's word, never what a note is about)
+    copy.querySelectorAll('#cards').forEach(el => emptied(el, ['class', 'id', 'data-private']));
     copy.querySelectorAll('#fb-win, script').forEach(el => el.remove());
     return copy.outerHTML.slice(0, 3000000);
   }

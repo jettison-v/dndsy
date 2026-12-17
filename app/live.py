@@ -166,7 +166,9 @@ def refresh_party(db: Session, user: dict, focus_id: int | None) -> None:
 
     tn = table(user, "", rows_from(db), focus_id)
     first = [tn["focus"]["id"]] if tn["focus"] and tn["focus"]["linked"] else []
-    for i in first + [r["id"] for r in tn["linked"] if r["id"] not in first]:
+    # (in one order on every page, by id: the one on screen goes first by its priority, never by when it's asked. Each
+    # page asking in its own order had two pages lock the same jobs in opposite orders: a deadlock, issue 374)
+    for i in sorted(set(first + [r["id"] for r in tn["linked"]])):
         ch = db.get(Character, i)
         if ch is not None:
             sheet_reads.request_read(db, ch, min_age=AUTO_MIN_AGE, priority=sheet_reads.PAGE + (1 if i in first else 0),
@@ -207,7 +209,7 @@ def changes(db: Session, user: dict, rows: list[dict]) -> dict[int, list[dict]]:
             continue
         ps = ddb_bridge.progress(db, ch, its)
         out[cid] = [{"id": it.id, "label": it.label, "error": it.error, "progress": ps[it.id]["state"], "says": ddb_bridge.says(ps[it.id])}
-                    for it in its]
+                    for it in its if ps[it.id]["state"] != "written"]  # (D&D Beyond answered it saved: as made, ddb_bridge `_saved`)
     return out
 
 

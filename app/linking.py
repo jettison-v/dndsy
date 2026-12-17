@@ -7,7 +7,7 @@ linked, the ordinary words "anger" and "sadness" don't. Longest names win, so
 
 import html as htmllib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from markupsafe import Markup, escape
 from sqlalchemy import func, select
@@ -24,6 +24,7 @@ MIN_LENGTH = 3
 class Linker:
     pattern: re.Pattern | None
     targets: dict[str, int]  # matched text (normalized apostrophes) -> entity id
+    hidden: frozenset[int] = field(default_factory=frozenset)  # hidden entries (a reviewer's linker): marked private
 
     def _replace(self, m: re.Match) -> str:
         key = re.sub(APOSTROPHES, "'", m.group("name"))
@@ -32,7 +33,9 @@ class Linker:
             return m.group(0)
         from app import web
 
-        return f'<a class="ent" href="{web.base()}/campaign?open={entity_id}" data-entity="{entity_id}">{m.group(0)}</a>'
+        # (a hidden entry's link: data-private, so a note's copy of the page never names it; issue 323)
+        private = " data-private" if entity_id in self.hidden else ""
+        return f'<a class="ent" href="{web.base()}/campaign?open={entity_id}" data-entity="{entity_id}"{private}>{m.group(0)}</a>'
 
     def html(self, html: str | Markup) -> Markup:
         """Link names in already-safe HTML, skipping tags and existing links."""
@@ -74,12 +77,15 @@ def entity_linker(db: Session, campaign_id: int, exclude_id: int | None = None, 
         return _cache[key]
 
     targets: dict[str, int] = {}
+    hidden: set[int] = set()
     query = select(Entity).where(Entity.campaign_id == campaign_id).options(selectinload(Entity.aliases))  # (in one read, Nov 20)
     if not include_drafts:
         query = query.where(Entity.status == Status.PUBLISHED)
     for e in db.scalars(query):
         if e.id == exclude_id:
             continue
+        if e.status != Status.PUBLISHED:
+            hidden.add(e.id)
         candidates = [e.name] + [a.alias for a in e.aliases if a.alias != a.alias.lower()]  # skip "the cult"-style descriptions
         candidates += [c[4:] for c in candidates if c.startswith("The ")]  # "the Lich Queen", "Lich Queen"
         for text in candidates:
@@ -94,7 +100,7 @@ def entity_linker(db: Session, campaign_id: int, exclude_id: int | None = None, 
             parts.append(re.escape(name).replace("'", APOSTROPHES).replace("\\'", APOSTROPHES))
         # Possessives are part of the link: "Cole's" links as one word.
         pattern = re.compile(r"(?<![\w&#])(?P<name>" + "|".join(parts) + r")(?:" + APOSTROPHES + r"s)?(?![\w])")
-        linker = Linker(pattern, targets)
+        linker = Linker(pattern, targets, frozenset(hidden))
     if len(_cache) > 50:
         _cache.clear()
     _cache[key] = linker

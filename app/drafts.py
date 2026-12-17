@@ -11,8 +11,14 @@ the spending limit it keeps.
 A deploy no longer loses a draft for good: a job whose worker stopped is taken again once (its lease runs out), and
 the run it left half done is marked interrupted first, so Sessions never shows two at once. Asking again while one is
 waiting or running for the same session and step adds nothing.
+
+One at a time means across every worker (`LOCK`, `jobs.Kind.alone`): during a deploy the old worker drains its draft
+for up to five minutes while the new one starts, and a draft past its time limit may still be running on its worker;
+either way the next draft waits for that worker to let go, never running beside it (two paid drafts writing over each
+other, and the next one's start marking the first's run interrupted while it still ran: issues 259 and 179).
 """
 
+import time
 from datetime import timedelta
 
 from sqlalchemy import text, update
@@ -23,6 +29,7 @@ from app import jobs
 QUEUE = "draft"
 STEPS = ("draft_notes", "read_transcript", "revise", "draft_recap")
 STALE = "Interrupted (the server restarted): tried again."
+LOCK = 72_042_061  # (the draft queue's: held by the worker running a draft, however long it runs; tests/test_single.py)
 
 
 def _close_stale_runs(db: Session, session_id: int) -> None:
@@ -111,7 +118,7 @@ def _draft_recap(db: Session, payload: dict) -> dict:
 _RUN = {"draft_notes": _draft_notes, "read_transcript": _read_transcript, "revise": _revise, "draft_recap": _draft_recap}
 for _step in STEPS:  # (tried once more only after an interruption: a failure Claude reports is kept on its run, not retried)
     jobs.register(jobs.Kind(_step, QUEUE, _RUN[_step], max_attempts=2, timeout=timedelta(minutes=20), backoff=(0,),
-                            keep_done=timedelta(days=90), again_if_asked=True))  # (asked again while it runs, a resent
+                            keep_done=timedelta(days=90), again_if_asked=True, alone=LOCK))  # (asked again while it runs, a resent
     # transcript or Start over: run once more after it, issue 153)
 
 
@@ -140,7 +147,17 @@ def _run_here_if_nobody_will() -> None:
     from app.db import SessionLocal
 
     lane = worker.Lane(QUEUE, SessionLocal, threading.Event(), jobs.me())
-    threading.Thread(target=lambda: [None for _ in iter(lane.run_once, False)], name="drafts-here", daemon=True).start()
+
+    def take_all() -> None:  # (until nothing is due: a run that lost the queue's lock to another thread for a moment looks
+        while True:          # again, so a draft asked for just then isn't left waiting for the next ask)
+            if lane.run_once():
+                continue
+            with SessionLocal() as db:
+                if not jobs.due(db, QUEUE):
+                    return
+            time.sleep(worker.POLL_SECONDS)
+
+    threading.Thread(target=take_all, name="drafts-here", daemon=True).start()
 
 
 def waiting_sessions(db: Session) -> set[int]:

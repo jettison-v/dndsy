@@ -9,20 +9,21 @@ first; the other kinds (shops, creatures, encounters, loot, handouts) are listed
 made from what askdnd already plays: a roll (a recipe's `rolls`), a bonus to another roll (`adds`), charges (said, as
 D&D Beyond keeps them). It plays for any character who carries an item of that name (a custom item on the D&D Beyond
 sheet, as the Beasty Bone is today): Battle's row rolls its plan, the roll card offers its bonus, through the same code
-as a book's item (`roll_recipes.item_for`, `rules_book.active`). Giving one to a character from here, onto D&D
-Beyond's sheet as a custom item (2A), is the next slice. Players find them only once the DM gives one (3A): they're in
-no list players see.
+as a book's item (`roll_recipes.item_for`, `rules_book.active`). **Give to a character** (`give_window`; 2A, and the
+item builder's 4A, Nov 16) puts one on a character's D&D Beyond sheet as a custom item once their player takes it, as
+healing given to someone waits (app/gifts.py); the DM's Take back removes it. Players find them only once the DM gives
+one (3A): they're in no list players see.
 """
 
 import re
 import time
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import rules_book, rules_data, web
+from app import config, rules_book, rules_data, web
 from app.auth import can_set_house_rules
 from app.db import get_db
 from app.models import CampaignContent
@@ -290,10 +291,16 @@ def dm_tools(request: Request, db: Session = Depends(get_db)):
     user, campaign, denied = _allowed(request, db)
     if denied:
         return denied
+    from app import gifts
+    from app.models import Gift
+
     rows = _rows(db, campaign.id)
     carried = _carried(db, campaign.id)
+    waiting: dict[str, list[str]] = {}  # (given, not taken yet: whose player it waits for, app/gifts.py)
+    for g in db.scalars(select(Gift).where(Gift.campaign_id == campaign.id, Gift.kind == gifts.ITEM, Gift.state == gifts.WAITING).order_by(Gift.id)):
+        waiting.setdefault((g.data or {}).get("key") or "", []).append(g.character.name)
     items = [{"key": r.key, "name": r.name, "data": r.data or {}, "says": says(r.data or {}), "who": carried.get(rules_book.norm(r.name, whole=True), []),
-              "retired": bool((r.data or {}).get("retired"))} for r in rows]
+              "waiting": waiting.get(r.key, []), "retired": bool((r.data or {}).get("retired"))} for r in rows]
     return templates.TemplateResponse(request, "dm_tools.html", {
         "user": user, "items": [i for i in items if not i["retired"]], "retired": [i for i in items if i["retired"]],
         "customs": _customs(db, campaign.id, {rules_book.norm(r.name, whole=True) for r in rows}), "planned": PLANNED,
@@ -308,7 +315,7 @@ def _form_page(request: Request, user, item: dict, key: str = "", errors: list[t
         "adds": (play.get("adds") or []) + [{}] * (MAX_ADDS - len(play.get("adds") or [])), "charges": play.get("charges") or {},
         "categories": CATEGORIES, "rarities": RARITIES, "effect": EFFECT, "when": WHEN, "to": TO,
         "save_options": [(x, x) for x in SAVES], "back_options": [(b, BACK_SAYS[b]) for b in BACK],
-        "damage_types": rules_data.DAMAGE_TYPES}, status_code=status)
+        "damage_types": rules_data.DAMAGE_TYPES, "can_give": config.DDB_BRIDGE}, status_code=status)  # (Give to a character: through the bridge)
 
 
 @router.get("/dm/items/new", response_class=HTMLResponse)
@@ -364,6 +371,81 @@ def save_item(request: Request, form=web.FormBody, db: Session = Depends(get_db)
     db.commit()
     invalidate()
     request.session["toast"] = web.notice(f"Saved: {entry['name']}")
+    return RedirectResponse(web.base() + "/dm", status_code=303)
+
+
+def _receivers(db: Session, campaign_id: int, key: str, name: str) -> list[dict]:
+    """Who a homebrew item can be given to: the campaign's characters the bridge reaches, each with its gift of this
+    item (waiting or on), whether it carries one by that name already, and whether its sheet is open."""
+    from app import characters as chars
+    from app import ddb_bridge, gifts
+
+    given = gifts.items_given(db, campaign_id, key)
+    want = rules_book.norm(name, whole=True)
+    out = []
+    for ch in chars.campaign_characters(db, campaign_id):
+        if ch.copy_of_id is not None or not ch.ddb_id or not ddb_bridge.on_for(db, ch):
+            continue
+        has = any(rules_book.norm(i.get("name") or "", whole=True) == want for i in (chars.character_summary(ch) or {}).get("inventory") or [])
+        out.append({"id": ch.id, "name": ch.name, "c": ch, "gift": given.get(ch.id), "has": has, "open": ddb_bridge.reachable(ch)})
+    return out
+
+
+@router.get("/dm/items/{key}/give", response_class=HTMLResponse)
+def give_window(request: Request, key: str, db: Session = Depends(get_db)):
+    """Give to a character…, from the item's window (Brett's 4A, Nov 16)."""
+    user, campaign, denied = _allowed(request, db)
+    if denied:
+        return denied
+    row = _row(db, campaign.id, key)
+    if row is None or (row.data or {}).get("retired"):
+        return web.not_found(request, "There's no homebrew item by that name in play.")
+    return templates.TemplateResponse(request, "_dm_give_window.html", {"user": user, "item": {"name": row.name, **(row.data or {})}, "key": row.key,
+                                                                        "to": _receivers(db, campaign.id, row.key, row.name)})
+
+
+@router.post("/dm/items/{key}/give")
+def give_item(request: Request, key: str, character: str = Form(""), db: Session = Depends(get_db)):
+    """Give it: it waits for the character's player to take it onto their D&D Beyond sheet (app/gifts.py)."""
+    from app import gifts
+    from app.models import Character
+
+    user, campaign, denied = _allowed(request, db)
+    if denied:
+        return denied
+    row = _row(db, campaign.id, key)
+    if row is None or (row.data or {}).get("retired"):
+        return web.not_found(request, "There's no homebrew item by that name in play.")
+    to = next((x for x in _receivers(db, campaign.id, row.key, row.name) if str(x["id"]) == character), None)
+    if to is None or to["gift"] or to["has"]:
+        request.session["toast"] = web.notice("Pick someone who doesn't have it yet." if to else "Pick who gets it.", "warn")
+        return RedirectResponse(web.base() + "/dm", status_code=303)
+    data = row.data or {}
+    gifts.give_item(db, db.get(Character, to["id"]), row.key, row.name, data.get("text") or "",
+                    " · ".join(x for x in (data.get("category"), (data.get("rarity") or "").lower(), "attunement" if data.get("attunement") else "") if x))
+    db.commit()
+    request.session["toast"] = web.notice(f"{row.name} for {to['name']}: it waits for their player to take it onto their D&D Beyond sheet")
+    return RedirectResponse(web.base() + "/dm", status_code=303)
+
+
+@router.post("/dm/items/{key}/take-back")
+def take_back(request: Request, key: str, gift: str = Form(""), db: Session = Depends(get_db)):
+    """Take a given item back off its character's sheet (its sheet open), or withdraw one still waiting."""
+    from app import ddb_bridge, gifts
+    from app.models import Gift
+
+    user, campaign, denied = _allowed(request, db)
+    if denied:
+        return denied
+    g = db.get(Gift, int(gift)) if gift.isdigit() else None
+    if g is None or g.campaign_id != campaign.id or g.kind != gifts.ITEM or (g.data or {}).get("key") != key or g.state not in (gifts.WAITING, gifts.ON):
+        return web.not_found(request, "That item isn't given to anyone now.")
+    if g.state == gifts.ON and not ddb_bridge.reachable(g.character):
+        request.session["toast"] = web.notice(f"{g.character.name}'s D&D Beyond sheet can't be reached: take it back once it's open, or on D&D Beyond.", "warn")
+        return RedirectResponse(web.base() + "/dm", status_code=303)
+    said = gifts.take_back(db, g)
+    db.commit()
+    request.session["toast"] = web.notice(said + (", on its way to D&D Beyond" if g.state == gifts.ENDED else ""))
     return RedirectResponse(web.base() + "/dm", status_code=303)
 
 

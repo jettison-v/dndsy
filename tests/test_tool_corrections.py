@@ -100,7 +100,7 @@ def test_send_these_to_claude_sends_one_note(admin, player, db):
     """Brett's pick TC2 (docs/mockups/backstage-round-3/, Nov 25): the corrections askdnd still gets wrong go to Workshop
     Vibes as one note, where an admin files it; the page then says they were sent, until one changes."""
     from app.fft import wv
-    from app.fft.models import FftIssue, FftNote
+    from app.fft.models import NoteIssue, SentNote
     from app.models import ToolCorrection
 
     import_bundle(db, BUNDLE)
@@ -111,12 +111,12 @@ def test_send_these_to_claude_sends_one_note(admin, player, db):
     assert 'data-item="send-corrections"' in admin.get("/manage/tool-corrections").text
     assert player.post("/manage/tool-corrections/send").status_code == 403
     assert admin.post("/manage/tool-corrections/send", follow_redirects=False).status_code == 303
-    note = db.scalar(select(FftNote).where(FftNote.url == "/manage/tool-corrections"))
-    assert note.issue_id is None and note.context[wv.OUTBOX] is True and db.scalar(select(FftIssue)) is None
+    note = db.scalar(select(SentNote).where(SentNote.url == "/manage/tool-corrections"))
+    assert note.issue_id is None and note.context[wv.OUTBOX] is True and db.scalar(select(NoteIssue)) is None
     assert "Healing Word" in note.text and "Costs an Action. Why: It's a bonus action on the sheet" in note.text and "Arrows" not in note.text
     assert "@" not in note.first_name
     page = admin.get("/manage/tool-corrections").text
     assert "data-sent" in page and 'data-item="send-corrections"' not in page
     assert "Kept here" in page  # (this copy has no WV_URL: it says so rather than claim it went to Workshop Vibes)
     admin.post("/manage/tool-corrections/send")  # (a second press sends nothing more)
-    assert db.scalar(select(func.count()).select_from(FftNote).where(FftNote.url == "/manage/tool-corrections")) == 1
+    assert db.scalar(select(func.count()).select_from(SentNote).where(SentNote.url == "/manage/tool-corrections")) == 1

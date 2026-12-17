@@ -48,6 +48,7 @@ from app.fft.api import router as fft_router
 from app.fft.host import moved_router as fft_moved_router
 from app.fft.sending import router as fft_sending_router
 from app.fog import router as fog_router
+from app.gifts import router as gifts_router
 from app.giving import router as giving_router
 from app.heals import router as heals_router
 from app.help_pages import router as help_router
@@ -287,6 +288,7 @@ app.include_router(casting_router)  # (through the bridge: on_for)
 app.include_router(resources_router)  # (through the bridge: on_for)
 app.include_router(feature_use_router)
 app.include_router(heals_router)  # (healing given to someone: the card that asks them, app/heals.py)  # (the Use window: through the bridge, as resources)
+app.include_router(gifts_router)  # (Aid and a homebrew item given: the card that asks its player, app/gifts.py)
 app.include_router(rests_router)  # (through the bridge: on_for)
 app.include_router(level_up_router)
 app.include_router(inventory_router)  # (through the bridge: on_for)

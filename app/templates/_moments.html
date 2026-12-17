@@ -11,7 +11,7 @@
 {% macro key_moment(m, lk, skip=None, latest=False) -%}
 {% set e = m.e if m.e is defined else m %}{% set k = e.kind.value %}
 {% set names = e.entities | selectattr("status.value", "equalto", "published") | rejectattr("id", "equalto", skip) | list %}
-<li class="ev {{ k }}{{ ' latest' if latest }}" data-moment="{{ e.id }}"><span class="km-slot"><span class="kind {{ k }}">{{ k | capitalize }}</span>{% if m.when is defined and m.when %} · {{ m.when }}{% endif %}</span><div class="ev-text">{{ lk.text(e.text) }}{% if names %}<small>{% for x in names %}<a href="{{ entry_url(x.id) }}">{{ x.name }}</a>{{ " · " if not loop.last }}{% endfor %}</small>{% endif %}</div></li>
+<li class="ev {{ k }}{{ ' latest' if latest }}" data-moment="{{ e.id }}"{{ hidden_mark(e.entities | list) }}><span class="km-slot"><span class="kind {{ k }}">{{ k | capitalize }}</span>{% if m.when is defined and m.when %} · {{ m.when }}{% endif %}</span><div class="ev-text">{{ lk.text(e.text) }}{% if names %}<small>{% for x in names %}<a href="{{ entry_url(x.id) }}">{{ x.name }}</a>{{ " · " if not loop.last }}{% endfor %}</small>{% endif %}</div></li>
 {%- endmacro %}
 
 {% macro moment_list(items, lk, first=None, few=3, skip=None, latest=False, empty="") -%}

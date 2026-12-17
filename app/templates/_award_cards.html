@@ -1,5 +1,5 @@
 {# The session's awards (Session Story, Brett Nov 7): a card each, the award, who, why and, for Line of the Night, the
-   line. Needs awards (app/session_story.py awards, pictured). With `reveal` (the session's own page, The Night: Brett
+   line, and "Claude's guess" on one askdnd has no count for (Most Kills, `guess`). Needs awards (app/session_story.py awards, pictured). With `reveal` (the session's own page, The Night: Brett
    chose C, Nov 9, docs/mockups/full-tale/), each card starts face down, the award's name showing, and a press reveals who
    (app.js "the Night's awards", remembered on that device by `reveal`, the session and its published version). #}
 <div class="award-cards"{% if reveal %} data-awards="{{ reveal }}"{% endif %}>
@@ -12,7 +12,7 @@
         {% if a.entity_id %}<a href="{{ entry_url(a.entity_id) }}">{{ a.who }}</a>{% else %}<b>{{ a.who }}</b>{% endif %}</span>
       {% if a.quote %}<q class="award-line">{{ a.quote }}</q>{% endif %}
       {% if a.why %}<span class="award-why">{{ ln.text(a.why) }}</span>{% endif %}
-      <span class="note">{% if a.dice %}From Table rolls{% elif a.clock %}{{ a.clock }} into the session{% endif %}</span>
+      <span class="note"{% if a.guess %} data-guess{% endif %}>{% if a.dice %}From Table rolls{% else %}{% if a.guess %}Claude's guess{% if a.clock %} · {% endif %}{% endif %}{% if a.clock %}{{ a.clock }} into the session{% endif %}{% endif %}</span>
     </div>
   </div>
   {% endfor %}

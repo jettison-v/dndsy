@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app import files
 from app.characters import campaign_characters, character_summary
 from app.config import TABLE_TIME
-from app.extraction import DM_AWARD
+from app.extraction import DM_AWARD, GUESSED
 from app.models import Campaign, CampaignMember, Character, GameSession, Recap, Role, TableRoll
 
 KINDS = {"fight": "Fights", "story": "Story", "exploring": "Exploring", "rest": "Rest and shopping"}
@@ -120,6 +120,19 @@ def match(db: Session, campaign: Campaign, names) -> dict[str, int | None]:
     return out
 
 
+def percents(values: list[float]) -> list[int]:
+    """Each value's share of their sum as whole percents that add up to exactly 100 (issue 372: rounded one by one they
+    could make 101): each rounded down, then the points left go to the largest remainders, the earlier first on a tie."""
+    whole = sum(values)
+    if whole <= 0:
+        return [0] * len(values)
+    exact = [100 * v / whole for v in values]
+    out = [int(x) for x in exact]
+    for i in sorted(range(len(exact)), key=lambda i: -(exact[i] - out[i]))[:100 - sum(out)]:
+        out[i] += 1
+    return out
+
+
 def who_talked(db: Session, session: GameSession, campaign: Campaign) -> dict:
     """{"rows": [{name, entity_id, dm, seconds, share}], "unmatched": [names], "names": [{name, seconds, user_id}]}:
     the table's share of the talking, most first. Names no one has matched aren't counted until they are."""
@@ -133,8 +146,8 @@ def who_talked(db: Session, session: GameSession, campaign: Campaign) -> dict:
         uid = matched.get(name)
         if uid and uid in people:
             totals[uid] = totals.get(uid, 0) + secs
-    whole = sum(totals.values()) or 1
-    rows = sorted(({**people[uid], "seconds": secs, "share": round(100 * secs / whole)} for uid, secs in totals.items()),
+    shares = percents(list(totals.values()))
+    rows = sorted(({**people[uid], "seconds": secs, "share": share} for (uid, secs), share in zip(totals.items(), shares, strict=True)),
                   key=lambda r: -r["seconds"])
     return {"rows": rows,
             "unmatched": sorted(n for n, uid in matched.items() if uid is None or (uid and uid not in people)),
@@ -176,8 +189,8 @@ def mix(session: GameSession, recap: Recap | None) -> dict | None:
     for i, c in enumerate(recap.tale):
         stop = times[i + 1] if i + 1 < len(times) else end
         spans[c.get("kind") if c.get("kind") in KINDS else "story"] += max(0, stop - times[i])
-    whole = sum(spans.values()) or 1
-    return {"parts": [{"kind": k, "label": KINDS[k], "seconds": v, "share": round(100 * v / whole)} for k, v in spans.items()],
+    shares = percents(list(spans.values()))
+    return {"parts": [{"kind": k, "label": KINDS[k], "seconds": v, "share": share} for (k, v), share in zip(spans.items(), shares, strict=True)],
             "length": length if length else end - times[0]}
 
 
@@ -351,7 +364,8 @@ def names(db: Session, campaign_id: int) -> dict[str, Character]:
 
 def awards(db: Session, session: GameSession, recap: Recap | None, rolled: dict | None = None,
            by_name: dict[str, Character] | None = None) -> list[dict]:
-    """Claude's awards on this version, then the dice's, each with the character's entry (for its picture and link).
+    """Claude's awards on this version, then the dice's, each with the character's entry (for its picture and link), and
+    `guess` for one askdnd has no count for (`extraction.GUESSED`: Most Kills), which says it's Claude's guess.
     `rolled` (`dice`) and `by_name` (`names`) when a page already has them for many sessions (Trophies)."""
     by_name = names(db, session.campaign_id) if by_name is None else by_name
     def shown(award: str, n: dict) -> dict:
@@ -364,14 +378,15 @@ def awards(db: Session, session: GameSession, recap: Recap | None, rolled: dict 
     for i, a in enumerate(recap.awards if recap else []):
         nominees = [shown(a["award"], n) for n in nominees_of(a)]
         pick = picked(a)
-        out.append({**nominees[pick], "award": a["award"], "index": i, "nominees": nominees, "pick": pick, "dice": False})
+        out.append({**nominees[pick], "award": a["award"], "index": i, "nominees": nominees, "pick": pick, "dice": False,
+                    "guess": a["award"] in GUESSED})
     rolled = rolled if rolled is not None else dice(db, session)
     for award, key in zip(DICE_AWARDS, ("hardest_luck", "damage_king")):
         got = rolled.get(key)
         if got:
             ch: Character = got["character"]
             out.append({"award": award, "who": ch.name, "dm": False, "entity_id": ch.entity.id if ch.entity else None, "why": got["why"], "quote": "",
-                        "clock": "", "dice": True})
+                        "clock": "", "dice": True, "guess": False})
     return out
 
 

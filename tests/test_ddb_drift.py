@@ -27,3 +27,29 @@ def test_a_parsed_sheet_missing_what_every_character_has_is_said():
             "skills": [0] * 18, "classes": ["Druid"], "actions": ["Wild Shape"], "inventory": ["Staff"], "spells": ["Entangle"]}
     assert d.essentials(full) == []
     assert d.essentials({**full, "armor_class": None, "skills": []}) == ["Armor Class", "eighteen skills"]
+
+
+def test_the_mini_starts_the_check_and_githubs_timer_stands_aside_on_a_day_it_did():
+    """Issue 350 (Dec 8): GitHub's timer started the check 8 to 14 hours late and once skipped a day, so the Mini's
+    nightly starts it (a workflow_dispatch); the timer stays as the backup, and on a day the check was started it runs
+    and reports nothing, so Workshop Vibes hears one run a day."""
+    import yaml
+
+    root = Path(__file__).parent.parent
+    flow = yaml.safe_load((root / ".github/workflows/ddb-drift.yml").read_text())
+    on = flow.get("on") or flow.get(True)  # (YAML reads a bare `on` as true)
+    assert "schedule" in on and "workflow_dispatch" in on
+    steps = flow["jobs"]["drift"]["steps"]
+    assert steps[0]["id"] == "today" and steps[0]["if"] == "github.event_name == 'schedule'"
+    # (review of PR 638: only a start from main that went ahead counts; a cancelled one leaves it to the timer)
+    assert "--event workflow_dispatch --branch main" in steps[0]["run"] and "24 hours ago" in steps[0]["run"]
+    assert '.conclusion == "success" or .conclusion == "failure"' in steps[0]["run"] and '.status != "completed"' in steps[0]["run"]
+    assert all("steps.today.outputs.skip != 'true'" in s["if"] for s in steps[1:])  # (the check and its report both)
+    assert flow["permissions"]["actions"] == "read"
+    nightly = (root / "scripts/real_table_nightly.sh").read_text()
+    assert "actions/workflows/ddb-drift.yml/dispatches" in nightly and "\n    start_drift\n" in nightly
+    # the token never on curl's command line (a file only its user reads, removed after); a refusal is a Sentry warning
+    assert '-K "$auth"' in nightly and 'rm -f "$auth"' in nightly and "Bearer $GH_DRIFT_TOKEN\" -H" not in nightly
+    assert '"drift-start"' in nightly and 'level="warning"' in nightly and 'time.strftime("%Y-%m")' in nightly  # (a new issue each month)
+    # killed mid-call, the token's file still goes; the seats' lock only if this script took it
+    assert "trap cleanup EXIT" in nightly and "trap 'exit 143' TERM INT HUP" in nightly and "held=1" in nightly

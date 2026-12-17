@@ -40,8 +40,10 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-# In parallel, one worker per CPU; the browser tests stay together on one worker (tests/conftest.py)
-addopts = "-n auto --dist loadgroup"
+# In parallel, one worker per CPU; the browser tests stay together on one worker (tests/conftest.py). Test files are
+# imported by their path (importlib): tests/ and tests/browser/ share some file names (test_pictures.py,
+# test_action_widgets.py), and the whole suite run at once failed to collect one of each pair
+addopts = "-n auto --dist loadgroup --import-mode=importlib"
 
 [tool.ruff]
 line-length = 140

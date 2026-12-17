@@ -334,3 +334,11 @@ def test_every_state_word_has_one_tone():
             tones[w].add("ready" if t == "working" else t)  # (working is ready's blue, moving)
     assert not {w: t for w, t in tones.items() if len(t) > 1}
     assert "Waiting on you" not in {w for w, _ in states.STATES.values()}
+
+
+def test_no_token_names_itself():
+    """A token whose value names itself (`--lift: var(--lift)`) is empty, and everything using it silently loses it:
+    menus, windows and corner cards had no shadow from Oct 31 to Dec 4 (issue 250)."""
+    css = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
+    selfish = [m.group(1) for m in re.finditer(r"(--[\w-]+)\s*:([^;}]*)", css) if f"var({m.group(1)})" in m.group(2).replace(" ", "")]
+    assert not selfish, selfish

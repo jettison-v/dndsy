@@ -16,7 +16,7 @@ from app.admin import _guard
 from app.db import get_db
 from app.fft import rules as fft
 from app.fft import views as fft_views
-from app.fft.models import FftNote
+from app.fft.models import SentNote
 from app.models import Character, ToolCorrection
 from app.templating import templates
 
@@ -186,7 +186,7 @@ def _where(pairs: list[tuple[int, dict]], ref: str) -> tuple[int | None, dict | 
 def _sent(db: Session, waiting: list[ToolCorrection]) -> dict | None:
     """The last time they were sent to Workshop Vibes, while nothing has changed since: the page says so in place of
     the button (TC2)."""
-    note = db.scalars(select(FftNote).where(FftNote.url == SENT_FROM, FftNote.context.has_key("wv_outbox")).order_by(FftNote.id.desc()).limit(1)).first()
+    note = db.scalars(select(SentNote).where(SentNote.url == SENT_FROM, SentNote.context.has_key("wv_outbox")).order_by(SentNote.id.desc()).limit(1)).first()
     if note is None or not waiting or any(o.updated_at > note.created_at for o in waiting):
         return None
     return {"at": note.created_at}

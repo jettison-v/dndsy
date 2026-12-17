@@ -186,8 +186,8 @@ def test_retrying_a_change_tells_the_extension_to_make_it(db, cole):
 
 def test_the_page_hears_each_move_of_a_job_or_a_change(db, cole, monkeypatch):
     """Issue 195 (Brett: "The states do not update dynamically and wait until the page is refreshed"): a job asked for,
-    taken, done or failed, and a change for D&D Beyond asked for or moving on, each tell every open page "sync" once it
-    commits, and the Sync page (data-sync-page) shows its new copy in place (app.js)."""
+    taken, done or failed, and a change for D&D Beyond asked for or moving on, each tell admins' open pages "sync" once it
+    commits (only theirs: issue 261), and the Sync page (data-sync-page) shows its new copy in place (app.js)."""
     from app import realtime
 
     sent = []
@@ -201,7 +201,7 @@ def test_the_page_hears_each_move_of_a_job_or_a_change(db, cole, monkeypatch):
 
     heard()
     job_id, _ = jobs.enqueue(db, sheet_reads.KIND, {"character_id": cole.id}, f"ddb:char:{cole.id}:live")
-    assert heard() == [(realtime.EVERYONE, "sync")]  # (asked for)
+    assert heard() == [(realtime.ADMINS, "sync")]  # (asked for)
     jobs.enqueue(db, sheet_reads.KIND, {"character_id": cole.id}, f"ddb:char:{cole.id}:live", priority=5)
     assert not heard()  # (asked again while waiting: nothing new to show, and reads are asked often)
     assert jobs.cancel(db, job_id, "Brett") and heard()  # (Cancel)
@@ -225,13 +225,13 @@ def test_the_page_hears_each_move_of_a_job_or_a_change(db, cole, monkeypatch):
     # (taken by a worker, put back by a deploy, reaped when its worker went silent: each a word, exactly one)
     db.execute(text("UPDATE jobs SET state = 'queued', run_at = now() - interval '1 minute' WHERE id = :id"), {"id": job_id})
     taken = jobs.claim(db, jobs.KINDS[sheet_reads.KIND].queue)
-    assert taken and heard() == [(realtime.EVERYONE, "sync")]
-    assert jobs.put_back(db, taken["id"], taken["attempts"]) and heard() == [(realtime.EVERYONE, "sync")]
+    assert taken and heard() == [(realtime.ADMINS, "sync")]
+    assert jobs.put_back(db, taken["id"], taken["attempts"]) and heard() == [(realtime.ADMINS, "sync")]
     assert not jobs.put_back(db, taken["id"], taken["attempts"]) and not heard()  # (fenced out: no word)
     taken = jobs.claim(db, jobs.KINDS[sheet_reads.KIND].queue)
     heard()
     db.execute(text("UPDATE jobs SET heartbeat_at = now() - interval '1 hour' WHERE id = :id"), {"id": taken["id"]})
-    assert jobs.reap(db) == 1 and heard() == [(realtime.EVERYONE, "sync")]
+    assert jobs.reap(db) == 1 and heard() == [(realtime.ADMINS, "sync")]
     assert jobs.reap(db) == 0 and not heard()
 
 

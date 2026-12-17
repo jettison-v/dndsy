@@ -10,8 +10,8 @@ again gives back) or ⌘K opens a box in the middle; results come as you type, g
 - **Checks, saves, skills**: what Table rolls' Roll finds (Enter rolls).
 - **Rules**: the rule terms (app/rules_terms.py), their words shown in the box.
 - **The story** (A: what everyone shares, not the party's characters): the World's entries a person may see (the
-  Campaign page's own rule: published, or any for the DM, reviewers and admins, those marked hidden), and the
-  published sessions.
+  Campaign page's own rule: published, or any for the DM, reviewers and admins, those marked hidden, and `p`:
+  drawn `data-private`, so a note's copy of the page never names one), and the published sessions.
 - **Pages**: Story, Campaign, Party, Your notes, Help and the Backstage pages this person can open.
 """
 
@@ -117,7 +117,8 @@ def story_rows(db: Session, user: dict) -> list[dict]:
             continue  # (hidden is as if it didn't exist: CLAUDE.md › Privacy)
         kind = getattr(e.kind, "value", e.kind)
         out.append({"g": "The story", "n": e.name, "s": KINDS.get(kind, kind) + (" · hidden" if hidden else ""), "a": "Open",
-                    "find": _words(e.name, " ".join(a.alias for a in e.aliases or []), kind), "go": f"{web.base()}/campaign?open={e.id}"})
+                    "find": _words(e.name, " ".join(a.alias for a in e.aliases or []), kind), "go": f"{web.base()}/campaign?open={e.id}",
+                    **({"p": 1} if hidden else {})})  # (a hidden one drawn data-private: never in a note's copy, issue 323)
     for s in timeline(db, campaign.id):
         if any(r.status == Status.PUBLISHED for r in s.recaps):
             out.append({"g": "The story", "n": s.title or session_label(s), "s": f"{session_label(s)} · the full tale and stats", "a": "Open",

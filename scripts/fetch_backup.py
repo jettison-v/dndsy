@@ -25,7 +25,7 @@ def main() -> None:
     s3 = boto3.client("s3", region_name=os.environ.get("AWS_REGION"))
     bucket = os.environ["AWS_S3_BUCKET_NAME"]
     found = s3.list_objects_v2(Bucket=bucket, Prefix=backup.PREFIX).get("Contents", [])
-    found = [o for o in found if o["Key"].endswith(".json.gz")]
+    found = [o for o in found if backup.is_nightly(o["Key"])]  # (never a kept copy beside them: v2/backups/keep/)
     if not found:
         sys.exit("No backups in S3 yet.")
     newest = max(found, key=lambda o: o["LastModified"])

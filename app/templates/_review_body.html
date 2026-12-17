@@ -202,7 +202,7 @@
           <h3>New in the World{{ count_pill(new_entries | length) }}</h3>
           <ul class="plain">
             {% for e in new_entries %}{% set pic = new_pictures.get(e.id) %}
-            <li class="new-entry"><span class="roll-av hue{{ e.id % 6 }}" aria-hidden="true">{{ e.name[:1] }}{% if pic %}<img src="{{ pic.thumb }}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>{% endif %}</span>
+            <li class="new-entry"{{ hidden_mark(e) }}><span class="roll-av hue{{ e.id % 6 }}" aria-hidden="true">{{ e.name[:1] }}{% if pic %}<img src="{{ pic.thumb }}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>{% endif %}</span>
               <a href="{{ entry_url(e.id) }}" class="grow">{{ e.name }}</a><span class="tag">{{ {"npc": "NPC"}.get(e.kind.value, e.kind.value | capitalize) }}</span>
               {% if can_draw %}<button type="button" class="btn small{{ ' primary' if not pic }}" data-modal-url="/pictures?for=entity:{{ e.id }}&amp;tab=draw">✦ Draw</button>{% endif %}
               <button type="button" class="btn small" data-modal-url="/pictures?for=entity:{{ e.id }}">{{ "Change" if pic else "Upload" }}</button></li>
@@ -318,13 +318,13 @@
         <p class="note">Shown under the recap. Theories appear as open threads, never as facts. ★ marks the major ones, which Story shows first (a draft marks up to 8); the rest are behind <b>Show the other</b>.</p>
         <ul class="events">
           {% for ev in events %}
-          <li class="ev {{ 'theory' if ev.kind.value == 'theory' }}" id="ev{{ ev.id }}-view">
+          <li class="ev {{ 'theory' if ev.kind.value == 'theory' }}" id="ev{{ ev.id }}-view"{{ hidden_mark(ev.entities | list) }}>
             <form class="ev-major" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/events/{{ ev.id }}/major" {{ hx | safe }}><button type="submit" class="btn link{{ ' on' if ev.major }}" aria-pressed="{{ 'true' if ev.major else 'false' }}" title="{{ 'Major: Story shows it first' if ev.major else 'Mark major: Story shows it first' }}">{{ "★" if ev.major else "☆" }}</button></form>
             <span class="kind {{ ev.kind.value }}">{{ ev.kind.value }}</span>
             <div class="ev-text">{{ ln.text(ev.text) }}{% if ev.entities %}<small>{% for x in ev.entities %}<a href="{{ entry_url(x.id) }}">{{ x.name }}</a>{{ " · " if not loop.last }}{% endfor %}</small>{% endif %}</div>
             <button type="button" class="btn link" data-show="ev{{ ev.id }}-form" data-hide="ev{{ ev.id }}-view">Edit</button>
           </li>
-          <li class="ev" id="ev{{ ev.id }}-form" hidden>
+          <li class="ev" id="ev{{ ev.id }}-form"{{ hidden_mark(ev.entities | list) }} hidden>
             <form class="composer" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/events" {{ hx | safe }}>
               <input type="hidden" name="event_id" value="{{ ev.id }}">
               {% call field("Kind", size="mid") %}<select name="kind">{% for k in event_kinds %}<option value="{{ k }}" {% if k == ev.kind.value %}selected{% endif %}>{{ k | capitalize }}</option>{% endfor %}</select>{% endcall %}
@@ -353,11 +353,11 @@
       <div id="t-awards" role="tabpanel"{% if tab != "awards" %} hidden{% endif %}>
       <section class="section" id="awards">
         <div class="section-head"><h2 class="plabel"><span class="num">6</span>Awards</h2>{{ count_pill(awards | length) }}</div>
-        <p class="note">On the session's page after the full tale. Claude gives them only where the session earned one, with a few nominees each: pick who it goes to (Claude's first choice until you do). Hardest Luck and Damage King come from the rolls everyone saw that night.</p>
+        <p class="note">On the session's page after the full tale. Claude gives them only where the session earned one, with a few nominees each: pick who it goes to (Claude's first choice until you do). Hardest Luck and Damage King come from the rolls everyone saw that night. Most Kills is Claude's guess from the recording, and says so.</p>
         {% for a in awards %}{% set aid = "aw" ~ loop.index0 %}
         <div class="item">
           <div id="{{ aid }}-view">
-            <div class="row"><span class="tag">{{ a.award }}</span><b class="grow">{{ a.who }}</b>
+            <div class="row"><span class="tag">{{ a.award }}</span><b class="grow">{{ a.who }}</b>{% if a.guess %}<span class="note" data-guess>Claude's guess</span>{% endif %}
               {% if a.dice %}<span class="note">From Table rolls</span>{% else %}
               <button type="button" class="btn link" data-show="{{ aid }}-form" data-hide="{{ aid }}-view">Edit</button>
               <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/awards/{{ a.index }}/drop" {{ hx | safe }}><button type="submit" class="btn link danger">Take away</button></form>{% endif %}</div>

@@ -21,8 +21,9 @@
   s.onload = () => s.remove();
 
   window.addEventListener('message', e => {
-    if (e.source !== window || !e.data || e.data.askdndBridge !== 'from-page' || e.data.type !== 'applied') return;
-    send({ ...e.data, type: 'carry-applied' });
+    if (e.source !== window || !e.data || e.data.askdndBridge !== 'from-page') return;
+    if (e.data.type === 'applied') send({ ...e.data, type: 'carry-applied' });
+    if (e.data.type === 'written') send({ ...e.data, type: 'carry-written' });  // (D&D Beyond saved it: the mark clears)
   });
   chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (m.type === 'apply') { window.postMessage({ askdndBridge: 'apply', batch: m.batch }, location.origin); reply({ took: true }); }

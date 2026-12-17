@@ -32,7 +32,7 @@ def wv_url() -> str:
 WV_PRODUCT = "askdnd"  # (askdnd's slug in Workshop Vibes)
 _CAMPAIGN = re.compile(r"^/c/[^/]+(?=/)")
 # askdnd's old Workshop pages and the same page in Workshop Vibes: (a pattern on the address, its page there)
-_WV_PAGES = ((re.compile(r"^/manage/(?:for-you|testing)(?:/|$)"), "/for-you"),
+_WV_PAGES = ((re.compile(r"^/manage/(?:for-you|testing|workshop)(?:/|$)"), "/p/{p}/for-you"),  # (Backstage's one link, Dec 4)
              (re.compile(r"^/manage/(?:feedback|product-areas)(?:/|$)"), "/p/{p}/feedback"),
              (re.compile(r"^/manage/work/(\d+)(?:/|$)"), "/p/{p}/development/plans/{0}"),
              (re.compile(r"^/manage/work(?:/|$)"), "/p/{p}/development"),
@@ -71,9 +71,9 @@ def forward(request: Request) -> None:
 
 moved_router = APIRouter()
 # The Workshop's old pages (For you, Testing, Feedback, Product areas, Development and its plans, the Roadmap and its
-# items, the item window), each only forwarded now: the Backstage menu still links them (app/manage.py `PAGES`), and old
-# bookmarks keep working. Under a campaign's address too (/c/<campaign>/…: app/campaign_paths.py hands them the rest).
-MOVED_PAGES = ("/manage/for-you", "/manage/testing", "/manage/feedback", "/manage/product-areas", "/manage/work",
+# items, the item window), each only forwarded now, so old bookmarks keep working; the Backstage menu has one link,
+# /manage/workshop (Workshop Vibes' For you for askdnd; app/manage.py `PAGES`, Brett, Dec 4). Under a campaign's address too (/c/<campaign>/…: app/campaign_paths.py hands them the rest).
+MOVED_PAGES = ("/manage/workshop", "/manage/for-you", "/manage/testing", "/manage/feedback", "/manage/product-areas", "/manage/work",
                "/manage/work/{n:int}", "/manage/roadmap", "/manage/roadmap/{n:int}", "/manage/item/{key}")
 
 
@@ -110,6 +110,13 @@ def enqueue(db: Session, kind: str, payload: dict, dedup_key: str, label: str = 
     from app import jobs
 
     return jobs.enqueue(db, kind, payload, dedup_key, label=label, by=by)[0]
+
+
+def use_totals(db: Session, first, last) -> list[dict]:
+    """The table's uses per Feature per day, `first` to `last`, as Workshop Vibes takes them (app/usage.py `wv_totals`)."""
+    from app import usage
+
+    return usage.wv_totals(db, first, last)
 
 
 # ------------------------------------------------------------------ people and sign-in
