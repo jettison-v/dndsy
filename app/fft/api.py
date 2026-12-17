@@ -1,6 +1,7 @@
 """What still answers at /api/fft once askdnd's Workshop is in Workshop Vibes (Roadmap item 64), each with its own key
 (keys.py): where the Workshop lives (feedback.py's shim asks it), the game-night pause (GitHub's freeze job asks it of
-Workshop Vibes through askdnd), the Mac Mini's and GitHub's job reports (forwarded there with their own keys) and
+Workshop Vibes through askdnd), the Mac Mini's and GitHub's job reports and the Mini's tries at runner checks (forwarded there
+with their own keys) and
 staging's relayed notes (saved here, askdnd's outbox, and forwarded). Claude's own Workshop commands go to Workshop
 Vibes through its `wv` tool, never here."""
 
@@ -64,6 +65,26 @@ def job_ran(key: str, body=web.JsonBody, x_fft_key: str | None = Header(default=
     body = body if isinstance(body, dict) else {}
     try:
         return _ok({"job": key, "wv": wv.job(actor.name, key, body)})
+    except wv.Refused as e:
+        raise HTTPException(e.status if e.status in (400, 403, 404, 409, 422) else 400, f"Workshop Vibes refused it: {e.words}") from e
+    except wv.Unreachable as e:
+        raise HTTPException(502, f"Workshop Vibes didn't take it: {e}") from e
+
+
+@router.post("/runner/tries")
+def runner_tried(body=web.JsonBody, x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """The Mac Mini's go at a runner check ({"check": 163, "result": "passed"|"failed"|"cant", "words", "app_version"}),
+    forwarded to Workshop Vibes with the runner key (wv.runner_try). Only the Mini's key."""
+    actor = keys.actor_for(db, x_fft_key)
+    if actor is None:
+        raise HTTPException(404)
+    if actor.name != "mini":
+        raise HTTPException(403, "Only the Mac Mini reports its tries at checks.")
+    body = body if isinstance(body, dict) else {}
+    try:
+        return _ok({"wv": wv.runner_try(body)})
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
     except wv.Refused as e:
         raise HTTPException(e.status if e.status in (400, 403, 404, 409, 422) else 400, f"Workshop Vibes refused it: {e.words}") from e
     except wv.Unreachable as e:

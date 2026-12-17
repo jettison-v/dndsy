@@ -1,7 +1,7 @@
 """A key per actor and place, each allowed only what it does (T6), for what still answers at /api/fft (app/fft/api.py).
 Today's keys come from the environment (Railway variables; `.env` locally): FEEDBACK_KEY is Claude's on askdnd.ai (it
 asks where the Workshop lives), FFT_RELAY_KEY staging's relay (it may only send notes, which always wait for an admin),
-FFT_MINI_KEY the Mac Mini's job reports. GitHub's key was made in the app and lives hashed in `api_keys`."""
+FFT_MINI_KEY the Mac Mini's job reports and its tries at runner checks. GitHub's key was made in the app and lives hashed in `api_keys`."""
 
 import hashlib
 import os
