@@ -369,7 +369,7 @@ def test_a_found_spell_copied_into_the_spellbook_is_paid_from_the_purse_and_undo
     assert [i.data["deltas"] for i in intents(db) if i.kind == "coins"][-1] == {"coin:gp": 100}
     forged = {**j["undo"], "paid": json.dumps({"coin:gp": 10000})}
     assert player.post(j["undoUrl"], json={"undo": forged}).status_code == 409
-    assert cole.id
+    assert cole.name == "Cole"  # (Trah's sheet at Cole's place)
 
 
 def test_copying_without_paying_or_without_enough_gold(player, db, sheet):
@@ -382,3 +382,18 @@ def test_copying_without_paying_or_without_enough_gold(player, db, sheet):
     r = player.post(spells_url(db), json={"changes": [copy]})
     assert r.status_code == 200, r.text
     assert [i.kind for i in intents(db)] == ["learn"] and "undo" in r.json() and "paid" not in r.json()["undo"]
+
+
+def test_only_a_copy_is_paid_for(player, db, sheet):
+    """In one Make with a copy and a spell prepared, only the copy is paid for (a 1st-level spell: 50 gp); Pay with nothing
+    copied takes nothing."""
+    trah_with_ids(db, sheet, 120)
+    page = player.get(spells_url(db)).text
+    prep = next(k for k in ("spell:Shield", "spell:Magic Missile") if f'data-pick="Wizard:spells|{k}"' in page)
+    r = player.post(spells_url(db), json={"changes": [{"id": row("Wizard:spells", prep), "on": False}], "pay": True})
+    assert r.status_code == 200, r.text
+    assert [i.kind for i in intents(db) if i.kind == "coins"] == [] and "paid" not in r.json()["undo"]
+    r = player.post(spells_url(db), json={"changes": [{"id": row("Wizard:book", "spell:Fog Cloud"), "on": True},
+                                                       {"id": row("Wizard:spells", prep), "on": True}], "pay": True})
+    assert r.status_code == 200, r.text
+    assert [i.data["deltas"] for i in intents(db) if i.kind == "coins"] == [{"coin:gp": -50}] and "50 gp paid" in r.json()["text"]

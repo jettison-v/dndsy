@@ -5314,6 +5314,9 @@ document.addEventListener('click', e => {
         if (root.dataset.occ !== 'look' && !g.L.occ.includes(root.dataset.occ) && !found(g)) warns.push(`${g.L.label}: ${g.L.when}, not ${occText()}.`);
         const swaps = Math.max(g.adds.length, g.drops.length);
         if (g.L.one && swaps > 1) warns.push(`${g.L.label}: ${g.L.when}; this swaps ${swaps}.`);
+        // (a Wizard level's copies are free, 2 of them: more, unpaid, is past the rule; a found one is ticked Pay)
+        if (g.id.endsWith(':book') && root.dataset.occ === 'level-' + g.L.cls.toLowerCase() && g.adds.length > 2 && !(paid && paid.checked))
+          warns.push(`${g.L.label}: 2 free on a Wizard level; this copies ${g.adds.length} (tick Pay for a spell you found).`);
       });
       root.querySelector('[data-chg-warns]').replaceChildren(...warns.map(w => {
         const p = document.createElement('p'); p.className = 'chg-warn';

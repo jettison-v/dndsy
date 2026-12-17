@@ -1429,11 +1429,17 @@ def spellbook_copy(t: Table, seat: str = "player3") -> None:
         t.expect("Undo takes it out of the spellbook again", lambda: in_id not in names_on(record(sheet)), SLOW)
         if paying:
             t.expect("and gives the gold back", lambda: worth(record(sheet)) == worth(start), SLOW)
-    now = spells_on(record(sheet))
+    end = record(sheet)
+    now = spells_on(end)
     tidy = [["DELETE", "spell", now[e]] for e in now if e not in before]
     tidy += [["POST", "spell", before[e]] for e in before if e not in now]
+    was, left = start.get("currencies") or {}, end.get("currencies") or {}  # (the gold too, when the card's Undo had gone)
+    tidy += [["PUT", f"inventory/currency/{name}", {"amount": was.get(c) or 0}] for c, name in COIN_NAMES.items() if (was.get(c) or 0) != (left.get(c) or 0)]
     if tidy:
         print("  put back on D&D Beyond:", sheet.evaluate(TIDYING, [ddb, tidy]), flush=True)
+
+
+COIN_NAMES = {"cp": "copper", "sp": "silver", "ep": "electrum", "gp": "gold", "pp": "platinum"}  # (D&D Beyond's coin requests)
 
 
 def pact_used(d: dict) -> int:
@@ -2149,6 +2155,66 @@ def initiative(t: Table, seat: str = "player4") -> None:
         end_combat(vtt)
 
 
+def fight_order(t: Table, seat: str = "dm") -> None:
+    """Fight reports in order (issue 75; extension 0.13.0 numbers each report, askdnd drops one older than the newest):
+    on the DM's VTT, two quick Next Turns, then Next Turn with End Combat right behind it. askdnd's band follows the VTT
+    each time, and stays as the VTT has it (no older report lands after a newer one). The fight is left ended, as the
+    nightly finds it (a fight it found running is ended too)."""
+    vtt = t.page("dm", VTT)
+    vtt.wait_for_timeout(8000)
+    for sel in ('[aria-label="Close"]', 'button:has-text("Hide until next update")'):
+        try:
+            vtt.locator(sel).first.click(timeout=2000)
+        except Exception:
+            pass
+    party = t.page("dm", f"{BETA}/party")
+    open_tracker(vtt)
+    end = vtt.get_by_test_id("show-end-combat-button")
+    fighting = end.count() > 0 and end.first.is_visible()
+    if not fighting:
+        add = vtt.get_by_role("button", name="Add all tokens")
+        if add.count():
+            add.click()
+            vtt.wait_for_timeout(2500)
+        for i, box in enumerate(vtt.get_by_test_id("initiative-input").all()):  # (Start Combat needs everyone's number)
+            if not box.input_value():
+                box.fill(str(20 - i))
+                box.press("Enter")
+                vtt.wait_for_timeout(300)
+        vtt.get_by_role("button", name="Start Combat").click(timeout=8000)
+
+    def on_vtt() -> tuple[str, str]:
+        """The VTT's round and whose turn (its first name)."""
+        names = vtt.evaluate("[...document.querySelectorAll('[data-testid=encounter-list-item]')].map(e => ((e.querySelector('img[alt]') || {}).alt || '?').split(' ')[0])")
+        turn = int(vtt.get_by_test_id("turn-text").inner_text() or 0)
+        return vtt.get_by_test_id("round-text").inner_text().strip(), names[turn - 1] if 0 < turn <= len(names) else "?"
+
+    def on_askdnd() -> tuple[str, str] | None:
+        """askdnd's band on Party: its round and whose turn (first name); None with no fight."""
+        party.goto(party.url, wait_until="domcontentloaded")
+        return party.evaluate("""(() => { const b = document.querySelector('.fight-band[data-turn]'); if (!b) return null;
+            const n = b.querySelector('.fb-who.now .fb-name'); return [(b.getAttribute('aria-label') || '').split(' ').pop(),
+            n ? n.textContent.trim().split(' ')[0] : '?']; })()""")
+
+    def same() -> bool:
+        got = on_askdnd()
+        return got is not None and tuple(got) == on_vtt()
+    t.expect("askdnd's band shows the VTT's turn", same, 30)
+    nxt = vtt.get_by_test_id("next-turn-button")
+    for _ in range(3):
+        nxt.click()
+        nxt.click()  # (a quick double Next Turn: two reports at once)
+        t.expect(f"after two quick Next Turns, askdnd shows {on_vtt()[1]}'s turn as the VTT does", same, 30)
+        vtt.wait_for_timeout(8000)
+        if not t.expect("and still does 8 seconds later", same, 1):
+            print(f"   the VTT: {on_vtt()}; askdnd: {on_askdnd()}", flush=True)
+    nxt.click()
+    end_combat(vtt)  # (End Combat right behind a turn)
+    t.expect("End Combat right after a turn ends askdnd's fight", lambda: on_askdnd() is None, 30)
+    vtt.wait_for_timeout(8000)
+    t.expect("and it stays ended", lambda: on_askdnd() is None, 1)
+
+
 RUNS = {"free-cast": free_cast, "closed-sheet": closed_sheet, "game-log": game_log, "close-after-roll": close_after_roll, "hit-points": hit_points, "condition": condition,
         "cast": cast, "resource": resource, "coins": coins, "rests": rests, "temp-hp": temp_hp, "death-saves": death_saves,
         "inspiration": inspiration, "exhaustion": exhaustion, "inventory": inventory, "prepare": prepare, "give": give,
@@ -2185,10 +2251,11 @@ RUNS["aid"] = aid  # (Roadmap item 19, extension 0.14.0)
 RUNS["give-homebrew"] = give_homebrew
 RUNS["mastery"] = mastery
 RUNS["spellbook-copy"] = spellbook_copy  # (Roadmap item 19 step 206)
+RUNS["fight-order"] = fight_order  # (issue 75)
 RUNS |= {f"{k}-every": _every_run(k) for k in PARTY_TWINS}
 RUNS["cole-twin-wild-shape"] = lambda t, seat="player2": wild_shape(t, seat, "cole-twin")
 # Runs about the player's own open sheet itself (its pill, its Game Log, the DM stepping in when it closes): --via-dm leaves them out
-SHEET_ONLY = {"closed-sheet", "game-log", "close-after-roll", "dm-backup", "initiative", "unreachable"}  # (unreachable closes every way in; initiative: a roll reaches the VTT through the sheet's own Game Log)
+SHEET_ONLY = {"closed-sheet", "game-log", "close-after-roll", "dm-backup", "initiative", "unreachable", "fight-order"}  # (unreachable closes every way in; initiative: a roll reaches the VTT through the sheet's own Game Log)
 # What a run may leave changed on a sheet: D&D Beyond's own bookkeeping, and the inventory run's stock once it's there
 # Runs left out of part 1 (and the nightly) until the seats have what they need: named, they run
 WAITING: set[str] = set()
