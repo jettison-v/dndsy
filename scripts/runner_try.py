@@ -16,6 +16,13 @@ from pathlib import Path
 SITE = "https://askdnd.ai"
 
 
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """A redirect isn't followed: it would carry the key to another address (as askdnd's own wv.py refuses them)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f"redirected to {newurl}: not followed", headers, fp)
+
+
 def _key() -> str:
     """The Mini's key, from the environment or its .env beside this script (never printed)."""
     if os.getenv("FFT_MINI_KEY"):
@@ -43,7 +50,7 @@ def main(argv: list[str]) -> int:
     req = urllib.request.Request(f"{SITE}/api/fft/runner/tries", data=json.dumps(body).encode(), method="POST",
                                  headers={"X-Fft-Key": key, "Content-Type": "application/json", "User-Agent": "askdnd-mini"})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.build_opener(_NoRedirects).open(req, timeout=30) as r:  # (the key goes to askdnd.ai and nowhere else)
             print(r.status, r.read().decode()[:400])
             return 0
     except urllib.error.HTTPError as e:

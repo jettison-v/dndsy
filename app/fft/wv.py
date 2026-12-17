@@ -1029,8 +1029,8 @@ def runner_try(body: dict) -> dict:
     forwarded with the runner key, as its job reports are (WV issue 250, Dec 16: one road from the Mini to Workshop
     Vibes, no key of its own there). Workshop Vibes decides what it means: a runner's pass confirms nothing by itself."""
     check, result = body.get("check"), str(body.get("result") or "")
-    if not isinstance(check, int) or isinstance(check, bool) or check <= 0 or result not in TRY_RESULTS:
-        raise Refused(422, "a check's number and passed, failed or cant")
+    if not isinstance(check, int) or isinstance(check, bool) or not 0 < check < 10**9 or result not in TRY_RESULTS:
+        raise ValueError("a check's number and passed, failed or cant")  # (askdnd's own refusal: nothing went to Workshop Vibes)
     out = {"check": check, "result": result, "words": str(body.get("words") or "")[:500]}
     out |= {k: str(body[k])[:60] for k in ("app_version", "environment") if body.get(k)}
     return call("POST", f"/v1/products/{host.WV_PRODUCT}/runner/tries", out, key="runner")

@@ -407,8 +407,9 @@ def test_the_mac_minis_try_at_a_check_goes_on_with_the_runner_key(api, stand_in)
     assert api.post("/api/fft/runner/tries", headers=_as(CLAUDE), json={"check": 163, "result": "passed"}).status_code == 403
     assert api.post("/api/fft/runner/tries", headers=_as(api.github), json={"check": 163, "result": "passed"}).status_code == 403
     assert api.post("/api/fft/runner/tries", json={"check": 163, "result": "passed"}).status_code == 404
-    for bad in ({"check": "163", "result": "passed"}, {"check": 163, "result": "ok"}, {"check": True, "result": "passed"}, {"check": 0, "result": "cant"}):
-        assert api.post("/api/fft/runner/tries", headers=_as(MINI), json=bad).status_code == 422
+    for bad in ({"check": "163", "result": "passed"}, {"check": 163, "result": "ok"}, {"check": True, "result": "passed"}, {"check": 0, "result": "cant"}, {"check": 10**9, "result": "passed"}):
+        r = api.post("/api/fft/runner/tries", headers=_as(MINI), json=bad)
+        assert r.status_code == 422 and "Workshop Vibes" not in r.json()["detail"]  # (askdnd's own refusal)
     stand_in.down = True
     assert api.post("/api/fft/runner/tries", headers=_as(MINI), json={"check": 163, "result": "passed"}).status_code == 502
 

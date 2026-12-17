@@ -345,7 +345,7 @@ app.include_router(initiative_router)  # the DM changes the fight's order (Labs:
 app.include_router(shifting_router)  # Wild Shape: shifting and leaving
 app.include_router(fft_sending_router)  # sending a note from any page (\\), to Workshop Vibes
 app.include_router(fft_moved_router)  # the Workshop's old pages, forwarded to Workshop Vibes
-app.include_router(fft_router)  # /api/fft: where the Workshop lives, the pause, job reports and staging's relay, each by its own key
+app.include_router(fft_router)  # /api/fft: where the Workshop lives, the pause, job reports, the Mini's runner tries and staging's relay, each by its own key
 app.include_router(your_notes_router)  # Your notes: what each person sent, about the story and about askdnd
 
 LOGIN_ERRORS = {
