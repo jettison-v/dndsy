@@ -49,8 +49,10 @@ def test_the_list_says_which_words_it_shows_so_enter_waits_for_them(people, serv
     nothing happens. The list says the words it was drawn for (`data-q`), which tests wait for (pages.search)."""
     player = people("player")
     page = player.page
-    held = []
-    page.route("**/search/index", lambda route: route.continue_() if held else held.append(route))  # (the first held)
+    held, freed = [], []
+    # (every ask held until the list has been checked: the live connection's resync right after the page opens asks for
+    # the index again, and letting that second ask through drew the list early on GitHub, Dec 16)
+    page.route("**/search/index", lambda route: route.continue_() if freed else held.append(route))
     player.open("/")
     page.keyboard.press("ControlOrMeta+k")
     page.locator("#search-q").fill("stealth")
@@ -61,7 +63,9 @@ def test_the_list_says_which_words_it_shows_so_enter_waits_for_them(people, serv
     assert held and page.locator("#search-list[data-q]").count() == 0
     page.keyboard.press("Enter")  # (nothing shown yet: nothing to do)
     assert page.locator(".roll-win").count() == 0 and page.locator("#search-box").is_visible()
-    held[0].continue_()
+    freed.append(True)
+    for route in held:
+        route.continue_()
     search(page, "stealth")
     page.locator(".roll-win").wait_for()
     assert player.errors == []
