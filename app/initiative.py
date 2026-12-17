@@ -70,8 +70,9 @@ def _at(s) -> datetime | None:
 
 
 def sortable(order: list[dict]) -> None:
-    """Higher first, as the VTT orders them (entries without a number last; its own tie-breaks aren't known here)."""
-    order.sort(key=lambda x: -(x["initiative"]) if isinstance(x.get("initiative"), (int, float)) else float("inf"))
+    """Higher first, as the VTT orders them: one without a number counts as 0 there (its Start Combat's Number(), issue
+    414); a tie keeps the order the VTT reported, which its own tie-breaks made (a stable sort)."""
+    order.sort(key=lambda x: -(x["initiative"]) if isinstance(x.get("initiative"), (int, float)) else 0)
 
 
 def want(f: dict, key: str, initiative) -> bool:
