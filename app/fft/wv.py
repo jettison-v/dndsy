@@ -67,7 +67,7 @@ DEPLOY = f"/v1/products/{host.WV_PRODUCT}/deploy"  # (a product key's `deploy` s
 DEPLOYS = f"/v1/products/{host.WV_PRODUCT}/deploys"
 USES = f"/v1/products/{host.WV_PRODUCT}/uses"  # (a server key's `uses` scope: totals per Feature per day, nothing else)
 KEYS = {"product": "WV_PRODUCT_KEY", "github": "WV_GITHUB_KEY", "runner": "WV_RUNNER_KEY"}
-PATH = re.compile(rf"/v1/products/{host.WV_PRODUCT}/(?:notes(?:/\d+/lines)?|deploys?|uses|jobs/[a-z][a-z0-9_]{{0,39}})(?:\?[A-Za-z0-9_.%+=:-]*)?")
+PATH = re.compile(rf"/v1/products/{host.WV_PRODUCT}/(?:notes(?:/\d+/lines)?|deploys?|uses|jobs/[a-z][a-z0-9_]{{0,39}}|runner/tries)(?:\?[A-Za-z0-9_.%+=:-]*)?")
 MERGED = re.compile(r"\d{1,12}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})")  # (when main's commit reached main)
 JOB = re.compile(r"[a-z][a-z0-9_]{0,39}")
 # A sender's line, refused for good: 409, the note was declined or there's no fix of theirs to confirm; 403, not its
@@ -1019,6 +1019,21 @@ def job(actor: str, key: str, body: dict) -> dict:
         raise Refused(422, "not a job's key")
     return call("POST", f"/v1/products/{host.WV_PRODUCT}/jobs/{key}",
                 {"result": str(body.get("result") or "")[:10], "words": str(body.get("words") or "")[:200]}, key=JOB_KEYS[actor])
+
+
+TRY_RESULTS = ("passed", "failed", "cant")
+
+
+def runner_try(body: dict) -> dict:
+    """The Mac Mini's go at a check a person can't run alone (a runner check: several seats, the real D&D Beyond),
+    forwarded with the runner key, as its job reports are (WV issue 250, Dec 16: one road from the Mini to Workshop
+    Vibes, no key of its own there). Workshop Vibes decides what it means: a runner's pass confirms nothing by itself."""
+    check, result = body.get("check"), str(body.get("result") or "")
+    if not isinstance(check, int) or isinstance(check, bool) or check <= 0 or result not in TRY_RESULTS:
+        raise Refused(422, "a check's number and passed, failed or cant")
+    out = {"check": check, "result": result, "words": str(body.get("words") or "")[:500]}
+    out |= {k: str(body[k])[:60] for k in ("app_version", "environment") if body.get(k)}
+    return call("POST", f"/v1/products/{host.WV_PRODUCT}/runner/tries", out, key="runner")
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover  (run on askdnd's server: railway ssh)

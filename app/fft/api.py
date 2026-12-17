@@ -70,6 +70,24 @@ def job_ran(key: str, body=web.JsonBody, x_fft_key: str | None = Header(default=
         raise HTTPException(502, f"Workshop Vibes didn't take it: {e}") from e
 
 
+@router.post("/runner/tries")
+def runner_tried(body=web.JsonBody, x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """The Mac Mini's go at a runner check ({"check": 163, "result": "passed"|"failed"|"cant", "words", "app_version"}),
+    forwarded to Workshop Vibes with the runner key (wv.runner_try). Only the Mini's key."""
+    actor = keys.actor_for(db, x_fft_key)
+    if actor is None:
+        raise HTTPException(404)
+    if actor.name != "mini":
+        raise HTTPException(403, "Only the Mac Mini reports its tries at checks.")
+    body = body if isinstance(body, dict) else {}
+    try:
+        return _ok({"wv": wv.runner_try(body)})
+    except wv.Refused as e:
+        raise HTTPException(e.status if e.status in (400, 403, 404, 409, 422) else 400, f"Workshop Vibes refused it: {e.words}") from e
+    except wv.Unreachable as e:
+        raise HTTPException(502, f"Workshop Vibes didn't take it: {e}") from e
+
+
 @router.post("/relay")
 def relay(body=web.JsonBody, x_fft_key: str | None = Header(default=None), db: Session = Depends(get_db)):
     """A note sent on staging, relayed here (app/fft/sending.py `relay`): saved as askdnd's own and forwarded to Workshop
