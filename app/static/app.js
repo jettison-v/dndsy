@@ -1295,6 +1295,13 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // just the box it changed.
   const PARTY = /^(\/c\/[^/]+)?\/(party|table)$/;  // (and askdnd's table: everyone on it)
   let showWait = null, showing = false, again = false, againNow = false, tabSwitched = false;
+  // Your own presses that changed something (an htmx request that isn't a GET, or a change you made through a window):
+  // a copy of the page asked for before one of them landed is older than what the press drew, so it isn't drawn over
+  // it (issue 366, Dec 17: End's answer took the condition off Battle, then a copy fetched a moment before it put the
+  // pill back for two seconds; the other way, a new condition vanished). It's asked for again.
+  let presses = 0;
+  document.body.addEventListener('htmx:afterSwap', e => { const v = e.detail.requestConfig && e.detail.requestConfig.verb; if (v && v !== 'get') presses += 1; });
+  document.body.addEventListener('characterChanged', () => { presses += 1; });
   function showsAny(ids) {  // ids: character ids as text, or '*' for any
     const page = document.querySelector('main[data-character]');
     const mine = document.querySelector('[data-cond-dots]');  // your character's button in the menu bar shows its conditions
@@ -1460,12 +1467,13 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     // (a window drawn from the page's own <template> ("#w-…") isn't fetched again: its address is no page; the review of #613)
     const open = ['base', 'top'].map(n => layers[n]).filter(l => isOpen(l) && l.panel.dataset.url && l.panel.dataset.url[0] !== '#');
     const urls = open.map(l => l.panel.dataset.url);
-    const asked = location.pathname + location.search;
+    const asked = location.pathname + location.search, seen = presses;
     Promise.all([get(asked), ...urls.map(get)])
       .then(([page, ...panels]) => {
         showing = false;
         const queued = again, queuedNow = againNow;
         again = againNow = false;
+        if (presses !== seen) return showInPlace(true);  // (a press of yours landed meanwhile: this copy is from before it)
         // (the page moved on meanwhile, a press answered with another view of it: this copy is of the old one, so
         // it's dropped and the new address asked for; Feedback's Approve, the Live UI Audit, Nov 19)
         if (asked !== location.pathname + location.search) return showInPlace(queuedNow);

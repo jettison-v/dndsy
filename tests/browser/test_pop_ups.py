@@ -144,3 +144,39 @@ def test_on_a_phone_wild_shape_folds_to_a_line_that_opens_and_stays_open(people,
     page.set_viewport_size({"width": 1280, "height": 900})
     assert not page.locator('[data-fold="ws"]').is_visible() and page.locator(".ws-row > .ws-chip").first.is_visible()
     assert player.errors == []
+
+
+def test_a_copy_of_the_page_from_before_your_press_never_draws_over_it(people, server):
+    """Issue 366 (Dec 17, the Mac Mini: Battle showed an ended condition again for two seconds, and once lost a new one):
+    a change from elsewhere starts a fresh copy of the page; you press End before it lands; the copy, from before your
+    End, mustn't put the pill back. It's asked for again, and what changed elsewhere still shows."""
+    mine, other = people("player", "player")
+    page = battle(mine, server)
+    change(other, "Poisoned")
+    poisoned = 'details.cond-pill[data-cond="poisoned"]'
+    page.locator(poisoned).wait_for(timeout=6000)
+    held = []
+
+    def hold(route):  # (the copy as the server draws it now, given to the page only later)
+        if route.request.method == "GET" and route.request.headers.get("hx-request") and not held:
+            held.append((route, route.fetch()))
+        else:
+            route.continue_()
+    page.route(f"**/characters/{server['cole']}/battle*", hold)
+    change(other, "Prone")  # (from elsewhere: the page asks for a fresh copy, held)
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    assert held, "the page never asked for its new copy"
+    page.locator(f"{poisoned} > summary").click()
+    page.locator(f'{poisoned} button[hx-post$="/conditions/end"]').click()
+    page.locator(poisoned).wait_for(state="detached", timeout=6000)
+    page.evaluate("""s => { window.__back = false; new MutationObserver(() => { if (document.querySelector(s)) window.__back = true; })
+        .observe(document.body, { childList: true, subtree: true }); }""", poisoned)  # (back for a moment is the miss)
+    route, copy = held[0]
+    route.fulfill(response=copy)  # (the copy from before End lands now)
+    page.unroute(f"**/characters/{server['cole']}/battle*")
+    page.locator(PRONE).wait_for(timeout=6000)  # (asked for again: Prone, from elsewhere, shows)
+    page.wait_for_timeout(1000)
+    assert not page.evaluate("window.__back") and page.locator(poisoned).count() == 0 and mine.errors == []
