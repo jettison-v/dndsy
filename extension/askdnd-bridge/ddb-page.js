@@ -48,19 +48,24 @@
   const onSheet = !!sheetId();  // (elsewhere it only makes batches: nothing of the page is heard or changed)
   const post = m => window.postMessage({ askdndBridge: 'from-page', characterId: sheetId(), ...m }, location.origin);
   let saving = 0;  // the sheet's own changes on their way to D&D Beyond
+  let writing = 0;  // askdnd's own batch being written here (`run`)
+  // What the sheet sends that changes nothing on the character: it asks which of D&D Beyond's features are on with a
+  // POST as it opens (issue 366, Dec 17: each was heard as a save, and its read, made as askdnd's write began, was kept)
+  const NOT_SAVES = new Set(['/character/v5/featureflag']);
   const isSave = (method, url) => {
-    try { const u = new URL(url, location.href); return u.origin === CS && method !== 'GET'; } catch (e) { return false; }
+    try { const u = new URL(url, location.href); return u.origin === CS && method !== 'GET' && !NOT_SAVES.has(u.pathname); } catch (e) { return false; }
   };
   const saved = (method, url) => {  // (`fresh`: this page reads the sheet for askdnd once the saves stop)
     try { const u = new URL(url, location.href); post({ type: 'saved', path: u.pathname, fresh: true }); freshSoon(); } catch (e) { /* not a URL */ }
   };
-  // The sheet for askdnd, as it is once the sheet's own changes are saved (5.): `why` "saved" or "pull"
+  // The sheet for askdnd, as it is once the sheet's own changes and askdnd's are saved (5.): `why` "saved" or "pull";
+  // `took`, when it was read, so askdnd dates it then and not when it arrives (it can wait behind another)
   let freshTimer = null;
   const freshSoon = () => { clearTimeout(freshTimer); freshTimer = setTimeout(() => fresh('saved'), 1500); };
   async function fresh(why) {
-    let data = null;
-    try { await quiet(); data = await character(); } catch (e) { /* askdnd reads the public copy instead */ }
-    post({ type: 'fresh', why, data });
+    let data = null, took = null;
+    try { await quiet(true); took = Date.now(); data = await character(); } catch (e) { /* askdnd reads the public copy instead */ }
+    post({ type: 'fresh', why, data, took });
   }
 
   const ofetch = window.fetch;
@@ -193,8 +198,10 @@
     return null;
   }
   const held = () => { const s = findStore(); return s ? s.getState().character : null; };
-  const quiet = async () => {  // never while the sheet's own change is on its way (it would show the number before it)
-    for (let i = 0; i < 50 && (saving > 0 || ((findStore() || { getState: () => ({}) }).getState().syncTransaction || {}).active); i++) await new Promise(r => setTimeout(r, 100));
+  // Never while the sheet's own change is on its way (it would show the number before it), nor, for a read for askdnd
+  // (`ours`), while askdnd's own batch is being written here (it would show the number before that)
+  const quiet = async ours => {
+    for (let i = 0; i < 100 && (saving > 0 || (ours && writing > 0) || ((findStore() || { getState: () => ({}) }).getState().syncTransaction || {}).active); i++) await new Promise(r => setTimeout(r, 100));
   };
   // Show what D&D Beyond has now. In place, with the store's own "set character" (nothing is written, and no request
   // but the read the sheet makes when it opens); where D&D Beyond's page has changed so the store can't be found or
@@ -258,6 +265,7 @@
   async function run(batch) {
     const id = batch.id, who = String(batch.ddb || sheetId() || '');
     const done = m => post({ type: 'applied', batch: id, ddb: who, ...m });
+    writing++;
     try {
       if (!who) throw new Error('No character named.');
       for (const op of batch.ops) {
@@ -266,14 +274,14 @@
         if (op.path.endsWith('/custom/value') && !CREATURE_VALUES.has(Number(op.body.typeId))) throw new Error("That isn't a change askdnd may make.");
         if (op.path.endsWith('/feat/choice') && Number(op.body.id) !== WEAPON_MASTERY) throw new Error("That isn't a change askdnd may make.");
       }
-      const d = await character(who);
+      const read = Date.now(), d = await character(who);
       const todo = [], conflicts = [];
       for (const op of batch.ops) {
         const v = pick(d, op.read);
         if (same(v, op.to)) continue;
         if (same(v, op.from)) todo.push(op); else conflicts.push(op.field);
       }
-      if (conflicts.length) return done({ ok: false, conflicts, data: d });
+      if (conflicts.length) return done({ ok: false, conflicts, data: d, took: read });
       for (const op of todo) {
         // (a feat choice's key gains a part each time it's set: send the one D&D Beyond has in this read, not askdnd's)
         if (op.path.endsWith('/feat/choice')) {
@@ -290,16 +298,19 @@
       post({ type: 'written', batch: id, attempt: batch.attempt, ddb: who });
       // askdnd confirms from this read, made right after writing (5.); read again (signed in) while D&D Beyond doesn't show
       // the change yet, a few times, so a slow save isn't taken for a lost one (0.10.0)
-      let after = d;
+      let after = d, took = read;
       for (let i = 0; todo.length && i < 4; i++) {
         if (i) await new Promise(r => setTimeout(r, 750));
+        took = Date.now();
         after = await character(who).catch(() => null);
         if (after && todo.every(op => same(pick(after, op.read), op.to))) break;
       }
-      done({ ok: true, wrote: todo.length > 0, data: after });
+      done({ ok: true, wrote: todo.length > 0, data: after, took });
       if (todo.length && who === sheetId()) show();  // the sheet shows what D&D Beyond has now, and can't save old numbers back
     } catch (err) {
       done({ ok: false, error: String((err && err.message) || err) });
+    } finally {
+      writing--;
     }
   }
 })();
