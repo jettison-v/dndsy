@@ -396,6 +396,24 @@ def test_the_mac_minis_and_githubs_jobs_go_on_with_their_own_keys(api, db, monke
     assert api.post("/api/fft/jobs/nightly", headers=_as(MINI), json={"result": "ok"}).status_code == 502
 
 
+def test_the_mac_minis_try_at_a_check_goes_on_with_the_runner_key(api, stand_in):
+    """WV issue 250 (Dec 16): the Mini reports its go at a runner check through askdnd, as its job reports, so it needs
+    no Workshop Vibes key of its own."""
+    r = api.post("/api/fft/runner/tries", headers=_as(MINI), json={"check": 163, "result": "passed", "words": "9 of 9", "app_version": "0.15.0"})
+    assert r.status_code == 200, r.text
+    method, url, body, key = stand_in.calls[-1]
+    assert (method, url, key) == ("POST", WV + "/v1/products/askdnd/runner/tries", "wv_runner")
+    assert body == {"check": 163, "result": "passed", "words": "9 of 9", "app_version": "0.15.0"}
+    assert api.post("/api/fft/runner/tries", headers=_as(CLAUDE), json={"check": 163, "result": "passed"}).status_code == 403
+    assert api.post("/api/fft/runner/tries", headers=_as(api.github), json={"check": 163, "result": "passed"}).status_code == 403
+    assert api.post("/api/fft/runner/tries", json={"check": 163, "result": "passed"}).status_code == 404
+    for bad in ({"check": "163", "result": "passed"}, {"check": 163, "result": "ok"}, {"check": True, "result": "passed"}, {"check": 0, "result": "cant"}, {"check": 10**9, "result": "passed"}):
+        r = api.post("/api/fft/runner/tries", headers=_as(MINI), json=bad)
+        assert r.status_code == 422 and "Workshop Vibes" not in r.json()["detail"]  # (askdnd's own refusal)
+    stand_in.down = True
+    assert api.post("/api/fft/runner/tries", headers=_as(MINI), json={"check": 163, "result": "passed"}).status_code == 502
+
+
 def test_the_deploy_posts_its_commit_to_workshop_vibes_as_a_job(db, monkeypatch, stand_in):
     from app import main
 
