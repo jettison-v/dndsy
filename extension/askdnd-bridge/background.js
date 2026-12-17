@@ -171,7 +171,8 @@ const sending = new Map();  // sheet → the next one to send once this one is d
 async function heard(ddbId, pull, tabId, data, took) {
   if (sending.has(ddbId)) {
     const was = sending.get(ddbId) || { pull: true };
-    sending.set(ddbId, { pull: was.pull && pull, tabId: tabId || was.tabId, ...(data ? { data, took } : { data: was.data, took: was.took }) });
+    const newer = data && !(was.data && was.took > took);  // (the newest read waiting is sent, not the last to come)
+    sending.set(ddbId, { pull: was.pull && pull, tabId: tabId || was.tabId, ...(newer ? { data, took } : { data: was.data, took: was.took }) });
     return;
   }
   sending.set(ddbId, null);

@@ -51,9 +51,9 @@
   let writing = 0;  // askdnd's own batch being written here (`run`)
   // What the sheet sends that changes nothing on the character: it asks which of D&D Beyond's features are on with a
   // POST as it opens (issue 366, Dec 17: each was heard as a save, and its read, made as askdnd's write began, was kept)
-  const NOT_SAVES = new Set(['/character/v5/featureflag']);
+  const NOT_SAVES = /\/featureflag\/?$/;
   const isSave = (method, url) => {
-    try { const u = new URL(url, location.href); return u.origin === CS && method !== 'GET' && !NOT_SAVES.has(u.pathname); } catch (e) { return false; }
+    try { const u = new URL(url, location.href); return u.origin === CS && method !== 'GET' && !NOT_SAVES.test(u.pathname); } catch (e) { return false; }
   };
   const saved = (method, url) => {  // (`fresh`: this page reads the sheet for askdnd once the saves stop)
     try { const u = new URL(url, location.href); post({ type: 'saved', path: u.pathname, fresh: true }); freshSoon(); } catch (e) { /* not a URL */ }

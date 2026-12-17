@@ -1904,7 +1904,7 @@ def test_a_read_made_before_the_write_and_sent_as_a_save_isnt_kept_over_the_read
     batch = ddb_bridge.outbox(db, cole)
     db.commit()
     make(sheet, batch)
-    assert player.post(f"/bridge/delivered/{batch['id']}", json={"ok": True, "wrote": True, "data": signed_in_read(sheet), "age": 200}).status_code == 200
+    assert player.post(f"/bridge/delivered/{batch['id']}", json={"ok": True, "wrote": True, "data": signed_in_read(sheet), "age": 1}).status_code == 200
     assert player.post("/bridge/heard/75423618", json={"data": before, "age": 2500}).status_code == 200  # (a "save": read 2.5 s ago)
     db.expire_all()
     assert poisoned_on(db, cole)
@@ -1912,13 +1912,33 @@ def test_a_read_made_before_the_write_and_sent_as_a_save_isnt_kept_over_the_read
     assert [i.label for i in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cole.id, BridgeIntent.state == "waiting"))] == ["Cole: no longer Poisoned"]
 
 
-@pytest.mark.parametrize("age", [None, True, -5, 0, 60_001, "2500", 2500.0], ids=plain_id)
+@pytest.mark.parametrize("age", [None, True, -5, 0, float("nan"), "2500", 2500.0, 600_000], ids=plain_id)
 def test_a_reads_age_is_taken_only_when_it_is_a_plausible_number(player, db, sheet, age):
-    """`age` comes from the browser: only a number of milliseconds up to a minute dates the read earlier (a float too);
-    anything else leaves it dated on arrival, as an older extension's."""
+    """`age` comes from the browser: only a number of milliseconds dates the read earlier (a float too), and one over
+    MAX_READ_AGE_MS a minute back, never as new (the independent review); anything else leaves it dated on arrival, as
+    an older extension's."""
     cole = char(db, "Cole")
     user = {"email": "player@example.com", "role": "player"}
     with patch.object(ddb_bridge.picks, "can_edit", return_value=True):
         got = ddb_bridge.fresh_read(db, user, cole, signed_in_read(sheet), age)
     took = (datetime.now(UTC) - got.at).total_seconds()
-    assert (2.4 < took < 4) if age == 2500.0 else took < 1
+    assert (2.4 < took < 4) if age == 2500.0 else (59.9 < took < 62) if age == 600_000 else took < 1
+
+
+def test_the_extensions_read_back_decides_its_write_when_askdnd_kept_a_newer_read(player, db, sheet):
+    """The independent review of issue 366's fix (Dec 17): with reads dated when they were made, a save's read made just
+    after askdnd's write (the person changing the same number again) can be kept before the write's read-back arrives,
+    which is then the older and isn't kept. The read-back still decides the write: made, not "isn't what askdnd wrote"
+    (that would ask the person to make it by hand, twice over)."""
+    cole = char(db, "Cole")
+    drink(db, cole)
+    batch = ddb_bridge.outbox(db, cole)
+    db.commit()
+    make(sheet, batch)
+    after_write = signed_in_read(sheet)
+    sheet["removedHitPoints"] = 30  # the person's own change, right after askdnd's
+    assert player.post("/bridge/heard/75423618", json={"data": signed_in_read(sheet)}).status_code == 200  # (dated on arrival)
+    assert player.post(f"/bridge/delivered/{batch['id']}", json={"ok": True, "wrote": True, "data": after_write, "age": 1500}).status_code == 200
+    db.expire_all()
+    assert db.get(BridgeBatch, batch["id"]).state == "done"
+    assert ddb_bridge.numbers(cole)["removed"] == 30  # (the newer read stays askdnd's copy)
