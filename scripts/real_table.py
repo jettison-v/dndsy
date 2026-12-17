@@ -1398,6 +1398,44 @@ def learn_spells(t: Table, seat: str = "player4") -> None:
         print("  put back on D&D Beyond:", sheet.evaluate(TIDYING, [SHEETS[seat], tidy]), flush=True)
 
 
+def spellbook_copy(t: Table, seat: str = "player3") -> None:
+    """A spell copied into a Wizard's spellbook (Roadmap item 19 step 206; Trah (twin), Wizard 7, on player3's account):
+    Change spells' Spellbook list, Copy in, Pay 50 GP a level from the purse, Make: the spell is on the Wizard's list on
+    D&D Beyond and the gold is gone from the coins carried; Undo takes it out again and gives the gold back. Anything
+    left over is put back as found."""
+    _, ddb, name, _ = TWINS["trah-twin"]
+    sheet = t.sheet(seat, ddb=ddb)
+    page = t.battle_of(seat, name)
+    connects(t, page)
+    start = record(sheet)
+    cid, before = cid_of(page), spells_on(start)
+    change_window(page, cid, "t-spells", "[data-change-spells]")
+    into = page.locator(f'{WIN} [data-pick-row]:not([data-ls-out])[data-pick-list$=":book"]:has([data-pick-act]:not([disabled]))').first
+    in_id, level = into.get_attribute("data-label"), int(into.get_attribute("data-level") or 0)
+    into.locator("[data-pick-act]").click(timeout=8000)
+    cost = 50 * level * 100  # (in copper)
+    paying = worth(start) >= cost  # (a twin with too little gold copies it in without paying)
+    tick = page.locator(f"{WIN} [data-chg-paying]")
+    t.expect(f"the window offers to pay {cost // 100} gp", lambda: tick.is_visible(), 10)
+    if not paying:
+        tick.uncheck(timeout=3000)
+    print(f"  copy {in_id} (level {level}) into the spellbook, {'paying' if paying else 'not paying'} {cost // 100} gp", flush=True)
+    make_changes(page)
+    t.expect("the copied spell is on the Wizard's list on D&D Beyond", lambda: in_id in names_on(record(sheet)), SLOW)
+    if paying:
+        t.expect(f"{cost // 100} gp is gone from the coins carried", lambda: worth(record(sheet)) == worth(start) - cost, SLOW)
+    page.wait_for_timeout(1500)
+    if undo(page):
+        t.expect("Undo takes it out of the spellbook again", lambda: in_id not in names_on(record(sheet)), SLOW)
+        if paying:
+            t.expect("and gives the gold back", lambda: worth(record(sheet)) == worth(start), SLOW)
+    now = spells_on(record(sheet))
+    tidy = [["DELETE", "spell", now[e]] for e in now if e not in before]
+    tidy += [["POST", "spell", before[e]] for e in before if e not in now]
+    if tidy:
+        print("  put back on D&D Beyond:", sheet.evaluate(TIDYING, [ddb, tidy]), flush=True)
+
+
 def pact_used(d: dict) -> int:
     return sum(x.get("used") or 0 for x in d.get("pactMagic") or [])
 
@@ -2146,6 +2184,7 @@ RUNS["riders"] = riders
 RUNS["aid"] = aid  # (Roadmap item 19, extension 0.14.0)
 RUNS["give-homebrew"] = give_homebrew
 RUNS["mastery"] = mastery
+RUNS["spellbook-copy"] = spellbook_copy  # (Roadmap item 19 step 206)
 RUNS |= {f"{k}-every": _every_run(k) for k in PARTY_TWINS}
 RUNS["cole-twin-wild-shape"] = lambda t, seat="player2": wild_shape(t, seat, "cole-twin")
 # Runs about the player's own open sheet itself (its pill, its Game Log, the DM stepping in when it closes): --via-dm leaves them out

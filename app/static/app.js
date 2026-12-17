@@ -5297,9 +5297,21 @@ document.addEventListener('click', e => {
       box.replaceChildren(...(n ? ch.flatMap(g => [...g.adds.map(x => ['add', '+ ' + x]), ...g.drops.map(x => ['drop', x])]).map(([k, t]) => {
         const s = document.createElement('span'); s.className = 'chg-chip ' + k; s.textContent = t; return s;
       }) : [Object.assign(document.createElement('span'), { className: 'note', textContent: 'None yet' })]));
-      const warns = [];
+      // Copying found spells into a Wizard's spellbook: what it costs, paid from the purse unless unticked (not ticked by
+      // itself on a Wizard level, whose two copies are free)
+      const pay = root.querySelector('[data-chg-pay]');
+      if (pay) {
+        const tick = pay.querySelector('[data-chg-paying]');
+        const gp = ch.filter(g => g.id.endsWith(':book')).reduce((a, g) => a + rows.filter(r => r.dataset.pickList === g.id && moved(r) && on(r))
+          .reduce((b, r) => b + Number(r.dataset.level || 0) * Number(tick.dataset.gp), 0), 0);
+        pay.hidden = !gp;
+        pay.querySelector('[data-chg-cost]').textContent = gp.toLocaleString() + ' gp';
+        if (!tick.dataset.touched) tick.checked = root.dataset.occ !== 'level-wizard';
+      }
+      const warns = [], paid = root.querySelector('[data-chg-paying]');
+      const found = g => g.id.endsWith(':book') && paid && paid.checked;  // (a spell found and paid for is copied in any time)
       ch.forEach(g => {
-        if (root.dataset.occ !== 'look' && !g.L.occ.includes(root.dataset.occ)) warns.push(`${g.L.label}: ${g.L.when}, not ${occText()}.`);
+        if (root.dataset.occ !== 'look' && !g.L.occ.includes(root.dataset.occ) && !found(g)) warns.push(`${g.L.label}: ${g.L.when}, not ${occText()}.`);
         const swaps = Math.max(g.adds.length, g.drops.length);
         if (g.L.one && swaps > 1) warns.push(`${g.L.label}: ${g.L.when}; this swaps ${swaps}.`);
       });
@@ -5325,7 +5337,8 @@ document.addEventListener('click', e => {
       if (make && !make.disabled) {
         const said = root.querySelector('[data-chg-said]');
         make.disabled = true;
-        post({ changes: rows.filter(moved).map(r => ({ id: r.dataset.pick, on: on(r) })) })
+        const paying = root.querySelector('[data-chg-pay]:not([hidden]) [data-chg-paying]');
+        post({ changes: rows.filter(moved).map(r => ({ id: r.dataset.pick, on: on(r) })), pay: !!(paying && paying.checked) })
           .then(j => {
             told(j);
             window.askdndToast(j.text, j.undo ? { label: 'Undo', run: () => post({ undo: j.undo }).then(u => { told(u); window.askdndToast(u.text); }).catch(err => window.askdndToast(err.message, null, 'warn')) } : null);
@@ -5351,6 +5364,7 @@ document.addEventListener('click', e => {
       draw();
     }
     root.addEventListener('click', e => { const t = e.target.closest('[data-chg-ask] [data-chg-occ]'); if (t) choose(t.dataset.chgOcc); });
+    root.addEventListener('change', e => { if (e.target.matches('[data-chg-paying]')) { e.target.dataset.touched = '1'; draw(); } });  // (theirs once changed)
     if (head) head.addEventListener('click', e => {
       const b = e.target.closest('[data-chg-occ]');
       if (b) { choose(b.dataset.chgOcc); return; }

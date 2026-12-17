@@ -332,3 +332,53 @@ def test_d_and_d_beyonds_own_requests_for_a_known_form():
     ddb_fields.put(shown, "wildshape:4775844", 0)
     assert [c["id"] for c in shown["creatures"]] == [8]
     assert ddb_fields.name(raw, "wildshape:4775844") == "Wild Shape form Spider" and ddb_fields.text(raw, "wildshape:1", 1) == "known"
+
+
+def trah_with_ids(db, sheet, gp):
+    """Trah's saved sheet (a Wizard 7) at Cole's place, with ids on two spells he could copy in (the saved sheet has none
+    there) and `gp` gold carried."""
+    sheet.clear()
+    sheet.update(json.loads((Path(__file__).parent / "fixtures" / "ddb" / "trah.json").read_text())["data"])
+    for sp in sheet["askdnd"]["availableSpells"]["2190886"]:
+        if sp["definition"]["name"] in ("Fog Cloud", "Alter Self"):
+            sp.update(id=91000000 + sp["definition"]["id"] % 1000000, entityTypeId=435869154)
+    sheet["currencies"] = {"cp": 0, "sp": 0, "ep": 0, "gp": gp, "pp": 0}
+    cole = char(db, "Cole")
+    characters.refresh(db, cole)
+    return cole
+
+
+def test_a_found_spell_copied_into_the_spellbook_is_paid_from_the_purse_and_undo_gives_it_back(player, db, sheet):
+    """Roadmap item 19 step 206 (docs/mockups/choices-in-askdnd/ board 3–4: copying a spell found on a scroll or in a book
+    costs 50 GP a level, and askdnd can take the gold from the purse)."""
+    cole = trah_with_ids(db, sheet, 120)
+    page = player.get(spells_url(db)).text
+    assert "data-chg-pay" in page and 'data-gp="50"' in page  # (the Pay tick, shown once a copy is picked: app.js)
+    copy = {"id": row("Wizard:book", "spell:Alter Self"), "on": True}
+    r = player.post(spells_url(db), json={"changes": [copy], "pay": True})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert "Alter Self learned" in j["text"] and "100 gp paid" in j["text"]
+    made = [(i.kind, i.data.get("name") or i.data.get("said")) for i in intents(db)]
+    assert ("learn", "Alter Self") in made
+    assert [i.data["deltas"] for i in intents(db) if i.kind == "coins"] == [{"coin:gp": -100}]
+    # Undo: the spell out of the book and the gold back, both sealed
+    u = player.post(j["undoUrl"], json={"undo": j["undo"]})
+    assert u.status_code == 200, u.text
+    assert "100 gp back" in u.json()["text"]
+    assert [i.data["deltas"] for i in intents(db) if i.kind == "coins"][-1] == {"coin:gp": 100}
+    forged = {**j["undo"], "paid": json.dumps({"coin:gp": 10000})}
+    assert player.post(j["undoUrl"], json={"undo": forged}).status_code == 409
+    assert cole.id
+
+
+def test_copying_without_paying_or_without_enough_gold(player, db, sheet):
+    """Unticked, nothing leaves the purse; ticked with too little carried, it's turned away saying so, and nothing is sent."""
+    trah_with_ids(db, sheet, 30)
+    copy = {"id": row("Wizard:book", "spell:Fog Cloud"), "on": True}
+    r = player.post(spells_url(db), json={"changes": [copy], "pay": True})
+    assert r.status_code == 409 and "50 gp" in r.json()["detail"] and "Untick Pay" in r.json()["detail"]
+    assert not intents(db)
+    r = player.post(spells_url(db), json={"changes": [copy]})
+    assert r.status_code == 200, r.text
+    assert [i.kind for i in intents(db)] == ["learn"] and "undo" in r.json() and "paid" not in r.json()["undo"]

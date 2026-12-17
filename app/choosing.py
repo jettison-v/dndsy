@@ -24,7 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from app import components, ddb_bridge, picks, rules_data, web
+from app import coins, components, ddb_bridge, picks, rules_data, web
 from app import spellbook as sb
 from app import wild_shape as ws
 from app.db import get_db
@@ -45,7 +45,8 @@ SPELLS = {"Cleric": ("rest", False, "change any", "after a Long Rest"), "Druid":
           "Wizard": ("rest", False, "change any", "from your spellbook after a Long Rest"),
           "Paladin": ("rest", True, "swap 1", "after a Long Rest"), "Ranger": ("rest", True, "swap 1", "after a Long Rest")}
 SPELLS_DEFAULT = ("level", True, "swap 1", "when you gain a {cls} level")
-BOOK = ("level", False, "copy in 2 free", "on each Wizard level; a spell you find takes 2 hours and 50 GP a level (not taken from your purse)")
+BOOK = ("level", False, "copy in 2 free", "on each Wizard level; a spell you find takes 2 hours and 50 GP a level")
+COPY_GP = 50  # (a spell found and copied into a spellbook: 50 GP a level, 2024 PHB; askdnd can take it from the purse, below)
 FORMS = ("rest", True, "swap 1", "after a Long Rest")
 
 
@@ -193,7 +194,8 @@ def _window(request: Request, db: Session, character_id: int, what: str, cls: st
         "c": ch, "what": what, "tabs": tabs, "cls": cls, "occasions": occ, "occ": why, "ask": ask, "rows": rows, "groups": groups,
         "allows": {k: allows(tabs, k) for k, _, _ in occ},
         "picks": {"fav": set(mine.get("fav") or []), "star": set(mine.get("star") or []), "remind": set(mine.get("remind") or []), "notes": mine.get("notes") or {}},
-        "can_pick": noting, "meta": _meta(tabs), "url": url, "reachable": ddb_bridge.reachable(ch)})
+        "can_pick": noting, "meta": _meta(tabs), "url": url, "reachable": ddb_bridge.reachable(ch), "sheet": sheet,
+        "book": any(L["id"].endswith(":book") for t in tabs for L in t["lists"]), "copy_gp": COPY_GP})
 
 
 @router.get("/characters/{character_id:int}/spells/prepare")
@@ -264,22 +266,53 @@ def make(request: Request, character_id: int, body=web.JsonBody, db: Session = D
             after = L["count"] + sum(1 if t[4] else -1 for t in todo if t[0] is L)
             if after > L["cap"] and any(t[0] is L and t[4] for t in todo):
                 raise HTTPException(409, f"{L['label']}: {after} of {L['cap']}; {L['first']}.")
+    paid = _pay(sheet, todo) if body.get("pay") is True else {}
     todo.sort(key=lambda t: t[4])  # (letting go first: the sheet never holds more than its number)
     made = [_send(db, ch, t[1], t[2], t[3], t[4]) for t in todo]
+    if paid:
+        cp = -sum(d * coins.CP[f[5:]] for f, d in paid.items())
+        coins.make(db, ch, paid, f"paid {coins.money(cp)} to copy {_names(todo)} into the spellbook")
+        made.append(f"{coins.money(cp)} paid")
     db.commit()
     back = {"made": json.dumps([[t[1], t[2], t[3], not t[4]] for t in todo], sort_keys=True)}
+    if paid:
+        back["paid"] = json.dumps({f: -d for f, d in paid.items()}, sort_keys=True)  # (Undo gives it back)
     back["sig"] = web.seal(back, f"change:{ch.id}")
     return JSONResponse({"text": _said(ch, made) + left, "undo": back, "undoUrl": request.url.path, "deliver": web.deliver_now(ch)})
 
 
+def _copies(todo: list) -> list:
+    """The spells being copied into a Wizard's spellbook."""
+    return [t for t in todo if t[0]["id"].endswith(":book") and t[4]]
+
+
+def _names(todo: list) -> str:
+    return ", ".join(t[3] for t in _copies(todo))
+
+
+def _pay(sheet: dict, todo: list) -> dict:
+    """What copying found spells into the spellbook takes from the coins carried (50 GP a spell level, making change as
+    paying in the item browser does), as coin deltas; {} with nothing copied. Too little carried is turned away, saying
+    so: the copy can still be made without paying (untick Pay)."""
+    cp = sum(t[5] * COPY_GP * coins.CP["gp"] for t in _copies(todo))
+    if not cp:
+        return {}
+    have = coins.place(sheet, coins.CARRIED)["coins"]
+    after = coins.pay_from(have, cp)
+    if after is None:
+        raise HTTPException(409, f"Copying takes {coins.money(cp)}, more than the {coins.money(coins.worth(have))} carried. "
+                                 "Untick Pay to copy it in without paying.")
+    return {coins.field(coins.CARRIED, c): after[c] - have[c] for c in coins.COINS if after[c] != have[c]}
+
+
 def _one(L: dict, key: str, on: bool):
-    """(list, kind, what the bridge names, name, on) for one row of a list; None when it's so already; "gone" when it
+    """(list, kind, what the bridge names, name, on, its spell level) for one row of a list; None when it's so already; "gone" when it
     isn't a row that can change (changed on D&D Beyond meanwhile, always prepared, a locked form)."""
     if L["kind"] == "wildshape":
         row = next((r for r in L["rows"] if r["mid"] == key), None)
         if row is None or row["lock"]:
             return "gone"
-        return None if row["on"] == on else (L, "wildshape", {"mid": row["mid"]}, row["name"], on)
+        return None if row["on"] == on else (L, "wildshape", {"mid": row["mid"]}, row["name"], on, 0)
     row = next((r for r in L["rows"] if r["sp"]["key"] == key), None)
     if row is None or row["always"]:
         return "gone"
@@ -287,21 +320,27 @@ def _one(L: dict, key: str, on: bool):
         return None
     sp = row["sp"]
     if L["kind"] == "prep":
-        return (L, "prep", dict(sp["prep"]), sp["name"], on)
-    return (L, "learn", dict(sp["learn"]), sp["name"], on)
+        return (L, "prep", dict(sp["prep"]), sp["name"], on, sp["level"])
+    return (L, "learn", dict(sp["learn"]), sp["name"], on, sp["level"])
 
 
 def _undo(db: Session, ch, undo, path: str):
     """Put back exactly what a Make sent, from what askdnd sealed (a spell let go of isn't listed until D&D Beyond has it
     back, so the ids come from the seal, not the sheet)."""
-    if not isinstance(undo, dict) or not web.sealed({"made": undo.get("made", "")}, f"change:{ch.id}", str(undo.get("sig", ""))):
+    sealed = {k: undo.get(k, "") for k in ("made", "paid") if k == "made" or k in undo} if isinstance(undo, dict) else {}
+    if not sealed or not web.sealed(sealed, f"change:{ch.id}", str(undo.get("sig", ""))):
         raise HTTPException(409, "That Undo isn't one askdnd gave.")
     try:
         made = json.loads(undo["made"])
+        back = json.loads(sealed["paid"]) if "paid" in sealed else {}
     except (ValueError, TypeError):
         raise HTTPException(409, "That Undo isn't one askdnd gave.") from None
     made.sort(key=lambda m: m[3])
     said = [_send(db, ch, kind, data, name, on) for kind, data, name, on in made]
+    if back:
+        cp = sum(d * coins.CP[f[5:]] for f, d in back.items())
+        coins.make(db, ch, back, f"{coins.money(cp)} back: the copy into the spellbook undone")
+        said.append(f"{coins.money(cp)} back")
     db.commit()
     return JSONResponse({"text": _said(ch, said), "deliver": web.deliver_now(ch)})
 

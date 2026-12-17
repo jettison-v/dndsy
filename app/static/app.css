@@ -3848,6 +3848,7 @@ button.chg-card:hover { border-color: var(--faint); }
 .chg-tray { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0 -22px; padding: var(--sp-3) 22px; background: var(--surface-2); border-top: 1px solid var(--line); }
 .chg-list, .chg-list [data-chg-list] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); min-width: 0; }
 .chg-list { margin-right: auto; }
+.chg-pay { display: inline-flex; align-items: center; gap: var(--sp-2); }  /* (copying a found spell: Pay N gp from the purse, and the purse) */
 .chg-chip { padding: 2px 8px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); font-size: var(--fs-sm); white-space: nowrap; }
 .chg-chip.add { color: var(--green); }
 .chg-chip.drop { color: var(--muted); text-decoration: line-through; }
