@@ -160,5 +160,16 @@ def test_the_order_is_the_vtts_own_with_creatures_and_ties(people):
          act("UPDATE_INITIATIVE", [{"group": "Pending", "key": "25990000", "initiative": 13}]),
          act("INCREMENT_COMBAT_TURN"), act("DECREMENT_COMBAT_TURN"))  # (waiting isn't told: a tell() to follow)
     assert send(act("ADD_TO_COMBAT", ["t-cat"])) == (1, ["Vi", "Cat", "Homunculus Servant", "Spurt the Sorcerer*", "Owl", "Zombie"])
+    # One it never heard of (a token pasted in the VTT, until a page reopens) counts for turns but isn't told
+    send(act("ADD_TO_ENCOUNTER", ["t-pasted"]),  # (mid-fight: waiting, not told)
+         act("UPDATE_INITIATIVE", [{"group": "Pending", "key": "undefined", "initiative": 30}]),
+         act("INCREMENT_COMBAT_TURN"), act("DECREMENT_COMBAT_TURN"))
+    assert send(act("ADD_TO_COMBAT", ["t-pasted"])) == (1, ["Vi", "Cat", "Homunculus Servant", "Spurt the Sorcerer*", "Owl", "Zombie"])
+    f = player.page.evaluate("window.told[window.told.length - 1]")
+    assert f["turn"] == 5  # (the VTT's own count, the pasted one first)
+    # A number changed mid-fight to tie: the bonus it started with decides (the VTT never changes a fighter's bonus
+    # mid-fight), and whose turn it is stays theirs
+    assert send(act("UPDATE_INITIATIVE", [{"group": "Party Member", "key": "25982053", "initiative": 12}])) == \
+        (1, ["Vi", "Cat", "Homunculus Servant", "Spurt the Sorcerer*", "Owl", "Zombie"])  # (the Owl's +0 under their +2)
     assert player.page.evaluate("window.__askdndVtt.log") == []
 

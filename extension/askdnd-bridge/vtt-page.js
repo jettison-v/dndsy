@@ -38,6 +38,7 @@
       if (!list.length) return null;
       list.sort(before);
     }
+    list = list.filter(x => V.tokens[x.tokenId]);  // (one it never heard of, a token pasted in the VTT: counted for turns, not told)
     const counts = {};
     list.forEach(x => { const t = V.tokens[x.tokenId] || {}; counts[t.entityId] = (counts[t.entityId] || 0) + 1; });
     const order = list.map(x => {
