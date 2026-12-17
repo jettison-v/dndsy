@@ -762,7 +762,15 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
     if not waiting:
         return None
     if got is not None:
-        chars.store(db, character, got, over_sheet=True)  # (read to plan this batch: the extension checks each total)
+        # D&D Beyond's public copy can be from before the write just confirmed (issue 366, Dec 16: an End planned on it
+        # looked made already and was never sent; nothing reaches the extension to check then). Such a read isn't kept:
+        # within JUST_WRITTEN of the write, nor within PUBLIC_TRAILS of a read from the sheet itself (`chars.store`), and
+        # the batch is planned on askdnd's copy, whose totals the extension checks before writing.
+        if _taken_before_a_write(db, character, got):
+            if character.snapshot is not None:
+                character.snapshot.attempted_at = got.at  # (asked: the refresh and the unwatched reader count it)
+            return None
+        chars.store(db, character, got)
     else:
         snap = character.snapshot
         if not (snap and snap.status != "error" and snap.fetched_at and now - snap.fetched_at.timestamp() < COPY_SECONDS):
