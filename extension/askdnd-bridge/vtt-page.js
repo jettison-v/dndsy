@@ -21,7 +21,7 @@
   if (window.__askdndVtt) return;
   const V = window.__askdndVtt = { fight: null, groups: {}, tokens: {}, log: [] };
   const post = m => window.postMessage({ askdndBridge: 'from-vtt', ...m }, location.origin);
-  const FIGHT = /COMBAT|INITIATIVE|ENCOUNTER|TURN|TOKEN|MULTI_SELECT_DELETE/;
+  const FIGHT = /COMBAT|INITIATIVE|ENCOUNTER|TURN|TOKEN|MULTI_SELECT_DELETE|PASTE_CLIPBOARD/;
 
   // What askdnd is told: each in the order with its name, its picture, a character's D&D Beyond id, whether the DM hid
   // it, and where the combat sidebar keeps it (group, gkey: what an initiative number is set by); before Start Combat,
@@ -42,7 +42,7 @@
     const counts = {};
     list.forEach(x => { const t = V.tokens[x.tokenId] || {}; counts[t.entityId] = (counts[t.entityId] || 0) + 1; });
     const order = list.map(x => {
-      const t = V.tokens[x.tokenId] || {}, at = entryOf(x.tokenId);
+      const t = V.tokens[x.tokenId] || {}, at = entryOf(x.tokenId) || (f ? { group: home(t.type), key: x.tokenId } : null);  // (one added mid-fight is in no group: the VTT sets its number by its token)
       return { key: x.tokenId, name: (t.name || '?') + (counts[t.entityId] > 1 && t.nameSuffix ? ' ' + t.nameSuffix : ''),
         kind: t.type === 'CHARACTER' ? 'character' : t.type === 'MONSTER' ? 'monster' : 'companion',  // (the VTT's "Enemy" is its monsters)
         ddb_id: t.type === 'CHARACTER' ? String(t.entityId) : null, monster_id: t.type === 'MONSTER' && t.entityId ? String(t.entityId) : null,
@@ -93,7 +93,14 @@
       if ((entry.tokenIds || []).map(String).includes(String(tokenId))) return { group, key, entry };
     return null;
   };
-  function removeFromFight(tokenId) {  // as the VTT does: whose turn moves on if it was theirs
+  function outOfGroups(id) {  // out of every group it's in (an entry left empty goes, and a group left empty)
+    for (const g of Object.keys(V.groups)) {
+      const entries = V.groups[g] || {};
+      for (const [k, e] of Object.entries(entries)) { e.tokenIds = (e.tokenIds || []).filter(t => String(t) !== id); if (!e.tokenIds.length) delete entries[k]; }
+      if (!Object.keys(entries).length) delete V.groups[g];
+    }
+  }
+  function removeFromFight(tokenId) {  // as the VTT does: whose turn moves on if it was theirs, and it leaves its group
     const f = V.fight;
     if (!f) return;
     const n = f.combatants.findIndex(x => x.tokenId === tokenId);
@@ -104,14 +111,18 @@
       if (n === f.combatants.length - 1) { f.round += 1; f.turn = 1; f.activeId = f.combatants[0].tokenId; } else f.activeId = f.combatants[n + 1].tokenId;
     }
     f.combatants.splice(n, 1);
-    if (!f.combatants.length) V.fight = null;
+    outOfGroups(tokenId);
   }
-  function deleted(id) {  // a token taken off the map leaves the fight, or the group it waited in
+  function emptied() {  // the VTT's resetEncounterIfEmpty: no one left in the fight, or no fight and no one waiting
+    if (V.fight ? !V.fight.combatants.length : !Object.keys(V.groups).length) { V.fight = null; V.groups = {}; }
+  }
+  function deleted(id) {  // a token taken off the map leaves the fight, or the groups it waited in
     if (id === null || id === undefined || typeof id === 'object') return;
     id = String(id);
     delete V.tokens[id];
     if (V.fight && V.fight.combatants.some(x => x.tokenId === id)) removeFromFight(id);
-    else { const at = entryOf(id); if (at) { at.entry.tokenIds = at.entry.tokenIds.filter(t => String(t) !== id); if (!at.entry.tokenIds.length) delete V.groups[at.group][at.key]; if (!Object.keys(V.groups[at.group]).length) delete V.groups[at.group]; } }
+    else outOfGroups(id);
+    emptied();
   }
   // Someone added from the map waits in a group (mid-fight, "Pending") until added to combat (`toCombat`), as the VTT's
   // addToEncounter does: a character, or a token the DM named, under its token's id; any other (a monster, a creature
@@ -125,7 +136,7 @@
       const group = f && f.round ? (toCombat ? home(t.type) : 'Pending') : groupHolding(t.type, id);
       if (t.displayName || t.type === 'CHARACTER' || toCombat) {
         const own = !!t.displayName || !!((V.groups[toCombat ? 'Pending' : group] || {})[id] || {}).ungrouped;
-        const key = t.type === 'CHARACTER' || own ? id : group === 'Pending' || group === home(t.type) ? ent : `${ent}_${home(t.type)}`;
+        const key = keyOf(t.type, id, group, ent, own);
         const waited = (V.groups.Pending || {})[key] || {};
         if (toCombat) f.combatants.push(fighter(id, waited.initiative, waited.initiativeBonus));
         else V.groups[group] = { ...V.groups[group], [id]: { tokenIds: [id], initiative: null, initiativeBonus: null } };
@@ -136,6 +147,31 @@
       }
     }
     if (toCombat) sort();
+  }
+
+  // A token the DM names (or un-names) moves in its group as the VTT's TOKEN_SET_DISPLAY_NAME moves it: named, under its
+  // own id, with the number its creature's entry had; un-named before Start Combat, back under its creature's key
+  const isTokenId = k => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(k));  // (uuid's validate)
+  const keyOf = (type, id, group, ent, own) => (type === 'CHARACTER' || own ? id : group === 'Pending' || group === home(type) ? ent : `${ent}_${home(type)}`);
+  function named(id, name) {
+    const t = V.tokens[id];
+    if (!t) return;
+    const ent = String(t.entityId), g = groupHolding(t.type, id), entries = V.groups[g];
+    const key = keyOf(t.type, id, g, ent, !!(entries && entries[id]) || !!t.displayName), e = entries && entries[key];
+    if (e && (e.tokenIds || []).includes(id) && (!isTokenId(key) || name === null)) {
+      if (name === null) {
+        if (!(V.fight && V.fight.round) && !(entries[id] || {}).ungrouped) {
+          const back = keyOf(t.type, id, g, ent, false), had = !!entries[back], from = entries[had ? back : id] || {};
+          V.groups[g] = { ...entries, [back]: { tokenIds: [...((entries[back] || {}).tokenIds || []), id], initiative: from.initiative || null, initiativeBonus: from.initiativeBonus || null } };
+          delete V.groups[g][id];
+        }
+      } else {
+        V.groups[g] = { ...entries, [id]: { tokenIds: [id], initiative: e.initiative || null, initiativeBonus: e.initiativeBonus || null } };
+        const rest = e.tokenIds.filter(x => x !== id);
+        if (rest.length) V.groups[g][key].tokenIds = rest; else delete V.groups[g][key];
+      }
+    }
+    t.displayName = name;
   }
 
   function apply(a) {
@@ -185,7 +221,7 @@
         const key = String(p.entityKey);
         if (f && f.combatants.some(x => x.tokenId === key)) removeFromFight(key);
         else if (V.groups[p.group]) { delete V.groups[p.group][key]; if (!Object.keys(V.groups[p.group]).length) delete V.groups[p.group]; }
-        return true;
+        emptied(); return true;
       }
       case 'UNGROUP_ENCOUNTER_ENTITY': {
         const g = p && V.groups[p.group], e = g && g[p.entityKey];
@@ -201,6 +237,12 @@
         delete from[p.entityKey]; if (!Object.keys(from).length) delete V.groups[p.currentGroup]; return true;
       }
       case 'TOKEN_ADD': if (p && p.id) keepToken(String(p.id), p); return true;
+      case 'TOKEN_SET_DISPLAY_NAME': if (p && p.id) named(String(p.id), p.displayName === undefined ? null : p.displayName); return true;
+      case 'PASTE_CLIPBOARD': {  // tokens copied and pasted on the map: each new id with the copied token's own details
+        const items = (p && p.clipboardItems) || [], ids = (p && p.newItemIds) || [];
+        items.forEach((x, i) => { if (x && x.type === 'token' && x.data && ids[i] && !V.tokens[ids[i]]) keepToken(String(ids[i]), { ...x.data, displayName: x.data.displayName ?? null }); });
+        return true;
+      }
       case 'TOKEN_DELETE': deleted(p); return true;  // (its id)
       case 'MULTI_SELECT_DELETE': if (Array.isArray(p)) p.forEach(deleted); return true;  // (map items' ids, tokens among them)
     }

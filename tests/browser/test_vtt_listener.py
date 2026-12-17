@@ -173,3 +173,50 @@ def test_the_order_is_the_vtts_own_with_creatures_and_ties(people):
         (1, ["Vi", "Cat", "Homunculus Servant", "Spurt the Sorcerer*", "Owl", "Zombie"])  # (the Owl's +0 under their +2)
     assert player.page.evaluate("window.__askdndVtt.log") == []
 
+
+
+def test_naming_pasting_and_clearing_the_fight_as_the_vtt_does(people):
+    """Issue 414 (the independent review of #661): a token the DM names moves to an entry of its own, with its creature's
+    number, so a number askdnd sets for it lands; a token pasted on the map is known by its new id; one added mid-fight
+    is told with the VTT's own fallback (its group by type, its token's id); and when the last one leaves, the groups go
+    too, so the next Start Combat has no one who left (the VTT's resetEncounterIfEmpty)."""
+    player = people("player")
+    player.allow("games.dndbeyond.com.invalid")  # (the stand-in game server's address: never meant to connect)
+    page = player.page
+    send = listening(page)
+    hom = "0b0d6c1e-1111-4222-8333-944455556666"
+    tokens = {"t-vi": {"name": "Vi", "type": "CHARACTER", "entityId": 172836541},
+              hom: {"name": "Homunculus Servant", "type": "COMPANION", "entityId": 25936701, "displayName": None}}
+    game = {"tokens": {"ids": list(tokens), "entities": tokens}, "encounter": None}
+    groups = "window.__askdndVtt.groups['Party Member'] || {}"
+    send({"type": "SYNC", "payload": {"game": game}}, act("ADD_TO_ENCOUNTER", list(tokens)))
+    send(act("UPDATE_INITIATIVE", [{"group": "Party Member", "key": "25936701", "initiative": 11}]))
+    assert set(page.evaluate(groups)) == {"t-vi", "25936701"}
+    # Named "Pip": its own entry under its token's id, keeping its number; un-named again, back under its creature's
+    send(act("TOKEN_SET_DISPLAY_NAME", {"id": hom, "displayName": "Pip"}), act("UPDATE_INITIATIVE", [{"group": "Party Member", "key": "t-vi", "initiative": 15}]))
+    g = page.evaluate(groups)
+    assert set(g) == {"t-vi", hom} and g[hom]["initiative"] == 11
+    f = page.evaluate("window.told[window.told.length - 1]")
+    assert next(x for x in f["order"] if x["key"] == hom)["gkey"] == hom  # (what askdnd sends a number back by)
+    send(act("TOKEN_SET_DISPLAY_NAME", {"id": hom, "displayName": None}), act("UPDATE_INITIATIVE", [{"group": "Party Member", "key": "t-vi", "initiative": 14}]))
+    g = page.evaluate(groups)
+    assert set(g) == {"t-vi", "25936701"} and g["25936701"]["initiative"] == 11
+    # Pasted: a copy of the Homunculus, known by its new id, filed with its creature
+    send(act("PASTE_CLIPBOARD", {"targetPosition": [0, 0], "newItemIds": ["t-copy"], "sourceWorldScale": 1,
+                                 "clipboardItems": [{"type": "token", "relativePosition": [0, 0], "data": {**tokens[hom], "id": hom}}]}),
+         act("ADD_TO_ENCOUNTER", ["t-copy"]), act("UPDATE_INITIATIVE", [{"group": "Party Member", "key": "t-vi", "initiative": 15}]))
+    assert page.evaluate(groups)["25936701"]["tokenIds"] == [hom, "t-copy"]
+    assert send(act("START_COMBAT")) == (1, ["Vi*", "Homunculus Servant", "Homunculus Servant"])
+    # Added mid-fight, then in no group: told under its type's group and its own token, as the VTT finds it
+    send(act("TOKEN_ADD", {"id": "t-ogre", "name": "Ogre", "type": "MONSTER", "entityId": 4904825}),
+         act("ADD_TO_ENCOUNTER", ["t-ogre"]), act("UPDATE_INITIATIVE", [{"group": "Pending", "key": "4904825", "initiative": 20}]),
+         act("INCREMENT_COMBAT_TURN"))
+    assert send(act("ADD_TO_COMBAT", ["t-ogre"]))[1][0] == "Ogre"
+    f = page.evaluate("window.told[window.told.length - 1]")
+    assert (f["order"][0]["group"], f["order"][0]["gkey"]) == ("Enemy", "t-ogre")
+    # Everyone taken off the map: the fight ends and its groups go, so Start Combat after has only who's added again
+    assert send(act("MULTI_SELECT_DELETE", ["t-vi", hom, "t-copy", "t-ogre"])) is None
+    assert page.evaluate("window.__askdndVtt.groups") == {}
+    send(act("TOKEN_ADD", {"id": "t-cole", "name": "Cole", "type": "CHARACTER", "entityId": 75423618}), act("ADD_TO_ENCOUNTER", ["t-cole"]))
+    assert send(act("START_COMBAT")) == (1, ["Cole*"])
+    assert page.evaluate("window.__askdndVtt.log") == []

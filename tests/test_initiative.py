@@ -452,3 +452,12 @@ def test_an_older_turn_never_brings_back_a_fight_that_was_ended(player, db, tabl
     fight.heard(db, table, waiting, arrived=20.2)
     assert fight.heard(db, table, copy.deepcopy(turn), arrived=19.8) is False
     assert table.fight["waiting"]
+
+
+def test_a_row_without_a_number_sorts_as_the_vtt_counts_it():
+    """Issue 414: the VTT's Start Combat counts one without a number as 0 (Number()), so askdnd's own re-sort (while a
+    number it asked for is on its way) puts it where the VTT does, and a tie keeps the order the VTT reported."""
+    order = [{"key": "a", "initiative": 12}, {"key": "owl", "initiative": None}, {"key": "zombie", "initiative": 0},
+             {"key": "b", "initiative": -2}, {"key": "c", "initiative": 15}]
+    initiative.sortable(order)
+    assert [x["key"] for x in order] == ["c", "a", "owl", "zombie", "b"]
