@@ -143,7 +143,7 @@ def owner(db: Session, ref: str, user: dict | None) -> Owner | None:
         ch = db.get(Character, int(cid)) if cid.isdigit() else None
         if ch is None or not hit_points.can_apply(db, user, ch):
             return None
-        c = next((x for x in creatures.yours(chars.character_summary(ch)) if str(x["id"]) == crid), None)
+        c = creatures.find(chars.character_summary(ch), crid, ch)  # (askdnd's own too, as Battle lists them: issue 386)
         if c is None:
             return None
         k = creatures.placed(ch, creatures.card(chars.character_summary(ch), c), c)
