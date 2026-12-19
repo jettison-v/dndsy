@@ -92,6 +92,22 @@ def test_casting_a_summon_brings_its_creature_and_concentration_ends_it(player, 
     assert (k["where"], k["why"]) == ("gone", "Concentration ended")
 
 
+def test_a_summoned_creatures_picture_opens_its_window(player, db, summoner):
+    """Issue 386 (Brett, game night Dec 18): pressing the picture of one of askdnd's own creatures on its Battle opened
+    nothing, as the Picture window looked for it only on the sheet's Extras. It opens, and an upload is kept for it."""
+    from tests.test_creatures import picture_png
+
+    url = f"/characters/{summoner.id}/cast?key={_key(summoner, 'Summon Beast')}"
+    assert player.post(url, data={"way": "none", "choice": "Land"}).status_code == 200
+    db.refresh(summoner)
+    spirit = next(c for c in creatures.own(summoner))
+    ref = f"creature:{summoner.id}:{spirit['id']}"
+    assert f'data-modal-url="/pictures?for={ref}"' in player.get(f"/characters/{summoner.id}/battle?creature={spirit['id']}").text
+    assert "Testing Spirit&#39;s picture" in player.get(f"/pictures?for={ref}").text
+    r = player.post("/pictures/upload", data={"for": ref}, files={"file": ("s.png", picture_png(), "image/png")})
+    assert r.status_code == 200 and player.post("/pictures/frame", data={"for": ref, "skip": "1"}).status_code == 204
+    assert player.get(f"/characters/{summoner.id}/creatures/{spirit['id']}/picture?size=thumb").status_code == 200
+
 def test_find_steed_brings_the_one_that_disappeared_or_another(player, db, summoner):
     """Board 4: a new steed with its kind, name and look; at 0 Hit Points it disappears; cast again, the one that
     disappeared comes back as it was (at the new level)."""
