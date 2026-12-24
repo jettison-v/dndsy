@@ -73,7 +73,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from sqlalchemy import and_, event, func, inspect, select
+from sqlalchemy import and_, event, func, inspect, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
@@ -733,11 +733,15 @@ def _unwrite(db: Session, b: BridgeBatch) -> None:
 
 
 def written(db: Session, character_ids: list[int]) -> set[int]:
-    """The ids of these characters' changes D&D Beyond answered as saved (`_saved`)."""
+    """The ids of these characters' changes D&D Beyond answered as saved (`_saved`), or that were settled as made just
+    now: this is read after the changes themselves, and one still on its way then, settled in between, had its ↻ back for
+    a moment (Dec 24, a browser test caught it)."""
     ids = [i for i in character_ids if i]
-    batches = db.scalars(select(BridgeBatch).where(BridgeBatch.character_id.in_(ids), BridgeBatch.state == "sending",
-                                                   BridgeBatch.written_at.is_not(None))) if ids else ()
-    return {i for b in batches if _saved(b) for i in b.intents}
+    batches = db.scalars(select(BridgeBatch).where(
+        BridgeBatch.character_id.in_(ids), or_(and_(BridgeBatch.state == "sending", BridgeBatch.written_at.is_not(None)),
+                                               and_(BridgeBatch.state == "done", BridgeBatch.updated_at > datetime.now(UTC) - timedelta(minutes=1))),
+    ).execution_options(populate_existing=True)) if ids else ()
+    return {i for b in batches if b.state == "done" or _saved(b) for i in b.intents}
 
 
 def _open_changes(db: Session, characters: list[Character]) -> tuple[dict[int, list[BridgeIntent]], set[int]]:

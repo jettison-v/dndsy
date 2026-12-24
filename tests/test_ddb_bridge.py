@@ -3,6 +3,7 @@ a fake sheet stands in, and each test changes it the way the extension, a player
 
 import copy
 import json
+import time
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
@@ -1859,6 +1860,32 @@ def test_a_change_given_up_as_the_page_is_drawn_isnt_shown_as_made(player, db, s
     finally:
         event.remove(engine, "before_cursor_execute", lands)
     assert landed and now["hit_points"]["current"] == before and now["sync"] == {"hp": "failed"}
+
+
+def test_a_change_settled_as_the_page_is_drawn_keeps_its_mark_off(player, db, sheet):
+    """Its ↻ went when D&D Beyond answered that it saved it; the read-back settling it while a page is drawn brought the
+    mark back until the next draw (a browser test on GitHub, Dec 24)."""
+    cole = char(db, "Cole")
+    ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole takes 5")
+    batch = ddb_bridge.outbox(db, cole)
+    db.get(BridgeBatch, batch["id"]).written_at = time.time()
+    db.commit()
+    was = ddb_bridge.as_shown(db, cole, characters.character_summary(cole))
+    landed = []
+
+    def lands(conn, cursor, statement, *_):
+        if "FROM bridge_batches" in statement and not landed:
+            landed.append(True)
+            _confirmed_by_another_request(conn, cole.id, batch["id"], make_copy(sheet, batch))
+
+    engine = db.get_bind().engine
+    event.listen(engine, "before_cursor_execute", lands)
+    try:
+        now = ddb_bridge.as_shown(db, cole, characters.character_summary(cole))
+    finally:
+        event.remove(engine, "before_cursor_execute", lands)
+    assert landed and not was.get("sync") and not now.get("sync")
+    assert now["hit_points"]["current"] == was["hit_points"]["current"]
 
 
 def test_aids_end_and_a_masterys_window_read_the_sheet_with_its_changes(player, db, sheet):
