@@ -423,7 +423,7 @@ def test_an_aid_never_applied_ends_quietly_and_a_long_rest_stops_one_waiting(pla
     player = sign_in(monkeypatch, db, "player@example.com")
     player.post(cast_url(cole, table), data={"way": "slot:2", "aid": f"{trah.id}"})
     waiting = db.scalar(select(Gift).where(Gift.state == gifts.WAITING))
-    assert gifts.long_rest(db, trah) == [] and waiting.state == gifts.WITHDRAWN
+    assert gifts.long_rest(db, trah) == "" and waiting.state == gifts.WITHDRAWN
 
 
 def test_an_end_aid_undo_never_brings_back_one_a_long_rest_ended(player, db, table):
