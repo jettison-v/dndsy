@@ -177,6 +177,55 @@ def test_rolls_made_while_you_were_away_dont_replay_when_you_come_back(people, s
 
 
 
+def test_back_at_askdnd_the_newest_roll_you_missed_is_thrown_once(people, server):
+    """Mark's note, Brett's yes Dec 23 (issue 424): of the rolls made while you were in another tab, or another window,
+    only the newest is thrown when you come back; with nothing missed, nothing is."""
+    player, dm = people("player", "dm")
+    dm.context.add_init_script("""localStorage.setItem('askdnd.rollsAnim', 'on');
+        window.__throws = [];
+        new MutationObserver(() => { const w = document.querySelector('.dice-throw.on.others .dt-who');
+            const t = w ? w.textContent : ''; if (t !== window.__throws.at(-1)) window.__throws.push(t); })
+          .observe(document, { subtree: true, childList: true, attributes: true, characterData: true });""")
+    watching = dm.open("/c/main/party")
+    dm.live()
+    watching.wait_for_selector(LOG, state="attached")
+    watching.evaluate("""() => { window.__seen = 'visible';
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__seen }); }""")
+    page = battle(player, server)
+
+    def rolls(*abilities):
+        for ability in abilities:
+            page.click(save(ability), modifiers=["Shift"])
+            page.wait_for_function(f"document.querySelector('#roll-log > li')?.textContent.includes('{ability} save')")
+            page.keyboard.press("Escape")
+        watching.wait_for_function(f"document.querySelector('#roll-log > li')?.textContent.includes('{abilities[-1]} save')")
+
+    def thrown():
+        return [t for t in watching.evaluate("window.__throws") if t]
+
+    watching.evaluate("window.__seen = 'hidden'; document.dispatchEvent(new Event('visibilitychange'))")
+    for ability in ("Dex", "Con", "Wis"):
+        page.click(save(ability), modifiers=["Shift"])
+        page.wait_for_function(f"document.querySelector('#roll-log > li')?.textContent.includes('{ability} save')")
+        page.keyboard.press("Escape")
+    assert thrown() == []
+    watching.evaluate("window.__seen = 'visible'; document.dispatchEvent(new Event('visibilitychange'))")
+    watching.wait_for_function("window.__throws.some(t => t.includes('Wis save'))", timeout=15000)
+    watching.wait_for_selector(".dice-throw.on", state="hidden", timeout=15000)
+    assert len(thrown()) == 1
+
+    watching.evaluate("window.dispatchEvent(new Event('blur'))")  # another window in front: still thrown as it's made
+    rolls("Dex")
+    watching.wait_for_function("window.__throws.some(t => t.includes('Dex save'))", timeout=15000)
+    watching.wait_for_selector(".dice-throw.on", state="hidden", timeout=15000)
+    watching.evaluate("window.__throws = []; window.dispatchEvent(new Event('focus'))")
+    watching.wait_for_function("window.__throws.some(t => t.includes('Dex save'))", timeout=15000)
+    watching.wait_for_selector(".dice-throw.on", state="hidden", timeout=15000)
+    watching.evaluate("window.__throws = []; window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus'))")
+    watching.wait_for_timeout(1500)
+    assert thrown() == []
+
+
 def test_others_rolls_are_full_screen_unless_you_chose_the_dice_tray(people, server):
     """Brett, 2026-11-03: someone else's roll is thrown across the whole screen with who rolled; the dice tray (Labs,
     each person's own in Your dice) puts it in the bottom-left corner instead."""

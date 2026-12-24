@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from app import ddb, roll_plan
+from app import ddb, roll_plan, spellbook
+from app.character_views import options
 
 ROOT = Path(__file__).resolve().parents[1]
 PARTY = ["big_c", "cole", "no_name", "trah"]
@@ -248,3 +249,27 @@ def test_a_bonus_to_initiative_alone_reaches_only_initiative():
     assert "Tandem Footwork" not in names(roll_plan.modifiers_for(sheet, "check"))
     (m,) = [m for m in roll_plan.modifiers_for(sheet, "initiative") if m["name"] == "Tandem Footwork"]
     assert m["adds"] == "1d8" and m["pressed"] is False  # (the Bardic die at level 6; spending a use is the player's choice)
+
+
+def test_green_flame_blade_strikes_with_the_weapon():
+    """Issue 285: it rolled a spell attack (+6) and only its fire. It's an attack with a melee weapon: that weapon's to-hit
+    and damage, the fire after it from level 5, and what goes with a weapon's hit."""
+    s = sheet("big_c")
+    maul = max((a for a in s["attacks"] if a["key"] != "attack:unarmed"), key=lambda a: int(a["to_hit"]))
+    o = next(o for o in options(s) if o["key"] == "spell:Green-Flame Blade")
+    assert o["hit"] == maul["to_hit"] and maul["name"] in o["meta"] and o["need"] is None  # (the weapon is its component)
+    hit = o["rolls"]["hit"]["effects"]
+    assert [e["at"]["0"]["parts"] for e in hit] == [[maul["damage"], "1d8 fire"]]
+    assert "Divine Smite" in {r["name"] for r in o["plan"]["riders"]}
+    sp = next(x for x in s["spells"] if x["key"] == o["key"])
+    row = spellbook._entry(sp, s, 0)  # (the Spell Book's row plays the same roll; its average stays the spell's own dice)
+    assert row["attack"] == o["hit"] and row["rolls"] == o["rolls"] and row["avgs"][0]["dice"] == "1d8 fire"
+    recipe = roll_plan.with_weapon(s, sp, sp["roll"])[1]
+    at = [roll_plan.at_level(recipe, recipe["events"][0], 0, lv)["parts"] for lv in (4, 5, 11)]
+    assert at == [[maul["damage"]], [maul["damage"], "1d8 fire"], [maul["damage"], "2d8 fire"]]
+
+
+def test_green_flame_blade_without_a_weapon_has_no_attack():
+    s = sheet("big_c")
+    s["attacks"] = [a for a in s["attacks"] if a["key"] == "attack:unarmed"]
+    assert next(o for o in options(s) if o["key"] == "spell:Green-Flame Blade")["hit"] == ""

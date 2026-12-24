@@ -96,6 +96,23 @@ def _spell_attack(sheet: dict) -> int | None:
     return max(bonuses) if bonuses else None
 
 
+def with_weapon(sheet: dict, sp: dict, recipe: dict | None) -> tuple[dict, dict | None]:
+    """A spell cast by striking with a weapon (Green-Flame Blade; its recipe's hit says `weapon`), and its recipe, as this
+    character makes it: the weapon's to-hit and damage with the spell's own dice after, and `weapon`, which one it is
+    (issue 285: D&D Beyond only marks it as an attack roll, which read as a spell attack). The weapon is their melee weapon
+    that hits best; with none there's no attack to roll. Any other spell comes back as it is."""
+    if not any(e.get("weapon") for e in (recipe or {}).get("events") or []):
+        return sp, recipe
+    held = [a for a in sheet.get("attacks") or [] if a.get("key") != "attack:unarmed" and a.get("damage")
+            and "melee_weapon" in traits(sheet, a, "weapon")]
+    w = max(held, key=lambda a: _bonus(a.get("to_hit") or "") or 0, default=None)
+    if w is None:
+        return {**sp, "attack": ""}, recipe
+    strike = w["damage"].replace("\u2212", "-")  # (one roll: the weapon's damage, then the spell's own dice once it has them)
+    return ({**sp, "attack": w["to_hit"], "weapon": {"key": w["key"], "name": w["name"]}},
+            {**recipe, "events": [{**e, "strike": strike} if e.get("weapon") else e for e in recipe["events"]]})
+
+
 def _slot_levels(sheet: dict, level: int) -> list[int]:
     """The spell slot levels this character has at or above a spell's level (Pact Magic's too)."""
     slots = sheet.get("spell_slots") or {}
@@ -141,6 +158,9 @@ def at_level(recipe: dict, ev: dict, slot: int, char_level: int) -> dict | None:
     """One event's parts and count cast at `slot` (a cantrip: at the character's level); None when it rolls nothing yet
     (True Strike's extra damage before level 5)."""
     level = recipe.get("level") or 0
+    if ev.get("strike"):  # (made with a weapon, `with_weapon`: its damage first, whatever the spell adds at this level)
+        own = at_level(recipe, {k: v for k, v in ev.items() if k != "strike"}, slot, char_level)
+        return {"parts": [ev["strike"], *(own["parts"] if own else [])], "count": 1}
     parts, count = list(ev.get("parts") or []), ev.get("count") or 1
     if level and slot > level:
         times = (slot - level) // (ev.get("every") or 1)
@@ -401,6 +421,8 @@ def plan(sheet: dict, o: dict, scope: str = "own") -> dict:
         return out
     for e in events:
         parts = [p for p in (_part(fill(x, sheet), e.get("name") or o["name"]) for x in e.get("parts") or []) if p]
+        if e.get("strike") and (own := _part(e["strike"], (o.get("weapon") or o)["name"])):
+            parts.insert(0, own)
         if e.get("alt"):
             out.setdefault("alternatives", []).append({"of": e.get("name") or o["name"], "parts": [p for p in (_part(x, e.get("name") or o["name"]) for x in e["alt"]) if p], "says": e.get("note", "")})
         for p in parts:
@@ -453,9 +475,10 @@ def plan(sheet: dict, o: dict, scope: str = "own") -> dict:
     spell = ({"level": o.get("level") or 0, "types": {p["type"] for p in out["damage"] if p.get("type")}, "damages": bool(out["damage"]),
              "heals": any(not p.get("temp") for p in out["heal"])}  # (Temporary Hit Points restore none: False Life)
              if o.get("kind") == "spell" and (out["damage"] or out["heal"]) else None)
-    made = ("spell" if o.get("kind") == "spell" else "unarmed" if UNARMED_ROW.search(f"{o['name']} {o.get('meta') or ''}")
+    blade = o.get("weapon")  # (Green-Flame Blade: made with a weapon, so what goes with that weapon's hits goes with it)
+    made = ("weapon" if blade else "spell" if o.get("kind") == "spell" else "unarmed" if UNARMED_ROW.search(f"{o['name']} {o.get('meta') or ''}")
             else "natural" if block else "weapon")
-    have = traits(sheet, o, made)
+    have = traits(sheet, blade or o, made)
     out["modifiers"] = modifiers_for(sheet, "attack" if out["attack"] else "save" if out["save"] else "", spell, have, adds=adds)
     if out["attack"] or (out["damage"] and o.get("kind") == "attack"):
         for t in o.get("tags") or []:  # the weapon's mastery, if you've mastered it (character_views: "Mastery: Vex")

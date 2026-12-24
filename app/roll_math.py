@@ -107,14 +107,14 @@ def option_math(sheet: dict, o: dict, plan: dict | None) -> dict:
     if bonus is None and not plan:  # (a plan without an attack rolls none: Inflict Wounds is a 2024 save, whatever the sheet says)
         bonus = _signed_int(o.get("hit"))
     if bonus is not None and "bonus" not in out:
-        a = _sheet_attack(sheet, o) if o.get("kind") != "spell" else None
+        a = _sheet_attack(sheet, o.get("weapon") or o) if o.get("weapon") or o.get("kind") != "spell" else None
         got = checked(rows((a or {}).get("hit_parts")), bonus)
         if not got and (o.get("kind") == "spell" or srcs.get("attack") == "sheet"):
             for b in _caster(sheet, o):
                 if got := checked(rows(b.get("attack_parts")), bonus):
                     break
         out["bonus"] = got or [row("The sheet's number for it", bonus, "sheet")]
-        if a and a.get("damage_parts"):
+        if a and a.get("damage_parts") and not o.get("weapon"):  # (Green-Flame Blade adds its own dice to the weapon's)
             dmg = rows(a["damage_parts"])
             dice = [r for r in dmg if isinstance(r["n"], str)]
             for r in dice:

@@ -125,6 +125,8 @@ def _slot(sheet: dict, sp: dict) -> list[dict]:
 def options(sheet: dict, starred: set[str] | None = None) -> list[dict]:
     """Everything the character can do on a turn, as one list: attacks, spells,
     features and items, each with what it costs (action, bonus action…)."""
+    from app.roll_plan import with_weapon
+
     starred = starred or set()
     attacks = {a["name"]: a for a in sheet.get("attacks") or []}
     advs = sheet.get("attack_adv") or []
@@ -166,16 +168,20 @@ def options(sheet: dict, starred: set[str] | None = None) -> list[dict]:
         cost = sp["casting_time"] if sp["casting_time"] in ("Action", "Bonus action", "Reaction") else None
         if not cost:
             continue
+        sp, recipe = with_weapon(sheet, sp, house_rules.spell(sp["name"]) or sp.get("roll"))
+        blade = sp.get("weapon")  # (Green-Flame Blade: the weapon it strikes with)
         level = "cantrip" if not sp["level"] else ordinal(sp["level"])
-        effect = sp["damage"] or (f"heals {sp['healing']}" if sp["healing"] else "")
+        effect = f"with {blade['name']}" if blade else sp["damage"] or (f"heals {sp['healing']}" if sp["healing"] else "")
         spends = slot_spends(sheet, sp)
         says_level = any(x["of"] == "Spell slots" for x in spends)  # "1st-level slot" already gives the level
         tags = ([] if says_level else [level]) + (["Conc."] if sp["concentration"] else [])
+        if blade and (m := _mastery(attacks[blade["name"]], mastered)):
+            tags.append(f"Mastery: {m}")
         add(key=sp["key"], kind="spell", cost=cost, name=sp["name"], hit=sp["attack"] or sp["save"], tags=tags, level=sp["level"] or 0,
-            adv=advantage.for_attack(advs, spell=True) if sp["attack"] else [], cast=bool(sp["level"] or sp["concentration"]),
-            spends=spends, need=components.need(sp, sheet, components.rules_for()),
+            adv=(advantage.for_attack(advs, melee=True) if blade else advantage.for_attack(advs, spell=True)) if sp["attack"] else [], cast=bool(sp["level"] or sp["concentration"]),
+            spends=spends, need=None if blade else components.need(sp, sheet, components.rules_for()),  # (the weapon is its component)
             meta=" · ".join(x for x in (sp["range"], effect, sp["trigger"] if cost == "Reaction" else "") if x),
-            text=sp.get("text") or sp["summary"], summary=sp["summary"], recipe=house_rules.spell(sp["name"]) or sp.get("roll"),
+            text=sp.get("text") or sp["summary"], summary=sp["summary"], recipe=recipe, **({"weapon": blade} if blade else {}),
             # Smites are cast right after you hit, so they belong with the fight (tool correction built in, 2026-10-23)
             common=cost == "Reaction" or (not sp["level"] and bool(sp["attack"] or sp["save"]) and bool(sp["damage"]))
             or (cost == "Bonus action" and sp["name"].endswith(" Smite")))
@@ -674,6 +680,10 @@ def detail(sheet: dict, ref: str, starred: set[str] = frozenset()) -> dict | Non
         weapon = next((a for a in sheet.get("attacks") or [] if a["name"] == x.get("name")), None)
         effect = x.get("damage") or (f"heals {x['healing']}" if x.get("healing") else "")
         recipe = house_rules.spell(x.get("name") or "") or x.get("roll") if x["section"] == "spells" else rr.item_for(sheet, x.get("name") or "")
+        if x["section"] == "spells":
+            from app.roll_plan import with_weapon
+
+            x, recipe = with_weapon(sheet, x, recipe)
         roll = rollable({"name": x.get("name") or "", "kind": "spell" if x["section"] == "spells" else "item", "recipe": recipe,
                          "hit": x.get("attack") or x.get("save") or (weapon or {}).get("to_hit", ""), "meta": effect if isinstance(effect, str) else "",
                          "summary": x.get("summary") or "", "text": x.get("text") or "", "adv": []})
