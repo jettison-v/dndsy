@@ -1247,6 +1247,50 @@ def take_off(t: Table, seat: str, sheet: Page, start: dict, name: str) -> None:
         print(f"  taking the {name} off:", sheet.evaluate(TIDYING, [SHEETS[seat], [["DELETE", "inventory/item", {"id": x, "removeContainerContents": False}] for x in added]]), flush=True)
 
 
+
+def remove_used(t: Table, seat: str = "player2") -> None:
+    """Remove (issue 440): a potion added from askdnd, drunk there, stays on D&D Beyond with its one use spent; askdnd's
+    panel then offers Remove, which takes that row, and nothing else, off D&D Beyond's sheet."""
+    name = "Potion of Climbing"
+    sheet = t.sheet(seat)
+    page = t.battle(seat)
+    connects(t, page)
+    cid, start = cid_of(page), record(sheet)
+    old = {i["id"] for i in start["inventory"]}
+    mine = lambda: [i for i in record(sheet)["inventory"] if i["definition"]["name"] == name and i["id"] not in old]
+    try:
+        browse(page, cid, name)
+        if not t.expect("the potion added in askdnd is on D&D Beyond", lambda: len(mine()) == 1, SLOW):
+            return
+        iid = mine()[0]["id"]
+        for _ in range(10):  # (until askdnd's copy of the sheet has it)
+            sheet_tab(page, cid, "t-items")
+            if page.locator(f'[data-panel-url*="ref=item%3A{iid}"]:visible').count():
+                break
+            page.wait_for_timeout(3000)
+        item_panel(page, cid, iid)
+        t.expect("a full potion offers no Remove", lambda: page.locator(".peek.open [data-item-remove]").count() == 0, 3)
+        go(page, page.locator(f'.peek.open [data-use-url$="/use/{iid}"]').first)
+        page.locator("[data-use-go]").first.click()
+        spent = lambda i: (i.get("limitedUse") or {}).get("numberUsed") or not i["quantity"]
+        t.expect("drunk: D&D Beyond marks it used", lambda: all(spent(i) for i in mine()), SLOW)
+        page.wait_for_timeout(1500)
+        page.keyboard.press("Escape")
+
+        def button():
+            item_panel(page, cid, iid)
+            return page.locator(".peek.open [data-item-remove]").first
+        if not offered(t, page, button, "[data-use-go]", "used up: askdnd offers Remove"):
+            return
+        page.locator("[data-use-go]:visible").first.click()
+        t.expect("Remove takes it off D&D Beyond", lambda: not mine(), SLOW)
+        t.expect("and nothing else", lambda: {i["id"] for i in record(sheet)["inventory"]} == old, SLOW)
+        page.wait_for_timeout(1500)
+        page.keyboard.press("Escape")
+    finally:
+        take_off(t, seat, sheet, start, name)
+
+
 def worth(d: dict) -> int:
     """A sheet's coins, in copper."""
     c = d.get("currencies") or {}
@@ -2227,7 +2271,7 @@ def fight_order(t: Table, seat: str = "dm") -> None:
 
 RUNS = {"free-cast": free_cast, "closed-sheet": closed_sheet, "game-log": game_log, "close-after-roll": close_after_roll, "hit-points": hit_points, "condition": condition,
         "cast": cast, "resource": resource, "coins": coins, "rests": rests, "temp-hp": temp_hp, "death-saves": death_saves,
-        "inspiration": inspiration, "exhaustion": exhaustion, "inventory": inventory, "prepare": prepare, "give": give,
+        "inspiration": inspiration, "exhaustion": exhaustion, "inventory": inventory, "prepare": prepare, "give": give, "remove-used": remove_used,
         "loot": loot, "add-item": add_item, "dm-backup": dm_backup, "wild-shape": wild_shape,
         "pact-cast": pact_cast, "cross-cast": cross_cast, "short-rest": short_rest, "in-form": in_form, "creature-hp": creature_hp,
         "familiar": familiar, "initiative": initiative, "unreachable": unreachable,
