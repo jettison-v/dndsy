@@ -150,8 +150,10 @@ def _put_on(db: Session, g: Gift, ch: Character) -> str:
     if g.kind == AID:
         n = int(g.data.get("amount") or 0)
         now, healed = _sheet_now(db, ch), int((g.data or {}).get("healed") or 0)
-        others = sum(int(o.data.get("amount") or 0) for o in aid_on(db, ch) if o.id != g.id)  # (`floor`: the bonus with no Aid at all)
-        g.data = {k: v for k, v in g.data.items() if k not in ("healed", "off")} | {"sent": True, "floor": min(0, (now["bonus"] or 0) - others)}
+        # (`floor`: the bonus with no Aid at all; with others on, the one they started from, never their amounts taken off: one
+        # may have been cleared by hand since)
+        floor = min([int(o.data.get("floor") or 0) for o in aid_on(db, ch) if o.id != g.id] or [now["bonus"] or 0, 0])
+        g.data = {k: v for k, v in g.data.items() if k not in ("healed", "off")} | {"sent": True, "floor": floor}
         if g.data.get("gone"):  # (its end found Aid's part already off, by hand: undoing that end adds nothing)
             g.data = {k: v for k, v in g.data.items() if k != "gone"} | {"sent": False}
             return f"Aid on {ch.name} again"
@@ -223,7 +225,7 @@ def _moved(db: Session, g: Gift, state: str, why: str = "") -> None:
         g.data = {**(g.data or {}), "why": why}
     elif state == WAITING:
         g.ended_at = None
-        g.data = {k: v for k, v in (g.data or {}).items() if k != "why"}
+        g.data = {k: v for k, v in (g.data or {}).items() if k not in ("why", "gone")}
     realtime.announce(db, g.campaign_id, "gifts")  # (the cards on every open page look again)
 
 
@@ -331,13 +333,16 @@ def _ends(db: Session, payload: dict) -> dict:
 jobs.register(jobs.Kind(KIND, QUEUE, _ends, max_attempts=6, timeout=timedelta(seconds=30), backoff=(10, 60, 300), keep_done=timedelta(days=1)))
 
 
-def long_rest(db: Session, ch: Character) -> list[str]:
-    """A Long Rest ends each Aid on the character (8 hours pass), and one still waiting for its player stops waiting."""
-    said = []
+def long_rest(db: Session, ch: Character) -> str:
+    """A Long Rest ends each Aid on the character (8 hours pass), and one still waiting for its player stops waiting. What
+    to say ("" when none was on)."""
+    ended = []
     for g in db.scalars(select(Gift).where(Gift.character_id == ch.id, Gift.kind == AID, Gift.state.in_((WAITING, ON)))
                         .order_by(Gift.id).with_for_update().execution_options(populate_existing=True)):
-        said.append(end(db, g, "a Long Rest", ENDED if g.state == ON else WITHDRAWN))
-    return [x for x in said if x]
+        on = g.state == ON
+        end(db, g, "a Long Rest", ENDED if on else WITHDRAWN)
+        ended += [g] if on else []
+    return ("Aid ended" + (f": {CHANGED}" if any(g.data.get("gone") for g in ended) else "")) if ended else ""
 
 
 # ------------------------------------------------------------------ the cards, and Needs you

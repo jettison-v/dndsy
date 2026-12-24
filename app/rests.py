@@ -186,8 +186,8 @@ def _make(request: Request, db: Session, character_id: int, kind: str, form) -> 
     if kind == LONG:  # Aid's maximum off (ticked: the DM may rule otherwise; app/gifts.py); with none on, one still waiting stops
         from app import gifts
 
-        if (form.get("aid_ends") or not gifts.aid_on(db, ch)) and gifts.long_rest(db, ch):
-            said.append("Aid ended")
+        if (form.get("aid_ends") or not gifts.aid_on(db, ch)) and (over := gifts.long_rest(db, ch)):
+            said.append(over)
     for c in p["counts"]:
         fk, arg = c["field"].split(":", 1)
         ddb_bridge.add(db, ch, "use", {"field": c["field"], "delta": -c["back"], "max": ddb_sheet.most(ch.snapshot.raw, fk, arg)}, f"{ch.name}: {c['name']} back")
