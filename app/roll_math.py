@@ -107,14 +107,14 @@ def option_math(sheet: dict, o: dict, plan: dict | None) -> dict:
     if bonus is None and not plan:  # (a plan without an attack rolls none: Inflict Wounds is a 2024 save, whatever the sheet says)
         bonus = _signed_int(o.get("hit"))
     if bonus is not None and "bonus" not in out:
-        a = _sheet_attack(sheet, o) if o.get("kind") != "spell" else None
+        a = _sheet_attack(sheet, o.get("weapon") or o) if o.get("weapon") or o.get("kind") != "spell" else None
         got = checked(rows((a or {}).get("hit_parts")), bonus)
         if not got and (o.get("kind") == "spell" or srcs.get("attack") == "sheet"):
             for b in _caster(sheet, o):
                 if got := checked(rows(b.get("attack_parts")), bonus):
                     break
         out["bonus"] = got or [row("The sheet's number for it", bonus, "sheet")]
-        if a and a.get("damage_parts"):
+        if a and a.get("damage_parts"):  # (Green-Flame Blade's first part is its weapon's: `dice_lines`)
             dmg = rows(a["damage_parts"])
             dice = [r for r in dmg if isinstance(r["n"], str)]
             for r in dice:
@@ -222,8 +222,12 @@ def dice_lines(r, math: dict) -> dict | None:
     flats = [x for x in math.get("dmg") or [] if not isinstance(x["n"], str)]
     out = []
     if r.parts:
-        for p in r.parts:
-            if p.get("dice"):
+        for i, p in enumerate(r.parts):
+            flat = p["total"] - sum(p.get("dice") or [])
+            if i == 0 and named and p.get("dice") and adds_up(flats, flat):  # (a weapon's own damage, then a spell's: Green-Flame Blade)
+                out.append(_dice_row(re.split(r"[+\-]", p["formula"])[0], p["dice"], sum(p["dice"]), named[0]["what"], named[0]["src"]))
+                out += flats
+            elif p.get("dice"):
                 out.append(_dice_row(p["formula"], p["dice"], p["total"], (p.get("label") + " " if p.get("label") else "") + (p.get("kind") or ""), src))
             elif p.get("total"):
                 out.append({"n": p["total"], "what": (p.get("kind") or "Bonus").replace("spellcasting modifier", "Spellcasting modifier"),

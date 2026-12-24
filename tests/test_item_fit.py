@@ -3,7 +3,7 @@ browser's For <character> section and each row's icon. Items in the catalog's sh
 a book's words would be."""
 
 from app import item_fit
-from app.ddb_sheet import parse_character
+from app.ddb import parse_character
 from tests.table_setup import COLE
 
 SHEET = parse_character(COLE)  # (Cole: Druid 6 / Monk 2, Strength 8, Dexterity 15, Wisdom 19, AC 16 by Unarmored Defense)
@@ -102,4 +102,4 @@ def test_an_item_is_compared_with_what_it_would_take_the_place_of():
     cloak = item("Cloak of Protection", attune=True, mods=[{"type": "bonus", "sub": "armor-class", "value": 1, "attuned": True},
                                                             {"type": "bonus", "sub": "saving-throws", "value": 1, "attuned": True}])
     assert item_fit.fit(SHEET, cloak, "Cole")["chips"] == ["AC ▲1", "Saves ▲1"]
-    assert item_fit._avg("1d8 − 1") == 3.5 and item_fit._avg("8 bludgeoning") == 8 and item_fit._avg("") is None
+    assert item_fit.average("1d8 − 1") == 3.5 and item_fit.average("8 bludgeoning") == 8 and item_fit.average("") is None

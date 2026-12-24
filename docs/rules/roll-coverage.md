@@ -15,7 +15,7 @@ Ready: every number from a checked recipe, the sheet or askdnd's rules. Unchecke
 | Javelin | Action | to hit +10 · 1d6+7 piercing | the sheet | ready |
 | Unarmed Strike | Action | Which Unarmed Strike · to hit +10 · 8 bludgeoning | askdnd's rule, the sheet | ready |
 | Fire Bolt | Action | to hit +6 · 1d10 fire | checked recipe, the sheet | ready |
-| Green-Flame Blade | Action | to hit +6 · 1d8 fire · 1d8 fire | checked recipe, the sheet | ready |
+| Green-Flame Blade | Action | to hit +11 · 2d6+8 bludgeoning · 1d8 fire · 1d8 fire | checked recipe, the sheet | ready |
 | Lightning Lure | Action | Str save DC 14 · 1d8 lightning | checked recipe, the sheet | ready |
 | Word of Radiance | Action | Con save DC 14 · 1d6 radiant | checked recipe, the sheet | ready |
 | Bless | Action |  | checked recipe | ready |
@@ -86,7 +86,7 @@ Ready: every number from a checked recipe, the sheet or askdnd's rules. Unchecke
 | Action | Cost | How it rolls | From | Status |
 |---|---|---|---|---|
 | Shortsword | Action | to hit +5 · 1d6+2 piercing | the sheet | ready |
-| Unarmed Strike | Action | Which Unarmed Strike · to hit +2 · bludgeoning | askdnd's rule, the sheet | ready |
+| Unarmed Strike | Action | Which Unarmed Strike · to hit +2 · 0 bludgeoning | askdnd's rule, the sheet | ready |
 | Fire Bolt | Action | to hit +7 · 1d10 fire | checked recipe, the sheet | ready |
 | Mind Sliver | Action | Int save DC 15 · 1d6 psychic | checked recipe, the sheet | ready |
 | Toll the Dead | Action | Wis save DC 15 · 1d8 necrotic · 1d12 necrotic | checked recipe, the sheet | ready |

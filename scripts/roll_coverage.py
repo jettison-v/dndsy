@@ -57,7 +57,7 @@ def says(p: dict) -> str:
     if p["save"]:
         bits.append(f"{p['save']['ability']} save" + (f" DC {p['save']['dc']}" if p["save"].get("dc") else ""))
     for part in p["damage"] + p["heal"]:
-        bits.append(f"{part['dice']}{'+' + str(part['flat']) if part['flat'] and part['dice'] else part['flat'] if part['flat'] else ''} {part['type']}".strip())
+        bits.append(f"{part['dice']}{('+' + str(part['flat']) if part['flat'] else '') if part['dice'] else part['flat']} {part['type']}".strip())
     return " · ".join(bits)
 
 

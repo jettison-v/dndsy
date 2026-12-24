@@ -104,6 +104,8 @@ def _entry(sp: dict, sheet: dict, top: int, castable_in_form: set[str] | None = 
         a = average(recipe, slot, char_level, mod)
         if a:
             avgs[slot] = a
+    own = recipe  # (its own dice: what its average and damage types say)
+    sp, recipe = roll_plan.with_weapon(sheet, sp, recipe)
     e = {
         "key": sp["key"], "name": sp["name"], "level": level, "level_label": ordinal(level),
         "effect": effect_of(sp), "time": sp.get("casting_time") or "", "range": sp.get("range") or "",
@@ -116,13 +118,14 @@ def _entry(sp: dict, sheet: dict, top: int, castable_in_form: set[str] | None = 
         "uses": sp.get("uses"), "from": sp.get("free_from") or "", "use_id": sp.get("use_id"),
         # A higher slot does more (its text says so, or its dice grow): else the Cast window says it changes nothing
         "higher": bool(HIGHER.search(sp.get("text") or "")) or len({str(v) for v in avgs.values()}) > 1,
-        "need": components.need(sp, sheet, components.rules_for()),  # (its Material component: lacking, or used up)
+        "need": None if sp.get("weapon") else components.need(sp, sheet, components.rules_for()),  # (its Material component: lacking, or used up)
     }
-    e |= _facts(e, _main_event(e["recipe"]))
+    e |= _facts(e, _main_event(own))
     e["f"] = facets(e)
     if e["recipe"]:
         o = {"name": sp["name"], "kind": "spell", "level": sp.get("level") or 0, "hit": e["attack"] or e["save"], "recipe": e["recipe"], "tags": [],
-             "meta": sp.get("summary") or "", "text": sp.get("text") or "", "summary": sp.get("summary") or ""}
+             "meta": sp.get("summary") or "", "text": sp.get("text") or "", "summary": sp.get("summary") or "",
+             **({"weapon": sp["weapon"]} if sp.get("weapon") else {})}
         heals = any(ev.get("on") == "heal" for ev in e["recipe"]["events"])  # (Cure Wounds: what adds to its healing,
         e["plan"] = roll_plan.plan(sheet, o) if o["hit"] or heals else None  # Disciple of Life, Supreme Healing; found Nov 14)
         e["rolls"] = {"hit": roll_plan.effects(e["recipe"], sheet, sp["name"], True), "other": roll_plan.effects(e["recipe"], sheet, sp["name"], False)}

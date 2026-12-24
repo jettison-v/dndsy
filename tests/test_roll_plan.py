@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from app import ddb, roll_plan
+from app import ddb, roll_plan, spellbook
+from app.character_views import options
 
 ROOT = Path(__file__).resolve().parents[1]
 PARTY = ["big_c", "cole", "no_name", "trah"]
@@ -248,3 +249,60 @@ def test_a_bonus_to_initiative_alone_reaches_only_initiative():
     assert "Tandem Footwork" not in names(roll_plan.modifiers_for(sheet, "check"))
     (m,) = [m for m in roll_plan.modifiers_for(sheet, "initiative") if m["name"] == "Tandem Footwork"]
     assert m["adds"] == "1d8" and m["pressed"] is False  # (the Bardic die at level 6; spending a use is the player's choice)
+
+
+def test_green_flame_blade_strikes_with_the_weapon():
+    """Issue 285: it rolled a spell attack (+6) and only its fire. It's an attack with a melee weapon: that weapon's to-hit
+    and damage, the fire after it from level 5, and what goes with a weapon's hit."""
+    s = sheet("big_c")
+    maul = max((a for a in s["attacks"] if a["key"] != "attack:unarmed"), key=lambda a: int(a["to_hit"]))
+    o = next(o for o in options(s) if o["key"] == "spell:Green-Flame Blade")
+    assert o["hit"] == maul["to_hit"] and maul["name"] in o["meta"] and o["need"] is None  # (the weapon is its component)
+    hit = o["rolls"]["hit"]["effects"]
+    assert [e["at"]["0"]["parts"] for e in hit] == [[maul["damage"], "1d8 fire"]]
+    assert "Divine Smite" in {r["name"] for r in o["plan"]["riders"]}
+    sp = next(x for x in s["spells"] if x["key"] == o["key"])
+    row = spellbook._entry(sp, s, 0)  # (the Spell Book's row plays the same roll; its average stays the spell's own dice)
+    assert row["attack"] == o["hit"] and row["rolls"] == o["rolls"] and row["avgs"][0]["dice"] == "1d8 fire"
+    recipe = roll_plan.with_weapon(s, sp, roll_plan.rr.spell(sp["name"]))[1]
+    at = [roll_plan.at_level(recipe, recipe["events"][0], 0, lv)["parts"] for lv in (4, 5, 11)]
+    assert at == [[maul["damage"]], [maul["damage"], "1d8 fire"], [maul["damage"], "2d8 fire"]]
+
+
+def test_green_flame_blade_without_a_weapon_has_no_attack():
+    s = sheet("big_c")
+    s["attacks"] = [a for a in s["attacks"] if a["key"] == "attack:unarmed"]
+    o = next(o for o in options(s) if o["key"] == "spell:Green-Flame Blade")
+    assert o["hit"] == "" and not o["plan"]["attack"]  # (nor the spell attack in its place)
+
+
+def test_green_flame_blade_takes_the_better_of_two_weapons_that_hit_alike():
+    s = sheet("big_c")
+    maul = next(a for a in s["attacks"] if a["name"] == max((x for x in s["attacks"] if x["key"] != "attack:unarmed"), key=lambda a: int(a["to_hit"]))["name"])
+    weaker = {**maul, "damage": "1d4+8 bludgeoning"}
+    s["attacks"] = [weaker, maul]
+    o = next(o for o in options(s) if o["key"] == "spell:Green-Flame Blade")
+    assert o["rolls"]["hit"]["effects"][0]["at"]["0"]["parts"][0] == maul["damage"]
+
+
+def test_green_flame_blade_says_one_to_hit_and_how_its_damage_adds_up():
+    """The side panel's Attack line and its Roll button agree, and Show the Math breaks the weapon's part down as its own
+    row does, the fire from the rules after it."""
+    from types import SimpleNamespace
+
+    from app import character_views, roll_math
+
+    s = sheet("big_c")
+    d = character_views.detail(s, "spell:Green-Flame Blade")
+    assert d["x"]["attack"] == d["roll"]["hit"] == d["opt"]["hit"]
+    o = d["opt"]
+    weapon = next(a for a in s["attacks"] if a["name"] == o["weapon"]["name"])
+    math = roll_math.option_math(s, o, o["plan"])
+    flat = sum(r["n"] for r in roll_math.rows(weapon["damage_parts"]) if not isinstance(r["n"], str))
+    rolled = SimpleNamespace(dice=[1, 5, 4], modifier=flat, extras=[], total=10 + flat, crit=False, formula="", parts=[
+        {"label": "", "kind": "bludgeoning", "formula": f"2d6{flat:+d}", "dice": [1, 5], "total": 6 + flat},
+        {"label": "", "kind": "fire", "formula": "1d8", "dice": [4], "total": 4}])
+    got = roll_math.dice_lines(rolled, math)["rows"]
+    assert sum(r["n"] for r in got) == 10 + flat and got[0]["n"] == 6 and got[0]["src"] == "sheet"
+    assert [r["n"] for r in got[1:-1]] == [r["n"] for r in roll_math.rows(weapon["damage_parts"]) if not isinstance(r["n"], str)]
+    assert got[-1]["n"] == 4 and got[-1]["src"] == "rules"

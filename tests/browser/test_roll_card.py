@@ -128,6 +128,48 @@ def test_hidden_the_card_says_the_attack_ends_it_and_you_can_untick_it(people, s
         _pieces(browser_db, server, was)
 
 
+def test_a_die_or_a_bonus_of_your_own_adds_to_the_damage(people, server, browser_db):
+    """Mark's note, Dec 23 (issue 439): + die or bonus was on the roll to hit alone. Added once it hits, taken off again
+    with a tap, sent with the damage; a save spell's damage takes one before it's rolled."""
+    was = _pieces(browser_db, server, ["sync"])
+    try:
+        player = people("player")
+        page = _battle_with(player, server, True)
+        card = page.locator(".roll-card")
+        for _ in range(6):  # (a natural 1 offers no damage: another try)
+            page.locator(UNARMED).click()
+            card.locator('[data-choice="damage"]').click()
+            card.locator("[data-roll-hit]").click()
+            card.locator("[data-roll-dmg], [data-missed]").first.wait_for()
+            if card.locator("[data-roll-dmg]").count():
+                break
+            card.locator("[data-missed]").click()
+        for v in ("+1d6", "+2", "-1"):
+            card.locator('[data-adding="dmg"]').click()
+            card.locator(f'[data-adder="dmg"] [data-add="{v}"]').click()
+        assert card.locator("[data-roll-dmg]").get_attribute("data-adds") == "+1d6 +2 -1"
+        card.locator('[data-unadd-dmg="1"]').click()
+        assert card.locator("[data-roll-dmg]").get_attribute("data-adds") == "+1d6 -1"
+        with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/rolls")) as sent:
+            card.locator("[data-roll-dmg]").click()
+        rolled = sent.value.json()["roll"]
+        die = "+2d6" if rolled["damage"]["crit"] else "+1d6"  # (a die of your own doubles on a critical, a bonus doesn't)
+        assert [x["formula"].replace("−", "-") for x in rolled["damage"]["extras"]] == [die, "-1"], rolled["damage"]
+        card.locator("[data-done]").click()
+
+        page.locator('[data-panel-url*="/all/action"]').first.click()
+        page.locator('.peek [data-roll="damage"][data-label="Moonbeam"]').first.click()
+        card.locator("[data-adding]").click()
+        card.locator('[data-add="+1d4"]').click()
+        assert card.locator("[data-roll-save]").get_attribute("data-adds") == "+1d4"
+        with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/rolls")) as sent:
+            card.locator("[data-roll-save]").click()
+        assert [x["formula"] for x in sent.value.json()["roll"]["main"]["extras"]] == ["+1d4"]
+        assert player.errors == []
+    finally:
+        _pieces(browser_db, server, was)
+
+
 def test_an_attack_spell_on_the_card_at_its_level(people, server, browser_db):
     """Next slice (Nov 9): an attack spell's damage from its recipe, a cantrip's at the character's level (Cole's Starry
     Wisp: 2d8 at level 8), sent with the attack, so its damage rolls from the card."""
