@@ -3,6 +3,10 @@ and D&D Beyond's own rebuilding after a save isn't taken for one (Nov 10: the tw
 import copy
 import os
 import sys
+import time
+from types import SimpleNamespace
+
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import real_table as rt
@@ -333,12 +337,12 @@ def test_many_runs_missing_in_one_night_is_one_issue_of_that_nights_counting_bot
     lines: list[dict] = []
     many = [f"run-{i}" for i in range(rt.MANY + 1)]
     sent = nights(lines, night("2026-12-08", missed=many, via_dm=True))
-    assert [(f, level) for f, level, *_ in sent] == [(["live-test", "part-1-via-dm", "many", "2026-12-08"], "error")]
+    assert [(f, level) for f, level, *_ in sent] == [(["live-test", "nightly", "many", "2026-12-08"], "error")]
     assert sent[0][2].startswith(f"Live test part 1 through the DM: {rt.MANY + 1} runs missed (")
     lines.clear()
     assert len(nights(lines, night("2026-12-09", missed=many[:5]))) == 5  # (part 1: one each)
     sent = nights(lines, night("2026-12-09", missed=many[:4], via_dm=True, at="05:00"))  # (5 + 4 is more than MANY)
-    assert [f for f, *_ in sent] == [["live-test", "part-1-via-dm", "many", "2026-12-09"]]
+    assert [f for f, *_ in sent] == [["live-test", "nightly", "many", "2026-12-09"]]  # (one issue a night, whichever part finds it: issue 363)
     lines.clear()
     assert len(nights(lines, night("2026-12-10", missed=many[:5], reported=False))) == 5  # (by hand, nothing sent: not counted)
     assert len(nights(lines, night("2026-12-10", missed=many[:4], via_dm=True, at="05:00"))) == 4
@@ -382,6 +386,9 @@ def sentry(monkeypatch) -> list[tuple]:
     import sentry_sdk
 
     sent: list[tuple] = []
+    made: dict = {}
+    clock = [0.0]
+    monkeypatch.setattr(rt, "time", SimpleNamespace(monotonic=lambda: sum(clock), time=rt.time.time, sleep=rt.time.sleep))
 
     class Scope:
         fingerprint = level = title = None
@@ -402,11 +409,13 @@ def sentry(monkeypatch) -> list[tuple]:
 
     def capture(title, level):
         scope.title, scope.level = title, level
+        if "lost on its way" in title:
+            made["transport"].on_dropped_event(None, "network_error")  # (as Sentry's sender says so, from its own thread)
         return None if "not taken" in title else "an event id"
 
     monkeypatch.setenv("SENTRY_DSN", "a stand-in: sentry_sdk.init is replaced")
-    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: None)
-    monkeypatch.setattr(sentry_sdk, "flush", lambda *a: None)
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: made.update(kw))
+    monkeypatch.setattr(sentry_sdk, "flush", lambda takes: clock.append(takes) if "too slow" in scope.title else None)
     monkeypatch.setattr(sentry_sdk, "new_scope", lambda: scope)
     monkeypatch.setattr(sentry_sdk, "capture_message", capture)
     return sent
@@ -416,12 +425,110 @@ def test_the_history_keeps_only_what_sentry_took(monkeypatch):
     """Re-check of PR 638: a send that didn't go mustn't count as filed, or a repeat would never be filed again."""
     sent = sentry(monkeypatch)
     sends = [(["live-test", "part-1", "a", "2026-12-08"], "error", "a missed", []), (["live-test", "part-1", "b", "2026-12-08"], "error", "b not taken", [])]
-    assert rt.report(sends, [], "log") == [["live-test", "part-1", "a", "2026-12-08"]]
-    assert len(sent) == 2
+    # (queued isn't sent: Sentry out of reach drops it later, without a word; issue 363)
+    sends += [(["live-test", "part-1", what, "2026-12-08"], "error", f"{what} missed", []) for what in ("lost on its way", "too slow", "c")]
+    assert rt.report(sends, [], "log") == [["live-test", "part-1", "a", "2026-12-08"], ["live-test", "part-1", "c", "2026-12-08"]]
+    assert len(sent) == 5
     import sentry_sdk
 
     monkeypatch.setattr(sentry_sdk, "init", lambda **kw: (_ for _ in ()).throw(ValueError("no key")))
     assert rt.report(sends, [], "log") == []  # (and no crash: the night's line is still written)
+
+
+@pytest.mark.parametrize(("status", "wait", "went"), [(200, 0.3, 1), (429, 0, 0), (200, 1.5, 0)], ids=["slow", "refused", "too-slow"])
+def test_a_report_counts_once_sentry_itself_answered(monkeypatch, status, wait, went):
+    """The review of issue 363: Sentry's own library, against a server here. Its flush says "pending" after 0.1 seconds,
+    which an ordinary send is still busy at, so nearly every report read as lost."""
+    import http.server
+    import threading
+
+    class Sentry(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            threading.Event().wait(wait)
+            self.send_response(status)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Sentry)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    import sentry_sdk
+
+    monkeypatch.setenv("SENTRY_DSN", f"http://key@127.0.0.1:{server.server_port}/1")
+    monkeypatch.setattr(rt, "TAKES", 1)
+    try:
+        assert len(rt.report([(["live-test", "part-1", "a", "2026-12-08"], "error", "a missed", [])], [], "log")) == went
+    finally:
+        sentry_sdk.get_global_scope().set_client(None)
+        server.shutdown()
+
+
+def test_the_newest_of_ddbs_copies_is_the_sheet(monkeypatch):
+    """Dec 24: for minutes after a change D&D Beyond answers with the sheet as it is or as it was, turn about."""
+    new, old = {"n": 2, "dateModified": "2026-12-24T07:54:21.990853Z"}, {"n": 1, "dateModified": "2026-12-24T07:54:15.141Z"}
+    answers = iter([old, new, old, old, old, old, {**new, "dateModified": "2026-12-24T07:54:21.99Z"}, {"n": 3, "dateModified": "2026-12-24T07:55:00Z"}])
+    page = SimpleNamespace(evaluate=lambda js, url: {"data": next(answers)}, wait_for_timeout=lambda ms: None)
+    monkeypatch.setattr(rt, "_newest", {})
+    assert [rt.record_of(page, 7)["n"] for _ in range(3)] == [2, 2, 3]
+
+
+def test_only_older_copies_is_no_answer(monkeypatch):
+    """A copy known to be from before a change never passes for the sheet, however often D&D Beyond sends it."""
+    page = SimpleNamespace(evaluate=lambda js, url: {"data": {"dateModified": "2026-12-24T07:54:15Z"}}, wait_for_timeout=lambda ms: None)
+    monkeypatch.setattr(rt, "_newest", {"7": rt.stamp({"dateModified": "2026-12-24T07:54:21Z"})})
+    with pytest.raises(RuntimeError, match="older copies"):
+        rt.record_of(page, 7)
+
+
+def test_back_as_it_was_takes_more_than_one_old_copy():
+    """A copy from before the change, sent under the change's own date, says "back as it was" too: one such read (or two)
+    isn't Undo having worked."""
+    page = Page(Window(ready=1))
+    reads = iter([True, True, False] * 40)  # (Undo broken, the old copy two times in three)
+    t = table(page)
+    assert not t.back("Undo puts it back", lambda: next(reads), 0.05)
+    assert t.back("Undo puts it back", lambda: True, 0.05)
+
+
+def test_a_check_ends_on_the_clock():
+    """One look can be many reads of a slow D&D Beyond: 60 seconds is 60 seconds, not 120 looks."""
+    looks = []
+    t = table(Page(Window(ready=1)))
+    assert not t.expect("the slot is spent", lambda: looks.append(time.sleep(0.05)), 0.2)
+    assert 2 <= len(looks) <= 6
+
+
+def test_a_potion_taken_off_is_waited_for(monkeypatch):
+    """The next try starts on a sheet that's seen without it: an old copy's row would pass for the potion it adds."""
+    potion = {"id": 5, "definition": {"name": "Potion of Climbing"}}
+    copies = iter([[potion], [], [potion], *[[]] * 20])
+    waited = []
+    sheet = SimpleNamespace(evaluate=lambda js, args: [200], wait_for_timeout=waited.append)
+    monkeypatch.setattr(rt, "record", lambda s: {"inventory": next(copies)})
+    assert rt.take_off(None, "player2", sheet, {"inventory": []}, "Potion of Climbing")
+    assert len(waited) == 1
+    assert not rt.take_off(None, "player2", sheet, {"inventory": []}, "Potion of Climbing")
+
+
+def test_a_miss_never_tried_again_is_a_warning_not_a_miss_twice_over():
+    """Issue 363: a second try skipped for time (or --once) was still filed as an error, as if it had missed twice."""
+    t = SimpleNamespace(results=[], tried_once=[], run="", note=lambda *a: None)
+    once = night("2026-12-08", missed=["familiar", "cast"]) | {"tried_once": ["familiar"]}
+    sent = {f[2]: (level, title) for f, level, title, _ in rt.to_send([], once, ["familiar: x", "cast: x"])}
+    assert sent["familiar"] == ("warning", "Live test part 1: familiar missed, not tried again (familiar: x)")
+    assert sent["cast"] == ("error", "Live test part 1: cast missed (cast: x)")
+    tries = []
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(rt, "hold_seats", lambda: None)
+        m.setattr(rt, "attempt", lambda t, name: tries.append(name) or ["a miss"])
+        rt.run_part(t, ["familiar"], once=True)
+        assert tries == ["familiar"] and t.tried_once == ["familiar"]
+        rt.run_part(t, ["cast"])
+        assert tries == ["familiar", "cast", "cast"] and t.tried_once == ["familiar"]
 
 
 def test_each_run_that_missed_is_its_own_sentry_issue(monkeypatch):
