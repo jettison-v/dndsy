@@ -117,6 +117,7 @@ def test_many_questions_read_the_tables_names_once(db):
             event.remove(db.get_bind(), "after_cursor_execute", count)
         return len(seen)
 
+    reads(1)  # (warm)
     assert reads(20) <= reads(1)
 
 

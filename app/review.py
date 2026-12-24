@@ -128,8 +128,9 @@ def _table(db: Session, campaign_id: int | None) -> tuple[dict[str, Names], set[
     characters = campaign_characters(db, campaign_id) if campaign_id else []
     members = db.execute(select(User, CampaignMember.role).join(CampaignMember, CampaignMember.user_id == User.id).where(
         CampaignMember.campaign_id == campaign_id, CampaignMember.left_on.is_(None))).all()
-    people = {u.email: u for u, _ in members} | {ch.owner.email: ch.owner for ch in characters if ch.owner}
-    unknown = {_tidy(ch.player_name) for ch in characters if ch.owner is None}
+    owners = db.scalars(select(User).where(User.id.in_({ch.owner_id for ch in characters if ch.owner_id})))
+    people = {u.email: u for u in [*(u for u, _ in members), *owners]}
+    unknown = {_tidy(ch.player_name) for ch in characters if ch.owner_id is None}
     if campaign_id and not any(role == Role.DM for _, role in members):
         unknown.add(_tidy(db.get(Campaign, campaign_id).dm_name))
     return {email: names_for(db, {"email": email, "name": u.name}, campaign_id) for email, u in people.items()}, unknown - {""}
