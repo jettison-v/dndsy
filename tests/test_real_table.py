@@ -385,7 +385,9 @@ def sentry(monkeypatch) -> list[tuple]:
     import sentry_sdk
 
     sent: list[tuple] = []
-    made = {}
+    made: dict = {}
+    clock = [0.0]
+    monkeypatch.setattr(rt, "time", SimpleNamespace(monotonic=lambda: sum(clock), time=rt.time.time, sleep=rt.time.sleep))
 
     class Scope:
         fingerprint = level = title = None
@@ -412,7 +414,7 @@ def sentry(monkeypatch) -> list[tuple]:
 
     monkeypatch.setenv("SENTRY_DSN", "a stand-in: sentry_sdk.init is replaced")
     monkeypatch.setattr(sentry_sdk, "init", lambda **kw: made.update(kw))
-    monkeypatch.setattr(sentry_sdk, "flush", lambda *a, callback=None: callback(1, 10) if "too slow" in scope.title else None)
+    monkeypatch.setattr(sentry_sdk, "flush", lambda takes: clock.append(takes) if "too slow" in scope.title else None)
     monkeypatch.setattr(sentry_sdk, "new_scope", lambda: scope)
     monkeypatch.setattr(sentry_sdk, "capture_message", capture)
     return sent
@@ -430,6 +432,48 @@ def test_the_history_keeps_only_what_sentry_took(monkeypatch):
 
     monkeypatch.setattr(sentry_sdk, "init", lambda **kw: (_ for _ in ()).throw(ValueError("no key")))
     assert rt.report(sends, [], "log") == []  # (and no crash: the night's line is still written)
+
+
+@pytest.mark.parametrize(("status", "wait", "went"), [(200, 0.3, 1), (429, 0, 0), (200, 1.5, 0)], ids=["slow", "refused", "too-slow"])
+def test_a_report_counts_once_sentry_itself_answered(monkeypatch, status, wait, went):
+    """The review of issue 363: Sentry's own library, against a server here. Its flush says "pending" after 0.1 seconds,
+    which an ordinary send is still busy at, so nearly every report read as lost."""
+    import http.server
+    import threading
+
+    class Sentry(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            threading.Event().wait(wait)
+            self.send_response(status)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Sentry)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    import sentry_sdk
+
+    monkeypatch.setenv("SENTRY_DSN", f"http://key@127.0.0.1:{server.server_port}/1")
+    monkeypatch.setattr(rt, "TAKES", 1)
+    try:
+        assert len(rt.report([(["live-test", "part-1", "a", "2026-12-08"], "error", "a missed", [])], [], "log")) == went
+    finally:
+        sentry_sdk.get_global_scope().set_client(None)
+        server.shutdown()
+
+
+def test_the_newest_of_ddbs_copies_is_the_sheet():
+    """Dec 24: for minutes after a change D&D Beyond answers with the sheet as it is or as it was, turn about."""
+    new, old = {"n": 2, "dateModified": "2026-12-24T07:54:21.990853Z"}, {"n": 1, "dateModified": "2026-12-24T07:54:15.141Z"}
+    answers = iter([old, new, old, old, old, old, {**new, "dateModified": "2026-12-24T07:54:21.99Z"}, {"n": 3, "dateModified": "2026-12-24T07:55:00Z"}])
+    page = SimpleNamespace(evaluate=lambda js, url: {"data": next(answers)})
+    rt._newest.clear()
+    assert [rt.record_of(page, 7)["n"] for _ in range(3)] == [2, 2, 3]
+    rt._newest.clear()
 
 
 def test_a_miss_never_tried_again_is_a_warning_not_a_miss_twice_over():

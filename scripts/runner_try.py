@@ -59,8 +59,11 @@ def main(argv: list[str]) -> int:
     except urllib.error.HTTPError as e:
         print(e.code, e.read().decode()[:400] if e.fp else e.reason)
         return 1
-    except OSError as e:  # (no network, or no answer in time: URLError and a timeout are both one)
-        print(f"askdnd.ai couldn't be reached ({getattr(e, 'reason', None) or e}): nothing sent, try again.")
+    except urllib.error.URLError as e:  # (it never got there)
+        print(f"askdnd.ai couldn't be reached ({e.reason}): nothing sent, try again.")
+        return 1
+    except OSError as e:  # (sent, then a timeout or a line cut: it may have been taken)
+        print(f"askdnd.ai didn't answer ({e}): it may have been sent, so look at the check before trying again.")
         return 1
 
 

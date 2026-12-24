@@ -23,12 +23,13 @@ def _answers(monkeypatch, with_):
     monkeypatch.setattr(rt.urllib.request, "build_opener", lambda *a: Opener())
 
 
-@pytest.mark.parametrize("wrong", [urllib.error.URLError("no network"), TimeoutError("timed out"), ConnectionResetError("closed")], ids=plain_id)
-def test_no_network_is_said_not_a_crash(monkeypatch, capsys, wrong):
-    """Issue 436."""
+@pytest.mark.parametrize(("wrong", "says"), [(urllib.error.URLError("no network"), "nothing sent"), (TimeoutError("timed out"), "may have been sent"),
+                                             (ConnectionResetError("closed"), "may have been sent")], ids=plain_id)
+def test_no_network_is_said_not_a_crash(monkeypatch, capsys, wrong, says):
+    """Issue 436; its review: no answer after sending isn't "nothing sent"."""
     _answers(monkeypatch, wrong)
     assert rt.main(["163", "passed", "9 of 9"]) == 1
-    assert "couldn't be reached" in capsys.readouterr().out
+    assert says in capsys.readouterr().out
 
 
 def test_a_refusal_or_a_redirect_says_which(monkeypatch, capsys):

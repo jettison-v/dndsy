@@ -682,9 +682,12 @@ def aid(t: Table, seat: str = "player3") -> None:
     if page.locator("[data-aid-on]:visible").count():  # (an earlier try left it: ended first, so this one isn't stopped; issue 355)
         page.locator("[data-aid-on]:visible").first.click(timeout=8000)
         page.locator("[data-gift-end]:visible").first.click(timeout=8000)
-        t.expect("an Aid left by an earlier try is ended", lambda: page.locator("[data-aid-on]:visible").count() == 0, SLOW)
+        # (askdnd's label goes at once, D&D Beyond's own +5 a moment later: that's what the run starts from)
+        t.expect("an Aid left by an earlier try is ended", lambda: bonus(record(sheet)) == bonus(start) - 5, SLOW)
         page.goto(page.url, wait_until="domcontentloaded")
         start = record(sheet)
+        if seat in t.found and bonus(t.found[seat]) == bonus(start) + 5:  # (ended is as it should be: not a change to put back)
+            t.found[seat]["bonusHitPoints"] = start.get("bonusHitPoints")
     page.locator(".spellbook-btn").first.click(timeout=8000)
     go(page, page.locator('.sb-actions button[data-use-url*="/cast?key=spell%3AAid"]').first)
     win = page.locator(".roll-win").first
@@ -737,11 +740,10 @@ def mastery(t: Table, seat: str = "player4") -> None:
     # (each mastery by its weapon: D&D Beyond gives a choice a new id, and its modifiers new ids, each time it's set)
     held = lambda d: sorted(c.get("optionValue") or 0 for c in (d.get("choices") or {}).get("feat") or [] if c.get("componentId") == WEAPON_MASTERY_FEAT)
     t.expect("the mastery changes on D&D Beyond", lambda: held(record(sheet)) != held(start), SLOW)
-    if undo(page):
-        t.expect("Undo puts the weapon back on D&D Beyond", lambda: held(record(sheet)) == held(start), SLOW)
-    if held(record(sheet)) != held(start):  # (the twin keeps its own mastery whatever happened: issue 355)
-        page.goto(page.url, wait_until="domcontentloaded")
-        change(str(next(iter(set(held(start)) - set(held(record(sheet)))))), instead_of=new)
+    was = next(iter(set(held(start)) - set(held(record(sheet)))), None)  # (the weapon it had)
+    if not (undo(page) and t.expect("Undo puts the weapon back on D&D Beyond", lambda: held(record(sheet)) == held(start), SLOW)) and was:
+        page.goto(page.url, wait_until="domcontentloaded")  # (the twin keeps its own mastery whatever happened: issue 355)
+        change(str(was), instead_of=new)
         t.expect("the twin has its own mastery back", lambda: held(record(sheet)) == held(start), SLOW)
 
 
@@ -1130,10 +1132,35 @@ def inventory(t: Table, seat: str = "player2") -> None:
     t.expect("and Hit Points are back", lambda: record(sheet)["removedHitPoints"] == start["removedHitPoints"], SLOW)
 
 
+FIRST_READS = 4
+_newest: dict[str, float] = {}  # each sheet's newest copy seen this run, by D&D Beyond's own date
+
+
+def stamp(d: dict) -> float:
+    """When D&D Beyond says this copy of a sheet was last changed, to the millisecond (some answers say more)."""
+    from datetime import datetime
+
+    if not d.get("dateModified"):
+        return 0.0
+    at = datetime.fromisoformat(d["dateModified"])
+    return at.replace(microsecond=at.microsecond // 1000 * 1000).timestamp()
+
+
 def record_of(page: Page, ddb_id: int) -> dict:
-    """A sheet's record read from any D&D Beyond page, for when the sheet itself is closed."""
-    got = page.evaluate(READ, f"https://character-service.dndbeyond.com/character/v5/character/{ddb_id}?includeCustomItems=true")
-    return got["data"]
+    """A sheet's record read from any D&D Beyond page, for when the sheet itself is closed. For minutes after a change
+    D&D Beyond's servers answer with the sheet as it is or as it was, turn about, each copy with its own `dateModified`
+    (Dec 24: 5 of 12 reads were four minutes old): a copy older than one already seen is asked for again, and the first
+    look at a sheet is the newest of FIRST_READS."""
+    url = f"https://character-service.dndbeyond.com/character/v5/character/{ddb_id}?includeCustomItems=true"
+    key, got = str(ddb_id), None
+    seen = _newest.get(key)
+    for _ in range(FIRST_READS if seen is None else 8):
+        d = page.evaluate(READ, url)["data"]
+        got = d if got is None or stamp(d) >= stamp(got) else got
+        if seen is not None and stamp(got) >= seen:
+            break
+    _newest[key] = max(stamp(got), seen or 0.0)
+    return got
 
 
 def cid_of(page: Page) -> str:
@@ -1271,7 +1298,6 @@ def take_off(t: Table, seat: str, sheet: Page, start: dict, name: str) -> None:
         print(f"  taking the {name} off:", sheet.evaluate(TIDYING, [SHEETS[seat], [["DELETE", "inventory/item", {"id": x, "removeContainerContents": False}] for x in added]]), flush=True)
 
 
-
 def remove_used(t: Table, seat: str = "player2") -> None:
     """Remove (issue 440): a potion added from askdnd, drunk there, stays on D&D Beyond with its one use spent; askdnd's
     panel then offers Remove, which takes that row, and nothing else, off D&D Beyond's sheet."""
@@ -1280,6 +1306,9 @@ def remove_used(t: Table, seat: str = "player2") -> None:
     page = t.battle(seat)
     connects(t, page)
     cid, start = cid_of(page), record(sheet)
+    # (the seat's sheet has none of its own: one there came late from an earlier try, and comes off with this one's)
+    start["inventory"] = [i for i in start["inventory"] if i["definition"]["name"] != name]
+    take_off(t, seat, sheet, start, name)
     old = {i["id"] for i in start["inventory"]}
     mine = lambda: [i for i in record(sheet)["inventory"] if i["definition"]["name"] == name and i["id"] not in old]
     try:
@@ -2467,7 +2496,8 @@ def to_send(lines: list[dict], line: dict, missed: list[str]) -> list[Send]:
     sends Workshop Vibes only an issue first seen in the last 2 days (review of PR 638, Dec 8: a fingerprint without a
     date is an issue first seen long ago, and never reaches Workshop Vibes again):
     - a run that missed twice: an error in an issue of its own, dated the first night of its misses in a row
-      (`missing_since`), sent every night it misses (Dec 8: every miss of part 1 since Nov 2 joined ASKDND-V2-D);
+      (`missing_since`), sent every night it misses (Dec 8: every miss of part 1 since Nov 2 joined ASKDND-V2-D); one
+      that missed with no second try (the part was out of time, or --once) is a warning there;
     - more than MANY runs missing in one night (counting what part 1 already sent tonight, for through the DM): one
       error, in an issue of that night's, the same one for both parts;
     - a run that passed only on a second try: sent once, as a warning, on the night it reaches REPEATS[0] of its last
@@ -2524,12 +2554,15 @@ def past() -> list[dict]:
     return out
 
 
+TAKES = 10  # seconds Sentry has to answer one report
+
+
 def report(sends: list[Send], ran: list[str], log: str) -> list[list[str]]:
     """To Sentry (askdnd-v2), where the app's own errors go and alert Brett, and from there to Workshop Vibes (askdnd
     sends each new Sentry issue on as a note, app/fft/sentry_in.py). What's sent, and in which issue: `to_send`.
     Returns the fingerprints Sentry took, so the history says only what went: one that didn't is sent again on a later
-    night. Each is sent before the next and counts once it's gone: an event id only says it was queued, and sending it
-    can still fail without a word (issue 363)."""
+    night. Each is sent before the next and counts once Sentry answered: an event id only says it was queued, and sending
+    it can still fail without a word (issue 363)."""
     import os
 
     import sentry_sdk
@@ -2552,7 +2585,10 @@ def report(sends: list[Send], ran: list[str], log: str) -> list[list[str]]:
                 scope.set_context("live test", {"runs": ", ".join(ran), "what": list(whats)[:40], "log": log[-6000:]})
                 lost.clear()
                 if sentry_sdk.capture_message(title, level=level):
-                    sentry_sdk.flush(10, callback=lambda pending, _: lost.append(f"{pending} not sent in time"))
+                    asked = time.monotonic()
+                    sentry_sdk.flush(TAKES)  # (its callback comes after 0.1 s, long before it gives up: the clock says it did)
+                    if time.monotonic() - asked >= TAKES:
+                        lost.append("no answer in time")
                     if lost:
                         print("Sentry didn't take it:", title[:120], lost[0], flush=True)
                     else:
