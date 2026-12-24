@@ -16,6 +16,7 @@ Sentry script on every page, so no third party runs in players' browsers.
 
 import logging
 import os
+import re
 import time
 from collections import deque
 from urllib.parse import urlsplit
@@ -29,6 +30,7 @@ router = APIRouter()
 log = logging.getLogger(__name__)
 
 KEPT_HEADERS = {"user-agent"}
+QUOTED = re.compile(r"\n(?:DETAIL|CONTEXT|HINT|LINE \d+|\[parameters)\b")
 _state = {"on": False}
 
 
@@ -50,6 +52,8 @@ def _scrub(event: dict, hint: dict | None = None) -> dict:
     user = event.get("user") or {}
     event["user"] = {"role": user["role"]} if user.get("role") else {}
     for exc in (event.get("exception") or {}).get("values") or []:
+        if exc.get("value"):  # (Postgres quotes the row it refused after its first words: a recap, a note, an email)
+            exc["value"] = QUOTED.split(exc["value"], maxsplit=1)[0]
         for frame in (exc.get("stacktrace") or {}).get("frames") or []:
             frame.pop("vars", None)
     for thread in (event.get("threads") or {}).get("values") or []:

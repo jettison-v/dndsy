@@ -52,16 +52,26 @@ def test_what_leaves_is_the_error_not_whats_around_it():
                     "cookies": {"session": "abc"}, "query_string": "q=secret",
                     "headers": {"Cookie": "session=abc", "User-Agent": "Chrome", "Referer": "https://beta.askdnd.ai/?open=4"}},
         "user": {"email": "pat@example.com", "ip_address": "1.2.3.4"},
-        "exception": {"values": [{"stacktrace": {"frames": [{"function": "f", "vars": {"notes": "my secret plan"}}]}}]},
+        "exception": {"values": [{"value": "(psycopg.errors.NotNullViolation) null value in column\nDETAIL:  Failing row contains (my secret plan).\n[SQL: INSERT]",
+                                  "stacktrace": {"frames": [{"function": "f", "vars": {"notes": "my secret plan"}}]}}]},
     }
     out = errors._scrub(event)
     assert out["request"] == {"url": "https://beta.askdnd.ai/characters/1/plan", "method": "POST", "headers": {"User-Agent": "Chrome"}}
     assert out["user"] == {}
+    assert out["exception"]["values"][0]["value"] == "(psycopg.errors.NotNullViolation) null value in column"
     assert "vars" not in out["exception"]["values"][0]["stacktrace"]["frames"][0]
     assert errors._breadcrumb({"category": "query", "message": "SELECT notes"}) is None
     assert errors._breadcrumb({"category": "logging", "message": "Page error"}) is None
     assert errors._breadcrumb({"category": "httplib", "data": {"url": "https://x?y", "method": "GET", "status_code": 200}})["data"] == \
         {"method": "GET", "status_code": 200}
+
+
+def test_a_failed_save_never_quotes_what_was_being_saved():
+    """The review of issue 258: SQLAlchemy puts the row's values in its error's words, which Sentry and the logs keep."""
+    from app import db
+
+    for engine in (db.engine, db.loop_engine):
+        assert engine is None or engine.hide_parameters
 
 
 def test_a_server_error_reaches_sentry_without_its_local_variables(sentry):

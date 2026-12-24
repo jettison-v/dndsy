@@ -1,11 +1,15 @@
 """Claude's drafting on the jobs queue (app/drafts.py; Roadmap item 43, step 6; issue 168: its least tested part): each
 step finds its session, closes a run a stopped worker left running, reads a transcript from file storage only inside
-the job, and records what went wrong on the session's run rather than failing the job. Claude is never called here:
+the job, and records what went wrong on the session's run (a failure nobody expected fails the job too, once). Claude is never called here:
 the drafting itself is a stand-in."""
 
-from sqlalchemy import select
+import contextlib
+import threading
 
-from app import drafts, jobs
+import pytest
+from sqlalchemy import select, text
+
+from app import drafts, jobs, worker
 from app.importer import import_bundle
 from app.models import ExtractionRun, GameSession
 
@@ -82,11 +86,16 @@ def test_an_error_nothing_expected_is_said_on_the_run_and_never_paid_for_twice(d
         raise RuntimeError("the connection closed")
 
     monkeypatch.setattr(extraction, "store_result", breaks)
-    assert jobs.KINDS["draft_recap"].run(db, {"session_id": s.id}) == {"error": "RuntimeError"}
+    with pytest.raises(jobs.Final, match="RuntimeError: the connection closed"):
+        jobs.KINDS["draft_recap"].run(db, {"session_id": s.id})
     run = db.scalar(select(ExtractionRun).where(ExtractionRun.session_id == s.id))
     assert (run.status, run.error) == ("error", drafts.WENT_WRONG) and run.cost_usd > 0  # (what it cost still counts)
     monkeypatch.setattr(session_story, "text", breaks)  # (before a run begins: the file can't be read)
-    assert jobs.KINDS["read_transcript"].run(db, {"session_id": s.id}) == {"error": "RuntimeError"}
+    first = drafts.start(db, "read_transcript", s.id, by="dm")
+    assert worker.Lane(drafts.QUEUE, lambda: contextlib.nullcontext(db), threading.Event(), "w1", beats=False).run_once() is True
+    db.expire_all()
+    assert db.execute(text("SELECT state, attempts, error FROM jobs WHERE id = :i"), {"i": first}).one() == (
+        "failed", 1, "RuntimeError: the connection closed")  # (never tried, and paid for, again by itself; Sync shows it, with Retry)
     runs = db.scalars(select(ExtractionRun).where(ExtractionRun.session_id == s.id).order_by(ExtractionRun.id)).all()
     assert [(r.source, r.status) for r in runs] == [("recap", "error"), ("transcript", "error")]
 

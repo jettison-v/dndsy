@@ -813,7 +813,7 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
     _lock(db, character.id)
     if not awake(db)["awake"]:
         return None
-    now, behind = time.time(), False  # (`behind`: the read wasn't kept, so askdnd's copy is all there is to plan on)
+    now, behind = time.time(), False  # (`behind`: no read to keep, so askdnd's own copy, an old one, is all there is to plan on)
     live = db.scalars(select(BridgeBatch).where(BridgeBatch.character_id == character.id,
                                                 BridgeBatch.state.in_(("ready", "sending"))).order_by(BridgeBatch.id)).first()
     if live:
@@ -844,7 +844,7 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
             behind = True
         else:
             snap = chars.store(db, character, got)
-            behind = got.raw is not None and snap.fetched_at != got.at and now - snap.fetched_at.timestamp() >= COPY_SECONDS
+            behind = snap.fetched_at is not None and snap.fetched_at != got.at and now - snap.fetched_at.timestamp() >= COPY_SECONDS
     else:
         snap = character.snapshot
         if not (snap and snap.status != "error" and snap.fetched_at and now - snap.fetched_at.timestamp() < COPY_SECONDS):
@@ -856,7 +856,7 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
     target, _lines, impossible, extra = plan(dicts, n)
     left_out = set(plan(dicts, n, every=True)[0]) - set(target)  # the copy has these already, so nothing checks them
     unchecked = impossible or left_out or (target.get("hp") or {}).get("removedHitPoints", 0) >= n["max"]
-    if behind and unchecked:
+    if behind and unchecked and by == "sheet":  # (through the DM the sheet is closed, and no such read would come)
         # D&D Beyond's public copy trails the sheet's and askdnd's own may too: nothing would check these, so they wait for
         # the open sheet's next read (every 30 seconds) rather than look made, or refused, on numbers that old (issue 407)
         return None

@@ -1794,6 +1794,29 @@ def test_what_nothing_would_check_waits_for_the_sheets_next_read(player, db, she
     assert db.get(BridgeIntent, it).state == "live"
 
 
+def test_with_no_answer_from_ddb_an_old_copy_settles_nothing(player, db, sheet):
+    """The review of issue 407: D&D Beyond not answering left the old copy to say what was made already, too."""
+    cole = char(db, "Cole")
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))
+    it = ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": bool(sheet.get("inspiration"))}, "Cole: Heroic Inspiration")
+    cole.snapshot.sheet_at = cole.snapshot.fetched_at = datetime.now(UTC) - timedelta(hours=5)
+    db.commit()
+    assert ddb_bridge.outbox(db, cole, got=characters.Read(datetime.now(UTC), None, None, "D&D Beyond didn't answer")) is None
+    assert db.get(BridgeIntent, it).state == "waiting"
+
+
+def test_through_the_dm_nothing_waits_for_a_closed_sheets_read(player, db, sheet):
+    """The review of issue 407: a closed sheet sends no read, so a change made through the DM would wait minutes for one."""
+    cole = char(db, "Cole")
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": not sheet.get("inspiration")}, "Cole: Heroic Inspiration")
+    ddb_bridge.add(db, cole, "damage", {"amount": 500}, "Cole: 500 damage")
+    cole.snapshot.sheet_at = cole.snapshot.fetched_at = datetime.now(UTC) - timedelta(seconds=ddb_bridge.COPY_SECONDS + 5)
+    db.commit()
+    public = characters.Read(datetime.now(UTC), copy.deepcopy(sheet), characters.ddb.parse_character(copy.deepcopy(sheet)))
+    assert ddb_bridge.outbox(db, cole, by="dm", got=public)["ops"]
+
+
 def test_a_public_read_trailing_the_sheets_own_doesnt_decide_a_change_is_made(player, db, sheet, monkeypatch):
     """The independent review of issue 366's fix (Dec 16): past JUST_WRITTEN, D&D Beyond's public copy can still trail
     the sheet's own read by a minute or two (characters.PUBLIC_TRAILS). Read to plan the End, it isn't kept over the

@@ -112,7 +112,7 @@ SWAPPED = 1.0  # seconds: reports this close can't be put in order by when they 
 _ended: dict[int, float] = {}  # per campaign, when the newest "no fight" taken reached askdnd
 _newest: dict[int, float] = {}  # per campaign, when the newest report taken reached askdnd (one server process: Procfile)
 _told: dict[tuple[int, str], int] = {}  # per campaign and VTT page, the newest report's number taken (issue 75)
-_ended_page: dict[int, str] = {}  # per campaign, the page that said it ("": an unnumbered one)
+_over: dict[tuple[int, str], int] = {}  # per campaign and VTT page, the number of its own newest "no fight" taken
 _newest_page: dict[int, str] = {}  # per campaign, the page whose report is the newest taken ("": an unnumbered one)
 PAGES_KEPT = 8  # (VTT pages remembered per campaign: a reload is a new page; the oldest are let go, so nobody can grow it)
 
@@ -124,6 +124,7 @@ def _tell(campaign_id: int, page: str, n: int) -> None:
     mine = [k for k in list(_told) if k[0] == campaign_id]  # (a copy: another campaign's report may be adding its own, issue 204)
     for k in mine[:-PAGES_KEPT]:
         del _told[k]
+        _over.pop(k, None)
 
 
 def _phase(f) -> str:
@@ -151,23 +152,27 @@ def heard(db: Session, campaign: Campaign, fight: dict | None, arrived: float | 
         newest = _newest.get(campaign.id)
         if newest is not None:
             kept, said = _phase(campaign.fight), _phase(fight)
+            # (this page's last word was its own End Combat, so what it numbers next is its next fight, whichever arrived
+            # first and whoever else's page has said the end since: issue 260)
+            anew = numbered and said == "running" and key in _over and _over[key] == _told.get(key)
             # Sent together, they arrive in any order and are handled in any other (issue 73): which came first says
             # nothing then, so running beats waiting. "waiting" can't follow a running fight that soon: End Combat says
             # "no fight" in between
-            if said == "running" and arrived < _ended.get(campaign.id, arrived) and not (numbered and _ended_page.get(campaign.id) == page):
-                return False  # (a turn from before End Combat never brings that fight back; the page that ended it has numbered
-                # its next Start Combat later, whichever arrived first: issue 260)
+            if said == "running" and arrived < _ended.get(campaign.id, arrived) and not anew:
+                return False  # (a turn from before End Combat never brings that fight back)
             if abs(arrived - newest) < SWAPPED and {kept, said} == {"waiting", "running"}:
                 if said == "waiting":
                     return False
-            elif arrived < newest and not (numbered and _newest_page.get(campaign.id) == page):
+            elif arrived < newest and not (numbered and _newest_page.get(campaign.id) == page) and not (anew and not kept):
                 return False  # (arrived earlier, finished later: dropped, unless the newest taken is this page's own, which its
                 # number has already put in order; across pages, End Combat and Start Combat still hold as above; the review of #582)
         if newest is None or arrived >= newest:
             _newest_page[campaign.id] = page if numbered else ""
         _newest[campaign.id] = arrived if newest is None else max(arrived, newest)
         if not _phase(fight):
-            _ended[campaign.id], _ended_page[campaign.id] = arrived, page if numbered else ""
+            _ended[campaign.id] = arrived
+            if numbered:
+                _over[key] = n
     if numbered:
         _tell(campaign.id, page, n)
     if (campaign.fight or {}).get("source") == "askdnd":

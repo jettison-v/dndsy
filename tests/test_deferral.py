@@ -36,9 +36,9 @@ def test_ask_options_and_names(db):
     drafted(db)
     s = db.scalar(select(GameSession))
     assert review.ask_options(db, s.campaign_id) == [("Robin", "Dungeon Master"), ("Sam", "plays Grumm"), ("Jo", "plays Thessa")]
-    own, first = review.names_for(db, {"email": "player@example.com", "name": "Pat Doe"}, s.campaign_id)
-    assert {"player@example.com", "pat doe", "jo"} == own and first == {"pat"}
-    assert "robin" in review.names_for(db, {"email": "dm@example.com", "name": "Robin Smith"}, s.campaign_id)[0]
+    names = review.names_for(db, {"email": "player@example.com", "name": "Pat Doe"}, s.campaign_id)
+    assert names == ({"player@example.com", "pat doe"}, {"jo"}, {"pat"})
+    assert "robin" in review.names_for(db, {"email": "dm@example.com", "name": "Robin Smith"}, s.campaign_id).listed
 
 
 def test_a_first_name_someone_else_could_answer_to_reaches_nobody(db):
@@ -73,6 +73,51 @@ def test_a_first_name_someone_else_could_answer_to_reaches_nobody(db):
     assert waits({"email": "player@example.com", "name": "Pat Doe"}) == [QUESTIONS[1]]  # (the only Pat here)
     joins("lee@example.com", "Pat Lee")
     assert waits({"email": "player@example.com", "name": "Pat Doe"}) == []  # (two could be meant)
+    # both Sams listed as "Sam", each playing a character: Ask… shows one Sam, so nobody can tell which (review of the fix)
+    jo = db.scalar(select(Character).where(Character.player_name == "Jo"))
+    jo.player_name, jo.owner_id = "Sam", db.scalar(select(User.id).where(User.email == "smith@example.com"))
+    db.flush()
+    assert waits(smith) == waits(jones) == []
+    review.ask_question(db, s, QUESTIONS[0], "Sam Smith", "", "Brett")
+    db.flush()
+    assert waits(smith) == [QUESTIONS[0]] and waits(jones) == []  # (a full name settles it)
+
+
+def test_a_question_for_a_dm_who_never_signed_in_reaches_no_player_sharing_the_name(db):
+    """The review of issue 316: the DM, whom askdnd may have only a name for, counts as someone the name could mean."""
+    from app.models import CampaignMember, Role, User
+
+    s = drafted(db)
+    review.ask_question(db, s, QUESTIONS[0], "Robin", "", "Brett")
+    lee = User(email="lee@example.com", name="Robin Lee")
+    db.add(lee)
+    db.flush()
+    db.add(CampaignMember(campaign_id=s.campaign_id, user_id=lee.id, role=Role.PLAYER))
+    for m in db.scalars(select(CampaignMember).where(CampaignMember.role == Role.DM)):
+        db.delete(m)
+    db.flush()
+    assert review.questions_for(db, {"email": "lee@example.com", "name": "Robin Lee"}) == []
+
+
+def test_many_questions_read_the_tables_names_once(db):
+    from sqlalchemy import event
+
+    s = drafted(db)
+    who = {"email": "player@example.com", "name": "Pat Doe"}
+
+    def reads(n):
+        for i in range(n):
+            review.ask_question(db, s, f"Question {n}.{i}?", "Pat", "", "Brett")
+        db.flush()
+        seen = []
+        event.listen(db.get_bind(), "after_cursor_execute", count := lambda *a: seen.append(a[2]))
+        try:
+            review.questions_for(db, who)
+        finally:
+            event.remove(db.get_bind(), "after_cursor_execute", count)
+        return len(seen)
+
+    assert reads(20) <= reads(1)
 
 
 def test_ask_moves_question_to_waiting_and_publishing_still_works(admin, db):

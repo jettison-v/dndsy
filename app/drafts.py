@@ -18,7 +18,6 @@ either way the next draft waits for that worker to let go, never running beside 
 other, and the next one's start marking the first's run interrupted while it still ran: issues 259 and 179).
 """
 
-import logging
 import time
 from collections.abc import Callable
 from datetime import timedelta
@@ -27,8 +26,6 @@ from sqlalchemy import text, update
 from sqlalchemy.orm import Session
 
 from app import jobs
-
-log = logging.getLogger(__name__)
 
 QUEUE = "draft"
 STEPS = ("draft_notes", "read_transcript", "revise", "draft_recap")
@@ -119,12 +116,12 @@ def _draft_recap(db: Session, payload: dict) -> dict:
     return {"session": s.id}
 
 
-WENT_WRONG = "Something went wrong in askdnd, not with Claude, so nothing was changed. It has been reported: try again later."
+WENT_WRONG = "Something went wrong in askdnd, not with Claude, so nothing was changed. An admin can see what stopped it on Backstage › Sync, and run it again there."
 
 
 def _kept(step: str, run: Callable[[Session, dict], dict]) -> Callable[[Session, dict], dict]:
-    """The step, with a failure nothing expected (saving the draft, reading its file) said on the session's run and
-    reported, never left on a run that says it's still drafting (issue 258). It isn't raised: the queue would run the
+    """The step, with a failure nothing expected (saving the draft, reading its file) said on the session's run, never left
+    on a run that says it's still drafting (issue 258). The job fails for good (`jobs.Final`): the queue would run the
     step again, and pay for it again, and most would fail the same way."""
     def go(db: Session, payload: dict) -> dict:
         from app.models import NON_DRAFTING_SOURCES, ExtractionRun, GameSession
@@ -133,7 +130,6 @@ def _kept(step: str, run: Callable[[Session, dict], dict]) -> Callable[[Session,
             return run(db, payload)
         except Exception as e:
             db.rollback()
-            log.exception("Drafting (%s) stopped on an error", step)
             s = db.get(GameSession, int(payload.get("session_id") or 0))
             if s is None:
                 raise
@@ -144,7 +140,7 @@ def _kept(step: str, run: Callable[[Session, dict], dict]) -> Callable[[Session,
                 source = {"draft_notes": s.source, "read_transcript": "transcript", "draft_recap": "recap"}.get(step, step)
                 db.add(ExtractionRun(session_id=s.id, source=source, status="error", error=WENT_WRONG))
             db.commit()
-            return {"error": type(e).__name__}
+            raise jobs.Final(f"{type(e).__name__}: {e}") from e
     return go
 
 

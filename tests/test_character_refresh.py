@@ -222,7 +222,11 @@ def test_a_read_from_the_sheet_beats_a_public_one_made_a_moment_after_it(db):
     characters.store(db, cole, read("older sheet", -5, sheet=True))
     assert snap.raw["_mark"] == "sheet"
     characters.store(db, cole, read("read-back", 0), over_sheet=True)
-    db.add(BridgeBatch(character_id=cole.id, state="done", intents=[], ops=[], before={}, target={}, names={}))
-    db.commit()
-    characters.store(db, cole, read("before the write", -1, sheet=True))
-    assert snap.raw["_mark"] == "read-back"
+    for state in ("done", "stopped"):  # (stopped: part of it landed)
+        batch = BridgeBatch(character_id=cole.id, state=state, intents=[], ops=[], before={}, target={}, names={})
+        db.add(batch)
+        db.commit()
+        characters.store(db, cole, read("before the write", -1, sheet=True))
+        assert snap.raw["_mark"] == "read-back"
+        db.delete(batch)
+        db.commit()

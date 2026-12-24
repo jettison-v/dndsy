@@ -232,7 +232,7 @@ def _over_public(db: Session, character: Character, snap: CharacterSnapshot, got
     for its own write there showed nothing for half a minute). Never over a write askdnd confirmed since the read."""
     if not got.sheet or got.raw is None or (snap.sheet_at is not None and snap.sheet_at > got.at):
         return False
-    return db.scalar(select(BridgeBatch.id).where(BridgeBatch.character_id == character.id, BridgeBatch.state == "done",
+    return db.scalar(select(BridgeBatch.id).where(BridgeBatch.character_id == character.id, BridgeBatch.state.in_(("done", "stopped")),
                                                   BridgeBatch.updated_at >= got.at).limit(1)) is None
 
 
