@@ -16,6 +16,7 @@ Sentry script on every page, so no third party runs in players' browsers.
 
 import logging
 import os
+import re
 import time
 from collections import deque
 from urllib.parse import urlsplit
@@ -29,6 +30,7 @@ router = APIRouter()
 log = logging.getLogger(__name__)
 
 KEPT_HEADERS = {"user-agent"}
+QUOTED = re.compile(r"\n(?:DETAIL|CONTEXT|HINT|LINE \d+|\[parameters)\b")
 _state = {"on": False}
 
 
@@ -50,6 +52,8 @@ def _scrub(event: dict, hint: dict | None = None) -> dict:
     user = event.get("user") or {}
     event["user"] = {"role": user["role"]} if user.get("role") else {}
     for exc in (event.get("exception") or {}).get("values") or []:
+        if exc.get("value"):  # (Postgres quotes the row it refused after its first words: a recap, a note, an email)
+            exc["value"] = QUOTED.split(exc["value"], maxsplit=1)[0]
         for frame in (exc.get("stacktrace") or {}).get("frames") or []:
             frame.pop("vars", None)
     for thread in (event.get("threads") or {}).get("values") or []:
@@ -59,7 +63,7 @@ def _scrub(event: dict, hint: dict | None = None) -> dict:
 
 
 def _breadcrumb(crumb: dict, hint: dict | None = None) -> dict | None:
-    if crumb.get("category") in ("query", "redis") or crumb.get("type") == "query" or crumb.get("category", "").startswith("log"):
+    if crumb.get("category") in ("query", "redis") or crumb.get("type") in ("query", "log"):  # (a log line's category is its logger's name)
         return None
     if crumb.get("category") == "httplib" and isinstance(crumb.get("data"), dict):
         crumb["data"] = {k: crumb["data"][k] for k in ("method", "status_code") if k in crumb["data"]}

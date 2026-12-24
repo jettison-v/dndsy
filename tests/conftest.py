@@ -221,6 +221,7 @@ def _fresh_context():
     from app import fight, rules_book
 
     fight._ended.clear()
+    getattr(fight, "_over", {}).clear()  # (visual_compare runs these tests on main's code too)
     fight._newest.clear()  # (when each campaign's newest fight report arrived: one test's never outdates the next's)
     fight._told.clear()  # (each VTT page's newest report number: issue 75)
     fight._newest_page.clear()

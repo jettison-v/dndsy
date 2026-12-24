@@ -454,6 +454,36 @@ def test_an_older_turn_never_brings_back_a_fight_that_was_ended(player, db, tabl
     assert table.fight["waiting"]
 
 
+def test_the_page_that_ended_a_fight_starts_its_next_whichever_arrives_first(player, db, table):
+    """Issue 260: End Combat then Start Combat from one page, the second overtaking the first on its way: the page's own
+    numbers say which came last."""
+    turn = heard(cole_ini=8, waiting=False, active="t-cole")
+    fight.heard(db, table, copy.deepcopy(turn), arrived=10.0, page="a", n=1)
+    fight.heard(db, table, None, arrived=20.0, page="a", n=2)
+    assert fight.heard(db, table, copy.deepcopy(turn), arrived=19.9, page="a", n=3) is True
+    assert table.fight and not table.fight.get("waiting")
+
+
+def test_a_players_page_saying_the_end_too_never_holds_back_the_dms_next_fight(player, db, table):
+    """The review of issue 260: every open VTT page reports the end, and a player's arriving after the DM's hid whose it was."""
+    turn = heard(cole_ini=8, waiting=False, active="t-cole")
+    fight.heard(db, table, copy.deepcopy(turn), arrived=10.0, page="dm", n=1)
+    fight.heard(db, table, None, arrived=20.0, page="dm", n=2)
+    fight.heard(db, table, None, arrived=20.05, page="p", n=7)
+    assert fight.heard(db, table, copy.deepcopy(turn), arrived=19.9, page="dm", n=3) is True
+    fight.heard(db, table, None, arrived=30.0, page="p", n=8)
+    assert fight.heard(db, table, copy.deepcopy(turn), arrived=29.9, page="dm", n=4) is False  # (its last word was a turn)
+    assert table.fight is None
+
+
+def test_another_page_never_brings_back_a_fight_that_was_ended(player, db, table):
+    turn = heard(cole_ini=8, waiting=False, active="t-cole")
+    fight.heard(db, table, copy.deepcopy(turn), arrived=10.0, page="a", n=1)
+    fight.heard(db, table, None, arrived=20.0, page="a", n=2)
+    assert fight.heard(db, table, copy.deepcopy(turn), arrived=19.9, page="b", n=9) is False
+    assert table.fight is None
+
+
 def test_a_row_without_a_number_sorts_as_the_vtt_counts_it():
     """Issue 414: the VTT's Start Combat counts one without a number as 0 (Number()), so askdnd's own re-sort (while a
     number it asked for is on its way) puts it where the VTT does, and a tie keeps the order the VTT reported."""

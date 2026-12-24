@@ -121,7 +121,7 @@ body[data-staging] .nav a.active::after, body[data-staging] .char-btn.active::af
    first, always (it takes only the room that's free); below 1360px the word askdnd; 1200px your character's name;
    1100px the Live pill's short words; 1000px the campaign's name, with "…"; 900px the phone layout */
 .nav a, .char-btn, .bar-end > * { white-space: nowrap; flex-shrink: 0; }
-.topbar .menu { white-space: normal; max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; }  /* the menus they open wrap as usual (the Live popover's text), and a long one scrolls inside itself, never past the window's bottom (issues 264, 272: every door, not only Live) */
+.topbar .menu { white-space: normal; max-height: calc(100dvh - 88px - var(--bottom-nav-h) - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }  /* the menus they open wrap as usual (the Live popover's text), and a long one scrolls inside itself, never past the window's bottom (issues 264, 272: every door, not only Live) nor under a phone's bottom bar (279) */
 .nav, .table-nav, .bar-end { flex-shrink: 0; }
 .table-nav { display: flex; gap: 6px; align-items: center; }
 .char-btn { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: var(--bar-h); padding: 0 12px; background: none; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--text); text-decoration: none; font-weight: 500; font-size: var(--fs-md); white-space: nowrap; }
@@ -483,7 +483,6 @@ body[data-backstage] :is(.rd-sec-h, .group-label, tr.dt-group > td, .ls-grouphea
 .tag.published, .tag.done { background: var(--green-soft); color: var(--green); }
 .tag.edited, .tag.new { background: var(--blue-soft); color: var(--blue); }
 @keyframes working-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-.ls-which { margin: 0; font-size: var(--fs-xs); }
 
 /* Buttons and forms */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); border: 1px solid var(--line); background: var(--surface-2); color: var(--text); border-radius: var(--r-md); padding: 0 var(--sp-4); font-size: var(--fs-sm); font-weight: 500; min-height: var(--control-h); text-decoration: none; line-height: 1.25; white-space: nowrap; }  /* a button's label stays on one line; the row around it wraps instead */
@@ -507,7 +506,7 @@ body[data-backstage] :is(.rd-sec-h, .group-label, tr.dt-group > td, .ls-grouphea
 .m-0 { margin: 0 !important; }
 .mt-1 { margin-top: var(--sp-1) !important; } .mt-2 { margin-top: var(--sp-2) !important; } .mt-3 { margin-top: var(--sp-3) !important; }
 .mt-4 { margin-top: var(--sp-4) !important; } .mt-5 { margin-top: var(--sp-5) !important; }
-.mb-1 { margin-bottom: var(--sp-1) !important; } .mb-2 { margin-bottom: var(--sp-2) !important; } .mb-3 { margin-bottom: var(--sp-3) !important; }
+.mb-1 { margin-bottom: var(--sp-1) !important; } .mb-3 { margin-bottom: var(--sp-3) !important; }
 .byline { margin: calc(-1 * var(--sp-1)) 0 var(--sp-2) !important; }  /* who added it and when, tucked under what it's about */
 .push { margin-left: auto !important; }  /* a button at the far end of its row */
 .grow { flex: 1; min-width: 0; }  /* the part of a row that takes the room left */
@@ -850,13 +849,9 @@ details.tale-roll .session-body { display: flex; flex-direction: column; gap: va
 .pop { position: relative; display: inline-block; }
 .pop > summary { list-style: none; cursor: pointer; }
 .pop > summary::-webkit-details-marker { display: none; }
-.pop-mark { vertical-align: 0.2em; }
-.pop-body { position: absolute; z-index: 6; top: calc(100% + 6px); left: 0; width: min(400px, calc(100vw - 2 * var(--sp-4))); display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: var(--lift); font: 400 var(--fs-sm)/1.45 var(--sans); color: var(--text); text-align: left; letter-spacing: 0; }
-.pop-body.end { left: auto; right: 0; }
-@media (max-width: 640px) { .pop-body { position: fixed; top: calc(var(--stick-top, 62px) + var(--sp-2)); left: max(var(--sp-4), env(safe-area-inset-left, 0px)); right: max(var(--sp-4), env(safe-area-inset-right, 0px)); width: auto; } }  /* (a phone: the window's width, whichever side its button wrapped to) */
 /* The one help mark: a round ? (help_tip, its words on hover) or i (a popover's face) */
-.help-tip, .pop-mark > summary { position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 4px; border: 1px solid var(--line-strong); border-radius: 50%; font: 700 var(--fs-xs)/1 var(--sans); color: var(--muted); cursor: help; vertical-align: 1px; }
-.help-tip:hover, .help-tip:focus-visible, .pop-mark > summary:hover, .pop-mark[open] > summary { color: var(--text); border-color: var(--text); }
+.help-tip { position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 4px; border: 1px solid var(--line-strong); border-radius: 50%; font: 700 var(--fs-xs)/1 var(--sans); color: var(--muted); cursor: help; vertical-align: 1px; }
+.help-tip:hover, .help-tip:focus-visible { color: var(--text); border-color: var(--text); }
 .help-tip:hover::after, .help-tip:focus-visible::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); z-index: 30; width: max-content; max-width: 260px; padding: var(--sp-2) var(--sp-3); background: var(--surface-3); border: 1px solid var(--line-strong); border-radius: var(--r-md); color: var(--text); font-size: var(--fs-xs); font-weight: 400; line-height: 1.4; white-space: normal; text-align: left; box-shadow: var(--lift); }
 
 /* A row that opens its window (Items, History, Feature use…): one look, the design system's row hover (the end-of-day
@@ -1137,10 +1132,6 @@ details.opt > summary b:hover { text-decoration: underline; text-decoration-colo
 .seat-panel select, .seat-panel input[type="text"] { width: 100%; max-width: 100%; min-width: 0; }
 .seat-link { display: grid; gap: var(--sp-1); }
 .seat-remove { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: flex-start; }
-.seat-add { margin-bottom: var(--sp-3); }
-.seat-add > summary { list-style: none; cursor: pointer; }
-.seat-add > summary::-webkit-details-marker { display: none; }
-.seat-add .seat-panel { border: 1px solid var(--line); border-radius: var(--r-md); margin-top: var(--sp-2); }
 details.fold { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
 details.fold > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); }
 /* The one fold marker on Backstage (Workshop's design system, Brett's pick 4A, Dec 1: "adds no visual complexity, but you
@@ -1696,15 +1687,6 @@ main.manage-page .section:not(.section .section, .section-pair > *, .rm-two > *)
    try is always in view. A card's left edge and tag say its
    kind; amber when it's stuck. */
 
-/* Pushes to this phone (For you; Roadmap item 49, step 6): its line by its state, its button by whether it's on */
-.push-box { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-3) var(--sp-4); margin-top: var(--sp-3); }
-.push-box > [data-push-say] { flex: 1 1 14rem; min-width: 0; }
-.push-box:not([data-state="home"]) > [data-push-say="home"], .push-box:not([data-state="off"]) > [data-push-say="off"],
-.push-box:not([data-state="on"]) > [data-push-say="on"], .push-box:not([data-state="blocked"]) > [data-push-say="blocked"], .push-box:not([data-state="off"]) > [data-push-on],
-.push-box:not([data-state="on"]) > [data-push-off] { display: none; }
-/* Your order in the Board's look (step 36, Nov 24): each row's kind as the Board's coloured edge, its stage the Board's column */
-.tbx[data-table="queue"] tr.wk-top[data-kind] > td:first-child { box-shadow: inset 3px 0 0 var(--kind-feedback); }
-.tbx[data-table="queue"] tr.wk-top[data-kind="roadmap"] > td:first-child { box-shadow: inset 3px 0 0 var(--kind-roadmap); }
 abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-nums; }
 /* A kind (_admin_bits.html kind_tag; Workshop's design system, Dec 1): its icon and its word in its colour, never a fill */
 .kind-tag { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--kind-upkeep); white-space: nowrap; vertical-align: baseline; }
@@ -1715,11 +1697,6 @@ abbr.mark { text-decoration: none; cursor: help; font-variant-numeric: tabular-n
 .kind-tag[data-kind-tag="improvement"] { color: var(--violet); }
   /* (by the Board's own width: Table rolls open beside it on a laptop, a tablet, a phone) */
 .tbx[data-table="queue"] .grip { cursor: grab; color: var(--faint); vertical-align: -2px; }
-.wk-plan.is-next td:first-child { box-shadow: inset 3px 0 0 var(--violet); }  /* (Claude's next: its edge violet, as on the old Where it stands) */
-.wk-plan .wk-name { color: var(--text-strong); text-decoration: none; }
-.wk-plan .wk-name:hover { text-decoration: underline; }
-.wk-plan .act-more > summary { min-height: 0; }
-.wk-held .wk-plan td { color: var(--muted); }
 
 /* The Roadmap (app/fft/roadmap_page.py, fft_roadmap.html, fft_roadmap_item.html; The Roadmap in askdnd, Nov 20) */
 /* A Roadmap item's page, laid out for a laptop (issues 60, 61, Brett's picks Nov 21, docs/mockups/roadmap-item-page/): a
@@ -1756,7 +1733,7 @@ a.step-text { color: inherit; text-decoration: none; } a.step-text:hover { text-
 .step-tick { width: 16px; height: 16px; display: inline-grid; place-items: center; justify-self: center; border: 1.5px solid var(--line-strong); border-radius: var(--r-xs); color: var(--green); font-size: var(--fs-xs); font-weight: 700; }
 .step-tick.on { border-color: var(--green); }
 .step-tick.yours { border-style: dashed; }  /* (yours to do: you mark it done in For you) */
-.step-tick.claude, .claude-dot { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--violet); }  /* (Claude's: a dot, nothing to tick; the one Claude's dot, a step's and a comment waiting on Claude: phase 6) */
+.step-tick.claude { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--violet); }  /* (Claude's: a dot, nothing to tick; the one Claude's dot, a step's and a comment waiting on Claude: phase 6) */
 .step-sub { display: block; color: var(--muted); font-size: var(--fs-sm); }
 
 .rm-hfilters { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
@@ -1777,17 +1754,6 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
 .comment + .comment { margin-left: var(--sp-3); }  /* (a reply under the comment that began it) */
 .comment.draft, .comment.held { border-left-color: var(--amber); }
 .comment.lit { background: var(--row-hover); }
-.comment-words { color: var(--text-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
-.comment-by { color: var(--faint); font-size: var(--fs-xs); }
-.comment-on { color: var(--muted); }
-.comment-ans { color: var(--muted); }
-.comment-ans b { color: var(--text); font-weight: 600; }
-.comment-ans[data-clamp] { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }  /* (Claude's answer folded to two lines; a press opens it) */
-.comment-ans[data-clamp][aria-expanded="true"] { display: block; }
-.thread-reply { position: absolute; top: 0; right: 0; padding: 0; opacity: 0; }  /* (Reply on hover at the row's right, taking no line of its own: Dec 1) */
-.thread:hover .thread-reply, .thread:focus-within .thread-reply, .thread-reply:focus-visible { opacity: 1; }  /* (shown on hover, and to the keyboard: hidden by opacity, so Tab still reaches it; Workshop's design system, phase 4) */
-@media (hover: none) { .thread-reply { opacity: 1; } }
-.claude-dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }  /* (in a line of words: a comment waiting on Claude) */
 
 /* Reviewing a scope (issue 54): a comment beside any line, answers in place, two answers at the foot */
 
@@ -1841,7 +1807,6 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
    (data-ls-quiet-first, app.js) */
 .dtable :is(tr.dt-group, tr.ls-grouphead) td { height: auto; padding: var(--sp-4) var(--sp-3) var(--sp-1); background: transparent; color: var(--amber); font-size: var(--fs-xs); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; border-top: 0; }  /* (the list engine's and the server's look the same: AU1) */
 .dtable tr.ls-grouphead[data-ls-quiet] { display: none; }
-.fy-choices { display: none; }  /* (on a laptop a question opens in its window; a phone answers in the card) */
 /* Backstage on a phone (Roadmap item 49, step 2): a table on the one piece is a card per row, its title the card's first
    line and each other cell after it, named by its column (`data-label`, from the table's head: app.js "a table's cells
    name their column"); nothing runs off the screen or hides in a sideways scroll */
@@ -1866,9 +1831,6 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
   body[data-backstage] .tbx .dtable td.end .row { justify-content: flex-start; flex-wrap: wrap; }
   body[data-backstage] .tbx .dtable :is(tr.dt-group, tr.ls-grouphead) { padding: var(--sp-3) var(--sp-3) var(--sp-1); border-bottom: 0; }
   body[data-backstage] .tbx .dtable :is(tr.dt-group, tr.ls-grouphead) td { padding: 0; }
-  /* For you's questions answered in place (Roadmap item 49, step 3, Brett's pick N2): the choices in the card */
-  body[data-backstage] .fy-choices { display: grid; gap: var(--sp-2); margin-top: var(--sp-2); }
-  .fy-choices .fft-opt { min-height: 44px; }  /* (the item window's option, one tap tall: issue 251) */
 }
 .dtable tr.ls-grouphead { display: table-row; padding: 0; letter-spacing: 0; text-transform: none; }
 .dtable tr.dt-cut td { height: 24px; background: transparent; color: var(--muted); font-size: var(--fs-xs); text-align: center; border-top: 2px dashed var(--line-strong); border-bottom: 2px dashed var(--line-strong); }
@@ -2661,7 +2623,8 @@ body:has(.peek.open:not(.modal) .peek-foot) .cards { bottom: calc(14px + env(saf
 @media (max-width: 640px) {
   .sb-conc { margin-left: 0; }
   .sb-starred { margin-left: 0; }
-  .conc-box, .conc-box.warn { position: fixed; left: 8px; right: 8px; top: auto; bottom: 80px; width: auto; }
+  .conc-box, .conc-box.warn, .cond-pill > .cond-box { position: fixed; left: 8px; right: 8px; top: auto; bottom: calc(var(--bottom-nav-h) + 16px + env(safe-area-inset-bottom, 0px)); width: auto;
+    max-height: calc(100dvh - var(--bottom-nav-h) - 96px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }  /* (a sheet above the bottom bar, a long one scrolling inside itself: + Condition ran off the edge, issue 313) */
 }
 
 /* Lists and filters (DESIGN.md › Lists and filters; _lists.html, app.js "Lists"): a filter column on
@@ -3612,9 +3575,6 @@ table.list td.end, table.list th.end { text-align: right; white-space: nowrap; }
   .pt-list { padding: 16px; }
 }
 
-/* Handoffs (Development, Roadmap item 45): each step of a handoff, done ones quiet, the next one plain */
-.handoff-done { color: var(--faint); }
-.handoff-next { color: var(--text); }
 /* The Sync page (app/sync_page.py; Roadmap item 44): a row's direction mark, a try's exact error, the character link at
    the window's far end */
 .sync-dir { color: var(--faint); }
@@ -3948,17 +3908,6 @@ button.purse:hover .coin, button.purse:focus-visible .coin { background: var(--s
 .coin-pp { background: var(--coin-pp); } .coin-gp { background: var(--coin-gp); } .coin-ep { background: var(--coin-ep); } .coin-sp { background: var(--coin-sp); } .coin-cp { background: var(--coin-cp); }
 .purse-sum { white-space: nowrap; color: var(--coin-gp); }  /* the total in gold (DESIGN.md › Coin purse; the UI review) */
 
-@media (max-width: 900px) {
-  .prep-body { grid-template-columns: minmax(0, 1fr); }
-  .prep-side, .prep-fold { position: static; }
-  /* The count on its own line under the title, ✕ beside the title; the filters one Filters line that opens */
-  .prep-head > .prep-top { order: 3; width: 100%; }
-  .prep-fold { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-1) var(--sp-3); }
-  .prep-fold > summary { display: block; cursor: pointer; font-weight: 600; padding: var(--sp-1) 0; }
-  .prep-fold[open] > summary { margin-bottom: var(--sp-1); }
-  .prep-row { grid-template-columns: 32px minmax(0, 1fr) 20px; }
-  .prep-row .prep-col { display: none; }
-}
 
 /* ---- askdnd's table (app/table_page.py, table.html; docs/mockups/table-slices/): the DM's tools, the map with its
    tokens and scene pins, the windows, a creature's and a scene's side panel */
@@ -4528,23 +4477,12 @@ body[data-backstage] .bub > small { font-weight: 600; letter-spacing: 0; text-tr
 
 .cc-acts form { display: contents; }
 /* (✓ Passed is a button like its neighbours until pressed: green read as a result already in, issue 45, Brett, Nov 20) */
-.cc-body { display: grid; gap: var(--sp-2); }
-/* Never taller than the screen (Brett's round, Nov 18: the top was cut off): its steps scroll inside it, the top bar
-   stays put and the last row of buttons stays in sight at its foot; on a phone it clears the bottom menu too */
 /* A check's goal (Clearer checks, Roadmap item 6): Before and Now, two short lines; on the card a tap away */
 details.fold.cc-goal { display: grid; gap: var(--sp-1); margin: 0; padding: 0; border: 0; }
 details.fold.cc-goal > summary { width: fit-content; }
 details.fold.cc-goal[open] > summary { margin-bottom: var(--sp-1); }
 .cc-acts { flex-wrap: wrap; gap: var(--sp-2); }
-.cc-pill { background: var(--surface); border: 1px solid var(--blue); border-radius: var(--r-pill); padding: var(--sp-1) var(--sp-3); color: var(--text); font: inherit; font-size: var(--fs-sm); box-shadow: var(--lift); cursor: pointer; }
 /* The card moves (Brett's 6A, Nov 17; note 83): dragged by its top bar, it settles in the nearest corner, kept on the device */
-.cc-see { display: none; }  /* (a phone's: below) */
-@media (max-width: 900px) {  /* A check on a phone, one step at a time (Roadmap item 49, Brett's pick): the card spans the screen above
-     Backstage's bar, shows the step you're on (the first not ticked), and its answers are big enough for a thumb */
-
-  .cc-see { display: inline-flex; justify-self: start; }
-
-}
 /* A check's steps as a walkthrough (Brett's 3A, Nov 17): one action a line, ticked as you go; what to type dashed, a
    button drawn as one, why under it */
 .walk { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); counter-reset: walk; }
@@ -4573,7 +4511,6 @@ code.typed { font: 600 .95em/1.3 var(--sans); background: var(--bg); border: 1px
 .fb-text-input { position: absolute; z-index: 2; min-width: 140px; padding: 2px 6px; border: 1px solid var(--amber); border-radius: var(--r-sm); background: var(--surface); color: var(--text-strong); }
 .fb-covered { margin: 0; }
 .fb-line { flex: 1 1 200px; min-width: 0; }
-.fb-line.fb-listening::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); vertical-align: middle; }
 
 /* Feedback's evidence (Found, Fixed, Tried, screens 10 and 13): a note's safe pictures, who and where, its words */
 /* A reader's parts as cards (Brett's pick A, Nov 18, docs/mockups/fft-reader/, issue 4; _admin_bits.html rd_section):
@@ -4615,7 +4552,6 @@ details.rd-sec.fold[open] > .rd-sec-h { border-bottom: 1px solid var(--line-soft
 /* Testing (Found, Fixed, Tried, screens 1–8): For you's groups by area, a check's devices and problems, what the card
    will say, its history; the round's card keys and foot; Where it stands until slice 6 draws it whole */
 
-.fft-keys kbd { font-size: var(--fs-xs); }
 :is([data-item-panel], [data-job-panel]).peek-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); }
 :is([data-item-panel], [data-job-panel]).peek-head .note { margin-left: auto; }
 /* A plan's lane (the work flow's slice 3, Nov 19): Ship green, Look blue, Careful red, as the Work Flow Map draws them;
@@ -4631,12 +4567,6 @@ details.rd-sec.fold[open] > .rd-sec-h { border-bottom: 1px solid var(--line-soft
    leaves a gap beside short ones (Brett's round, Nov 18, issue 26: rows as tall as their longest card left ragged gaps) */
 .packed { columns: 280px; column-gap: var(--sp-3); }
 .packed > * { break-inside: avoid; margin: 0 0 var(--sp-3); }
-.pa-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--line); }
-.pa-head h2 { margin: 0; font-size: var(--fs-md); flex: 1; }
-.pa-head .note { flex-basis: 100%; }
-.pa-feats { list-style: none; margin: 0; padding: var(--sp-1) 0 0; display: grid; gap: 1px; }
-.pa-feats li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); font-size: var(--fs-sm); }
-.pa-feats li a { color: var(--text); }
 /* A question Claude asked, in an issue's conversation (app/templates/_fft_bits.html `asked_bub`) */
 /* Where it stands › Claude missed (views.gaps): what Claude left half done, in amber so it's seen */
 /* Feedback's filters on one row (Brett's pick P1 A, docs/mockups/our-work-audit/, Nov 24): the Open · Ready to try switch,

@@ -1,11 +1,15 @@
 """Claude's drafting on the jobs queue (app/drafts.py; Roadmap item 43, step 6; issue 168: its least tested part): each
 step finds its session, closes a run a stopped worker left running, reads a transcript from file storage only inside
-the job, and records what went wrong on the session's run rather than failing the job. Claude is never called here:
+the job, and records what went wrong on the session's run (a failure nobody expected fails the job too, once). Claude is never called here:
 the drafting itself is a stand-in."""
 
-from sqlalchemy import select
+import contextlib
+import threading
 
-from app import drafts, jobs
+import pytest
+from sqlalchemy import select, text
+
+from app import drafts, jobs, worker
 from app.importer import import_bundle
 from app.models import ExtractionRun, GameSession
 
@@ -65,6 +69,35 @@ def test_drafting_from_notes_that_cant_be_read_says_why_on_its_run(db, monkeypat
     monkeypatch.setattr(admin_sessions, "source_for", lambda db, s: (_ for _ in ()).throw(ExtractionError("No notes for this session.")))
     assert jobs.KINDS["draft_notes"].run(db, {"session_id": s.id}) == {"error": "No notes for this session."}
     assert db.scalar(select(ExtractionRun.error).where(ExtractionRun.session_id == s.id)) == "No notes for this session."
+
+
+def test_an_error_nothing_expected_is_said_on_the_run_and_never_paid_for_twice(db, monkeypatch):
+    """Issue 258: a database or file error while a draft was saved left its run on "running", so the session said it was
+    still drafting, and the queue ran the paid step again."""
+    from app import extraction, session_story
+
+    s = _session(db)
+    monkeypatch.setattr(session_story, "text", lambda s: "The party rang the bell twice.")
+    reply = type("R", (), {"usage": type("U", (), {"input_tokens": 1000, "output_tokens": 100, "cache_read_input_tokens": 0,
+                                                   "cache_creation_input_tokens": 0})(), "model": extraction.MODEL})()
+    monkeypatch.setattr(extraction, "call_claude", lambda *a, **kw: ({"recap": "R."}, reply))
+
+    def breaks(*a, **kw):
+        raise RuntimeError("the connection closed")
+
+    monkeypatch.setattr(extraction, "store_result", breaks)
+    with pytest.raises(jobs.Final, match="RuntimeError: the connection closed"):
+        jobs.KINDS["draft_recap"].run(db, {"session_id": s.id})
+    run = db.scalar(select(ExtractionRun).where(ExtractionRun.session_id == s.id))
+    assert (run.status, run.error) == ("error", drafts.WENT_WRONG) and run.cost_usd > 0  # (what it cost still counts)
+    monkeypatch.setattr(session_story, "text", breaks)  # (before a run begins: the file can't be read)
+    first = drafts.start(db, "read_transcript", s.id, by="dm")
+    assert worker.Lane(drafts.QUEUE, lambda: contextlib.nullcontext(db), threading.Event(), "w1", beats=False).run_once() is True
+    db.expire_all()
+    assert db.execute(text("SELECT state, attempts, error FROM jobs WHERE id = :i"), {"i": first}).one() == (
+        "failed", 1, "RuntimeError: the connection closed")  # (never tried, and paid for, again by itself; Sync shows it, with Retry)
+    runs = db.scalars(select(ExtractionRun).where(ExtractionRun.session_id == s.id).order_by(ExtractionRun.id)).all()
+    assert [(r.source, r.status) for r in runs] == [("recap", "error"), ("transcript", "error")]
 
 
 def test_asking_for_a_step_adds_one_job_and_asking_again_while_it_runs_runs_it_after(db, monkeypatch):

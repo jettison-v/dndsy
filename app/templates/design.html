@@ -153,13 +153,13 @@
       <tr data-ls-finished><td><span class="dt-id">R46</span></td><td class="dt-title">A catalog of the reviews we run</td><td>{{ state_word("roadmap:shipped") }}</td></tr>
     {% endcall %}
     </div>
-    {{ ds("Records", ".records.cols-2 | cols-3 | cols-3-even | cols-4 > .record", "A short list of things with buttons on Backstage (Needs you, Campaigns, Places, Settings, Table, Usage's top-ups): the thing (bold name, then notes), optional fields, then its buttons on the right. A header row (.records-head) names the columns. On phones the fields wrap under the name. Anything with columns to read across is the Titled table (Workshop's design system, Brett's pick 5A, Dec 1: \"the use case and record volume needs to determine the method\").") }}
-    <ul class="records cols-4">
-      <li class="records-head" aria-hidden="true"><span>Character</span><span>Played by</span><span>D&amp;D Beyond</span><span></span></li>
+    {{ ds("Records", ".records | .records.cols-3 > .record", "A short list of things with buttons on Backstage (Needs you, Campaigns, Places, Settings, Table, Usage's top-ups): the thing (bold name, then notes), optional fields, then its buttons on the right. A header row (.records-head) names the columns. On phones the fields wrap under the name. Anything with columns to read across is the Titled table (Workshop's design system, Brett's pick 5A, Dec 1: \"the use case and record volume needs to determine the method\").") }}
+    <ul class="records cols-3">
+      <li class="records-head" aria-hidden="true"><span>Character</span><span>Played by</span><span></span></li>
       <li class="record"><span class="record-main"><b>Brin</b><span class="note">Fighter 5</span></span>
         <span class="pick"><select aria-label="Played by"><option>Sam</option></select><button class="btn small" type="button">Save</button></span>
-        <span>Linked · updated today</span><span class="record-actions"><button class="btn small" type="button">Refresh</button></span></li>
-      <li class="record faded"><span class="record-main"><b>Old Wren</b><span class="note">Removed</span></span><span>—</span><span>—</span><span class="record-actions"></span></li>
+        <span class="record-actions"><button class="btn small" type="button">Refresh</button></span></li>
+      <li class="record faded"><span class="record-main"><b>Old Wren</b><span class="note">Removed</span></span><span>—</span><span class="record-actions"></span></li>
     </ul>
   </section>
 
