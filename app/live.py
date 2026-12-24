@@ -20,11 +20,12 @@ app/access.py); tests point it at their session.
 import json
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, literal_column, select
 from sqlalchemy.orm import Session
 
 from app import access, config, vtt, web
@@ -47,6 +48,41 @@ DROPPED = timedelta(hours=2)  # a sheet heard this recently that can't be now: i
 CHARACTER_PAGE = re.compile(r"^/characters/(\d+)(/battle|/plan)?/?$")
 MODES = {"/battle": "battle", "/plan": "plan", None: "sheet"}
 SUFFIX = {"battle": "/battle", "sheet": "", "plan": "/plan"}
+
+
+@dataclass(frozen=True)
+class Brief:
+    """The few things the menu bar shows from a character's stored sheet."""
+
+    portrait: str = ""
+    classes: str = ""
+    hp: str = ""
+    conditions: tuple | None = None  # (None: a copy read before askdnd kept them)
+
+
+_briefs: dict[int, tuple[str, Brief]] = {}  # each character's, with the version of the stored sheet it was read from
+
+
+def _version():
+    """Which version of its stored sheet a row is: Postgres's own mark, new at every write to it, by whichever server."""
+    return func.concat(literal_column("character_snapshots.xmin::text"), ":", literal_column("character_snapshots.ctid::text"))
+
+
+def briefs(db: Session, versions: dict[int, str]) -> dict[int, Brief]:
+    """Each character's Brief, read from its stored sheet only once per version of it. Every page, pill and refresh asks,
+    and Postgres unpacks a whole sheet for each piece read out of it (Dec 24: 22 ms of a 14-character table's every page)."""
+    stale = [cid for cid, v in versions.items() if (_briefs.get(cid) or ("",))[0] != v]
+    if stale:
+        summary = CharacterSnapshot.summary
+        for cid, version, portrait, classes, hp, conditions in db.execute(
+                select(CharacterSnapshot.character_id, _version(), summary["portrait"].astext, summary["classes"], summary["hit_points"],
+                       summary["conditions"]).where(CharacterSnapshot.character_id.in_(stale))):
+            hp = hp if isinstance(hp, dict) else {}
+            now, most = hp.get("current"), hp.get("max")
+            _briefs[cid] = (version, Brief(
+                portrait or "", " / ".join(f"{k.get('name')} {k.get('level')}" for k in classes or [] if isinstance(k, dict)),
+                f"{now}/{most} HP" if now is not None and most is not None else "", None if conditions is None else tuple(conditions)))
+    return {cid: _briefs[cid][1] for cid in versions if cid in _briefs}
 
 
 def rows_from(db: Session) -> list[dict]:
@@ -74,24 +110,22 @@ def rows_from(db: Session) -> list[dict]:
                                     .order_by(BridgeIntent.id)):
             on_way.setdefault(cid, []).append(data)
     reach, lately = datetime.now(UTC) - REACH, datetime.now(UTC) - DROPPED
-    summary = CharacterSnapshot.summary
     q = (select(Character.id, Character.name, User.email, Character.ddb_id, Character.copy_of_id, Character.sheet_heard_at, Character.sheet_seen_at,
-                CharacterSnapshot.fetched_at, CharacterSnapshot.status, CharacterSnapshot.error,
-                summary["portrait"].astext, summary["classes"], summary["hit_points"]["current"].astext,
-                summary["hit_points"]["max"].astext, Character.conditions, summary["conditions"], Character.concentration,
-                CharacterSnapshot.raw["campaign"]["id"].astext, Character.ddb_campaign_id)
+                CharacterSnapshot.fetched_at, CharacterSnapshot.status, CharacterSnapshot.error, _version(),
+                Character.conditions, Character.concentration, Character.ddb_campaign_id)
          .join(CampaignCharacter, CampaignCharacter.character_id == Character.id)
          .outerjoin(User, Character.owner_id == User.id)
          .outerjoin(CharacterSnapshot, CharacterSnapshot.character_id == Character.id)
          .where(CampaignCharacter.campaign_id == campaign.id, CampaignCharacter.left_on.is_(None))
          .order_by(Character.name))
+    rows = db.execute(q).all()
+    told = briefs(db, {r[0]: r[10] for r in rows if r[8] is not None})
+    nothing = Brief()
     return [{"id": cid, "name": name, "owner": (email or "").lower(), "linked": bool(ddb_id), "ddb_id": ddb_id, "fetched_at": fetched,
-             "failed": status == "error", "error": error or "", "portrait": portrait or "",
-             "classes": " / ".join(f"{k.get('name')} {k.get('level')}" for k in classes or [] if isinstance(k, dict)),
-             "hp": f"{hp}/{hp_max} HP" if hp and hp_max else "",
+             "failed": status == "error", "error": error or "", "portrait": brief.portrait, "classes": brief.classes, "hp": brief.hp,
              # (a test copy shares a real sheet, so the bridge never works on it: ddb_bridge.on_for)
              "step": bool(bridge and ddb_id and copy_of is None and heard and heard >= reach),
-             "connects": bool(bridge and ddb_id and copy_of is None), "in_game": bool(bridge and ddb_id and copy_of is None and game),
+             "connects": bool(bridge and ddb_id and copy_of is None), "in_game": bool(bridge and ddb_id and copy_of is None and ddb_game),
              "via": bool(bridge and ddb_id and copy_of is None and not (heard and heard >= reach) and dm_here
                          and ddb_bridge.in_its_game(campaign, ddb_game)),
              # Its own sheet was connected tonight and isn't now (Brett, Nov 13, docs/mockups/connection-drops/): the band says so
@@ -99,9 +133,9 @@ def rows_from(db: Session) -> list[dict]:
              "step_until": int((heard + REACH).timestamp()) if heard and bridge and ddb_id and copy_of is None else 0,
              "by_hand": by_hand.get(cid, 0) if bridge and copy_of is None else 0,
              # the menu bar's dots: what it's under now (D&D Beyond's with what's on its way and askdnd's own, as on Battle)
-             "conditions": ["Concentration"] * bool(conc) + [x["name"] for x in cond.shown(own, cond.with_changes(on_sheet, on_way.get(cid, ())), bool(bridge and copy_of is None))]}
-            for cid, name, email, ddb_id, copy_of, heard, seen, fetched, status, error, portrait, classes, hp, hp_max, own, on_sheet, conc, game,
-            ddb_game in db.execute(q)]
+             "conditions": ["Concentration"] * bool(conc) + [x["name"] for x in cond.shown(own, cond.with_changes(brief.conditions, on_way.get(cid, ())), bool(bridge and copy_of is None))]}
+            for cid, name, email, ddb_id, copy_of, heard, seen, fetched, status, error, _v, own, conc, ddb_game in rows
+            for brief in (told.get(cid, nothing),)]
 
 
 def _load_from_db() -> list[dict]:

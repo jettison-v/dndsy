@@ -306,3 +306,43 @@ def test_every_view_switch_starts_with_all(player, db):
     assert all(views[0] == "all" for _, views in switches), switches
     assert "All you can learn" not in pages["sheet"] + pages["plan"]
 
+
+
+def test_the_menu_bar_reads_a_stored_sheet_once_until_it_changes(player, db):
+    """Every page, pill and refresh asks for the menu bar's characters, and each piece read out of a stored sheet has
+    Postgres unpack the whole of it (Dec 24: 20 ms of every page at a 14-character table)."""
+    from sqlalchemy import event
+
+    from app.models import CharacterSnapshot
+
+    import_bundle(db, BUNDLE)
+    cole = char(db, "Cole")
+    snap = characters.refresh(db, cole)
+    db.flush()
+    seen = []
+    engine = db.get_bind().engine
+    keep = lambda conn, cursor, statement, *_: seen.append(statement)
+    event.listen(engine, "before_cursor_execute", keep)
+
+    def row():
+        seen.clear()
+        return next(r for r in live.rows_from(db) if r["id"] == cole.id), sum("character_snapshots.summary" in s or "character_snapshots.raw" in s for s in seen)
+
+    try:
+        first, reads = row()
+        assert first["hp"] == f"{snap.summary['hit_points']['current']}/{snap.summary['hit_points']['max']} HP" and first["classes"] and reads == 1
+        assert row() == (first, 0)
+        for now in (7, 0):  # (twice in one transaction: each write is a new version)
+            db.execute(text("UPDATE character_snapshots SET summary = jsonb_set(summary, '{hit_points,current}', to_jsonb(CAST(:n AS int))) WHERE id = :i"),
+                       {"n": now, "i": snap.id})
+            changed, reads = row()
+            assert changed["hp"].startswith(f"{now}/") and reads == 1
+        db.execute(text("UPDATE character_snapshots SET summary = summary - 'conditions' WHERE id = :i"), {"i": snap.id})
+        cole.conditions = [{"name": "Poisoned"}]
+        db.flush()
+        assert row()[0]["conditions"] == ["Poisoned"]  # (a copy from before askdnd kept D&D Beyond's: its own show)
+        db.delete(db.get(CharacterSnapshot, snap.id))
+        db.flush()
+        assert row()[0]["hp"] == ""
+    finally:
+        event.remove(engine, "before_cursor_execute", keep)
