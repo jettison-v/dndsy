@@ -44,4 +44,6 @@ def test_the_bridge_pages_health_line_follows_the_servers_word_and_tone(people):
     answer = {**page.evaluate("fetch('/bridge/health').then(r => r.json())"), "state": "off", "word": "Zed", "tone": "zed"}
     page.route("**/bridge/health", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(answer)))
     page.reload()
-    page.locator('.needs-line[data-state="bridge:off"][data-tone="zed"] .needs-word', has_text="Zed").wait_for()
+    word = page.locator('.needs-line[data-state="bridge:off"][data-tone="zed"] .needs-word')
+    word.wait_for()
+    assert word.text_content() == answer["word"]
