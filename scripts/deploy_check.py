@@ -6,13 +6,13 @@
     uv run python scripts/deploy_check.py --set-app-watch      # after changing APP_WATCH below
 
 1. Waits for GitHub's tests on that commit (Railway waits for them too).
-2. Waits for each Railway service to deploy it. The backup service only rebuilds when a file it runs changed
-   (BACKUP_WATCH, its Railway watch paths), so it may be skipped.
+2. Waits for each Railway service to deploy it: the app, its worker (every merge) and the backup service, which only rebuilds when a file it runs changed
+   (BACKUP_WATCH, its Railway watch paths).
 3. If a build failed because of Railway itself ("build daemon returned an error", the build machine dropping the
    connection), builds it again from source, up to twice. Any other failure is ours: it prints the end of the log
    and stops. Beta keeps running the previous version either way.
 4. Checks beta answers (a miss right after a switchover is tried again for about a minute and a half), and, when the
-   app was deployed, that beta runs this commit (/health's version): Railway calls a deploy done a moment before the new
+   app was deployed, that beta and its worker run this commit (/health's version): Railway calls a deploy done a moment before the new
    copy takes over, and the Mac Mini's after-deploy check starts when the version changes.
 
 Needs the GitHub (`gh`) and Railway (`railway`) CLIs, signed in. Prints no secrets.
@@ -29,6 +29,7 @@ import urllib.request
 from datetime import datetime
 
 SERVICES = ["askdnd-v2", "askdnd-backup"]
+WORKER = "askdnd-worker"  # (its background jobs: the app's code in a service of its own; no watch paths, so every merge builds it)
 # The backup service's watch paths: it rebuilds only when one of these changes. Every app module the backup script loads
 # must be here (tests/test_deploy.py checks), so a new column in app/models.py still reaches the nightly backup.
 # Railway keeps this list in the service's settings; --set-backup-watch copies it there. (Railway's config files are
@@ -122,7 +123,7 @@ def changes_what_it_runs(service: str, sha: str) -> bool:
     """Whether anything since the commit the service last deployed changes a file its watch paths cover (what Railway
     builds it for). Since its last deploy, not just this commit: Nov 10, PR 306's merge run failed a flaky test, the
     fix after it changed only a test, and Railway skipped it, so 306 never reached prod until built from source."""
-    watch = APP_WATCH if service == SERVICES[0] else BACKUP_WATCH
+    watch = BACKUP_WATCH if service == SERVICES[1] else APP_WATCH
     base = last_built(service)
     if not base or subprocess.run(["git", "cat-file", "-e", f"{base}^{{commit}}"], capture_output=True).returncode:
         base = f"{sha}~1"
@@ -130,8 +131,20 @@ def changes_what_it_runs(service: str, sha: str) -> bool:
     return any(f == w or (w.endswith("/**") and f.startswith(w[:-2])) for f in changed for w in watch)
 
 
+def runs_newer(service: str, sha: str) -> bool:
+    """Whether what the service last built already has `sha` in it: a later merge, built meanwhile."""
+    base = last_built(service)
+    return bool(base) and subprocess.run(["git", "merge-base", "--is-ancestor", sha, base], capture_output=True).returncode == 0
+
+
 def follow(service: str, sha: str, appear: int) -> bool:
     d = wait_deploy(service, sha, appear=appear)
+    if (d is None or d["status"] == "SKIPPED") and runs_newer(service, sha):
+        say(f"{service}: already on a newer version with {sha[:7]} in it.")
+        return True
+    if d is None and service == WORKER:  # (every merge builds it: none means it was left behind, or Railway can't be read)
+        say(f"{service}: no deploy for {sha[:7]}, though every merge builds it. Look at its Deployments on Railway.")
+        return False
     if d is None:
         say(f"{service}: no deploy for this commit (nothing it runs changed).")
         return True
@@ -147,6 +160,9 @@ def follow(service: str, sha: str, appear: int) -> bool:
             run("railway", "redeploy", "--service", service, "--from-source", "-y", check=False)
             rebuilt = True
             d = wait_deploy(service, sha, after=d["createdAt"], appear=300) or d
+            if d["status"] == "SKIPPED" and runs_newer(service, sha):  # (from source is main's newest, which may have moved on)
+                say(f"{service}: built from main's newest, with {sha[:7]} in it.")
+                return True
             if d["status"] == "SKIPPED":
                 say(f"{service}: still not built. Build it on Railway: its service › Deployments › Redeploy.")
                 return False
@@ -207,14 +223,15 @@ def beta_answers(tries: int = 6, wait: float = 15) -> bool:
     return False
 
 
-def version(tries: int = 12, wait: float = 10, want: str = "") -> str:
-    """The commit beta runs (its /health), waiting up to two minutes for `want`."""
+def version(tries: int = 12, wait: float = 10, want: str = "", worker: bool = False) -> str:
+    """The commit beta runs (its /health), or its worker's, waiting up to two minutes for `want`."""
     got = ""
     for attempt in range(tries):
         try:
             req = urllib.request.Request(f"{BETA.removesuffix('/login')}/health?check={int(time.time())}", headers={"User-Agent": "askdnd-deploy-check"})
             with urllib.request.urlopen(req, timeout=20) as r:
-                got = json.load(r).get("version", "")
+                health = json.load(r)
+                got = ((health.get("worker") or {}) if worker else health).get("version") or ""
         except Exception:
             pass
         if not want or (got and (want.startswith(got) or got.startswith(want))):  # (either may be the short form)
@@ -235,11 +252,13 @@ def main() -> None:
         return set_watch(SERVICES[1], BACKUP_WATCH)
     if args.set_app_watch:
         return set_watch(SERVICES[0], APP_WATCH)
+    run("railway", "status")  # (a folder not linked to the project would read as no deploys at all: stop here instead)
     run("git", "fetch", "-q", "origin", "main")
     sha = args.sha or run("git", "rev-parse", "origin/main").strip()
     if not args.no_ci:
         wait_ci(sha)
     ok = follow(SERVICES[0], sha, appear=600)
+    ok = follow(WORKER, sha, appear=120) and ok  # (Dec 24: skipped with the app, it stayed 10 hours on the older version)
     ok = follow(SERVICES[1], sha, appear=120) and ok  # it starts with the app's deploy, or not at all
     up = beta_answers()
     say(f"Beta {'answers' if up else 'does NOT answer'}.")
@@ -248,6 +267,12 @@ def main() -> None:
         now = version(want=sha)
         up = bool(now) and (sha.startswith(now) or now.startswith(sha))
         say(f"Beta runs {sha[:7]}." if up else f"Beta still runs {now or 'an unknown version'}, not {sha[:7]}.")
+    w = for_commit(WORKER, sha)
+    if up and w and w["status"] in ("SUCCESS", "SLEEPING"):  # (Railway says so as it starts: what it says itself counts)
+        now = version(want=sha, worker=True)
+        same = bool(now) and (sha.startswith(now) or now.startswith(sha))
+        say(f"The worker runs {sha[:7]}." if same else f"The worker still runs {now or 'an unknown version'}, not {sha[:7]}.")
+        ok = ok and same
     if up:  # (a minute after it starts askdnd tells Workshop Vibes its commit, which marks what's inside it live: app/main.py `release_when_live`)
         say("Workshop Vibes marks the fixes inside it live within a minute: feedback.py pulls --all shows each one's live time.")
     sys.exit(0 if ok and up else 1)

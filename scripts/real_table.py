@@ -68,13 +68,17 @@ class Seats(dict):
 
 class Remote:
     """A seat's sheet while it's closed (--via-dm): read and tidied from the DM's D&D Beyond page, whose browser makes
-    askdnd's changes on it. Only what runs do with a sheet that isn't looking at it: its url (which sheet) and evaluate."""
+    askdnd's changes on it. Only what runs do with a sheet that isn't looking at it: its url (which sheet), evaluate and
+    waiting (`record_of` waits before it asks again)."""
 
     def __init__(self, page: Page, ddb_id: int):
         self.page, self.url = page, f"https://www.dndbeyond.com/characters/{ddb_id}"
 
     def evaluate(self, *args):
         return self.page.evaluate(*args)
+
+    def wait_for_timeout(self, ms: float) -> None:
+        self.page.wait_for_timeout(ms)
 
 
 class Table:

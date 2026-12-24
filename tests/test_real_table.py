@@ -467,11 +467,14 @@ def test_a_report_counts_once_sentry_itself_answered(monkeypatch, status, wait, 
         server.shutdown()
 
 
-def test_the_newest_of_ddbs_copies_is_the_sheet(monkeypatch):
-    """Dec 24: for minutes after a change D&D Beyond answers with the sheet as it is or as it was, turn about."""
+@pytest.mark.parametrize("closed", [False, True], ids=["sheet-open", "through-the-dm"])
+def test_the_newest_of_ddbs_copies_is_the_sheet(monkeypatch, closed):
+    """Dec 24: for minutes after a change D&D Beyond answers with the sheet as it is or as it was, turn about. A closed sheet
+    read from the DM's page (`Remote`) waits and asks again too (it couldn't: two runs through the DM stopped there)."""
     new, old = {"n": 2, "dateModified": "2026-12-24T07:54:21.990853Z"}, {"n": 1, "dateModified": "2026-12-24T07:54:15.141Z"}
     answers = iter([old, new, old, old, old, old, {**new, "dateModified": "2026-12-24T07:54:21.99Z"}, {"n": 3, "dateModified": "2026-12-24T07:55:00Z"}])
     page = SimpleNamespace(evaluate=lambda js, url: {"data": next(answers)}, wait_for_timeout=lambda ms: None)
+    page = rt.Remote(page, 7) if closed else page
     monkeypatch.setattr(rt, "_newest", {})
     assert [rt.record_of(page, 7)["n"] for _ in range(3)] == [2, 2, 3]
 
