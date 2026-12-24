@@ -3,6 +3,7 @@ and D&D Beyond's own rebuilding after a save isn't taken for one (Nov 10: the tw
 import copy
 import os
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -466,14 +467,50 @@ def test_a_report_counts_once_sentry_itself_answered(monkeypatch, status, wait, 
         server.shutdown()
 
 
-def test_the_newest_of_ddbs_copies_is_the_sheet():
+def test_the_newest_of_ddbs_copies_is_the_sheet(monkeypatch):
     """Dec 24: for minutes after a change D&D Beyond answers with the sheet as it is or as it was, turn about."""
     new, old = {"n": 2, "dateModified": "2026-12-24T07:54:21.990853Z"}, {"n": 1, "dateModified": "2026-12-24T07:54:15.141Z"}
     answers = iter([old, new, old, old, old, old, {**new, "dateModified": "2026-12-24T07:54:21.99Z"}, {"n": 3, "dateModified": "2026-12-24T07:55:00Z"}])
-    page = SimpleNamespace(evaluate=lambda js, url: {"data": next(answers)})
-    rt._newest.clear()
+    page = SimpleNamespace(evaluate=lambda js, url: {"data": next(answers)}, wait_for_timeout=lambda ms: None)
+    monkeypatch.setattr(rt, "_newest", {})
     assert [rt.record_of(page, 7)["n"] for _ in range(3)] == [2, 2, 3]
-    rt._newest.clear()
+
+
+def test_only_older_copies_is_no_answer(monkeypatch):
+    """A copy known to be from before a change never passes for the sheet, however often D&D Beyond sends it."""
+    page = SimpleNamespace(evaluate=lambda js, url: {"data": {"dateModified": "2026-12-24T07:54:15Z"}}, wait_for_timeout=lambda ms: None)
+    monkeypatch.setattr(rt, "_newest", {"7": rt.stamp({"dateModified": "2026-12-24T07:54:21Z"})})
+    with pytest.raises(RuntimeError, match="older copies"):
+        rt.record_of(page, 7)
+
+
+def test_back_as_it_was_takes_more_than_one_old_copy():
+    """A copy from before the change, sent under the change's own date, says "back as it was" too: one such read (or two)
+    isn't Undo having worked."""
+    page = Page(Window(ready=1))
+    reads = iter([True, True, False] * 40)  # (Undo broken, the old copy two times in three)
+    t = table(page)
+    assert not t.back("Undo puts it back", lambda: next(reads), 0.05)
+    assert t.back("Undo puts it back", lambda: True, 0.05)
+
+
+def test_a_check_ends_on_the_clock():
+    """One look can be many reads of a slow D&D Beyond: 60 seconds is 60 seconds, not 120 looks."""
+    looks = []
+    t = table(Page(Window(ready=1)))
+    assert not t.expect("the slot is spent", lambda: looks.append(time.sleep(0.05)), 0.2)
+    assert 2 <= len(looks) <= 6
+
+
+def test_a_potion_taken_off_is_waited_for(monkeypatch):
+    """The next try starts on a sheet that's seen without it: an old copy's row would pass for the potion it adds."""
+    potion = {"id": 5, "definition": {"name": "Potion of Climbing"}}
+    copies = iter([[potion], [], [potion], *[[]] * 20])
+    waited = []
+    sheet = SimpleNamespace(evaluate=lambda js, args: [200], wait_for_timeout=waited.append)
+    monkeypatch.setattr(rt, "record", lambda s: {"inventory": next(copies)})
+    rt.take_off(None, "player2", sheet, {"inventory": []}, "Potion of Climbing")
+    assert len(waited) == 1
 
 
 def test_a_miss_never_tried_again_is_a_warning_not_a_miss_twice_over():

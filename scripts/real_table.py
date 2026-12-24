@@ -30,6 +30,7 @@ CAMPAIGN = "https://www.dndbeyond.com/campaigns/8224496"  # (VTT test on D&D Bey
 
 # How long a change may take to show in D&D Beyond's own record. Usually a few seconds; now and then much longer (Nov 2:
 # up to a minute, while D&D Beyond served an older copy for a moment), and a pass past 10 seconds is said as slow.
+STEADY = 4  # reads in a row that must agree before a sheet counts as back as it was (Table.back)
 SLOW = 60
 # How long one try of a run, and one part (part 1, or through the DM), may take before it's stopped (review of PR 638,
 # Dec 8): a night where much is broken must still end before GitHub's 16:00 UTC drift timer. A normal night's part
@@ -88,6 +89,7 @@ class Table:
         self.opened: set[tuple[str, int]] = set()  # the other sheets (a twin) this run opened: tidied after it (`attempt`)
         self.until = float("inf")  # when the run's try must stop (`attempt`, RUN_BUDGET)
         self.offer_misses = 0  # `offered` misses in a row in this try
+        self.left: dict[int, tuple[int, str]] = {}  # a twin's own mastery still to put back, and the weapon in its place (`mastery`)
         self.tried_once: list[str] = []  # the runs that missed with no second try (`run_part`)
 
     def in_time(self) -> None:
@@ -152,7 +154,7 @@ class Table:
         self.in_time()
         page = next(iter(self.contexts.values())).pages[0]  # (waiting on a page, so what pages hear keeps arriving)
         start = time.time()
-        for _ in range(int(seconds * 2)):
+        while True:  # (on the clock: one look can be several reads of the sheet)
             try:
                 if check():
                     took = time.time() - start
@@ -161,10 +163,17 @@ class Table:
                     return True
             except Exception:
                 pass
+            if time.time() - start >= seconds:
+                break
             page.wait_for_timeout(500)
         self.note(False, what, time.time() - start)
         print("FAIL", what, flush=True)
         return False
+
+    def back(self, what: str, check, seconds: float = 20) -> bool:
+        """`expect`, for a sheet that's as it was before a change: D&D Beyond's copy from before the change says so too,
+        under the same date while a change waits for its own (Dec 24), so it counts once STEADY reads in a row agree."""
+        return self.expect(what, lambda: all(check() for _ in range(STEADY)), seconds)
 
     def note(self, ok: bool, what: str, seconds: float | None = None) -> None:
         """One result: kept for the summary and Sentry, and for the history (scripts/live_results.py)."""
@@ -571,7 +580,7 @@ def changed(t: Table, sheet: Page, before: dict, what: str, seconds: float = SLO
 
 def undone(t: Table, sheet: Page, before: dict, what: str, seconds: float = SLOW) -> None:
     """Waits for D&D Beyond's own record to be `before` again, its own rebuilding aside (`steady`)."""
-    t.expect(what, lambda: not steady(changes(before, record(sheet))), seconds)
+    t.back(what, lambda: not steady(changes(before, record(sheet))), seconds)
 
 
 def undo(page: Page) -> bool:
@@ -703,7 +712,7 @@ def aid(t: Table, seat: str = "player3") -> None:
     page.goto(page.url, wait_until="domcontentloaded")  # (the Spell Book stays open after a cast, over the tile)
     page.locator("[data-aid-on]:visible").first.click(timeout=8000)  # (the Hit Points panel)
     page.locator("[data-gift-end]:visible").first.click(timeout=8000)
-    t.expect("End Aid takes the 5 off again", lambda: bonus(record(sheet)) == bonus(start), SLOW)
+    t.back("End Aid takes the 5 off again", lambda: bonus(record(sheet)) == bonus(start), SLOW)
     page.wait_for_timeout(1500)
     page.goto(page.url, wait_until="domcontentloaded")
     if offered(t, page, lambda: page.locator(f'[data-use-url$="/count?field=slot:{level}"]:visible').first, BACK, "askdnd's window offers the slot back"):
@@ -736,15 +745,36 @@ def mastery(t: Table, seat: str = "player4") -> None:
         page.locator('[data-use-go][data-to="change"]:visible').first.click(timeout=8000)
         return name
 
-    new = change()
     # (each mastery by its weapon: D&D Beyond gives a choice a new id, and its modifiers new ids, each time it's set)
     held = lambda d: sorted(c.get("optionValue") or 0 for c in (d.get("choices") or {}).get("feat") or [] if c.get("componentId") == WEAPON_MASTERY_FEAT)
-    t.expect("the mastery changes on D&D Beyond", lambda: held(record(sheet)) != held(start), SLOW)
-    was = next(iter(set(held(start)) - set(held(record(sheet)))), None)  # (the weapon it had)
-    if not (undo(page) and t.expect("Undo puts the weapon back on D&D Beyond", lambda: held(record(sheet)) == held(start), SLOW)) and was:
-        page.goto(page.url, wait_until="domcontentloaded")  # (the twin keeps its own mastery whatever happened: issue 355)
-        change(str(was), instead_of=new)
-        t.expect("the twin has its own mastery back", lambda: held(record(sheet)) == held(start), SLOW)
+
+    def put_back() -> None:
+        page.goto(page.url, wait_until="domcontentloaded")
+        weapon, instead_of = t.left[ddb]
+        before = held(record(sheet))
+        change(str(weapon), instead_of=instead_of)
+        if t.back("the twin has its own mastery back", lambda: (now := held(record(sheet))) != before and weapon in now, SLOW):
+            del t.left[ddb]
+    if ddb in t.left:  # (the try before this one couldn't: this one starts from the twin as it was)
+        put_back()
+        start = record(sheet)
+        page.goto(page.url, wait_until="domcontentloaded")
+    new = change()
+    was: list[int] = []
+
+    def changed_on_ddb() -> bool:
+        was[:] = set(held(start)) - set(held(record(sheet)))  # (the weapon it had, from the same read that shows it gone)
+        return bool(was)
+    if not t.expect("the mastery changes on D&D Beyond", changed_on_ddb, SLOW):
+        return
+    t.left[ddb] = (was[0], new)
+    pressed = undo(page)
+    if not pressed:  # (a miss: the card's Undo is what this run is for; the twin still gets its mastery back below)
+        t.expect("the corner card offers Undo", lambda: False, 0)
+    if pressed and t.back("Undo puts the weapon back on D&D Beyond", lambda: held(record(sheet)) == held(start), SLOW):
+        del t.left[ddb]
+    else:
+        put_back()  # (the twin keeps its own mastery whatever happened: issue 355)
 
 
 def give_homebrew(t: Table, seat: str = "player3") -> None:
@@ -961,7 +991,7 @@ def death_saves(t: Table, seat: str = "player2") -> None:
     hp_window(page, "heal", back)
     t.expect("healing clears the marks on D&D Beyond", lambda: not any((record(sheet)["deathSaves"][k] or 0) for k in ("successCount", "failCount")), SLOW)
     t.expect("and ends Unconscious", lambda: not unconscious(record(sheet)), 15)
-    t.expect("and Hit Points are back", lambda: record(sheet)["removedHitPoints"] == start["removedHitPoints"], 15)
+    t.back("and Hit Points are back", lambda: record(sheet)["removedHitPoints"] == start["removedHitPoints"], 15)
 
 
 def inspiration(t: Table, seat: str = "player2") -> None:
@@ -1129,10 +1159,11 @@ def inventory(t: Table, seat: str = "player2") -> None:
     healed = record(sheet)["removedHitPoints"] - start["removedHitPoints"]
     if healed > 0:
         hp_window(page, "heal", healed)
-    t.expect("and Hit Points are back", lambda: record(sheet)["removedHitPoints"] == start["removedHitPoints"], SLOW)
+    t.back("and Hit Points are back", lambda: record(sheet)["removedHitPoints"] == start["removedHitPoints"], SLOW)
 
 
 FIRST_READS = 4
+LOOKS = 12  # a sheet asked for again this many times, until a copy is as new as the newest seen
 _newest: dict[str, float] = {}  # each sheet's newest copy seen this run, by D&D Beyond's own date
 
 
@@ -1150,15 +1181,20 @@ def record_of(page: Page, ddb_id: int) -> dict:
     """A sheet's record read from any D&D Beyond page, for when the sheet itself is closed. For minutes after a change
     D&D Beyond's servers answer with the sheet as it is or as it was, turn about, each copy with its own `dateModified`
     (Dec 24: 5 of 12 reads were four minutes old): a copy older than one already seen is asked for again, and the first
-    look at a sheet is the newest of FIRST_READS."""
+    look at a sheet is the newest of FIRST_READS. Only older copies in LOOKS reads is no answer at all."""
     url = f"https://character-service.dndbeyond.com/character/v5/character/{ddb_id}?includeCustomItems=true"
     key, got = str(ddb_id), None
     seen = _newest.get(key)
-    for _ in range(FIRST_READS if seen is None else 8):
+    for n in range(FIRST_READS if seen is None else LOOKS):
+        if n and seen is not None:
+            page.wait_for_timeout(300)
         d = page.evaluate(READ, url)["data"]
         got = d if got is None or stamp(d) >= stamp(got) else got
         if seen is not None and stamp(got) >= seen:
             break
+    else:
+        if seen is not None:
+            raise RuntimeError(f"D&D Beyond answered only with older copies of sheet {ddb_id}")
     _newest[key] = max(stamp(got), seen or 0.0)
     return got
 
@@ -1293,9 +1329,13 @@ def browse(page: Page, cid: str, search: str) -> None:
 
 
 def take_off(t: Table, seat: str, sheet: Page, start: dict, name: str) -> None:
-    added = [i["id"] for i in record(sheet)["inventory"] if i["definition"]["name"] == name and i["id"] not in {x["id"] for x in start["inventory"]}]
-    if added:
+    """The rows of `name` that `start` didn't have, off D&D Beyond, and waited for: a copy from before still lists them."""
+    left = lambda: [i["id"] for i in record(sheet)["inventory"] if i["definition"]["name"] == name and i["id"] not in {x["id"] for x in start["inventory"]}]
+    if added := left():
         print(f"  taking the {name} off:", sheet.evaluate(TIDYING, [SHEETS[seat], [["DELETE", "inventory/item", {"id": x, "removeContainerContents": False}] for x in added]]), flush=True)
+        until = time.time() + 30
+        while time.time() < until and any(left() for _ in range(STEADY)):
+            sheet.wait_for_timeout(1000)
 
 
 def remove_used(t: Table, seat: str = "player2") -> None:
@@ -1327,7 +1367,7 @@ def remove_used(t: Table, seat: str = "player2") -> None:
         go(page, bonus_use(page, cid, iid))
         page.locator("[data-use-go]").first.click()
         spent = lambda i: (i.get("limitedUse") or {}).get("numberUsed") or not i["quantity"]
-        t.expect("drunk: D&D Beyond marks it used", lambda: all(spent(i) for i in mine()), SLOW)
+        t.expect("drunk: D&D Beyond marks it used", lambda: [bool(spent(i)) for i in mine()] == [True], SLOW)
         page.wait_for_timeout(1500)
         page.keyboard.press("Escape")
 
