@@ -779,8 +779,6 @@ def end_condition(request: Request, character_id: int, name: str = Form(...), db
     # landed after it was ended)
     now = next((c for c in listed(db, ch, ddb_bridge.as_shown(db, ch, chars.character_summary(ch))) if c["name"] == name), None)
     synced = bool(now and now.get("on_ddb")) and ddb_bridge.on_for(db, ch)
-    if not synced and name in cond.ON_DDB and not (now and now.get("sync") == "failed") and ddb_bridge.on_for(db, ch):  # (issue 366: a D&D Beyond condition ended here only)
-        ddb_bridge.diagnose(db, ch, "an End askdnd sent nowhere" if now else "an End for a condition askdnd doesn't list", [cond.ddb_field(name)])
     if now and now.get("on_ddb") and not synced:
         raise HTTPException(409, f"{name} is ticked on {ch.name}'s D&D Beyond sheet: end it there, and askdnd shows it when it next reads the sheet.")
     if synced:

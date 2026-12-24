@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session, object_session
 from app import config, ddb_bridge, jobs, picks, realtime, web
 from app.auth import current_user
 from app.db import get_db
-from app.models import Character, Gift
+from app.models import BridgeIntent, Character, Gift
 
 router = APIRouter()
 
@@ -94,7 +94,8 @@ def aid_now(ch: Character | None) -> dict | None:
     on = aid_on(db, ch) if db is not None else []
     if not on:
         return None
-    each = [{"id": g.id, "amount": int(g.data.get("amount") or 0), "from": g.from_name, "until": _time(g.until)} for g in on]
+    by_hand = bool(((ch.snapshot.raw if ch.snapshot else None) or {}).get("overrideHitPoints"))  # (Aid doesn't raise that one: issue 357)
+    each = [{"id": g.id, "by_hand": by_hand, "amount": int(g.data.get("amount") or 0), "from": g.from_name, "until": _time(g.until)} for g in on]
     return {"amount": sum(a["amount"] for a in each), "each": each}
 
 
@@ -140,10 +141,14 @@ def _put_on(db: Session, g: Gift, ch: Character) -> str:
     added as a custom item."""
     if g.kind == AID:
         n = int(g.data.get("amount") or 0)
-        now = _sheet_now(db, ch)
-        healed = int((g.data or {}).get("healed") or 0)  # (an end undone: what its end kept off current Hit Points, back)
-        ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": n, **({"hurt": healed} if healed else {})}, f"{ch.name}: Aid, Hit Point maximum +{n}")
-        g.data = {k: v for k, v in g.data.items() if k != "healed"} | {"floor": min(0, now["bonus"] or 0)}
+        now, healed = _sheet_now(db, ch), int((g.data or {}).get("healed") or 0)
+        g.data = {k: v for k, v in g.data.items() if k not in ("healed", "off")} | {"floor": min(0, now["bonus"] or 0)}
+        if (g.data or {}).pop("gone", None):  # (its end found Aid's part already off, by hand: undoing that end adds nothing)
+            return f"Aid on {ch.name} again"
+        made = [ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": n}, f"{ch.name}: Aid, Hit Point maximum +{n}")]
+        if healed:  # (an end undone: what its end kept off current Hit Points, back)
+            made.append(ddb_bridge.add(db, ch, "hp", {"amount": -healed, "undo": True}, f"{ch.name}: Aid back on"))
+        g.data = {**g.data, "raise": made}  # (what put it on: its end follows these, or drops them if they never landed)
         if now["by_hand"]:
             return f"Aid on {ch.name}: its maximum is set by hand on D&D Beyond, so Aid doesn't raise it"
         return f"Aid on {ch.name}: maximum and current Hit Points +{n}"
@@ -158,10 +163,11 @@ def _sheet_now(db: Session, ch: Character) -> dict:
     hand (then D&D Beyond's bonus doesn't move it: issue 357)."""
     n = ddb_bridge.numbers(ch)
     if not n:
-        return {"bonus": None, "removed": 0, "by_hand": False}  # (no copy of the sheet: the bridge decides when it's sent)
+        return {"bonus": None, "removed": 0, "most": None, "by_hand": False}  # (no copy of the sheet: the bridge decides when it's sent)
     vals = ddb_bridge.coming(db, ch, n)
     return {"bonus": int(vals.get("hpbonus", ddb_bridge._value(n, "hpbonus")) or 0),
-            "removed": max(0, int(vals.get("hp", {}).get("removedHitPoints", n["removed"]) or 0)), "by_hand": bool(n["raw"].get("overrideHitPoints"))}
+            "removed": max(0, int(vals.get("hp", {}).get("removedHitPoints", n["removed"]) or 0)),
+            "most": ddb_bridge._most(n, vals), "by_hand": bool(n["raw"].get("overrideHitPoints"))}
 
 
 def _take_off(db: Session, g: Gift, ch: Character, why: str = "", undo: bool = False) -> str:
@@ -171,17 +177,31 @@ def _take_off(db: Session, g: Gift, ch: Character, why: str = "", undo: bool = F
         n = int(g.data.get("amount") or 0)
         # (D&D Beyond keeps damage taken, so a lower maximum alone is damage: an end keeps current Hit Points where they
         # fit under the new maximum, by cutting the damage taken by up to Aid's amount: the review of #641. An Undo, of the
-        # cast or of taking it, keeps nothing: it's as if Aid was never there, so it can't heal: issue 352. The bridge
-        # makes both or neither: `ddb_bridge._aid`, issue 353.)
-        now, floor = _sheet_now(db, ch), int(g.data.get("floor") or 0)
-        gone = now["bonus"] is not None and now["bonus"] - n < floor  # (lowered by hand on D&D Beyond meanwhile: Aid's part is off already)
-        healed = 0 if undo or gone or now["by_hand"] else min(n, now["removed"])
-        g.data = {**(g.data or {}), "healed": healed, "gone": gone or now["by_hand"]}
-        if not gone:
-            ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": -n, "floor": floor, **({} if undo else {"keep": True})},
-                           f"{ch.name}: Aid ended{f' ({why})' if why else ''}, Hit Point maximum −{n}")
+        # cast or of taking it, keeps nothing: it's as if Aid was never there, so it can't heal: issue 352. The two are
+        # planned together, both or neither (issue 353), and settle apart, so one that lands alone isn't made again.)
         said = f"Aid on {ch.name} ended{f' ({why})' if why else ''}"
-        return said if g.data["gone"] else f"{said}: its maximum is back down {n}"
+        now, floor = _sheet_now(db, ch), int(g.data.get("floor") or 0)
+        short = now["bonus"] is not None and now["bonus"] - n < floor  # (Aid's part isn't in the maximum)
+        raised = [it for i in g.data.get("raise") or [] if (it := db.get(BridgeIntent, i, populate_existing=True))]
+        g.data = {k: v for k, v in g.data.items() if k not in ("healed", "raise", "gone")} | {"off": False}
+        if short and raised and raised[0].state in ("not_yet", "dismissed"):  # (the raise never landed: dropped, never made later)
+            for it in raised:
+                it.state = "dismissed" if it.state == "not_yet" else it.state
+            return said
+        if short and not (raised and raised[0].state in ("waiting", "sending")):  # (lowered by hand on D&D Beyond meanwhile)
+            g.data = {**g.data, "gone": True}
+            return said
+        # (a raise still on its way goes first, in a batch of its own: an end sent before it would find nothing to take off)
+        after = {"after": raised[0].id} if raised and raised[0].state in ("waiting", "sending") else {}
+        healed = 0 if undo or now["by_hand"] else min(n, now["removed"])
+        if healed:
+            ddb_bridge.add(db, ch, "hp", {"amount": n, "aid": n, "floor": floor, **after}, f"{ch.name}: Aid ended, current Hit Points kept")
+        ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": -n, "floor": floor, **after},
+                       f"{ch.name}: Aid ended{f' ({why})' if why else ''}, Hit Point maximum −{n}")
+        if undo and not now["by_hand"] and now["most"] is not None and now["removed"] > now["most"] - n:
+            ddb_bridge.add(db, ch, "hp", {"amount": 0, "fit": True, **after}, f"{ch.name}: at 0 Hit Points, without Aid")
+        g.data = {**g.data, "healed": healed, "off": not now["by_hand"]}
+        return said if now["by_hand"] else f"{said}: its maximum is back down {n}"
     name = g.data.get("name") or ""
     ddb_bridge.add(db, ch, "set", {"field": f"customitem:{name}", "value": False}, f"{ch.name}: {name} taken back")
     return f"{name} taken back from {ch.name}"
@@ -333,7 +353,8 @@ def card(g: Gift, ch: Character) -> dict:
     url = f"/characters/{ch.id}/gifts/{g.id}/take"
     if g.kind == AID:
         n = int(g.data.get("amount") or 0)
-        out = {"title": f"{g.from_name or 'Someone'} casts Aid on {ch.name}", "sub": f"+{n} maximum and current Hit Points until {_time(g.until)}",
+        by_hand = bool(((ch.snapshot.raw if ch.snapshot else None) or {}).get("overrideHitPoints"))
+        out = {"title": f"{g.from_name or 'Someone'} casts Aid on {ch.name}", "sub": "This sheet's maximum is set by hand on D&D Beyond, so Aid doesn't raise it" if by_hand else f"+{n} maximum and current Hit Points until {_time(g.until)}",
                "go": f"Apply +{n}"}
         what = "apply it"
     else:
@@ -353,7 +374,7 @@ def notices(db: Session, user: dict | None, campaign_id: int) -> list[dict]:
     for g in db.scalars(select(Gift).where(Gift.campaign_id == campaign_id, Gift.kind == AID, Gift.state == ENDED, Gift.ended_at >= since)
                         .order_by(Gift.id)):
         if (g.data or {}).get("why") == "8 hours" and picks.can_edit(db, user, g.character):
-            out.append({"id": g.id, "text": f"Aid on {g.character.name} ended (8 hours)" + ("" if g.data.get("gone") else f": its maximum Hit Points are back down {g.data.get('amount')}")})
+            out.append({"id": g.id, "text": f"Aid on {g.character.name} ended (8 hours)" + ("" if g.data.get("off") is False else f": its maximum Hit Points are back down {g.data.get('amount')}")})
     return out
 
 

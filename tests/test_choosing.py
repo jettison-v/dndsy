@@ -368,6 +368,8 @@ def test_a_found_spell_copied_into_the_spellbook_is_paid_from_the_purse_and_undo
     assert "100 gp back" in u.json()["text"]
     assert "Alter Self taken out of the spellbook" in u.json()["text"]  # (issue 409: it said "let go")
     assert [i.data["deltas"] for i in intents(db) if i.kind == "coins"][-1] == {"coin:gp": 100}
+    paid, back = [i for i in intents(db) if i.kind == "coins"]
+    assert back.data["after"] == paid.id  # (still on its way: the refund goes only if the payment does)
     n = len(intents(db))
     again = player.post(j["undoUrl"], json={"undo": j["undo"]})  # (issue 435: pressed twice, the gold comes back once)
     assert again.status_code == 409 and len(intents(db)) == n

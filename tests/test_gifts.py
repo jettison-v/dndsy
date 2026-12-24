@@ -81,8 +81,10 @@ def test_aid_raises_the_casters_own_maximum_at_once_and_waits_for_another_player
     t = other.post(card[0]["url"])
     assert t.status_code == 200 and ("use", {"field": "hpbonus", "delta": 5}) in intents(db, trah)
     assert other.get("/heals/waiting").json()["gifts"] == []
+    first = db.scalar(select(BridgeIntent.id).where(BridgeIntent.character_id == trah.id))
     other.post(t.json()["undoUrl"], data=t.json()["undo"])
-    assert ("use", {"field": "hpbonus", "delta": -5, "floor": 0}) in intents(db, trah)  # (no "keep": an Undo never heals)
+    assert ("use", {"field": "hpbonus", "delta": -5, "floor": 0, "after": first}) in intents(db, trah)
+    assert not [1 for k, _ in intents(db, trah) if k == "hp"]  # (an Undo never heals: issue 352)
     db.refresh(theirs)
     assert theirs.state == gifts.WAITING
 
@@ -176,11 +178,82 @@ def test_ending_an_aid_someone_took_off_by_hand_heals_nothing(player, db, table,
         it.state = "live"
     if planned:
         n = ddb_bridge.numbers(with_sheet(db, sheet, bonusHitPoints=0))
-        assert target_of(n, delta=-5, floor=0, keep=True) == {}
+        end = [{"kind": "hp", "data": {"amount": 5, "aid": 5, "floor": 0}}, {"kind": "use", "data": {"field": "hpbonus", "delta": -5, "floor": 0}}]
+        assert ddb_bridge.plan(end, n)[:3] == ({}, [], [])
         return
     with_sheet(db, sheet, bonusHitPoints=0)
     r = player.post(f"/characters/{cole.id}/gifts/{g.id}/end")
     assert r.status_code == 200 and "back down" not in r.json()["text"]
+    assert coming(db, cole) == (10, 0)
+
+
+def aid_waiting(db, cole):
+    g = Gift(campaign_id=cole.campaign_id, character_id=cole.id, kind=gifts.AID, state=gifts.WAITING, from_name="Trah",
+             data={"amount": 5, "level": 2, "spell": "Aid"}, until=datetime.now(UTC) + timedelta(hours=8))
+    db.add(g)
+    db.commit()
+    return g
+
+
+def test_an_aid_that_never_reached_the_sheet_is_never_put_on_after_it_ends(player, db, table, sheet):
+    """The independent review, Dec 23: the sheet closed before the raise went, Aid ended meanwhile, and the raise was
+    made once the sheet was back: +5 for good, with no End Aid."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
+    g = aid_waiting(db, cole)
+    gifts.take(db, g, cole)
+    up = db.scalar(select(BridgeIntent))
+    up.state, up.error = "not_yet", "Its sheet went quiet."
+    db.flush()
+    assert gifts.end(db, g, "8 hours") and g.state == gifts.ENDED
+    assert up.state == "dismissed" and coming(db, cole) == (10, 0)
+
+
+def test_an_end_waits_for_a_raise_still_on_its_way(player, db, table, sheet):
+    """Sent first, it would find nothing to take off, and the raise would come after it and stay."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
+    g = aid_waiting(db, cole)
+    gifts.take(db, g, cole)
+    gifts.end(db, g, "ended by hand")
+    db.commit()
+    first = ddb_bridge.outbox(db, cole)
+    assert [(op["field"], op["to"]) for op in first["ops"]] == [("hpbonus", 5)]
+    up = db.scalar(select(BridgeIntent).order_by(BridgeIntent.id))
+    down = [i for i in db.scalars(select(BridgeIntent).order_by(BridgeIntent.id)) if i.id != up.id]
+    assert [i.data["after"] for i in down] == [up.id, up.id]
+    up.state = "dismissed"  # (the raise undone: nothing is taken off either)
+    assert ddb_bridge._due(db, down) == [] and {i.state for i in down} == {"dismissed"}
+
+
+def test_an_end_that_landed_halfway_heals_once(player, db, table, sheet):
+    """Hit Points written and the maximum's bonus not: Try again makes only what's left."""
+    cole = with_sheet(db, sheet, removedHitPoints=20, bonusHitPoints=5)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON
+    gifts.end(db, g, "ended by hand")
+    heal, off = db.scalars(select(BridgeIntent).order_by(BridgeIntent.id)).all()
+    assert (heal.kind, off.kind) == ("hp", "use")
+    heal.state = "live"
+    with_sheet(db, sheet, removedHitPoints=15)
+    assert coming(db, cole) == (15, 0)
+
+
+def test_undoing_aid_never_leaves_more_damage_than_the_maximum(player, db, table, sheet):
+    cole = with_sheet(db, sheet, removedHitPoints=0, bonusHitPoints=None)
+    most = ddb_bridge.numbers(cole)["max"]
+    with_sheet(db, sheet, removedHitPoints=most + 2, bonusHitPoints=5)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON
+    gifts.end(db, g, state=gifts.WAITING)
+    assert coming(db, cole) == (most, 0)
+
+
+def test_undoing_an_end_that_found_nothing_to_take_off_adds_nothing(player, db, table, sheet):
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON  # (its raise made, then taken off by hand)
+    db.commit()
+    e = player.post(f"/characters/{cole.id}/gifts/{g.id}/end").json()
+    assert player.post(e["undoUrl"], data=e["undo"]).status_code == 200
     assert coming(db, cole) == (10, 0)
 
 
@@ -197,6 +270,7 @@ def test_aid_on_a_maximum_set_by_hand_says_so_and_never_heals(player, db, table,
     """Issue 357: D&D Beyond's bonus doesn't move a maximum set by hand, so there's nothing for the end to keep."""
     cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None, overrideHitPoints=40)
     g, _ = aid_on_cole(player, db, cole, table)
+    assert "+5 maximum" not in player.get(f"/characters/{cole.id}/vital/hp").text
     r = player.post(f"/characters/{cole.id}/gifts/{g.id}/end")
     assert coming(db, cole) == (10, 0) and "back down" not in r.json()["text"]
 
@@ -375,7 +449,9 @@ def test_the_maximums_bonus_goes_to_d_and_d_beyond_as_its_hit_points_panel_sends
     w = ddb_fields.write(int(cole.ddb_id), "hpbonus", 5, n["raw"])
     assert w["method"] == "PUT" and w["path"].endswith("life/hp/bonus") and w["body"]["bonusHitPoints"] == 5
     _, _, impossible, _ = ddb_bridge.plan([{"kind": "use", "data": {"field": "hpbonus", "delta": -5}}], n)
-    assert target_of(n, delta=-5) == {}  # (never below none: one the player took off by hand stays off, and that's no miss)
+    _, _, impossible, _ = ddb_bridge.plan([{"kind": "use", "data": {"field": "hpbonus", "delta": -5}}], n)
+    assert impossible  # (never below none)
+    assert target_of(n, delta=-5, floor=0) == {}  # (Aid's end, its part taken off by hand: off already, and that's no miss)
 
 
 # ------------------------------------------------------------------ a homebrew item given from DM Tools

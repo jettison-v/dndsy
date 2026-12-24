@@ -394,7 +394,11 @@ def plan(intents: list[dict], n: dict, every: bool = False) -> tuple[dict, list[
         elif kind == "hp":  # + heals, - damage; temporary hit points take damage first (2024 rules)
             hp = get("hp")
             removed, temp = hp["removedHitPoints"], hp["temporaryHitPoints"]
-            if d["amount"] >= 0:
+            if d.get("aid") and (n["raw"].get("overrideHitPoints") or (get("hpbonus") or 0) - d["aid"] < d.get("floor", 0)):
+                pass  # (Aid's end, with nothing of Aid on the maximum to take off: nothing to keep, so nothing healed; issue 353)
+            elif d.get("fit"):  # (Aid undone: never more damage than the maximum it leaves)
+                removed = min(_most(n, vals), removed)
+            elif d["amount"] >= 0:
                 removed = max(0, removed - d["amount"])
             else:
                 soak = 0 if d.get("undo") else min(temp, -d["amount"])  # (taking back a heal: Hit Points only)
@@ -443,11 +447,10 @@ def plan(intents: list[dict], n: dict, every: bool = False) -> tuple[dict, list[
             if cur is None:
                 no(it, f"{ddb_fields.name(n['raw'], f)} isn't on D&D Beyond any more.")
                 continue
-            if f == "hpbonus":  # (Aid: the maximum and the Hit Points that go with it are one change, both or neither)
-                touched += _aid(vals, get, cur, d, n)
-                continue
             new = cur + d["delta"]
-            if new < 0 or (d.get("max") is not None and new > d["max"]):
+            if "floor" in d and new < d["floor"]:  # (Aid's end, its part lowered by hand meanwhile: off already, so nothing to do)
+                new = cur
+            if (new < 0 and f != "hpbonus") or (f == "hpbonus" and d["delta"] < 0 and new < d.get("floor", 0) and new != cur) or (d.get("max") is not None and new > d["max"]):
                 no(it, f"D&D Beyond has {ddb_fields.show(n['raw'], f, cur)}: there's no room for that.")
                 continue
             vals[f] = new
@@ -480,6 +483,9 @@ def plan(intents: list[dict], n: dict, every: bool = False) -> tuple[dict, list[
             f = f"item:{d['item']}"
             if get(f) is None:
                 no(it, f"{d['name']} isn't on D&D Beyond any more.")
+                continue
+            if d.get("used_up") and _has_uses(n, d["item"], get):  # (a charge put back on D&D Beyond meanwhile)
+                no(it, f"{d['name']} isn't used up any more, so it stays.")
                 continue
             vals[f] = None
             touched.append(f)
@@ -564,6 +570,9 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
             it.state = "live"
             _clean(it)
             _log(db, character.id, f"{it.label} (made on D&D Beyond)", "seen")
+            first = db.get(BridgeIntent, it.data["after"]) if it.data.get("after") else None
+            if first is not None and first.state == "not_yet" and first.data.get("field") == it.data.get("field") == "hpbonus":
+                first.state = "dismissed"  # (Aid's end needs nothing because its raise never landed: Try again mustn't bring it back)
         elif quiet and all(_value(n, f) == v for f, v in was.items()):  # its sheet is back and nothing changed: make it now
             it.state, it.error = "waiting", ""
             _clean(it)
@@ -573,32 +582,20 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
             it.data = {**it.data, "quiet": False}
 
 
+def _has_uses(n: dict, item_id: int, get) -> bool:
+    """Whether D&D Beyond's copy of an item still has a use in it (as conditions.item_left counts): a stack less any
+    marked used, or a charge left."""
+    use = (ddb_fields.pick(n["raw"], ["inventory", {"id": item_id}]) or {}).get("limitedUse") or {}
+    many, most, used = get(f"item:{item_id}") or 0, use.get("maxUses") or 0, get(f"charges:{item_id}") or 0
+    return most > used if most > 1 else many > (used if most else 0)
+
+
 def _most(n: dict, vals: dict) -> int:
     """The Hit Point maximum once the changes planned so far are made: Aid's raise or end counts, except on a sheet whose
     maximum is set by hand (D&D Beyond's bonus doesn't move that one)."""
     if "hpbonus" not in vals or n["raw"].get("overrideHitPoints"):
         return n["max"]
     return n["max"] + vals["hpbonus"] - (_value(n, "hpbonus") or 0)
-
-
-def _aid(vals: dict, get, cur: int, d: dict, n: dict) -> list[str]:
-    """Aid's raise or end on a sheet (app/gifts.py), planned on what D&D Beyond has when it's sent; the fields it
-    touches. An end takes off what's there: never past `floor`, what the maximum's bonus was without Aid (someone lowered
-    it by hand meanwhile), and then heals nothing. `keep`: ending, current Hit Points stay where they fit under the lower
-    maximum (D&D Beyond keeps damage taken). `hurt`: an end undone, what `keep` had healed taken again."""
-    new = cur + d["delta"]
-    if d["delta"] < 0 and new < d.get("floor", 0):
-        vals["hpbonus"] = cur  # (it's off already: nothing to do)
-        return ["hpbonus"]
-    vals["hpbonus"], hp = new, get("hp")
-    by = -d["delta"] if d.get("keep") and not n["raw"].get("overrideHitPoints") else 0
-    if by and hp["removedHitPoints"]:
-        vals["hp"] = {**hp, "removedHitPoints": max(0, hp["removedHitPoints"] - by)}
-        return ["hp", "hpbonus"]  # (healed first, so no moment shows Hit Points it doesn't have)
-    if d.get("hurt"):
-        vals["hp"] = {**hp, "removedHitPoints": min(_most(n, vals), hp["removedHitPoints"] + d["hurt"])}
-        return ["hpbonus", "hp"]
-    return ["hpbonus"]
 
 
 def describe(kind: str, d: dict, n: dict) -> str:
@@ -667,9 +664,9 @@ def coming(db: Session, character: Character, n: dict) -> dict:
 
 def _not_used_up(db: Session, character: Character, kind: str, data: dict) -> None:
     """A used-up item being removed (`used_up`, app/inventory.py) whose uses or count change after all (a drink's Undo, a
-    charge put back): the removal hasn't gone yet, so it's dropped, never a potion deleted with a use left in it."""
+    charge put back): the removal hasn't gone yet (or didn't go through), so it's dropped, never a potion deleted with a use left in it."""
     going = [it for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.kind == "remove_item",
-                                                                BridgeIntent.state == "waiting")) if it.data.get("used_up")]
+                                                                BridgeIntent.state.in_(("waiting", "not_yet")))) if it.data.get("used_up")]
     for it in going:
         if _counts(kind, data, it.data["item"]):
             it.state, it.error = "dismissed", "It isn't used up after all, so it stays."
@@ -807,56 +804,6 @@ def _cond_field(f: str) -> bool:
     return f.startswith("condition:") or f == "exhaustion"
 
 
-def _safe(f: str) -> str:
-    """A field as the diagnostic may say it: a condition's whole key, anything else its kind alone (a familiar's or a
-    homebrew item's key can hold what a person typed: `creature_name:<id>`, `customitem:<name>`)."""
-    return f if _cond_field(f) else f.partition(":")[0]
-
-
-def diagnosis(db: Session, character: Character, fields: list[str]) -> dict:
-    """What `diagnose` sends: states, field kinds and seconds; values only for conditions."""
-    now = time.time()
-    snap = character.snapshot
-    kept = numbers(character)
-    intents = [{"kind": i.kind, "state": i.state, "fields": sorted({_safe(f) for f in (i.data or {}).get("fields") or [(i.data or {}).get("field") or ""]})}
-               for i in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id).order_by(BridgeIntent.id.desc()).limit(6))]
-    batches = [{"state": b.state, "target": {_safe(f): (v if _cond_field(f) else "…") for f, v in (b.target or {}).items()}, "attempts": b.attempts,
-                "written_ago": round(now - b.written_at, 1) if b.written_at else None,
-                "updated_ago": round(now - b.updated_at.timestamp(), 1) if b.updated_at else None}
-               for b in db.scalars(select(BridgeBatch).where(BridgeBatch.character_id == character.id).order_by(BridgeBatch.id.desc()).limit(4))]
-    return {"kept": {f: _value(kept, f) if kept else None for f in fields if _cond_field(f)},
-            "copy": {"fetched_ago": round(now - snap.fetched_at.timestamp(), 1) if snap and snap.fetched_at else None,
-                     "sheet_ago": round(now - snap.sheet_at.timestamp(), 1) if snap and snap.sheet_at else None},
-            "intents": intents, "batches": batches}
-
-
-def diagnose(db: Session, character: Character, what: str, fields: list[str]) -> None:
-    """Issue 366 (Dec 17): a condition's End sometimes never reaches D&D Beyond, though both fixes so far hold in the tests.
-    What askdnd held at that moment (`diagnosis`) goes to Sentry, as a warning, once per kind and character every 10
-    minutes. Never fails what called it. Taken out once the cause is found."""
-    from app import errors
-
-    key, at = f"366:{what}:{character.id}", time.monotonic()
-    if not errors.on() or at - _diagnosed.get(key, -600.0) < 600:
-        return
-    _diagnosed[key] = at
-    try:
-        import sentry_sdk
-
-        got = diagnosis(db, character, fields)
-        with sentry_sdk.new_scope() as scope:
-            scope.set_tag("source", "issue-366")
-            for k, v in got.items():
-                scope.set_extra(k, v)
-            scope.fingerprint = ["issue-366", what]
-            sentry_sdk.capture_message(f"Issue 366: {what}", level="warning")
-    except Exception:  # (a diagnostic: what it looks at never stops an End or a batch)
-        pass
-
-
-_diagnosed: dict[str, float] = {}
-
-
 def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read | None = None) -> dict | None:
     """The batch the extension should make on this character's sheet now, or None. A new batch is built on askdnd's
     copy of the sheet when it's recent (COPY_SECONDS), else on a fresh read; either way the extension checks each total
@@ -916,8 +863,6 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
         it.state, it.error = "not_yet", why
     keep = [i for i in waiting if i.state == "waiting"]
     if keep and not target:  # D&D Beyond has the end state already (a change and its undo): nothing to write
-        if any(_mark(f).startswith("cond:") for d in dicts for f in plan([d], n, every=True)[0]):
-            diagnose(db, character, "a condition's change found made already", sorted({f for d in dicts for f in plan([d], n, every=True)[0] if _cond_field(f)}))
         for i in keep:
             i.state = "live"
             _log(db, character.id, i.label, "live")
@@ -944,9 +889,9 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
     for it in waiting:
         first = db.get(BridgeIntent, it.data["after"]) if it.data.get("after") else None
         if first is not None and first.state == "dismissed":
-            here = first.character_id == it.character_id  # (Remove, after the item's last use on the same sheet: app/inventory.py)
-            it.state, it.error = "dismissed", "Undone: it wasn't used after all, so it stays." if here else "Undone: the other sheet never got it, so it stays here."
-            _log(db, it.character_id, f"{it.label}: undone, since " + ("its last use was" if here else "the other sheet never got it"), "live")
+            here = first.character_id == it.character_id  # (on the same sheet: Remove after the item's last use, a copy's refund, Aid's end)
+            it.state, it.error = "dismissed", "Undone: the change before it was undone." if here else "Undone: the other sheet never got it, so it stays here."
+            _log(db, it.character_id, f"{it.label}: undone, since " + ("the change before it was" if here else "the other sheet never got it"), "live")
         elif first is None or first.state == "live":
             out.append(it)
     return out

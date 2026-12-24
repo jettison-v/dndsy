@@ -175,6 +175,30 @@ def test_undoing_the_drink_after_remove_keeps_the_item(player, db, sheet, quanti
     assert all(op["method"] != "DELETE" for op in (ddb_bridge.outbox(db, cole) or {"ops": []})["ops"])
 
 
+@pytest.mark.parametrize("how", ["undone in askdnd", "put back on D&D Beyond"])
+def test_a_removal_that_failed_never_deletes_an_item_used_less_since(player, db, sheet, how):
+    """The independent review, Dec 23: the removal didn't go through, the drink was undone, and Try again would have
+    deleted a potion with its use left."""
+    cole, row = spent(db, sheet, numberUsed=0)
+    drunk = player.post(f"/characters/{cole.id}/use/{row['id']}").json()
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    [gone] = [i for i in changes(db, cole) if i.kind == "remove_item"]
+    for it in changes(db, cole):
+        it.state = "live"
+    gone.state = "not_yet"
+    row["limitedUse"]["numberUsed"] = 1 if how == "undone in askdnd" else 0
+    characters.refresh(db, cole)
+    db.commit()
+    if how == "undone in askdnd":
+        assert player.post(f"/characters/{cole.id}/use/{row['id']}/undo", data=drunk["undo"]).status_code == 200
+        db.expire_all()
+        assert gone.state == "dismissed"
+        return
+    ddb_bridge.retry(db, gone.id)
+    db.commit()
+    assert ddb_bridge.outbox(db, cole) is None and gone.state == "not_yet" and "isn't used up any more" in gone.error
+
+
 def test_only_its_player_removes_an_item_and_only_with_the_sheet_open(player, dm, db, sheet, monkeypatch):
     cole, row = spent(db, sheet)
     url = f"/characters/{cole.id}/items/{row['id']}/remove"

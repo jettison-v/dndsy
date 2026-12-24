@@ -340,20 +340,23 @@ def _undo(db: Session, ch, undo, path: str):
         payment = int(sealed.get("payment") or 0)
     except (ValueError, TypeError):
         raise HTTPException(409, "That Undo isn't one askdnd gave.") from None
-    refund = bool(back) and _refund(db, ch, payment)
+    refund = _refund(db, ch, payment) if back else None  # (the payment it follows, 0 for none; None: nothing to give back)
     made.sort(key=lambda m: m[3])
     said = [_send(db, ch, kind, data, name, on, any(book)) for kind, data, name, on, *book in made]
-    if refund:
+    if refund is not None:
         cp = sum(d * coins.CP[f[5:]] for f, d in back.items())
-        coins.make(db, ch, back, f"{coins.money(cp)} back: the copy into the spellbook undone")
+        coins.make(db, ch, back, f"{coins.money(cp)} back: the copy into the spellbook undone", after=refund)
         said.append(f"{coins.money(cp)} back")
     db.commit()
     return JSONResponse({"text": _said(ch, said), "deliver": web.deliver_now(ch)})
 
 
-def _refund(db: Session, ch, payment: int) -> bool:
+def _refund(db: Session, ch, payment: int) -> int | None:
     """Whether a copy's Undo gives its gold back: once, and only gold that was taken (issue 435). The payment's own change
-    remembers it was undone; one D&D Beyond never got is dropped instead."""
+    remembers it was undone; one D&D Beyond never got is dropped, with nothing to give back (None). One still on its way
+    is named, so the refund follows it, and goes only if it does (`_due`)."""
+    if not payment:
+        return 0  # (an Undo from before Dec 23 doesn't say which payment was its own)
     ddb_bridge._lock(db, ch.id)  # (two presses at once: the second waits, then is told)
     it = db.get(BridgeIntent, payment, populate_existing=True)
     if it is None or it.character_id != ch.id or it.data.get("refunded"):
@@ -361,5 +364,6 @@ def _refund(db: Session, ch, payment: int) -> bool:
     it.data = {**it.data, "refunded": True}
     if it.state == "not_yet":
         it.state = "dismissed"
-        return False
-    return it.state != "dismissed"
+    if it.state == "dismissed":
+        return None
+    return it.id if it.state in ("waiting", "sending") else 0
