@@ -394,8 +394,9 @@ def plan(intents: list[dict], n: dict, every: bool = False) -> tuple[dict, list[
         elif kind == "hp":  # + heals, - damage; temporary hit points take damage first (2024 rules)
             hp = get("hp")
             removed, temp = hp["removedHitPoints"], hp["temporaryHitPoints"]
-            if d.get("aid") and (n["raw"].get("overrideHitPoints") or (get("hpbonus") or 0) - d["aid"] < d.get("floor", 0)):
-                pass  # (Aid's end, with nothing of Aid on the maximum to take off: nothing to keep, so nothing healed; issue 353)
+            if d.get("aid") and any(x["kind"] == "use" and x["data"].get("field") == "hpbonus" and "floor" in x["data"]
+                                    and (get("hpbonus") or 0) + x["data"]["delta"] < x["data"]["floor"] for x in intents):
+                pass  # (Aid's end, going with a maximum that has nothing of Aid's to take off: nothing to keep, so nothing healed)
             elif d.get("fit"):  # (Aid undone: never more damage than the maximum it leaves)
                 removed = min(_most(n, vals), removed)
             elif d["amount"] >= 0:
@@ -484,7 +485,7 @@ def plan(intents: list[dict], n: dict, every: bool = False) -> tuple[dict, list[
             if get(f) is None:
                 no(it, f"{d['name']} isn't on D&D Beyond any more.")
                 continue
-            if d.get("used_up") and _has_uses(n, d["item"], get):  # (a charge put back on D&D Beyond meanwhile)
+            if d.get("used_up") and not every and _has_uses(n, d["item"], get):  # (as it's sent: a charge put back on D&D Beyond meanwhile)
                 no(it, f"{d['name']} isn't used up any more, so it stays.")
                 continue
             vals[f] = None
@@ -570,9 +571,6 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
             it.state = "live"
             _clean(it)
             _log(db, character.id, f"{it.label} (made on D&D Beyond)", "seen")
-            first = db.get(BridgeIntent, it.data["after"]) if it.data.get("after") else None
-            if first is not None and first.state == "not_yet" and first.data.get("field") == it.data.get("field") == "hpbonus":
-                first.state = "dismissed"  # (Aid's end needs nothing because its raise never landed: Try again mustn't bring it back)
         elif quiet and all(_value(n, f) == v for f, v in was.items()):  # its sheet is back and nothing changed: make it now
             it.state, it.error = "waiting", ""
             _clean(it)
@@ -892,6 +890,8 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
             here = first.character_id == it.character_id  # (on the same sheet: Remove after the item's last use, a copy's refund, Aid's end)
             it.state, it.error = "dismissed", "Undone: the change before it was undone." if here else "Undone: the other sheet never got it, so it stays here."
             _log(db, it.character_id, f"{it.label}: undone, since " + ("the change before it was" if here else "the other sheet never got it"), "live")
+        elif first is not None and first.data.get("refunded") and first.state == "not_yet" and not first.data.get("quiet"):
+            first.state = it.state = "dismissed"  # (a copy undone whose payment D&D Beyond then refused: no gold went, none comes back)
         elif first is None or first.state == "live":
             out.append(it)
     return out

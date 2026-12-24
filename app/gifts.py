@@ -142,13 +142,12 @@ def _put_on(db: Session, g: Gift, ch: Character) -> str:
     if g.kind == AID:
         n = int(g.data.get("amount") or 0)
         now, healed = _sheet_now(db, ch), int((g.data or {}).get("healed") or 0)
-        g.data = {k: v for k, v in g.data.items() if k not in ("healed", "off")} | {"floor": min(0, now["bonus"] or 0), "before": now["bonus"]}
+        g.data = {k: v for k, v in g.data.items() if k not in ("healed", "off")} | {"floor": min(0, now["bonus"] or 0)}
         if (g.data or {}).pop("gone", None):  # (its end found Aid's part already off, by hand: undoing that end adds nothing)
             return f"Aid on {ch.name} again"
-        made = [ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": n}, f"{ch.name}: Aid, Hit Point maximum +{n}")]
+        g.data = {**g.data, "raise": ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": n}, f"{ch.name}: Aid, Hit Point maximum +{n}")}
         if healed:  # (an end undone: what its end kept off current Hit Points, back)
-            made.append(ddb_bridge.add(db, ch, "hp", {"amount": -healed, "undo": True}, f"{ch.name}: Aid back on"))
-        g.data = {**g.data, "raise": made}  # (what put it on: its end follows these, or drops them if they never landed)
+            ddb_bridge.add(db, ch, "hp", {"amount": -healed, "undo": True}, f"{ch.name}: Aid back on")
         if now["by_hand"]:
             return f"Aid on {ch.name}: its maximum is set by hand on D&D Beyond, so Aid doesn't raise it"
         return f"Aid on {ch.name}: maximum and current Hit Points +{n}"
@@ -177,31 +176,27 @@ def _take_off(db: Session, g: Gift, ch: Character, why: str = "", undo: bool = F
         n = int(g.data.get("amount") or 0)
         # (D&D Beyond keeps damage taken, so a lower maximum alone is damage: an end keeps current Hit Points where they
         # fit under the new maximum, by cutting the damage taken by up to Aid's amount: the review of #641. An Undo, of the
-        # cast or of taking it, keeps nothing: it's as if Aid was never there, so it can't heal: issue 352. The two are
-        # planned together, both or neither (issue 353), and settle apart, so one that lands alone isn't made again.)
+        # cast or of taking it, keeps nothing: it's as if Aid was never there, so it can't heal: issue 352.)
+        # What there is to take off is decided here, once, and the maximum and the Hit Points then go and settle apart: a
+        # sheet takes one batch at a time in order, so an end never overtakes a raise still on its way.
         said = f"Aid on {ch.name} ended{f' ({why})' if why else ''}"
         now, floor = _sheet_now(db, ch), int(g.data.get("floor") or 0)
-        short = now["bonus"] is not None and now["bonus"] - n < floor  # (Aid's part isn't in the maximum)
-        raised = [it for i in g.data.get("raise") or [] if (it := db.get(BridgeIntent, i, populate_existing=True))]
+        put = db.get(BridgeIntent, g.data["raise"], populate_existing=True) if g.data.get("raise") else None
+        late = put is not None and ddb_bridge._for_sheet(put)  # (it goes, or is found made, once its sheet is open again)
         g.data = {k: v for k, v in g.data.items() if k not in ("healed", "raise", "gone")} | {"off": False}
-        before = g.data.get("before")  # (their own bonus, before Aid: a raise that never landed takes nothing off it either)
-        landed = not short and (before is None or now["bonus"] is None or now["bonus"] > before)
-        if raised and raised[0].state in ("not_yet", "dismissed") and not landed:  # (never on the sheet: dropped, never made later)
-            for it in raised:
-                it.state = "dismissed" if it.state == "not_yet" else it.state
+        if put is not None and put.state in ("not_yet", "dismissed") and not late:  # (D&D Beyond refused it, or it was undone: never on)
+            put.state = "dismissed"
             return said
-        if short and not (raised and raised[0].state in ("waiting", "sending")):  # (lowered by hand on D&D Beyond meanwhile)
+        if not late and now["bonus"] is not None and now["bonus"] - n < floor:  # (lowered by hand on D&D Beyond meanwhile: issue 353)
             g.data = {**g.data, "gone": True}
             return said
-        # (a raise still on its way goes first, in a batch of its own: an end sent before it would find nothing to take off)
-        after = {"after": raised[0].id} if raised and raised[0].state in ("waiting", "sending") else {}
-        healed = 0 if undo or now["by_hand"] else min(n, now["removed"])
+        healed = 0 if undo or late or now["by_hand"] else min(n, now["removed"])
         if healed:
-            ddb_bridge.add(db, ch, "hp", {"amount": n, "aid": n, "floor": floor, **after}, f"{ch.name}: Aid ended, current Hit Points kept")
-        ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": -n, "floor": floor, **after},
+            ddb_bridge.add(db, ch, "hp", {"amount": healed, "aid": True}, f"{ch.name}: Aid ended, current Hit Points kept")
+        ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": -n, "floor": floor},
                        f"{ch.name}: Aid ended{f' ({why})' if why else ''}, Hit Point maximum −{n}")
         if undo and not now["by_hand"] and now["most"] is not None and now["removed"] > now["most"] - n:
-            ddb_bridge.add(db, ch, "hp", {"amount": 0, "fit": True, **after}, f"{ch.name}: at 0 Hit Points, without Aid")
+            ddb_bridge.add(db, ch, "hp", {"amount": 0, "fit": True}, f"{ch.name}: at 0 Hit Points, without Aid")
         g.data = {**g.data, "healed": healed, "off": not now["by_hand"]}
         return said if now["by_hand"] else f"{said}: its maximum is back down {n}"
     name = g.data.get("name") or ""

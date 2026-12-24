@@ -81,9 +81,8 @@ def test_aid_raises_the_casters_own_maximum_at_once_and_waits_for_another_player
     t = other.post(card[0]["url"])
     assert t.status_code == 200 and ("use", {"field": "hpbonus", "delta": 5}) in intents(db, trah)
     assert other.get("/heals/waiting").json()["gifts"] == []
-    first = db.scalar(select(BridgeIntent.id).where(BridgeIntent.character_id == trah.id))
     other.post(t.json()["undoUrl"], data=t.json()["undo"])
-    assert ("use", {"field": "hpbonus", "delta": -5, "floor": 0, "after": first}) in intents(db, trah)
+    assert ("use", {"field": "hpbonus", "delta": -5, "floor": 0}) in intents(db, trah)
     assert not [1 for k, _ in intents(db, trah) if k == "hp"]  # (an Undo never heals: issue 352)
     db.refresh(theirs)
     assert theirs.state == gifts.WAITING
@@ -178,7 +177,7 @@ def test_ending_an_aid_someone_took_off_by_hand_heals_nothing(player, db, table,
         it.state = "live"
     if planned:
         n = ddb_bridge.numbers(with_sheet(db, sheet, bonusHitPoints=0))
-        end = [{"kind": "hp", "data": {"amount": 5, "aid": 5, "floor": 0}}, {"kind": "use", "data": {"field": "hpbonus", "delta": -5, "floor": 0}}]
+        end = [{"kind": "hp", "data": {"amount": 5, "aid": True}}, {"kind": "use", "data": {"field": "hpbonus", "delta": -5, "floor": 0}}]
         assert ddb_bridge.plan(end, n)[:3] == ({}, [], [])
         return
     with_sheet(db, sheet, bonusHitPoints=0)
@@ -196,45 +195,58 @@ def aid_waiting(db, cole):
 
 
 @pytest.mark.parametrize("own", [None, 10])
-def test_an_aid_that_never_reached_the_sheet_is_never_put_on_after_it_ends(player, db, table, sheet, own):
-    """The independent review, Dec 23: the sheet closed before the raise went, Aid ended meanwhile, and the raise was
-    made once the sheet was back: +5 for good, with no End Aid. A bonus of their own stays whole too."""
+def test_an_aid_d_and_d_beyond_refused_takes_nothing_off_when_it_ends(player, db, table, sheet, own):
+    """The independent review, Dec 23: its end took 5 off a bonus of their own, or another Aid's, and Try again on the
+    raise put it on for good."""
     cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=own)
     g = aid_waiting(db, cole)
     gifts.take(db, g, cole)
     up = db.scalar(select(BridgeIntent))
-    up.state, up.error = "not_yet", "Its sheet went quiet."
+    up.state, up.error = "not_yet", "D&D Beyond refused it."
     db.flush()
     assert gifts.end(db, g, "8 hours") and g.state == gifts.ENDED
     assert up.state == "dismissed" and coming(db, cole) == (10, own or 0)
 
 
-def test_an_end_waits_for_a_raise_still_on_its_way(player, db, table, sheet):
-    """Sent first, it would find nothing to take off, and the raise would come after it and stay."""
+@pytest.mark.parametrize("landed", [False, True], ids=["never landed", "landed unheard"])
+def test_an_aid_ended_while_its_sheet_was_closed_is_off_once_it_opens(player, db, table, sheet, landed):
+    """The sheet closed around the raise and Aid ended meanwhile: whichever way it went, no Aid is left on by itself."""
     cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
     g = aid_waiting(db, cole)
     gifts.take(db, g, cole)
-    gifts.end(db, g, "ended by hand")
+    up = db.scalar(select(BridgeIntent))
+    up.state = "not_yet"
+    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), [up], quiet=True)
+    db.flush()
+    gifts.end(db, g, "8 hours")
+    with_sheet(db, sheet, bonusHitPoints=5 if landed else None)  # (the sheet opens)
+    ddb_bridge._catch_up(db, cole, ddb_bridge.numbers(cole))
+    db.flush()
+    assert up.state == ("live" if landed else "waiting") and coming(db, cole) == (10, 0)
+
+
+def test_an_end_queued_as_the_raise_goes_follows_it(player, db, table, sheet):
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
+    g = aid_waiting(db, cole)
+    gifts.take(db, g, cole)
     db.commit()
     first = ddb_bridge.outbox(db, cole)
     assert [(op["field"], op["to"]) for op in first["ops"]] == [("hpbonus", 5)]
-    up = db.scalar(select(BridgeIntent).order_by(BridgeIntent.id))
-    down = [i for i in db.scalars(select(BridgeIntent).order_by(BridgeIntent.id)) if i.id != up.id]
-    assert [i.data["after"] for i in down] == [up.id, up.id]
-    up.state = "dismissed"  # (the raise undone: nothing is taken off either)
-    assert ddb_bridge._due(db, down) == [] and {i.state for i in down} == {"dismissed"}
+    gifts.end(db, g, "ended by hand")
+    db.commit()
+    assert ddb_bridge.outbox(db, cole) is None and coming(db, cole) == (5, 0)  # (Aid's 5 stay, as the rules have it)
 
 
-def test_an_end_that_landed_halfway_heals_once(player, db, table, sheet):
-    """Hit Points written and the maximum's bonus not: Try again makes only what's left."""
+@pytest.mark.parametrize("which", ["hp", "use"])
+def test_an_end_that_landed_halfway_makes_only_the_other_half(player, db, table, sheet, which):
+    """Each half settles apart: Try again never heals twice, and never drops the heal."""
     cole = with_sheet(db, sheet, removedHitPoints=20, bonusHitPoints=5)
     g = aid_waiting(db, cole)
     g.state = gifts.ON
     gifts.end(db, g, "ended by hand")
-    heal, off = db.scalars(select(BridgeIntent).order_by(BridgeIntent.id)).all()
-    assert (heal.kind, off.kind) == ("hp", "use")
-    heal.state = "live"
-    with_sheet(db, sheet, removedHitPoints=15)
+    halves = {i.kind: i for i in db.scalars(select(BridgeIntent))}
+    halves[which].state = "live"
+    with_sheet(db, sheet, **({"removedHitPoints": 15} if which == "hp" else {"bonusHitPoints": None}))
     assert coming(db, cole) == (15, 0)
 
 

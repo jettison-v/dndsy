@@ -199,6 +199,19 @@ def test_a_removal_that_failed_never_deletes_an_item_used_less_since(player, db,
     assert ddb_bridge.outbox(db, cole) is None and gone.state == "not_yet" and "isn't used up any more" in gone.error
 
 
+def test_a_removal_waits_for_its_sheet_with_the_drink_before_it(player, db, sheet):
+    """The independent review, Dec 23: planned without the drink it follows, it looked impossible and never resumed."""
+    cole, row = spent(db, sheet, numberUsed=0)
+    player.post(f"/characters/{cole.id}/use/{row['id']}")
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    its = changes(db, cole)
+    for it in its:
+        it.state = "not_yet"
+    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), its, quiet=True)
+    ddb_bridge._catch_up(db, cole, ddb_bridge.numbers(cole))
+    assert {it.state for it in its} == {"waiting"}
+
+
 def test_only_its_player_removes_an_item_and_only_with_the_sheet_open(player, dm, db, sheet, monkeypatch):
     cole, row = spent(db, sheet)
     url = f"/characters/{cole.id}/items/{row['id']}/remove"
