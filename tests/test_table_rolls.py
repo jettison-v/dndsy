@@ -144,7 +144,7 @@ def test_bad_rolls_are_refused(table, db):
     for bad in ({"kind": "nonsense", "label": "x"}, {"kind": "save", "label": ""}, {"kind": "save", "label": "x", "mod": "+999"},
                 {"kind": "save", "label": "x", "to": "everyone"}, {"kind": "save", "label": "x", "mode": "triple"},
                 {"kind": "damage", "label": "x", "dmg": "a lot"}, {"kind": "save", "label": "x", "extra": "Bless:+1d4; drop table"},
-                {"kind": "dice", "dmg": "99d6"}, {"kind": "save", "label": "x", "extra": ["Bless:+1d4"] * 7}):
+                {"kind": "dice", "dmg": "99d6"}, {"kind": "save", "label": "x", "extra": ["Bless:+1d4"] * 13}):
         assert post(table["player"], character=cid, **bad).status_code == 400, bad
 
 

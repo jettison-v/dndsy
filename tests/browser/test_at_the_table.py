@@ -177,6 +177,95 @@ def test_rolls_made_while_you_were_away_dont_replay_when_you_come_back(people, s
 
 
 
+def test_back_at_askdnd_the_newest_roll_you_missed_is_thrown_once(people, server):
+    """Mark's note, Brett's yes Dec 23 (issue 424): of the rolls made while you were in another tab, or another window,
+    only the newest is thrown when you come back; with nothing missed, nothing is."""
+    player, dm = people("player", "dm")
+    dm.context.add_init_script("""localStorage.setItem('askdnd.rollsAnim', 'on');
+        window.__throws = [];
+        new MutationObserver(() => { const w = document.querySelector('.dice-throw.on.others'), t = w ? w.dataset.of : '';
+            if (t !== window.__throws.at(-1)) window.__throws.push(t); })
+          .observe(document, { subtree: true, childList: true, attributes: true, characterData: true });""")
+    watching = dm.open("/c/main/party")
+    dm.live()
+    watching.wait_for_selector(LOG, state="attached")
+    watching.evaluate("""() => { window.__seen = 'visible';
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__seen }); }""")
+    page = battle(player, server)
+
+    def roll(ability):
+        """A save rolled by the player: its id."""
+        with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/rolls")) as sent:
+            page.click(save(ability), modifiers=["Shift"])
+        rolled = str(sent.value.json()["roll"]["id"])
+        page.wait_for_selector(f'#roll-log > li[data-id="{rolled}"]', state="attached")
+        page.keyboard.press("Escape")
+        return rolled
+
+    def thrown():
+        return [t for t in watching.evaluate("window.__throws") if t]
+
+    def comes(rolled):
+        watching.wait_for_function("id => window.__throws.includes(id)", arg=rolled, timeout=15000)
+        watching.wait_for_selector(".dice-throw.on", state="hidden", timeout=15000)
+
+    watching.evaluate("window.__seen = 'hidden'; document.dispatchEvent(new Event('visibilitychange'))")
+    missed = [roll(ability) for ability in ("Dex", "Con", "Wis")]
+    assert thrown() == []
+    watching.evaluate("window.__seen = 'visible'; document.dispatchEvent(new Event('visibilitychange'))")
+    comes(missed[-1])
+    assert thrown() == missed[-1:]
+
+    watching.evaluate("window.dispatchEvent(new Event('blur'))")  # another window in front: still thrown as it's made
+    behind = roll("Dex")
+    comes(behind)
+    watching.evaluate("window.__throws = []; window.dispatchEvent(new Event('focus'))")
+    comes(behind)
+    watching.evaluate("window.__throws = []; window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus'))")
+    watching.wait_for_timeout(1500)
+    assert thrown() == []
+
+
+def test_back_at_askdnd_the_replay_skips_a_dm_only_roll_and_never_delays_your_own(people, server):
+    """The review of issue 424: with a DM-only roll the newest, nothing was thrown; and a player clicking back in from Zoom
+    on a roll button waited for the other's dice before their own."""
+    player, other = people("player", "other")
+    player.context.add_init_script("localStorage.setItem('askdnd.rollsAnim', 'on');")
+    page = battle(player, server)
+    page.evaluate("""() => { window.__seen = 'visible'; window.__throws = [];
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__seen });
+        new MutationObserver(() => { const w = document.querySelector('.dice-throw.on.others'), t = w ? w.dataset.of : '';
+            if (t && t !== window.__throws.at(-1)) window.__throws.push(t); })
+          .observe(document, { subtree: true, childList: true, attributes: true }); }""")
+
+    def roll(who_sees="table"):
+        """The other player rolls a d20 of their own: its id, once it's in this page's Table rolls."""
+        r = other.context.request.post(f"{server['base']}/rolls", form={"kind": "dice", "dmg": "1d20", "to": who_sees})
+        rolled = str(r.json()["roll"]["id"])
+        page.wait_for_selector(f'#roll-log > li[data-id="{rolled}"]', state="attached")
+        return rolled
+
+    def comes(rolled):
+        page.wait_for_function("id => window.__throws.includes(id)", arg=rolled, timeout=15000)
+        page.wait_for_selector(".dice-throw.on", state="hidden", timeout=15000)
+
+    page.evaluate("window.__seen = 'hidden'; document.dispatchEvent(new Event('visibilitychange'))")
+    seen, unseen = roll(), roll("dm")
+    assert page.locator(f'#roll-log > li.hidden-roll[data-id="{unseen}"]').count() == 1
+    page.evaluate("window.__seen = 'visible'; document.dispatchEvent(new Event('visibilitychange'))")
+    comes(seen)
+    assert page.evaluate("window.__throws") == [seen]
+
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    behind = roll()
+    comes(behind)
+    page.locator(save("Dex")).evaluate("b => { window.__throws = []; window.dispatchEvent(new Event('focus')); b.click(); }")
+    page.locator(WINDOW).wait_for()
+    page.keyboard.press("Escape")  # (even with the card closed again, the press dropped the replay)
+    page.wait_for_timeout(1500)
+    assert page.evaluate("window.__throws") == []
+
+
 def test_others_rolls_are_full_screen_unless_you_chose_the_dice_tray(people, server):
     """Brett, 2026-11-03: someone else's roll is thrown across the whole screen with who rolled; the dice tray (Labs,
     each person's own in Your dice) puts it in the bottom-left corner instead."""

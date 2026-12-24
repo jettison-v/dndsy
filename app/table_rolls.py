@@ -52,7 +52,7 @@ REROLLS = ("Heroic Inspiration", "Luck")
 BONUS_DICE = (4, 6, 8, 10, 12)
 LOG_SIZE = 30
 MAX_MOD = 40
-MAX_EXTRAS = 6
+MAX_EXTRAS = 12
 TERM = re.compile(r"([+-])(?:(\d{1,2})d(\d{1,3})|(\d{1,3}))")
 EXTRA = re.compile(r"^([^:]{1,40}):\s*([+-]\s*(?:\d{1,2}d\d{1,3}|\d{1,2}))$")
 
