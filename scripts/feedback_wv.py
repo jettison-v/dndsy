@@ -152,14 +152,17 @@ def env_for(where: dict, root: Path) -> dict:
     """The tool's settings: Workshop Vibes' address and askdnd's slug as askdnd says (an address only when it's https or
     this machine: askdnd's answer, or the file kept from it, never sends the key anywhere else), and, only on a computer
     not signed in for askdnd (`signed_in`), Brett's claude key from .env (WV_KEY): wv reads a key before the sign-in, so
-    one put in here would hide the sign-in, and once its key is revoked every command would be refused."""
+    one put in here, or left in the environment, would hide the sign-in, and once its key is revoked every command would be
+    refused."""
     env = dict(os.environ)
     env["WV_PRODUCT"] = where.get("product") or "askdnd"
     if where.get("wv_url") and not os.getenv("WV_URL"):
         if not safe_url(where["wv_url"]):
             raise SystemExit(f"askdnd says Workshop Vibes is at {where['wv_url']!r}, which isn't https: set WV_URL yourself.")
         env["WV_URL"] = where["wv_url"]
-    if not env.get("WV_KEY", "").strip() and not signed_in(env.get("WV_URL", "")):
+    if signed_in(env.get("WV_URL", "")):
+        env.pop("WV_KEY", None)  # (one left in the session's environment too: issue 359)
+    elif not env.get("WV_KEY", "").strip():
         got = _dotenv(root, "WV_KEY")
         if got:
             env["WV_KEY"] = got

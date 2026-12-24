@@ -67,6 +67,30 @@ def test_drafting_from_notes_that_cant_be_read_says_why_on_its_run(db, monkeypat
     assert db.scalar(select(ExtractionRun.error).where(ExtractionRun.session_id == s.id)) == "No notes for this session."
 
 
+def test_an_error_nothing_expected_is_said_on_the_run_and_never_paid_for_twice(db, monkeypatch):
+    """Issue 258: a database or file error while a draft was saved left its run on "running", so the session said it was
+    still drafting, and the queue ran the paid step again."""
+    from app import extraction, session_story
+
+    s = _session(db)
+    monkeypatch.setattr(session_story, "text", lambda s: "The party rang the bell twice.")
+    reply = type("R", (), {"usage": type("U", (), {"input_tokens": 1000, "output_tokens": 100, "cache_read_input_tokens": 0,
+                                                   "cache_creation_input_tokens": 0})(), "model": extraction.MODEL})()
+    monkeypatch.setattr(extraction, "call_claude", lambda *a, **kw: ({"recap": "R."}, reply))
+
+    def breaks(*a, **kw):
+        raise RuntimeError("the connection closed")
+
+    monkeypatch.setattr(extraction, "store_result", breaks)
+    assert jobs.KINDS["draft_recap"].run(db, {"session_id": s.id}) == {"error": "RuntimeError"}
+    run = db.scalar(select(ExtractionRun).where(ExtractionRun.session_id == s.id))
+    assert (run.status, run.error) == ("error", drafts.WENT_WRONG) and run.cost_usd > 0  # (what it cost still counts)
+    monkeypatch.setattr(session_story, "text", breaks)  # (before a run begins: the file can't be read)
+    assert jobs.KINDS["read_transcript"].run(db, {"session_id": s.id}) == {"error": "RuntimeError"}
+    runs = db.scalars(select(ExtractionRun).where(ExtractionRun.session_id == s.id).order_by(ExtractionRun.id)).all()
+    assert [(r.source, r.status) for r in runs] == [("recap", "error"), ("transcript", "error")]
+
+
 def test_asking_for_a_step_adds_one_job_and_asking_again_while_it_runs_runs_it_after(db, monkeypatch):
     """Issue 153 for drafts: a resent transcript while its read runs isn't lost."""
     monkeypatch.setattr(drafts, "_run_here_if_nobody_will", lambda: None)

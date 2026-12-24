@@ -3,7 +3,7 @@ from sqlalchemy import select
 from app import review
 from app.extraction import store_result
 from app.importer import import_bundle
-from app.models import Correction, ExtractionRun, GameSession
+from app.models import Character, Correction, ExtractionRun, GameSession
 from tests.test_entities import HX, admin, login, player
 
 BUNDLE = {
@@ -36,9 +36,43 @@ def test_ask_options_and_names(db):
     drafted(db)
     s = db.scalar(select(GameSession))
     assert review.ask_options(db, s.campaign_id) == [("Robin", "Dungeon Master"), ("Sam", "plays Grumm"), ("Jo", "plays Thessa")]
-    pat = review.names_for(db, {"email": "player@example.com", "name": "Pat Doe"})
-    assert {"player@example.com", "pat doe", "pat", "jo"} <= pat and "robin" not in pat
-    assert "robin" in review.names_for(db, {"email": "dm@example.com", "name": "Robin Smith"})
+    own, first = review.names_for(db, {"email": "player@example.com", "name": "Pat Doe"}, s.campaign_id)
+    assert {"player@example.com", "pat doe", "jo"} == own and first == {"pat"}
+    assert "robin" in review.names_for(db, {"email": "dm@example.com", "name": "Robin Smith"}, s.campaign_id)[0]
+
+
+def test_a_first_name_someone_else_could_answer_to_reaches_nobody(db):
+    """Issue 316: a question asked of "Sam", the player askdnd has only as Sam, reached anyone whose name starts with it."""
+    from app.models import CampaignMember, Role, User
+
+    s = drafted(db)
+    review.ask_question(db, s, QUESTIONS[0], "Sam", "", "Brett")
+    db.flush()
+
+    def joins(email, name):
+        u = User(email=email, name=name)
+        db.add(u)
+        db.flush()
+        db.add(CampaignMember(campaign_id=s.campaign_id, user_id=u.id, role=Role.PLAYER))
+        db.flush()
+        return {"email": email, "name": name}
+
+    def waits(who):
+        return [c.before for c in review.questions_for(db, who)]
+
+    jones = joins("jones@example.com", "Sam Jones")
+    assert waits(jones) == []  # (Grumm's player is Sam, with no account yet)
+    db.scalar(select(Character).where(Character.player_name == "Sam")).owner_id = db.scalar(select(User.id).where(User.email == "jones@example.com"))
+    db.flush()
+    assert waits(jones) == [QUESTIONS[0]]  # (Grumm is theirs now)
+    assert waits({"email": "smith@example.com", "name": "Sam Smith"}) == []  # (signed in, but not at this table)
+    smith = joins("smith@example.com", "Sam Smith")
+    assert waits(smith) == [] and waits(jones) == [QUESTIONS[0]]
+    review.ask_question(db, s, QUESTIONS[1], "Pat", "", "Brett")
+    db.flush()
+    assert waits({"email": "player@example.com", "name": "Pat Doe"}) == [QUESTIONS[1]]  # (the only Pat here)
+    joins("lee@example.com", "Pat Lee")
+    assert waits({"email": "player@example.com", "name": "Pat Doe"}) == []  # (two could be meant)
 
 
 def test_ask_moves_question_to_waiting_and_publishing_still_works(admin, db):
