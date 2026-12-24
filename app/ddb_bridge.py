@@ -887,7 +887,7 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
     for it in waiting:
         first = db.get(BridgeIntent, it.data["after"]) if it.data.get("after") else None
         if first is not None and first.state == "dismissed":
-            here = first.character_id == it.character_id  # (on the same sheet: Remove after the item's last use, a copy's refund, Aid's end)
+            here = first.character_id == it.character_id  # (on the same sheet: Remove after the item's last use, a copy's refund)
             it.state, it.error = "dismissed", "Undone: the change before it was undone." if here else "Undone: the other sheet never got it, so it stays here."
             _log(db, it.character_id, f"{it.label}: undone, since " + ("the change before it was" if here else "the other sheet never got it"), "live")
         elif first is not None and first.data.get("refunded") and first.state == "not_yet" and not first.data.get("quiet"):
