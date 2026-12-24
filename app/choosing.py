@@ -30,6 +30,7 @@ from app import wild_shape as ws
 from app.db import get_db
 from app.inventory import _guard
 from app.item_use import _sheet
+from app.models import BridgeIntent
 from app.templating import templates
 
 router = APIRouter()
@@ -273,12 +274,13 @@ def make(request: Request, character_id: int, body=web.JsonBody, db: Session = D
     made = [_send(db, ch, t[1], t[2], t[3], t[4], t[0]["id"].endswith(":book")) for t in todo]
     if paid:
         cp = -sum(d * coins.CP[f[5:]] for f, d in paid.items())
-        coins.make(db, ch, paid, f"paid {coins.money(cp)} to copy {_names(todo)} into the spellbook")
+        payment = coins.make(db, ch, paid, f"paid {coins.money(cp)} to copy {_names(todo)} into the spellbook")
         made.append(f"{coins.money(cp)} paid")
     db.commit()
-    back = {"made": json.dumps([[t[1], t[2], t[3], not t[4]] for t in todo], sort_keys=True)}
+    back = {"made": json.dumps([[t[1], t[2], t[3], not t[4], t[0]["id"].endswith(":book")] for t in todo], sort_keys=True)}
     if paid:
-        back["paid"] = json.dumps({f: -d for f, d in paid.items()}, sort_keys=True)  # (Undo gives it back)
+        back["paid"] = json.dumps({f: -d for f, d in paid.items()}, sort_keys=True)  # (Undo gives it back, once: `_refund`)
+        back["payment"] = str(payment)
     back["sig"] = web.seal(back, f"change:{ch.id}")
     return JSONResponse({"text": _said(ch, made) + left, "undo": back, "undoUrl": request.url.path, "deliver": web.deliver_now(ch)})
 
@@ -329,20 +331,35 @@ def _one(L: dict, key: str, on: bool):
 def _undo(db: Session, ch, undo, path: str):
     """Put back exactly what a Make sent, from what askdnd sealed (a spell let go of isn't listed until D&D Beyond has it
     back, so the ids come from the seal, not the sheet)."""
-    sealed = {k: undo.get(k, "") for k in ("made", "paid") if k == "made" or k in undo} if isinstance(undo, dict) else {}
+    sealed = {k: undo.get(k, "") for k in ("made", "paid", "payment") if k == "made" or k in undo} if isinstance(undo, dict) else {}
     if not sealed or not web.sealed(sealed, f"change:{ch.id}", str(undo.get("sig", ""))):
         raise HTTPException(409, "That Undo isn't one askdnd gave.")
     try:
         made = json.loads(undo["made"])
         back = json.loads(sealed["paid"]) if "paid" in sealed else {}
+        payment = int(sealed.get("payment") or 0)
     except (ValueError, TypeError):
         raise HTTPException(409, "That Undo isn't one askdnd gave.") from None
+    refund = bool(back) and _refund(db, ch, payment)
     made.sort(key=lambda m: m[3])
-    said = [_send(db, ch, kind, data, name, on) for kind, data, name, on in made]
-    if back:
+    said = [_send(db, ch, kind, data, name, on, any(book)) for kind, data, name, on, *book in made]
+    if refund:
         cp = sum(d * coins.CP[f[5:]] for f, d in back.items())
         coins.make(db, ch, back, f"{coins.money(cp)} back: the copy into the spellbook undone")
         said.append(f"{coins.money(cp)} back")
     db.commit()
     return JSONResponse({"text": _said(ch, said), "deliver": web.deliver_now(ch)})
 
+
+def _refund(db: Session, ch, payment: int) -> bool:
+    """Whether a copy's Undo gives its gold back: once, and only gold that was taken (issue 435). The payment's own change
+    remembers it was undone; one D&D Beyond never got is dropped instead."""
+    ddb_bridge._lock(db, ch.id)  # (two presses at once: the second waits, then is told)
+    it = db.get(BridgeIntent, payment, populate_existing=True)
+    if it is None or it.character_id != ch.id or it.data.get("refunded"):
+        raise HTTPException(409, "That was undone already.")
+    it.data = {**it.data, "refunded": True}
+    if it.state == "not_yet":
+        it.state = "dismissed"
+        return False
+    return it.state != "dismissed"

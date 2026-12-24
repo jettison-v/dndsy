@@ -140,10 +140,12 @@ def _put_on(db: Session, g: Gift, ch: Character) -> str:
     added as a custom item."""
     if g.kind == AID:
         n = int(g.data.get("amount") or 0)
-        ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": n}, f"{ch.name}: Aid, Hit Point maximum +{n}")
-        if healed := int((g.data or {}).get("healed") or 0):  # (an end undone: what its end kept off current Hit Points, back)
-            ddb_bridge.add(db, ch, "hp", {"amount": -healed, "undo": True}, f"{ch.name}: Aid back on")
-            g.data = {k: v for k, v in g.data.items() if k != "healed"}
+        now = _sheet_now(db, ch)
+        healed = int((g.data or {}).get("healed") or 0)  # (an end undone: what its end kept off current Hit Points, back)
+        ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": n, **({"hurt": healed} if healed else {})}, f"{ch.name}: Aid, Hit Point maximum +{n}")
+        g.data = {k: v for k, v in g.data.items() if k != "healed"} | {"floor": min(0, now["bonus"] or 0)}
+        if now["by_hand"]:
+            return f"Aid on {ch.name}: its maximum is set by hand on D&D Beyond, so Aid doesn't raise it"
         return f"Aid on {ch.name}: maximum and current Hit Points +{n}"
     name = g.data.get("name") or ""
     ddb_bridge.add(db, ch, "set", {"field": f"customitem:{name}", "value": True, "extra": {"description": _description(g.data.get("text") or "")}},
@@ -151,20 +153,35 @@ def _put_on(db: Session, g: Gift, ch: Character) -> str:
     return f"{name} onto {ch.name}'s D&D Beyond sheet"
 
 
-def _take_off(db: Session, g: Gift, ch: Character, why: str = "") -> str:
-    """Exactly what the gift put on, taken off again (it waits for the sheet when it's closed)."""
+def _sheet_now(db: Session, ch: Character) -> dict:
+    """The sheet's maximum bonus and damage taken with the changes on their way made, and whether its maximum is set by
+    hand (then D&D Beyond's bonus doesn't move it: issue 357)."""
+    n = ddb_bridge.numbers(ch)
+    if not n:
+        return {"bonus": None, "removed": 0, "by_hand": False}  # (no copy of the sheet: the bridge decides when it's sent)
+    vals = ddb_bridge.coming(db, ch, n)
+    return {"bonus": int(vals.get("hpbonus", ddb_bridge._value(n, "hpbonus")) or 0),
+            "removed": max(0, int(vals.get("hp", {}).get("removedHitPoints", n["removed"]) or 0)), "by_hand": bool(n["raw"].get("overrideHitPoints"))}
+
+
+def _take_off(db: Session, g: Gift, ch: Character, why: str = "", undo: bool = False) -> str:
+    """Exactly what the gift put on, taken off again (it waits for the sheet when it's closed); `undo`, as if it was
+    never on."""
     if g.kind == AID:
         n = int(g.data.get("amount") or 0)
-        # (D&D Beyond keeps damage taken, so a lower maximum alone is damage: current Hit Points come down only where
-        # they're above the new maximum, so the damage taken is cut by up to Aid's amount: the review of #641)
-        # (sent as healing of Aid's amount, which the bridge caps at the damage taken when it sends it; what it kept is
-        # remembered for an Undo that puts Aid back on)
-        healed = min(n, max(int(ddb_bridge.numbers(ch).get("removed") or 0), 0))
-        if healed:
-            ddb_bridge.add(db, ch, "hp", {"amount": n}, f"{ch.name}: Aid ended, current Hit Points kept")
-        g.data = {**(g.data or {}), "healed": healed}
-        ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": -n}, f"{ch.name}: Aid ended{f' ({why})' if why else ''}, Hit Point maximum −{n}")
-        return f"Aid on {ch.name} ended{f' ({why})' if why else ''}: its maximum is back down {n}"
+        # (D&D Beyond keeps damage taken, so a lower maximum alone is damage: an end keeps current Hit Points where they
+        # fit under the new maximum, by cutting the damage taken by up to Aid's amount: the review of #641. An Undo, of the
+        # cast or of taking it, keeps nothing: it's as if Aid was never there, so it can't heal: issue 352. The bridge
+        # makes both or neither: `ddb_bridge._aid`, issue 353.)
+        now, floor = _sheet_now(db, ch), int(g.data.get("floor") or 0)
+        gone = now["bonus"] is not None and now["bonus"] - n < floor  # (lowered by hand on D&D Beyond meanwhile: Aid's part is off already)
+        healed = 0 if undo or gone or now["by_hand"] else min(n, now["removed"])
+        g.data = {**(g.data or {}), "healed": healed, "gone": gone or now["by_hand"]}
+        if not gone:
+            ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": -n, "floor": floor, **({} if undo else {"keep": True})},
+                           f"{ch.name}: Aid ended{f' ({why})' if why else ''}, Hit Point maximum −{n}")
+        said = f"Aid on {ch.name} ended{f' ({why})' if why else ''}"
+        return said if g.data["gone"] else f"{said}: its maximum is back down {n}"
     name = g.data.get("name") or ""
     ddb_bridge.add(db, ch, "set", {"field": f"customitem:{name}", "value": False}, f"{ch.name}: {name} taken back")
     return f"{name} taken back from {ch.name}"
@@ -194,7 +211,7 @@ def end(db: Session, g: Gift, why: str = "", state: str = ENDED) -> str:
     """A gift over: what it put on the sheet taken off (if it was on), and it's `state` (ended, withdrawn, or back to
     waiting for an Undo of taking it)."""
     ch = g.character
-    said = _take_off(db, g, ch, why) if g.state == ON else ""
+    said = _take_off(db, g, ch, why, undo=state in (WAITING, WITHDRAWN)) if g.state == ON else ""
     _moved(db, g, state, why)
     return said
 
@@ -336,7 +353,7 @@ def notices(db: Session, user: dict | None, campaign_id: int) -> list[dict]:
     for g in db.scalars(select(Gift).where(Gift.campaign_id == campaign_id, Gift.kind == AID, Gift.state == ENDED, Gift.ended_at >= since)
                         .order_by(Gift.id)):
         if (g.data or {}).get("why") == "8 hours" and picks.can_edit(db, user, g.character):
-            out.append({"id": g.id, "text": f"Aid on {g.character.name} ended (8 hours): its maximum Hit Points are back down {g.data.get('amount')}"})
+            out.append({"id": g.id, "text": f"Aid on {g.character.name} ended (8 hours)" + ("" if g.data.get("gone") else f": its maximum Hit Points are back down {g.data.get('amount')}")})
     return out
 
 

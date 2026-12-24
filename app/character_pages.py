@@ -547,6 +547,7 @@ def vital_panel(request: Request, character_id: int, kind: str, db: Session = De
     return templates.TemplateResponse(request, "_panel_vital.html", {
         **ctx, "kind": "skill" if skill else kind, "title": f"{skill['name']} ({skill['ability']})" if skill else VITALS[kind],
         "skill": skill, "gives": gives, "perception": perception, "bonus_dash": bonus_dash,
+        "aid_reach": ddb_bridge.reachable(ch),  # (End Aid is refused with the sheet closed, so it isn't offered: issue 377)
         "hp_change": kind == "hp" and ddb_bridge.on_for(db, ch) and hit_points.can_apply(db, user, ch),
         "underline": terms.underlined(_overrides(db))})
 

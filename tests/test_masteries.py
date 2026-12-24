@@ -59,6 +59,18 @@ def test_a_mastery_changed_goes_as_the_feats_choice_and_undo_puts_it_back(player
     assert player.post(j["undoUrl"], data=gone).status_code == 409
 
 
+def test_an_older_undo_never_overwrites_a_later_change(player, db, sheet):
+    """Issue 278: Sap to Cleave, then to Sap again by hand; the first card's Undo has nothing left to undo."""
+    cole = masteries(db, sheet)
+    url = f"/characters/{cole.id}/weapon-masteries"
+    first = player.post(url, data={"slot": "3-261841", "weapon": str(CLEAVE)}).json()
+    second = player.post(url, data={"slot": "3-261841", "weapon": str(SAP)}).json()
+    r = player.post(first["undoUrl"], data=first["undo"])
+    assert r.status_code == 409 and "changed again" in r.json()["detail"]
+    assert player.post(second["undoUrl"], data=second["undo"]).status_code == 200  # (the newest one's works)
+    assert player.post(first["undoUrl"], data=first["undo"]).status_code == 200  # (and then the first one's again)
+
+
 def test_a_mastery_never_chosen_can_be_chosen_and_none_is_had_twice(player, db, sheet):
     cole = masteries(db, sheet, second=None)
     assert "Not chosen yet" in player.get(f"/characters/{cole.id}/weapon-masteries").text

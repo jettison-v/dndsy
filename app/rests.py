@@ -183,10 +183,10 @@ def _make(request: Request, db: Session, character_id: int, kind: str, form) -> 
         from app import item_creatures
 
         said += [f"{n} ready again" for n in item_creatures.rest(ch, sheet, kind)]
-    if kind == LONG and form.get("aid_ends"):  # Aid's maximum off (ticked: the DM may rule otherwise; app/gifts.py)
+    if kind == LONG:  # Aid's maximum off (ticked: the DM may rule otherwise; app/gifts.py); with none on, one still waiting stops
         from app import gifts
 
-        if gifts.long_rest(db, ch):
+        if (form.get("aid_ends") or not gifts.aid_on(db, ch)) and gifts.long_rest(db, ch):
             said.append("Aid ended")
     for c in p["counts"]:
         fk, arg = c["field"].split(":", 1)

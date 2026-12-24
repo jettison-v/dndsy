@@ -82,7 +82,7 @@ def test_aid_raises_the_casters_own_maximum_at_once_and_waits_for_another_player
     assert t.status_code == 200 and ("use", {"field": "hpbonus", "delta": 5}) in intents(db, trah)
     assert other.get("/heals/waiting").json()["gifts"] == []
     other.post(t.json()["undoUrl"], data=t.json()["undo"])
-    assert ("use", {"field": "hpbonus", "delta": -5}) in intents(db, trah)
+    assert ("use", {"field": "hpbonus", "delta": -5, "floor": 0}) in intents(db, trah)  # (no "keep": an Undo never heals)
     db.refresh(theirs)
     assert theirs.state == gifts.WAITING
 
@@ -109,18 +109,138 @@ def test_undoing_the_cast_leaves_aid_another_player_applied(player, db, table, m
     assert db.scalar(select(Gift).where(Gift.character_id == trah.id)).state == gifts.ON
 
 
-def test_ending_aid_keeps_current_hit_points_where_they_fit_under_the_new_maximum(player, db, table, sheet):
-    """D&D Beyond keeps damage taken, so a lower maximum alone would be damage: ending Aid sends healing of its amount,
-    which the bridge caps at the damage taken (the review of #641: 3 of 35 must not drop to 0)."""
+def target_of(n, **data):
+    """What one change of the maximum's bonus comes to on D&D Beyond's numbers."""
+    target, _, impossible, _ = ddb_bridge.plan([{"kind": "use", "data": {"field": "hpbonus", **data}}], n)
+    assert not impossible
+    return target
+
+
+def with_sheet(db, sheet, **raw):
+    """Cole with these on his D&D Beyond sheet (damage taken, the maximum's bonus, a maximum set by hand)."""
+    sheet.update(raw)
     cole = char(db, "Cole")
-    player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(cole.id)})
-    g = db.scalar(select(Gift))
-    r = player.post(f"/characters/{cole.id}/gifts/{g.id}/end")
-    assert r.status_code == 200
-    assert ("hp", {"amount": 5}) in intents(db, cole)
+    characters.refresh(db, cole)
+    db.commit()
+    return cole
+
+
+def aid_on_cole(player, db, cole, table):
+    r = player.post(cast_url(cole, table), data={"way": "slot:2", "aid": str(cole.id)})
+    assert r.status_code == 200, r.text
+    return db.scalar(select(Gift).order_by(Gift.id.desc())), r.json()
+
+
+def coming(db, cole):
+    """Damage taken and the maximum's bonus once every change on its way is made."""
     n = ddb_bridge.numbers(cole)
-    target, _, impossible, _ = ddb_bridge.plan([{"kind": "hp", "data": {"amount": 5}}], n)
-    assert not impossible and target["hp"]["removedHitPoints"] == max(0, n["removed"] - 5)
+    vals = ddb_bridge.coming(db, cole, n)
+    return vals.get("hp", {}).get("removedHitPoints", n["removed"]), vals.get("hpbonus", n["raw"].get("bonusHitPoints") or 0)
+
+
+@pytest.mark.parametrize("damage, left", [(0, 0), (3, 0), (10, 5)], ids=["unhurt", "hurt a little", "hurt more"])
+def test_ending_aid_keeps_current_hit_points_where_they_fit_under_the_new_maximum(player, db, table, sheet, damage, left):
+    """D&D Beyond keeps damage taken, so a lower maximum alone would be damage: ending Aid cuts the damage taken by up to
+    its amount (the review of #641: 3 of 35 must not drop to 0)."""
+    cole = with_sheet(db, sheet, removedHitPoints=damage, bonusHitPoints=None)
+    g, _ = aid_on_cole(player, db, cole, table)
+    assert coming(db, cole) == (damage, 5)
+    r = player.post(f"/characters/{cole.id}/gifts/{g.id}/end")
+    assert r.status_code == 200 and coming(db, cole) == (left, 0)
+
+
+def test_undoing_aid_never_heals(player, db, table, sheet):
+    """Issue 352: casting Aid and undoing it, or applying it and undoing that, leaves the Hit Points as they were."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
+    _, j = aid_on_cole(player, db, cole, table)
+    assert player.post(j["undoUrl"], data=j["undo"]).status_code == 200
+    assert coming(db, cole) == (10, 0)
+    g = Gift(campaign_id=cole.campaign_id, character_id=cole.id, kind=gifts.AID, state=gifts.WAITING, from_name="Trah",
+             data={"amount": 5, "level": 2, "spell": "Aid"}, until=datetime.now(UTC) + timedelta(hours=8))
+    db.add(g)
+    db.commit()
+    for _ in range(2):  # (applied and undone, again and again)
+        t = player.post(f"/characters/{cole.id}/gifts/{g.id}/take").json()
+        assert coming(db, cole) == (10, 5)
+        assert player.post(t["undoUrl"], data=t["undo"]).status_code == 200
+        assert coming(db, cole) == (10, 0)
+
+
+@pytest.mark.parametrize("planned", [False, True], ids=["seen as it ends", "found as it's sent"])
+def test_ending_an_aid_someone_took_off_by_hand_heals_nothing(player, db, table, sheet, planned):
+    """Issue 353: the maximum's bonus lowered on D&D Beyond meanwhile; the end changes nothing there, and says nothing of
+    a maximum coming down."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
+    g, _ = aid_on_cole(player, db, cole, table)
+    for it in db.scalars(select(BridgeIntent)):
+        it.state = "live"
+    if planned:
+        n = ddb_bridge.numbers(with_sheet(db, sheet, bonusHitPoints=0))
+        assert target_of(n, delta=-5, floor=0, keep=True) == {}
+        return
+    with_sheet(db, sheet, bonusHitPoints=0)
+    r = player.post(f"/characters/{cole.id}/gifts/{g.id}/end")
+    assert r.status_code == 200 and "back down" not in r.json()["text"]
+    assert coming(db, cole) == (10, 0)
+
+
+def test_aid_over_a_lowered_maximum_comes_off_whole(player, db, table, sheet):
+    """A bonus below none (the player keeps a curse there): Aid adds to it, and its end goes back to it."""
+    cole = with_sheet(db, sheet, removedHitPoints=0, bonusHitPoints=-10)
+    g, _ = aid_on_cole(player, db, cole, table)
+    assert coming(db, cole) == (0, -5)
+    player.post(f"/characters/{cole.id}/gifts/{g.id}/end")
+    assert coming(db, cole) == (0, -10)
+
+
+def test_aid_on_a_maximum_set_by_hand_says_so_and_never_heals(player, db, table, sheet):
+    """Issue 357: D&D Beyond's bonus doesn't move a maximum set by hand, so there's nothing for the end to keep."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None, overrideHitPoints=40)
+    g, _ = aid_on_cole(player, db, cole, table)
+    r = player.post(f"/characters/{cole.id}/gifts/{g.id}/end")
+    assert coming(db, cole) == (10, 0) and "back down" not in r.json()["text"]
+
+
+def test_undoing_an_end_near_0_hit_points_gives_back_exactly_what_there_was(player, db, table, sheet):
+    """Issue 361: at 3 of 40 with Aid, ending it by hand and undoing that comes back to 3 of 40, not 5."""
+    cole = with_sheet(db, sheet, removedHitPoints=0, bonusHitPoints=None)
+    most = ddb_bridge.numbers(cole)["max"]
+    with_sheet(db, sheet, removedHitPoints=most + 2, bonusHitPoints=5)  # (3 left of the maximum with Aid)
+    g = Gift(campaign_id=cole.campaign_id, character_id=cole.id, kind=gifts.AID, state=gifts.ON, from_name="Trah",
+             data={"amount": 5, "level": 2, "spell": "Aid"}, until=datetime.now(UTC) + timedelta(hours=8))
+    db.add(g)
+    db.commit()
+    e = player.post(f"/characters/{cole.id}/gifts/{g.id}/end").json()
+    assert coming(db, cole) == (most - 3, 0)
+    for it in db.scalars(select(BridgeIntent)):
+        it.state = "live"
+    with_sheet(db, sheet, removedHitPoints=most - 3, bonusHitPoints=0)
+    assert player.post(e["undoUrl"], data=e["undo"]).status_code == 200
+    assert coming(db, cole) == (most + 2, 5)
+
+
+def test_a_long_rest_stops_an_aid_still_waiting_though_the_window_offered_nothing(player, db, table):
+    """Issue 354: nothing of Aid is on yet, so the Rest window has no line to tick; the Long Rest still ends the wait."""
+    cole = char(db, "Cole")
+    g = Gift(campaign_id=cole.campaign_id, character_id=cole.id, kind=gifts.AID, state=gifts.WAITING, from_name="Trah",
+             data={"amount": 5, "level": 2, "spell": "Aid"}, until=datetime.now(UTC) + timedelta(hours=8))
+    db.add(g)
+    db.commit()
+    assert 'name="aid_ends"' not in player.get(f"/characters/{cole.id}/rest?kind=long").text
+    assert "Aid" not in player.post(f"/characters/{cole.id}/rest?kind=long").json()["text"]
+    db.expire_all()
+    assert g.state == gifts.WITHDRAWN
+
+
+def test_end_aid_isnt_offered_while_the_sheet_cant_be_reached(player, db, table, monkeypatch):
+    """Issue 377: it would be refused."""
+    cole = char(db, "Cole")
+    aid_on_cole(player, db, cole, table)
+    url = f"/characters/{cole.id}/vital/hp"
+    assert "data-gift-end" in player.get(url).text
+    monkeypatch.setattr(ddb_bridge, "reachable", lambda *a, **k: False)
+    page = player.get(url).text
+    assert "data-aid-on" in page and "data-gift-end" not in page
 
 
 def test_an_aid_never_applied_ends_quietly_and_a_long_rest_stops_one_waiting(player, db, table, monkeypatch):
@@ -255,7 +375,7 @@ def test_the_maximums_bonus_goes_to_d_and_d_beyond_as_its_hit_points_panel_sends
     w = ddb_fields.write(int(cole.ddb_id), "hpbonus", 5, n["raw"])
     assert w["method"] == "PUT" and w["path"].endswith("life/hp/bonus") and w["body"]["bonusHitPoints"] == 5
     _, _, impossible, _ = ddb_bridge.plan([{"kind": "use", "data": {"field": "hpbonus", "delta": -5}}], n)
-    assert impossible  # (never below none: one the player took off by hand stays off)
+    assert target_of(n, delta=-5) == {}  # (never below none: one the player took off by hand stays off, and that's no miss)
 
 
 # ------------------------------------------------------------------ a homebrew item given from DM Tools

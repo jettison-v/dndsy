@@ -398,7 +398,7 @@ def plan(intents: list[dict], n: dict, every: bool = False) -> tuple[dict, list[
                 removed = max(0, removed - d["amount"])
             else:
                 soak = 0 if d.get("undo") else min(temp, -d["amount"])  # (taking back a heal: Hit Points only)
-                temp, removed = temp - soak, min(n["max"], removed + (-d["amount"] - soak))
+                temp, removed = temp - soak, min(_most(n, vals), removed + (-d["amount"] - soak))
             vals["hp"] = {"removedHitPoints": removed, "temporaryHitPoints": temp}
             touched.append("hp")
         elif kind == "creature_hp":  # one of the character's creatures (app/creatures.py), as "hp": + heals, - damage
@@ -442,6 +442,9 @@ def plan(intents: list[dict], n: dict, every: bool = False) -> tuple[dict, list[
             f, cur = d["field"], get(d["field"])
             if cur is None:
                 no(it, f"{ddb_fields.name(n['raw'], f)} isn't on D&D Beyond any more.")
+                continue
+            if f == "hpbonus":  # (Aid: the maximum and the Hit Points that go with it are one change, both or neither)
+                touched += _aid(vals, get, cur, d, n)
                 continue
             new = cur + d["delta"]
             if new < 0 or (d.get("max") is not None and new > d["max"]):
@@ -570,6 +573,34 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
             it.data = {**it.data, "quiet": False}
 
 
+def _most(n: dict, vals: dict) -> int:
+    """The Hit Point maximum once the changes planned so far are made: Aid's raise or end counts, except on a sheet whose
+    maximum is set by hand (D&D Beyond's bonus doesn't move that one)."""
+    if "hpbonus" not in vals or n["raw"].get("overrideHitPoints"):
+        return n["max"]
+    return n["max"] + vals["hpbonus"] - (_value(n, "hpbonus") or 0)
+
+
+def _aid(vals: dict, get, cur: int, d: dict, n: dict) -> list[str]:
+    """Aid's raise or end on a sheet (app/gifts.py), planned on what D&D Beyond has when it's sent; the fields it
+    touches. An end takes off what's there: never past `floor`, what the maximum's bonus was without Aid (someone lowered
+    it by hand meanwhile), and then heals nothing. `keep`: ending, current Hit Points stay where they fit under the lower
+    maximum (D&D Beyond keeps damage taken). `hurt`: an end undone, what `keep` had healed taken again."""
+    new = cur + d["delta"]
+    if d["delta"] < 0 and new < d.get("floor", 0):
+        vals["hpbonus"] = cur  # (it's off already: nothing to do)
+        return ["hpbonus"]
+    vals["hpbonus"], hp = new, get("hp")
+    by = -d["delta"] if d.get("keep") and not n["raw"].get("overrideHitPoints") else 0
+    if by and hp["removedHitPoints"]:
+        vals["hp"] = {**hp, "removedHitPoints": max(0, hp["removedHitPoints"] - by)}
+        return ["hp", "hpbonus"]  # (healed first, so no moment shows Hit Points it doesn't have)
+    if d.get("hurt"):
+        vals["hp"] = {**hp, "removedHitPoints": min(_most(n, vals), hp["removedHitPoints"] + d["hurt"])}
+        return ["hpbonus", "hp"]
+    return ["hpbonus"]
+
+
 def describe(kind: str, d: dict, n: dict) -> str:
     """A change in words, for the log and the list of what's waiting: "Heroic Inspiration on", "1st-level slots: 1 more
     used", "a Death Saving Throw failure"."""
@@ -624,6 +655,13 @@ def add(db: Session, character: Character, kind: str, data: dict, label: str) ->
     db.add(it)
     db.flush()
     return it.id
+
+
+def coming(db: Session, character: Character, n: dict) -> dict:
+    """The values the character's changes on their way to D&D Beyond will leave ({} with none): planned, not sent."""
+    rows = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(("waiting", "sending")))
+                      .order_by(BridgeIntent.id))
+    return plan([_as_dict(it) for it in rows], n)[0]
 
 
 def _as_dict(it: BridgeIntent) -> dict:
