@@ -272,6 +272,7 @@ def make(request: Request, character_id: int, body=web.JsonBody, db: Session = D
     paid = _pay(sheet, todo) if body.get("pay") is True else {}
     todo.sort(key=lambda t: t[4])  # (letting go first: the sheet never holds more than its number)
     made = [_send(db, ch, t[1], t[2], t[3], t[4], t[0]["id"].endswith(":book")) for t in todo]
+    payment = None
     if paid:
         cp = -sum(d * coins.CP[f[5:]] for f, d in paid.items())
         payment = coins.make(db, ch, paid, f"paid {coins.money(cp)} to copy {_names(todo)} into the spellbook")
