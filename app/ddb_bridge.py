@@ -653,11 +653,12 @@ def add(db: Session, character: Character, kind: str, data: dict, label: str) ->
     return it.id
 
 
-def coming(db: Session, character: Character, n: dict) -> dict:
-    """The values the character's changes on their way to D&D Beyond will leave ({} with none): planned, not sent."""
-    rows = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(("waiting", "sending")))
-                      .order_by(BridgeIntent.id))
-    return plan([_as_dict(it) for it in rows], n)[0]
+def coming(db: Session, character: Character) -> tuple[dict, dict]:
+    """What D&D Beyond has for the character (`numbers`), and the values its changes on their way will leave ({} with
+    none): planned, not sent. Read together (`_open_changes`)."""
+    rows = open_changes(db, character)
+    n = numbers(character)
+    return n, plan([_as_dict(it) for it in rows if it.state != "not_yet"], n)[0] if n else {}
 
 
 def _not_used_up(db: Session, character: Character, kind: str, data: dict) -> None:
@@ -751,7 +752,8 @@ def _open_changes(db: Session, characters: list[Character]) -> tuple[dict[int, l
         for cid, at, it in db.execute(
                 select(CharacterSnapshot.character_id, CharacterSnapshot.fetched_at, BridgeIntent)
                 .outerjoin(BridgeIntent, and_(BridgeIntent.character_id == CharacterSnapshot.character_id, BridgeIntent.state.in_(OPEN)))
-                .where(CharacterSnapshot.character_id.in_(by_id)).order_by(BridgeIntent.id)):
+                .where(CharacterSnapshot.character_id.in_(by_id)).order_by(BridgeIntent.id)
+                .execution_options(populate_existing=True)):  # (on the second look, each change as it is by then)
             snap = by_id[cid].snapshot
             if it is not None:
                 rows[cid].append(it)
@@ -767,6 +769,11 @@ def _open_changes(db: Session, characters: list[Character]) -> tuple[dict[int, l
         if not stale and not unread:
             break
     return rows, newer
+
+
+def open_changes(db: Session, character: Character) -> list[BridgeIntent]:
+    """A character's changes on their way or given up, oldest first; its copy of the sheet is then the one they belong to."""
+    return _open_changes(db, [character])[0][character.id]
 
 
 def as_shown(db: Session, character: Character, summary: dict | None) -> dict | None:
@@ -883,12 +890,22 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
     dicts = [_as_dict(i) for i in waiting]
     target, _lines, impossible, extra = plan(dicts, n)
     left_out = set(plan(dicts, n, every=True)[0]) - set(target)  # the copy has these already, so nothing checks them
-    unchecked = impossible or left_out or (target.get("hp") or {}).get("removedHitPoints", 0) >= n["max"]
-    # (through the DM the sheet is closed and no such read would come: it waits only for D&D Beyond to answer at all)
+    to_zero = (target.get("hp") or {}).get("removedHitPoints", 0) >= n["max"]
+    unchecked = impossible or left_out or to_zero
     if behind and unchecked and (by == "sheet" or got is None or got.raw is None):
         # D&D Beyond's public copy trails the sheet's and askdnd's own may too: nothing would check these, so they wait for
-        # the open sheet's next read (every 30 seconds) rather than look made, or refused, on numbers that old (issue 407)
-        return None
+        # the open sheet's next read (every 30 seconds) rather than look made, or refused, on numbers that old (issue 407);
+        # what shares no field with them goes now. Through the DM the sheet is closed and no such read would come: there it
+        # waits only while D&D Beyond doesn't answer at all, and a drop to 0 goes (its Hit Points are checked before writing).
+        held = _held(waiting, dicts, impossible, left_out | ({"hp"} if to_zero and by == "sheet" else set()), n)
+        if held:
+            if by == "dm":
+                _tired(db, character, held, n)
+            waiting = [it for it in waiting if it not in held]
+            if not waiting:
+                return None
+            dicts = [_as_dict(i) for i in waiting]
+            target, _lines, impossible, extra = plan(dicts, n)
     if got is None and unchecked:
         # what the extension's check doesn't cover: read fresh and work it out again (Nov 2: a copy a moment behind
         # D&D Beyond had no death save mark yet, so clearing the marks looked made already and was never sent)
@@ -914,6 +931,38 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
         i.state, i.data = "sending", {**i.data, "fields": sorted(plan([_as_dict(i)], n, every=True)[0]), "by": by}
     db.flush()
     return {"id": batch.id, "ops": batch.ops, "ddb": character.ddb_id, "attempt": batch.attempts}
+
+
+def _held(waiting: list[BridgeIntent], dicts: list[dict], impossible: list, unchecked: set[str], n: dict) -> list[BridgeIntent]:
+    """The waiting changes that wait for a newer read: those that can't happen on the old one, those of the `unchecked`
+    fields, and any other that shares a field with one of them (each is worked out on the one before it)."""
+    cant = [d for d, _why in impossible]
+    fields = [_touches(d, n) for d in dicts]
+    held = [any(d is c for c in cant) or bool(f & unchecked) for d, f in zip(dicts, fields, strict=True)]
+    while True:
+        theirs = set().union(*(f for f, h in zip(fields, held, strict=True) if h))
+        now = [h or bool(f & theirs) for h, f in zip(held, fields, strict=True)]
+        if now == held:
+            return [it for it, h in zip(waiting, held, strict=True) if h]
+        held = now
+
+
+def _touches(d: dict, n: dict) -> set[str]:
+    """The fields a change is about; one that can't happen now has no end result, so they're read from its own words."""
+    data = d["data"]
+    named = {f"{kind}:{data['item']}" for kind in ("item", "charges")} if data.get("item") else set()
+    return set(plan([d], n, every=True)[0]) | named | ({data["field"]} if data.get("field") else set()) | ({"hp"} if data.get("heal") else set())
+
+
+def _tired(db: Session, character: Character, held: list[BridgeIntent], n: dict) -> None:
+    """Changes held for a newer read longer than the wait timer: given up as a quiet sheet's are (`_give_up`), so they show
+    as not gone through, never wait all evening (a sheet private on D&D Beyond and closed, its changes made by the DM)."""
+    wait = timers(db)["wait"]
+    old = [it for it in held if time.time() - it.created_at.timestamp() > wait]
+    for it in old:
+        it.state = "not_yet"
+        it.error = f"askdnd couldn't read {character.name}'s D&D Beyond sheet for {_span(wait)}; it makes this as soon as the sheet is open again."
+    _note_stopped(n, old, quiet=True)
 
 
 def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:

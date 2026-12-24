@@ -134,8 +134,7 @@ def aid_on_cole(player, db, cole, table):
 
 def coming(db, cole):
     """Damage taken and the maximum's bonus once every change on its way is made."""
-    n = ddb_bridge.numbers(cole)
-    vals = ddb_bridge.coming(db, cole, n)
+    n, vals = ddb_bridge.coming(db, cole)
     return vals.get("hp", {}).get("removedHitPoints", n["removed"]), vals.get("hpbonus", n["raw"].get("bonusHitPoints") or 0)
 
 
