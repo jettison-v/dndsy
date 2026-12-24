@@ -509,8 +509,9 @@ def test_a_potion_taken_off_is_waited_for(monkeypatch):
     waited = []
     sheet = SimpleNamespace(evaluate=lambda js, args: [200], wait_for_timeout=waited.append)
     monkeypatch.setattr(rt, "record", lambda s: {"inventory": next(copies)})
-    rt.take_off(None, "player2", sheet, {"inventory": []}, "Potion of Climbing")
+    assert rt.take_off(None, "player2", sheet, {"inventory": []}, "Potion of Climbing")
     assert len(waited) == 1
+    assert not rt.take_off(None, "player2", sheet, {"inventory": []}, "Potion of Climbing")
 
 
 def test_a_miss_never_tried_again_is_a_warning_not_a_miss_twice_over():

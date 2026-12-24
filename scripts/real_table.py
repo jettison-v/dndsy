@@ -1328,14 +1328,16 @@ def browse(page: Page, cid: str, search: str) -> None:
     page.locator(f'[data-ib] [data-ls-row][data-label="{search}"]').first.locator("[data-ib-add]").click()
 
 
-def take_off(t: Table, seat: str, sheet: Page, start: dict, name: str) -> None:
-    """The rows of `name` that `start` didn't have, off D&D Beyond, and waited for: a copy from before still lists them."""
+def take_off(t: Table, seat: str, sheet: Page, start: dict, name: str) -> bool:
+    """The rows of `name` that `start` didn't have, off D&D Beyond, and waited for: a copy from before still lists them.
+    True when there were any."""
     left = lambda: [i["id"] for i in record(sheet)["inventory"] if i["definition"]["name"] == name and i["id"] not in {x["id"] for x in start["inventory"]}]
     if added := left():
         print(f"  taking the {name} off:", sheet.evaluate(TIDYING, [SHEETS[seat], [["DELETE", "inventory/item", {"id": x, "removeContainerContents": False}] for x in added]]), flush=True)
         until = time.time() + 30
         while time.time() < until and any(left() for _ in range(STEADY)):
             sheet.wait_for_timeout(1000)
+    return bool(added)
 
 
 def remove_used(t: Table, seat: str = "player2") -> None:
@@ -1348,7 +1350,8 @@ def remove_used(t: Table, seat: str = "player2") -> None:
     cid, start = cid_of(page), record(sheet)
     # (the seat's sheet has none of its own: one there came late from an earlier try, and comes off with this one's)
     start["inventory"] = [i for i in start["inventory"] if i["definition"]["name"] != name]
-    take_off(t, seat, sheet, start, name)
+    if take_off(t, seat, sheet, start, name) and seat in t.found:
+        t.found[seat] = record(sheet)  # (without it is as it should be: not a change to put back)
     old = {i["id"] for i in start["inventory"]}
     mine = lambda: [i for i in record(sheet)["inventory"] if i["definition"]["name"] == name and i["id"] not in old]
     try:
