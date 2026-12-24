@@ -183,3 +183,22 @@ def test_a_copy_of_the_page_from_before_your_press_never_draws_over_it(people, s
     finally:
         change(other, "Prone", "/end")
         change(other, "Poisoned", "/end")
+
+
+def test_a_pop_up_and_a_menu_fit_a_phones_screen(people, server):
+    """Brett's note (issue 313): + Condition ran past the edge of the phone. It opens as a sheet above the bottom bar, as
+    Concentration's does; and a long menu from the menu bar ends above that bar too (issue 279)."""
+    player = people("player")
+    player.page.set_viewport_size({"width": 390, "height": 664})
+    page = battle(player, server)
+    page.locator(f"{ADD} > summary").click()
+    box = page.locator(f"{ADD} > .cond-box").bounding_box()
+    bar = page.locator(".bottom-nav").bounding_box()
+    assert box["x"] >= 0 and box["x"] + box["width"] <= 390 and box["y"] >= 0 and box["y"] + box["height"] <= bar["y"]
+    page.locator(f"{ADD} .cond-box [type=submit]").last.scroll_into_view_if_needed()  # (the last effect reached by scrolling it)
+    assert page.locator(f"{ADD} .cond-box [type=submit]").last.bounding_box()["y"] < bar["y"]
+    page.keyboard.press("Escape")
+    most = page.evaluate("() => [...document.querySelectorAll('.topbar .menu')].map(m => parseFloat(getComputedStyle(m).maxHeight))")
+    top = page.locator(".topbar").bounding_box()
+    assert most and all(top["y"] + top["height"] + m <= bar["y"] for m in most), (most, top, bar)
+    assert player.errors == []

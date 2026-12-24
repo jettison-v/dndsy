@@ -121,7 +121,7 @@ body[data-staging] .nav a.active::after, body[data-staging] .char-btn.active::af
    first, always (it takes only the room that's free); below 1360px the word askdnd; 1200px your character's name;
    1100px the Live pill's short words; 1000px the campaign's name, with "…"; 900px the phone layout */
 .nav a, .char-btn, .bar-end > * { white-space: nowrap; flex-shrink: 0; }
-.topbar .menu { white-space: normal; max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; }  /* the menus they open wrap as usual (the Live popover's text), and a long one scrolls inside itself, never past the window's bottom (issues 264, 272: every door, not only Live) */
+.topbar .menu { white-space: normal; max-height: calc(100dvh - 88px - var(--bottom-nav-h) - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }  /* the menus they open wrap as usual (the Live popover's text), and a long one scrolls inside itself, never past the window's bottom (issues 264, 272: every door, not only Live) nor under a phone's bottom bar (279) */
 .nav, .table-nav, .bar-end { flex-shrink: 0; }
 .table-nav { display: flex; gap: 6px; align-items: center; }
 .char-btn { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: var(--bar-h); padding: 0 12px; background: none; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--text); text-decoration: none; font-weight: 500; font-size: var(--fs-md); white-space: nowrap; }
@@ -2661,7 +2661,8 @@ body:has(.peek.open:not(.modal) .peek-foot) .cards { bottom: calc(14px + env(saf
 @media (max-width: 640px) {
   .sb-conc { margin-left: 0; }
   .sb-starred { margin-left: 0; }
-  .conc-box, .conc-box.warn { position: fixed; left: 8px; right: 8px; top: auto; bottom: 80px; width: auto; }
+  .conc-box, .conc-box.warn, .cond-pill > .cond-box { position: fixed; left: 8px; right: 8px; top: auto; bottom: calc(var(--bottom-nav-h) + 16px + env(safe-area-inset-bottom, 0px)); width: auto;
+    max-height: calc(100dvh - var(--bottom-nav-h) - 96px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }  /* (a sheet above the bottom bar, a long one scrolling inside itself: + Condition ran off the edge, issue 313) */
 }
 
 /* Lists and filters (DESIGN.md › Lists and filters; _lists.html, app.js "Lists"): a filter column on
