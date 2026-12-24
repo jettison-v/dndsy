@@ -153,20 +153,65 @@ def test_a_skipped_deploy_that_changes_what_a_service_runs_is_noticed(monkeypatc
     assert not mod.changes_what_it_runs("askdnd-v2", "abc")
 
 
-def test_every_service_that_runs_askdnd_is_followed(monkeypatch):
+@pytest.mark.parametrize(("left", "worker_says", "code"), [("", "abc1234", 0), ("askdnd-v2", "abc1234", 1), ("askdnd-worker", "abc1234", 1),
+                                                           ("askdnd-backup", "abc1234", 1), ("", "old5678", 1), ("", "", 1)],
+                         ids=["all-new", "app-left", "worker-left", "backup-left", "worker-says-older", "worker-silent"])
+def test_every_service_that_runs_askdnd_is_followed(monkeypatch, left, worker_says, code):
     """Issue 449 (Dec 24): the worker, skipped with the app, stayed on the older version for 10 hours: only the app was
-    built again. One left behind fails the check."""
+    built again. One left behind fails the check, and so does a worker that says it runs another version."""
     mod, followed = _deploy_check(), []
     monkeypatch.setattr("sys.argv", ["deploy_check.py", "--sha", "abc1234", "--no-ci"])
     monkeypatch.setattr(mod, "run", lambda *cmd, check=True: "")
     monkeypatch.setattr(mod, "say", lambda text: None)
     monkeypatch.setattr(mod, "beta_answers", lambda: True)
-    monkeypatch.setattr(mod, "version", lambda want="": want)
+    monkeypatch.setattr(mod, "version", lambda want="", worker=False: worker_says if worker else want)
     monkeypatch.setattr(mod, "for_commit", lambda service, sha: {"status": "SUCCESS"})
-    monkeypatch.setattr(mod, "follow", lambda service, sha, appear: followed.append(service) or service != "askdnd-worker")
+    monkeypatch.setattr(mod, "follow", lambda service, sha, appear: followed.append(service) or service != left)
     with pytest.raises(SystemExit) as ended:
         mod.main()
-    assert followed == ["askdnd-v2", "askdnd-worker", "askdnd-backup"] and ended.value.code == 1
+    assert followed == ["askdnd-v2", "askdnd-worker", "askdnd-backup"] and ended.value.code == code
+
+
+def _railway(monkeypatch, *history, newer=False, rebuilt=None):
+    """The deploy check over a made-up Railway: its deploys, and what building from source adds."""
+    mod, deploys, built = _deploy_check(), list(history), []
+
+    def run(*cmd, check=True):
+        if cmd[:2] == ("railway", "redeploy"):
+            built.append(cmd[3])
+            deploys.extend(rebuilt or [])
+        return "app/main.py\n" if cmd[:2] == ("git", "diff") else ""
+
+    clock = iter(range(0, 10**6, 100))
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(mod.time, "time", lambda: next(clock))
+    monkeypatch.setattr(mod, "run", run)
+    monkeypatch.setattr(mod, "say", lambda text: None)
+    monkeypatch.setattr(mod, "deployments", lambda service: deploys)
+    monkeypatch.setattr(mod, "runs_newer", lambda service, sha: newer)
+    return mod, built
+
+
+def _deploy(status, at, sha="abc1234def"):
+    return {"id": at, "status": status, "createdAt": at, "meta": {"commitHash": sha}}
+
+
+def test_a_worker_railway_skipped_is_built_from_source(monkeypatch):
+    """The Dec 24 case itself (issue 449): skipped as the tests failed at first, though it changes what the worker runs."""
+    old, skipped = _deploy("SUCCESS", "1", "0ld"), _deploy("SKIPPED", "2")
+    mod, built = _railway(monkeypatch, old, skipped, rebuilt=[_deploy("SUCCESS", "3")])
+    assert mod.follow("askdnd-worker", "abc1234", appear=60) and built == ["askdnd-worker"]
+    mod, built = _railway(monkeypatch, old, skipped)  # (the build never appears)
+    assert not mod.follow("askdnd-worker", "abc1234", appear=60) and built == ["askdnd-worker"]
+
+
+def test_no_deploy_at_all_is_a_miss_for_the_worker_only(monkeypatch):
+    """Every merge builds the worker, so no deploy means it was left behind; the backup service starts one only when a file
+    it runs changed. One already on a newer version is neither built again nor a miss."""
+    mod, built = _railway(monkeypatch)
+    assert mod.follow("askdnd-backup", "abc1234", appear=60) and not mod.follow("askdnd-worker", "abc1234", appear=60)
+    mod, built = _railway(monkeypatch, _deploy("SKIPPED", "2"), newer=True)
+    assert mod.follow("askdnd-worker", "abc1234", appear=60) and built == []
 
 
 def test_the_one_skipped_security_warning_still_has_its_reason():
