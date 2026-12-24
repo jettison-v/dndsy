@@ -3,8 +3,10 @@
 errors."""
 
 import importlib.util
+import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
@@ -146,3 +148,15 @@ def test_a_skipped_deploy_that_changes_what_a_service_runs_is_noticed(monkeypatc
     assert mod.changes_what_it_runs("askdnd-v2", "abc") and not mod.changes_what_it_runs("askdnd-backup", "abc")
     monkeypatch.setattr(mod, "run", lambda *cmd, check=True: "docs/roadmap.html\ntests/test_x.py\n")
     assert not mod.changes_what_it_runs("askdnd-v2", "abc")
+
+
+def test_the_one_skipped_security_warning_still_has_its_reason():
+    """pip-audit skips CVE-2026-137940 (Brett's yes, 2026-12-23): Pillow's ImageMath can crash on a made-up picture, no
+    Pillow without it was out, and nothing askdnd runs uses ImageMath. When this fails, take --ignore-vuln out of
+    .github/workflows/tests.yml; keep it (and name the new version here) only if the scan still finds the warning."""
+    workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text()
+    assert re.findall(r"--ignore-vuln[ =](\S+)", workflow) == ["CVE-2026-137940"]
+    locked = {p["name"]: p["version"] for p in tomllib.loads((ROOT / "uv.lock").read_text())["package"] if "version" in p}
+    assert locked["pillow"] == "13.0.0", "A new Pillow: its fix may be in, so the scan may need no skip"
+    code = [f for folder in ("app", "scripts", "transcript_filter") for f in (ROOT / folder).rglob("*.py")]
+    assert len(code) > 50 and not [str(f) for f in code if "ImageMath" in f.read_text()]
