@@ -5136,9 +5136,11 @@ document.addEventListener('click', e => {
     if (health) {
       const line = pill.closest('.needs-line');  // (Backstage › D&D Beyond bridge: its health as the needs-you line, AU3)
       if (line) {
-        line.dataset.state = 'bridge:' + health.state;  // (its word and tone from app/states.py, as the page drew them)
-        line.dataset.tone = health.tone;
-        line.querySelector('.needs-word').textContent = health.word;
+        // (app/states.py's bridge:* keys, the line's word and tone: the same as the page drew)
+        const st = ['live', 'wait', 'off', 'asleep'].includes(health.state) ? health.state : 'wait';
+        line.dataset.state = 'bridge:' + st;
+        line.dataset.tone = { live: 'passed', wait: 'quiet', off: 'failed', asleep: 'passed' }[st];
+        line.querySelector('.needs-word').textContent = { live: 'Working', wait: 'Waiting', off: 'Problem', asleep: 'Asleep' }[st];
       }
       pill.textContent = health.text.replace(/^D&D Beyond( bridge)? · /, '') + (health.checked_at ? ' (checked ' + new Date(health.checked_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ')' : '');
       pill.title = health.state === 'asleep' ? (health.awake.why || 'Asleep')
