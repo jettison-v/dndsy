@@ -132,24 +132,26 @@ def change(request: Request, character_id: int, slot: str = Form(""), weapon: st
     db.commit()
     out = {"text": f"{ch.name}: {said}, on its way to D&D Beyond", "deliver": web.deliver_now(ch)}
     if s["value"]:  # (a slot D&D Beyond never filled can't be emptied again: no Undo for it)
-        undo = {"slot": slot, "back": str(s["value"]), "label": f"{to['weapon']} ({to['property']}) → {was}"}
+        undo = {"slot": slot, "back": str(s["value"]), "label": f"{to['weapon']} ({to['property']}) → {was}", "now": str(to["id"])}
         undo["sig"] = web.seal(undo, f"mastery-undo:{ch.id}")
         out |= {"undo": undo, "undoUrl": f"/characters/{ch.id}/weapon-masteries/undo"}
     return JSONResponse(out)
 
 
 @router.post("/characters/{character_id:int}/weapon-masteries/undo")
-def undo_change(request: Request, character_id: int, slot: str = Form(...), back: str = Form(...), label: str = Form(""),
+def undo_change(request: Request, character_id: int, slot: str = Form(...), back: str = Form(...), label: str = Form(""), now: str = Form(""),
                 sig: str = Form(""), db: Session = Depends(get_db)):
     """Put back exactly the mastery a change replaced, from what askdnd sealed."""
     ch, _ = _guard(db, request, character_id)
-    if not web.sealed({"slot": slot, "back": back, "label": label}, f"mastery-undo:{ch.id}", sig) or not back.isdigit():
+    if not web.sealed({"slot": slot, "back": back, "label": label, "now": now}, f"mastery-undo:{ch.id}", sig) or not back.isdigit():
         raise HTTPException(409, "That Undo isn't one askdnd gave.")
     ddb_bridge.reach(ch)
     raw = _now(db, ch)
     have = {s["key"]: s for s in slots(raw)}
     if slot not in have:
         raise HTTPException(409, "That mastery isn't on D&D Beyond any more.")
+    if now and str(have[slot]["value"]) != now:  # (an older card's Undo never overwrites a later change: issue 278)
+        raise HTTPException(409, "That mastery has changed again since: nothing to undo.")
     if any(k != slot and s["value"] == int(back) for k, s in have.items()):
         raise HTTPException(409, f"{ch.name} has that weapon's mastery in another place now.")
     said = _send(db, ch, raw, slot, int(back), label)

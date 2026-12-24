@@ -3,9 +3,9 @@
 import pytest
 from sqlalchemy import select
 
-from app import characters
+from app import characters, conditions, ddb_bridge
 from app.models import BridgeIntent, Campaign
-from tests.table_setup import char
+from tests.table_setup import char, plain_id
 
 
 @pytest.fixture(autouse=True)
@@ -66,3 +66,163 @@ def test_move_an_item_to_another_bag_or_carried(player, db, sheet):
     assert player.post(f"/characters/{cole.id}/items/{thing['id']}/move", data={"to": "me"}).status_code == 204
     assert player.post(f"/characters/{cole.id}/items/{thing['id']}/move", data={"to": str(thing["id"])}).status_code == 404
     assert player.post(f"/characters/{cole.id}/items/{bag['id']}/move", data={"to": "me"}).status_code == 404
+
+
+# ------------------------------------------------------------------ Remove, once it's used up (issue 440)
+
+
+def spent(db, sheet, name="Potion of Healing", quantity=1, **use):
+    """Cole's potion as D&D Beyond keeps one that's drunk: still there, its one use marked used."""
+    row = next(i for i in sheet["inventory"] if i["definition"]["name"] == name)
+    row["quantity"] = quantity
+    row["limitedUse"] = {"maxUses": 1, "resetType": "Consumable", "numberUsed": 1, "resetTypeDescription": "", **use} if use is not None else None
+    cole = char(db, "Cole")
+    characters.refresh(db, cole)
+    db.commit()
+    return cole, row
+
+
+def changes(db, cole):
+    return list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cole.id).order_by(BridgeIntent.id)))
+
+
+def offers(client, cole, row):
+    return "data-item-remove" in client.get(f"/characters/{cole.id}/detail", params={"ref": f"item:{row['id']}"}).text
+
+
+def test_a_used_up_item_is_removed_from_the_d_and_d_beyond_sheet(player, db, sheet):
+    """Mark's idea, Brett's yes (Dec 23): off D&D Beyond too, never hidden in askdnd alone; asked first."""
+    cole, row = spent(db, sheet)
+    url = f"/characters/{cole.id}/items/{row['id']}/remove"
+    assert offers(player, cole, row)
+    assert "data-use-go" in player.get(url).text and not changes(db, cole)  # (the window alone changes nothing)
+    r = player.post(url)
+    assert r.status_code == 200 and "undo" not in r.json(), r.text
+    [it] = changes(db, cole)
+    assert (it.kind, it.data) == ("remove_item", {"item": row["id"], "name": "Potion of Healing", "used_up": True})
+    [op] = ddb_bridge.outbox(db, cole)["ops"]
+    assert (op["method"], op["body"]["id"], op["to"]) == ("DELETE", row["id"], None)
+    assert not offers(player, cole, row)  # (its row stays, marked on its way, until D&D Beyond has it gone)
+    assert player.post(url).status_code == 409 and len(changes(db, cole)) == 1  # (pressed twice: once)
+
+
+@pytest.mark.parametrize("use", [{"numberUsed": 0}, {"resetType": 3}, {"resetType": "Other"}, {"maxUses": 3, "numberUsed": 2}],
+                         ids=["not used", "back at dawn", "comes back some other way", "one charge left"])
+def test_remove_is_only_for_an_item_nothing_brings_back(player, db, sheet, use):
+    cole, row = spent(db, sheet, **use)
+    url = f"/characters/{cole.id}/items/{row['id']}/remove"
+    assert not offers(player, cole, row)
+    assert player.get(url).status_code == 409 and player.post(url).status_code == 409 and not changes(db, cole)
+
+
+def test_a_used_up_items_own_action_opens_the_same_panel(player, db, sheet):
+    """An action an item gives is asked for as "item:12#turn-invisible": the item's panel, with Remove."""
+    cole, row = spent(db, sheet)
+    r = player.get(f"/characters/{cole.id}/detail", params={"ref": f"item:{row['id']}#drink"})
+    assert r.status_code == 200 and "data-item-remove" in r.text
+
+
+def test_a_stack_with_one_marked_used_is_not_used_up(player, db, sheet):
+    cole, row = spent(db, sheet, quantity=2)
+    assert not offers(player, cole, row)
+
+
+def test_a_bag_is_never_removed(player, db, sheet):
+    bag = next(i for i in sheet["inventory"] if (i.get("definition") or {}).get("isContainer"))
+    cole, row = spent(db, sheet, name=bag["definition"]["name"], quantity=0)
+    assert not offers(player, cole, row) and player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 409
+
+
+def test_removing_waits_for_the_items_last_use_and_is_undone_with_it(player, db, sheet):
+    """Drunk and removed at once: D&D Beyond gets the use first, in a batch of its own, then the removal."""
+    cole, row = spent(db, sheet, numberUsed=0)
+    assert player.post(f"/characters/{cole.id}/use/{row['id']}").status_code == 200
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    *_, used, gone = [i for i in changes(db, cole) if i.kind in ("use", "remove_item")]
+    assert gone.kind == "remove_item" and gone.data["after"] == used.id
+    assert ddb_bridge.follow(db, cole, gone.id)["says"] == ddb_bridge.SAYS["behind"]  # (never "the other sheet")
+    assert all(op["method"] != "DELETE" for op in ddb_bridge.outbox(db, cole)["ops"])
+    used.state = "dismissed"
+    db.flush()
+    assert ddb_bridge._due(db, [gone]) == [] and gone.state == "dismissed" and "other sheet" not in gone.error
+
+
+@pytest.mark.parametrize("quantity, use", [(1, {"numberUsed": 0}), (1, None)], ids=["a one-use mark", "a count"])
+@pytest.mark.parametrize("landed", [False, True], ids=["the drink on its way", "the drink on D&D Beyond"])
+def test_undoing_the_drink_after_remove_keeps_the_item(player, db, sheet, quantity, use, landed):
+    """Drink, Remove, then Undo on the drink's card: a potion with a use left is never deleted from D&D Beyond."""
+    cole, row = spent(db, sheet, quantity=quantity, **(use or {}))
+    if use is None:
+        row["limitedUse"] = None
+        characters.refresh(db, cole)
+        db.commit()
+    drunk = player.post(f"/characters/{cole.id}/use/{row['id']}").json()
+    if landed:
+        for it in changes(db, cole):
+            it.state = "live"
+        if use is None:
+            row["quantity"] = 0
+        else:
+            row["limitedUse"]["numberUsed"] = 1
+        characters.refresh(db, cole)
+        db.commit()
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    r = player.post(f"/characters/{cole.id}/use/{row['id']}/undo", data=drunk["undo"])
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    [gone] = [i for i in changes(db, cole) if i.kind == "remove_item"]
+    assert gone.state == "dismissed"
+    assert all(op["method"] != "DELETE" for op in (ddb_bridge.outbox(db, cole) or {"ops": []})["ops"])
+
+
+@pytest.mark.parametrize("how", ["undone in askdnd", "put back on D&D Beyond"])
+def test_a_removal_that_failed_never_deletes_an_item_used_less_since(player, db, sheet, how):
+    """The independent review, Dec 23: the removal didn't go through, the drink was undone, and Try again would have
+    deleted a potion with its use left."""
+    cole, row = spent(db, sheet, numberUsed=0)
+    drunk = player.post(f"/characters/{cole.id}/use/{row['id']}").json()
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    [gone] = [i for i in changes(db, cole) if i.kind == "remove_item"]
+    for it in changes(db, cole):
+        it.state = "live"
+    gone.state = "not_yet"
+    row["limitedUse"]["numberUsed"] = 1 if how == "undone in askdnd" else 0
+    characters.refresh(db, cole)
+    db.commit()
+    if how == "undone in askdnd":
+        assert player.post(f"/characters/{cole.id}/use/{row['id']}/undo", data=drunk["undo"]).status_code == 200
+        db.expire_all()
+        assert gone.state == "dismissed"
+        return
+    ddb_bridge.retry(db, gone.id)
+    db.commit()
+    assert ddb_bridge.outbox(db, cole) is None and gone.state == "not_yet" and "isn't used up any more" in gone.error
+
+
+def test_a_removal_waits_for_its_sheet_with_the_drink_before_it(player, db, sheet):
+    """The independent review, Dec 23: planned without the drink it follows, it looked impossible and never resumed."""
+    cole, row = spent(db, sheet, numberUsed=0)
+    player.post(f"/characters/{cole.id}/use/{row['id']}")
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    its = changes(db, cole)
+    for it in its:
+        it.state = "not_yet"
+    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), its, quiet=True)
+    ddb_bridge._catch_up(db, cole, ddb_bridge.numbers(cole))
+    assert {it.state for it in its} == {"waiting"}
+
+
+@pytest.mark.parametrize("more", [{"count": 2}, {"damage": "1d8 slashing"}, {"armor_class": 14}, {"attunement": "attuned"}], ids=plain_id)
+def test_what_is_still_worth_having_is_never_used_up(more):
+    """The review of PR 665: two of something with 3 charges each, or a weapon whose charges never come back."""
+    it = {"count": 1, "quantity": 1, "charges": {"max": 3, "used": 3, "left": 0, "reset": "Used up"}, "damage": "", "armor_class": None, "attunement": ""}
+    assert conditions.used_up(it) and not conditions.used_up({**it, **more})
+
+
+def test_only_its_player_removes_an_item_and_only_with_the_sheet_open(player, dm, db, sheet, monkeypatch):
+    cole, row = spent(db, sheet)
+    url = f"/characters/{cole.id}/items/{row['id']}/remove"
+    assert dm.post(url).status_code == 404 and not offers(dm, cole, row)
+    monkeypatch.setattr(ddb_bridge, "reachable", lambda *a, **k: False)
+    assert "data-use-go" not in player.get(url).text
+    assert player.post(url).status_code == 409 and not changes(db, cole)
