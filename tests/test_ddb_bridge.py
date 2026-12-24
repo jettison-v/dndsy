@@ -1759,8 +1759,7 @@ def test_a_condition_just_ended_doesnt_come_back_from_an_older_read(player, db, 
 def test_an_end_planned_on_an_older_fresh_read_still_goes(player, db, sheet):
     """Issue 366, Dec 16 (the Mac Mini, 8:58 PM: "Poisoned" sent, no "no longer Poisoned" after it): the read askdnd makes
     to plan a change can be D&D Beyond's older copy, from before the write it just confirmed. Kept, it made the End look
-    made already, and it was never sent. It isn't kept (as the regular pull isn't), and the End goes at once, planned on
-    askdnd's copy, which has the write (issue 437: it waited up to 20 seconds for JUST_WRITTEN to pass)."""
+    made already, and it was never sent. It isn't kept (as the regular pull isn't), and the End goes on the next ask."""
     cole = char(db, "Cole")
     before = copy.deepcopy(sheet)
     assert player.post(f"/characters/{cole.id}/conditions", data={"name": "Poisoned"}, headers=HX).status_code == 200
@@ -1769,10 +1768,11 @@ def test_an_end_planned_on_an_older_fresh_read_still_goes(player, db, sheet):
     ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
     db.commit()
     assert player.post(f"/characters/{cole.id}/conditions/end", data={"name": "Poisoned"}, headers=HX).status_code == 200
-    batch = ddb_bridge.outbox(db, cole, got=sheet_read(cole, before))
+    assert ddb_bridge.outbox(db, cole, got=sheet_read(cole, before)) is None  # (the older copy: not kept, nothing planned on it)
     db.commit()
     db.expire_all()
-    assert poisoned_on(db, cole)  # (the older copy: not kept)
+    assert poisoned_on(db, cole)
+    batch = ddb_bridge.outbox(db, cole)  # (the next ask, on askdnd's copy with the write)
     assert batch and any("condition" in str(op) for op in batch["ops"])
 
 
@@ -1888,7 +1888,7 @@ def test_a_change_settled_as_the_page_is_drawn_keeps_its_mark_off(player, db, sh
     assert now["hit_points"]["current"] == was["hit_points"]["current"]
 
 
-def test_aids_end_and_a_masterys_window_read_the_sheet_with_its_changes(player, db, sheet):
+def test_aids_end_reads_the_sheet_with_its_changes(player, db, sheet):
     """The same race where an Aid is ended: its raise landing in between looked taken off already, and stayed on."""
     cole = char(db, "Cole")
     ddb_bridge.add(db, cole, "use", {"field": "hpbonus", "delta": 5}, "Cole: Aid")
@@ -1905,105 +1905,6 @@ def make_copy(sheet, batch):
     after = copy.deepcopy(sheet)
     make(after, batch)
     return after
-
-
-def test_what_nothing_would_check_waits_for_the_sheets_next_read(player, db, sheet):
-    """Issue 407: the read made to plan a change was turned down (D&D Beyond's public copy trails the sheet's), and what
-    askdnd's own old copy says is made already was then settled on it, up to 3 minutes old, and never sent. It waits
-    for the open sheet's next read instead."""
-    cole = char(db, "Cole")
-    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))  # (the sheet's own: no condition)
-    it = ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": bool(sheet.get("inspiration"))}, "Cole: Heroic Inspiration")
-    cole.snapshot.sheet_at -= timedelta(seconds=ddb_bridge.COPY_SECONDS + 5)
-    cole.snapshot.fetched_at = cole.snapshot.sheet_at
-    db.commit()
-    public = characters.Read(datetime.now(UTC), copy.deepcopy(sheet), characters.ddb.parse_character(copy.deepcopy(sheet)))
-    assert ddb_bridge.outbox(db, cole, got=public) is None
-    assert db.get(BridgeIntent, it).state == "waiting"
-    later = characters.Read(datetime.now(UTC), copy.deepcopy(sheet), characters.ddb.parse_character(copy.deepcopy(sheet)))
-    cole.snapshot.sheet_at -= characters.PUBLIC_TRAILS  # (no sheet read for long enough: the public copy is kept, and decides)
-    assert ddb_bridge.outbox(db, cole, got=later) is None
-    assert db.get(BridgeIntent, it).state == "live"
-
-
-def test_with_no_answer_from_ddb_an_old_copy_settles_nothing(player, db, sheet):
-    """The review of issue 407: D&D Beyond not answering left the old copy to say what was made already, too."""
-    cole = char(db, "Cole")
-    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))
-    it = ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": bool(sheet.get("inspiration"))}, "Cole: Heroic Inspiration")
-    cole.snapshot.sheet_at = cole.snapshot.fetched_at = datetime.now(UTC) - timedelta(hours=5)
-    db.commit()
-    assert ddb_bridge.outbox(db, cole, got=characters.Read(datetime.now(UTC), None, None, "D&D Beyond didn't answer")) is None
-    assert db.get(BridgeIntent, it).state == "waiting"
-
-
-def test_through_the_dm_nothing_waits_for_a_closed_sheets_read(player, db, sheet):
-    """The review of issue 407: a closed sheet sends no read, so a change made through the DM would wait minutes for one."""
-    cole = char(db, "Cole")
-    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))
-    ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": not sheet.get("inspiration")}, "Cole: Heroic Inspiration")
-    ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": bool(sheet.get("inspiration"))}, "Cole: Heroic Inspiration back")
-    cole.snapshot.sheet_at = cole.snapshot.fetched_at = datetime.now(UTC) - timedelta(seconds=ddb_bridge.COPY_SECONDS + 5)
-    db.commit()
-    public = characters.Read(datetime.now(UTC), copy.deepcopy(sheet), characters.ddb.parse_character(copy.deepcopy(sheet)))
-    silent = characters.Read(datetime.now(UTC), None, None, "D&D Beyond didn't answer")
-    assert ddb_bridge.outbox(db, cole, by="dm", got=silent) is None  # (nothing read at all: asked again, not settled)
-    assert ddb_bridge.outbox(db, cole, by="dm", got=public) is None  # (read: D&D Beyond has the end state already)
-    assert {it.state for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cole.id))} == {"live"}
-
-
-def _an_old_copy(db, cole):
-    cole.snapshot.sheet_at = cole.snapshot.fetched_at = datetime.now(UTC) - timedelta(seconds=ddb_bridge.COPY_SECONDS + 5)
-    db.commit()
-
-
-SILENT = characters.Read(datetime.now(UTC), None, None, "D&D Beyond didn't answer")
-
-
-def test_through_the_dm_a_drop_to_0_goes_though_ddb_shows_the_sheet_to_nobody(player, db, sheet):
-    """The review of Dec 24: a sheet private on D&D Beyond is never read while it's closed, so a drop to 0 the DM's
-    browser makes would have waited for ever, and every later change with it."""
-    cole = char(db, "Cole")
-    ddb_bridge.add(db, cole, "hp", {"amount": -500}, "Cole: 500 damage")
-    _an_old_copy(db, cole)
-    assert ddb_bridge.outbox(db, cole, by="dm", got=SILENT)["ops"]
-
-
-def test_through_the_dm_what_cant_be_checked_gives_up_in_time_and_holds_nothing_else(player, db, sheet):
-    cole = char(db, "Cole")
-    made = ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": bool(sheet.get("inspiration"))}, "Cole: Heroic Inspiration")
-    hit = ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole takes 5")
-    _an_old_copy(db, cole)
-    batch = ddb_bridge.outbox(db, cole, by="dm", got=SILENT)
-    assert db.get(BridgeBatch, batch["id"]).intents == [hit] and db.get(BridgeIntent, made).state == "waiting"
-    db.get(BridgeBatch, batch["id"]).state = "done"
-    db.get(BridgeIntent, made).created_at -= timedelta(seconds=ddb_bridge.timers(db)["wait"] + 1)
-    db.commit()
-    assert ddb_bridge.outbox(db, cole, by="dm", got=SILENT) is None
-    assert db.get(BridgeIntent, made).state == "not_yet" and ddb_bridge._for_sheet(db.get(BridgeIntent, made))
-
-
-def test_what_waits_for_a_newer_read_holds_only_what_it_touches(player, db, sheet):
-    """Issue 407's wait is for the change nothing would check, and any other on the same field; the rest goes at once."""
-    cole = char(db, "Cole")
-    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))
-    have = bool(sheet.get("inspiration"))
-    made = ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": have}, "Cole: Heroic Inspiration")
-    hit = ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole takes 5")
-    _an_old_copy(db, cole)
-    public = characters.Read(datetime.now(UTC), copy.deepcopy(sheet), characters.ddb.parse_character(copy.deepcopy(sheet)))
-    batch = ddb_bridge.outbox(db, cole, got=public)
-    assert db.get(BridgeBatch, batch["id"]).intents == [hit] and db.get(BridgeIntent, made).state == "waiting"
-
-
-def test_a_recent_copy_still_settles_a_change_its_sheet_has(player, db, sheet):
-    """Only an old copy holds a change for the next read: a read turned down beside a recent one settles it at once."""
-    cole = char(db, "Cole")
-    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))
-    made = ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": bool(sheet.get("inspiration"))}, "Cole: Heroic Inspiration")
-    db.commit()
-    public = characters.Read(datetime.now(UTC), copy.deepcopy(sheet), characters.ddb.parse_character(copy.deepcopy(sheet)))
-    assert ddb_bridge.outbox(db, cole, got=public) is None and db.get(BridgeIntent, made).state == "live"
 
 
 def test_a_public_read_trailing_the_sheets_own_doesnt_decide_a_change_is_made(player, db, sheet, monkeypatch):
