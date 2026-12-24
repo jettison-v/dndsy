@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app import access, casting, characters, ddb_bridge, ddb_fields, gifts, homebrew
 from app import spellbook as sb
-from app.models import BridgeIntent, Character, Gift
+from app.models import BridgeBatch, BridgeIntent, Character, Gift
 from tests.roles import set_role
 from tests.table_setup import char, owned_by, sign_in
 
@@ -82,7 +82,7 @@ def test_aid_raises_the_casters_own_maximum_at_once_and_waits_for_another_player
     assert t.status_code == 200 and ("use", {"field": "hpbonus", "delta": 5}) in intents(db, trah)
     assert other.get("/heals/waiting").json()["gifts"] == []
     other.post(t.json()["undoUrl"], data=t.json()["undo"])
-    assert ("use", {"field": "hpbonus", "delta": -5, "floor": 0}) in intents(db, trah)
+    assert [(d["field"], d["delta"], d["floor"]) for k, d in intents(db, trah) if k == "use" and d["delta"] < 0] == [("hpbonus", -5, 0)]
     assert not [1 for k, _ in intents(db, trah) if k == "hp"]  # (an Undo never heals: issue 352)
     db.refresh(theirs)
     assert theirs.state == gifts.WAITING
@@ -177,7 +177,7 @@ def test_ending_an_aid_someone_took_off_by_hand_heals_nothing(player, db, table,
         it.state = "live"
     if planned:
         n = ddb_bridge.numbers(with_sheet(db, sheet, bonusHitPoints=0))
-        end = [{"kind": "hp", "data": {"amount": 5, "aid": True}}, {"kind": "use", "data": {"field": "hpbonus", "delta": -5, "floor": 0}}]
+        end = [{"kind": "hp", "data": {"amount": 5, "aid": 1}}, {"kind": "use", "data": {"field": "hpbonus", "delta": -5, "floor": 0, "aid": 1}}]
         assert ddb_bridge.plan(end, n)[:3] == ({}, [], [])
         return
     with_sheet(db, sheet, bonusHitPoints=0)
@@ -248,6 +248,54 @@ def test_an_end_that_landed_halfway_makes_only_the_other_half(player, db, table,
     halves[which].state = "live"
     with_sheet(db, sheet, **({"removedHitPoints": 15} if which == "hp" else {"bonusHitPoints": None}))
     assert coming(db, cole) == (15, 0)
+
+
+def test_two_aids_ending_together_each_keep_their_hit_points(player, db, table, sheet):
+    """The review of PR 665: the larger one's end, planned first, made the smaller one's look off already."""
+    cole = with_sheet(db, sheet, removedHitPoints=20, bonusHitPoints=15)
+    for n in (10, 5):
+        g = aid_waiting(db, cole)
+        g.state, g.data = gifts.ON, {**g.data, "amount": n}
+        gifts._forget(db)
+        gifts.end(db, g, "8 hours")
+    assert coming(db, cole) == (5, 0)
+
+
+def test_an_aid_whose_maximum_changed_says_to_check_it(player, db, table, sheet):
+    """The review of PR 665: a life drain lowered it too, and the card said Aid's end was on its way."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=2)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON
+    db.commit()
+    said = player.post(f"/characters/{cole.id}/gifts/{g.id}/end").json()["text"]
+    assert gifts.CHANGED in said and "on its way" not in said
+    assert coming(db, cole) == (10, 2)
+
+
+def test_the_floor_is_the_maximum_with_no_aid_at_all(player, db, table, sheet):
+    """Their own −3 and two Aids: both come off, the second's floor not the first's +5."""
+    cole = with_sheet(db, sheet, bonusHitPoints=-3)
+    on = [aid_waiting(db, cole) for _ in range(2)]
+    for g in on:
+        gifts.take(db, g, cole)
+    assert coming(db, cole)[1] == 7
+    for g in on:
+        gifts.end(db, g, "a Long Rest")
+    assert coming(db, cole)[1] == -3
+
+
+def test_an_aid_undone_before_d_and_d_beyond_refused_it_leaves_nothing_to_try_again(player, db, table, sheet):
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
+    g = aid_waiting(db, cole)
+    gifts.take(db, g, cole)
+    db.commit()
+    ddb_bridge.outbox(db, cole)
+    gifts.end(db, g, state=gifts.WITHDRAWN)
+    batch = db.scalar(select(BridgeBatch))
+    ddb_bridge._stop(db, batch, "D&D Beyond refused it.")
+    db.commit()
+    assert ddb_bridge.outbox(db, cole) is None
+    assert {i.state for i in db.scalars(select(BridgeIntent))} == {"dismissed"}
 
 
 def test_undoing_aid_never_leaves_more_damage_than_the_maximum(player, db, table, sheet):

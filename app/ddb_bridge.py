@@ -394,7 +394,7 @@ def plan(intents: list[dict], n: dict, every: bool = False) -> tuple[dict, list[
         elif kind == "hp":  # + heals, - damage; temporary hit points take damage first (2024 rules)
             hp = get("hp")
             removed, temp = hp["removedHitPoints"], hp["temporaryHitPoints"]
-            if d.get("aid") and any(x["kind"] == "use" and x["data"].get("field") == "hpbonus" and "floor" in x["data"]
+            if d.get("aid") and any(x["kind"] == "use" and x["data"].get("aid") == d["aid"]
                                     and (get("hpbonus") or 0) + x["data"]["delta"] < x["data"]["floor"] for x in intents):
                 pass  # (Aid's end, going with a maximum that has nothing of Aid's to take off: nothing to keep, so nothing healed)
             elif d.get("fit"):  # (Aid undone: never more damage than the maximum it leaves)
@@ -885,6 +885,10 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
     made; if that one is undone, so is this, and the item stays where it was."""
     out = []
     for it in waiting:
+        up = db.get(BridgeIntent, it.data["raise"]) if it.data.get("raise") else None
+        if up is not None and (up.state == "dismissed" or (up.state == "not_yet" and not up.data.get("quiet"))):
+            up.state = it.state = "dismissed"  # (Aid ended before D&D Beyond refused its raise: nothing to take off, nor to try again)
+            continue
         first = db.get(BridgeIntent, it.data["after"]) if it.data.get("after") else None
         if first is not None and first.state == "dismissed":
             here = first.character_id == it.character_id  # (on the same sheet: Remove after the item's last use, a copy's refund)

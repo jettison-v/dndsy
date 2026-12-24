@@ -3,9 +3,9 @@
 import pytest
 from sqlalchemy import select
 
-from app import characters, ddb_bridge
+from app import characters, conditions, ddb_bridge
 from app.models import BridgeIntent, Campaign
-from tests.table_setup import char
+from tests.table_setup import char, plain_id
 
 
 @pytest.fixture(autouse=True)
@@ -210,6 +210,13 @@ def test_a_removal_waits_for_its_sheet_with_the_drink_before_it(player, db, shee
     ddb_bridge._note_stopped(ddb_bridge.numbers(cole), its, quiet=True)
     ddb_bridge._catch_up(db, cole, ddb_bridge.numbers(cole))
     assert {it.state for it in its} == {"waiting"}
+
+
+@pytest.mark.parametrize("more", [{"count": 2}, {"damage": "1d8 slashing"}, {"armor_class": 14}, {"attunement": "attuned"}], ids=plain_id)
+def test_what_is_still_worth_having_is_never_used_up(more):
+    """The review of PR 665: two of something with 3 charges each, or a weapon whose charges never come back."""
+    it = {"count": 1, "quantity": 1, "charges": {"max": 3, "used": 3, "left": 0, "reset": "Used up"}, "damage": "", "armor_class": None, "attunement": ""}
+    assert conditions.used_up(it) and not conditions.used_up({**it, **more})
 
 
 def test_only_its_player_removes_an_item_and_only_with_the_sheet_open(player, dm, db, sheet, monkeypatch):
