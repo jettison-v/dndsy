@@ -264,7 +264,7 @@ def test_green_flame_blade_strikes_with_the_weapon():
     sp = next(x for x in s["spells"] if x["key"] == o["key"])
     row = spellbook._entry(sp, s, 0)  # (the Spell Book's row plays the same roll; its average stays the spell's own dice)
     assert row["attack"] == o["hit"] and row["rolls"] == o["rolls"] and row["avgs"][0]["dice"] == "1d8 fire"
-    recipe = roll_plan.with_weapon(s, sp, sp["roll"])[1]
+    recipe = roll_plan.with_weapon(s, sp, roll_plan.rr.spell(sp["name"]))[1]
     at = [roll_plan.at_level(recipe, recipe["events"][0], 0, lv)["parts"] for lv in (4, 5, 11)]
     assert at == [[maul["damage"]], [maul["damage"], "1d8 fire"], [maul["damage"], "2d8 fire"]]
 
