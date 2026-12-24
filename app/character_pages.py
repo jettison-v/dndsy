@@ -443,6 +443,8 @@ def detail_panel(request: Request, character_id: int, ref: str, db: Session = De
                                       "can_correct": can_correct, "corrections": _corrections(db, ch, oref) if can_correct else {},
                                       "item_kinds": cond.item_options(d["x"]) if d["section"] == "inventory" else None,
                                       "item_kind": ch.item_choices.get(ref.split(":", 1)[1], "") if d["section"] == "inventory" else "",
+                                      "used_up": d["section"] == "inventory" and d["x"]["key"].startswith("item:") and cond.used_up(d["x"])
+                                                 and not ddb_bridge.leaving(db, ch, int(d["x"]["key"].split(":", 1)[1])),
                                       "cost_from": views.COST_FROM,
                                       "underline": terms.underlined(_overrides(db)),
                                       "choices": views.OVERRIDE_CHOICES, "field_labels": views.FIELD_LABELS,

@@ -626,6 +626,22 @@ def add(db: Session, character: Character, kind: str, data: dict, label: str) ->
     return it.id
 
 
+def on_its_way(db: Session, character: Character, fields: set[str]) -> int | None:
+    """The newest change of the character's still going to D&D Beyond that touches one of these fields: what a change
+    that must follow it names as its `after` (`_due`)."""
+    n = numbers(character)
+    rows = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(("waiting", "sending")))
+                      .order_by(BridgeIntent.id.desc()))
+    return next((it.id for it in rows if n and fields & set(plan([_as_dict(it)], n, every=True)[0])), None)
+
+
+def leaving(db: Session, character: Character, item_id: int) -> bool:
+    """This item's removal is already on its way (removed, or the last of it given): until D&D Beyond has it, askdnd
+    still shows its row, marked."""
+    return any(it.data.get("item") == item_id for it in db.scalars(select(BridgeIntent).where(
+        BridgeIntent.character_id == character.id, BridgeIntent.kind == "remove_item", BridgeIntent.state.in_(OPEN))))
+
+
 def _as_dict(it: BridgeIntent) -> dict:
     return {"kind": it.kind, "data": it.data}
 
@@ -873,8 +889,9 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
     for it in waiting:
         first = db.get(BridgeIntent, it.data["after"]) if it.data.get("after") else None
         if first is not None and first.state == "dismissed":
-            it.state, it.error = "dismissed", "Undone: the other sheet never got it, so it stays here."
-            _log(db, it.character_id, f"{it.label}: undone, since the other sheet never got it", "live")
+            here = first.character_id == it.character_id  # (Remove, after the item's last use on the same sheet: app/inventory.py)
+            it.state, it.error = "dismissed", "Undone: it wasn't used after all, so it stays." if here else "Undone: the other sheet never got it, so it stays here."
+            _log(db, it.character_id, f"{it.label}: undone, since " + ("its last use was" if here else "the other sheet never got it"), "live")
         elif first is None or first.state == "live":
             out.append(it)
     return out
@@ -1337,6 +1354,8 @@ def progress(db: Session, character: Character, intents: list[BridgeIntent]) -> 
         first = db.get(BridgeIntent, it.data["after"]) if not b and (it.data or {}).get("after") else None
         if b and _saved(b):  # (D&D Beyond answered it saved: shown as made while the read-back decides it)
             out[it.id] = {"state": "written"}
+        elif first is not None and first.state != "live" and first.character_id == it.character_id:  # (Remove: after the item's last use, the same sheet's)
+            out[it.id] = {"state": "behind"}
         elif first is not None and first.state == "not_yet":  # (the receiver's didn't go through: the Live window has it)
             out[it.id] = {"state": "other_failed"}
         elif first is not None and first.state != "live":  # (Give: the giver's copy goes once the receiver's sheet has it)
