@@ -13,7 +13,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app import config, ddb, timing
-from app.models import NEW_CHARACTER, CampaignCharacter, Character, CharacterItemNote, CharacterSnapshot, Entity, EntityKind
+from app.models import NEW_CHARACTER, BridgeBatch, CampaignCharacter, Character, CharacterItemNote, CharacterSnapshot, Entity, EntityKind
 
 Fetch = Callable[[str], dict]
 FETCH: Fetch = ddb.fetch_character  # how a sheet is read from D&D Beyond (tests put a stand-in here)
@@ -178,14 +178,15 @@ def _store(db: Session, character: Character, got: Read, over_sheet: bool = Fals
     error change, so the last good copy stays. A read older than the copy already kept (another request stored a newer
     one while this one waited for D&D Beyond) changes nothing, and neither does a public read within PUBLIC_TRAILS of a
     read from the sheet itself, unless `over_sheet`: the bridge reading back its own write (the sheet's read right after
-    writing can still show the old value, and the public copy may already have it)."""
+    writing can still show the old value, and the public copy may already have it). A read from the sheet itself is older
+    only than another from the sheet, or than a write askdnd confirmed since (`_over_public`)."""
     snap = character.snapshot
     if snap is None:
         snap = CharacterSnapshot(character=character, status="ok", error="")
         db.add(snap)
     elif snap in db and not db.is_modified(snap):
         db.refresh(snap)  # (as it is now: another request may have stored a newer copy)
-    if snap.fetched_at is not None and snap.fetched_at > got.at:
+    if snap.fetched_at is not None and snap.fetched_at > got.at and not _over_public(db, character, snap, got):
         return snap
     snap.attempted_at = got.at
     if got.raw is not None and not got.sheet and not over_sheet and trails(snap, got.at):
@@ -223,6 +224,16 @@ def _store(db: Session, character: Character, got: Read, over_sheet: bool = Fals
                 character.membership.entity.name = character.name
     db.flush()
     return snap
+
+
+def _over_public(db: Session, character: Character, snap: CharacterSnapshot, got: Read) -> bool:
+    """A read from the sheet itself taken a moment before the copy kept, which is only D&D Beyond's public one: it can
+    trail the sheet by minutes, so the sheet's read takes its place (issue 417: a save on the sheet while askdnd looked
+    for its own write there showed nothing for half a minute). Never over a write askdnd confirmed since the read."""
+    if not got.sheet or got.raw is None or (snap.sheet_at is not None and snap.sheet_at > got.at):
+        return False
+    return db.scalar(select(BridgeBatch.id).where(BridgeBatch.character_id == character.id, BridgeBatch.state.in_(("done", "stopped")),
+                                                  BridgeBatch.updated_at >= got.at).limit(1)) is None
 
 
 def trails(snap: CharacterSnapshot | None, at: datetime | None = None) -> bool:
