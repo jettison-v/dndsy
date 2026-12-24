@@ -3,6 +3,9 @@ and D&D Beyond's own rebuilding after a save isn't taken for one (Nov 10: the tw
 import copy
 import os
 import sys
+from types import SimpleNamespace
+
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import real_table as rt
@@ -333,12 +336,12 @@ def test_many_runs_missing_in_one_night_is_one_issue_of_that_nights_counting_bot
     lines: list[dict] = []
     many = [f"run-{i}" for i in range(rt.MANY + 1)]
     sent = nights(lines, night("2026-12-08", missed=many, via_dm=True))
-    assert [(f, level) for f, level, *_ in sent] == [(["live-test", "part-1-via-dm", "many", "2026-12-08"], "error")]
+    assert [(f, level) for f, level, *_ in sent] == [(["live-test", "nightly", "many", "2026-12-08"], "error")]
     assert sent[0][2].startswith(f"Live test part 1 through the DM: {rt.MANY + 1} runs missed (")
     lines.clear()
     assert len(nights(lines, night("2026-12-09", missed=many[:5]))) == 5  # (part 1: one each)
     sent = nights(lines, night("2026-12-09", missed=many[:4], via_dm=True, at="05:00"))  # (5 + 4 is more than MANY)
-    assert [f for f, *_ in sent] == [["live-test", "part-1-via-dm", "many", "2026-12-09"]]
+    assert [f for f, *_ in sent] == [["live-test", "nightly", "many", "2026-12-09"]]  # (one issue a night, whichever part finds it: issue 363)
     lines.clear()
     assert len(nights(lines, night("2026-12-10", missed=many[:5], reported=False))) == 5  # (by hand, nothing sent: not counted)
     assert len(nights(lines, night("2026-12-10", missed=many[:4], via_dm=True, at="05:00"))) == 4
@@ -382,6 +385,7 @@ def sentry(monkeypatch) -> list[tuple]:
     import sentry_sdk
 
     sent: list[tuple] = []
+    made = {}
 
     class Scope:
         fingerprint = level = title = None
@@ -402,11 +406,13 @@ def sentry(monkeypatch) -> list[tuple]:
 
     def capture(title, level):
         scope.title, scope.level = title, level
+        if "lost on its way" in title:
+            made["transport"].on_dropped_event(None, "network_error")  # (as Sentry's sender says so, from its own thread)
         return None if "not taken" in title else "an event id"
 
     monkeypatch.setenv("SENTRY_DSN", "a stand-in: sentry_sdk.init is replaced")
-    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: None)
-    monkeypatch.setattr(sentry_sdk, "flush", lambda *a: None)
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: made.update(kw))
+    monkeypatch.setattr(sentry_sdk, "flush", lambda *a, callback=None: callback(1, 10) if "too slow" in scope.title else None)
     monkeypatch.setattr(sentry_sdk, "new_scope", lambda: scope)
     monkeypatch.setattr(sentry_sdk, "capture_message", capture)
     return sent
@@ -416,12 +422,31 @@ def test_the_history_keeps_only_what_sentry_took(monkeypatch):
     """Re-check of PR 638: a send that didn't go mustn't count as filed, or a repeat would never be filed again."""
     sent = sentry(monkeypatch)
     sends = [(["live-test", "part-1", "a", "2026-12-08"], "error", "a missed", []), (["live-test", "part-1", "b", "2026-12-08"], "error", "b not taken", [])]
-    assert rt.report(sends, [], "log") == [["live-test", "part-1", "a", "2026-12-08"]]
-    assert len(sent) == 2
+    # (queued isn't sent: Sentry out of reach drops it later, without a word; issue 363)
+    sends += [(["live-test", "part-1", what, "2026-12-08"], "error", f"{what} missed", []) for what in ("lost on its way", "too slow", "c")]
+    assert rt.report(sends, [], "log") == [["live-test", "part-1", "a", "2026-12-08"], ["live-test", "part-1", "c", "2026-12-08"]]
+    assert len(sent) == 5
     import sentry_sdk
 
     monkeypatch.setattr(sentry_sdk, "init", lambda **kw: (_ for _ in ()).throw(ValueError("no key")))
     assert rt.report(sends, [], "log") == []  # (and no crash: the night's line is still written)
+
+
+def test_a_miss_never_tried_again_is_a_warning_not_a_miss_twice_over():
+    """Issue 363: a second try skipped for time (or --once) was still filed as an error, as if it had missed twice."""
+    t = SimpleNamespace(results=[], tried_once=[], run="", note=lambda *a: None)
+    once = night("2026-12-08", missed=["familiar", "cast"]) | {"tried_once": ["familiar"]}
+    sent = {f[2]: (level, title) for f, level, title, _ in rt.to_send([], once, ["familiar: x", "cast: x"])}
+    assert sent["familiar"] == ("warning", "Live test part 1: familiar missed, not tried again (familiar: x)")
+    assert sent["cast"] == ("error", "Live test part 1: cast missed (cast: x)")
+    tries = []
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(rt, "hold_seats", lambda: None)
+        m.setattr(rt, "attempt", lambda t, name: tries.append(name) or ["a miss"])
+        rt.run_part(t, ["familiar"], once=True)
+        assert tries == ["familiar"] and t.tried_once == ["familiar"]
+        rt.run_part(t, ["cast"])
+        assert tries == ["familiar", "cast", "cast"] and t.tried_once == ["familiar"]
 
 
 def test_each_run_that_missed_is_its_own_sentry_issue(monkeypatch):

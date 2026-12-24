@@ -3,7 +3,7 @@ step finds its session, closes a run a stopped worker left running, reads a tran
 the job, and records what went wrong on the session's run rather than failing the job. Claude is never called here:
 the drafting itself is a stand-in."""
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app import drafts, jobs
 from app.importer import import_bundle
@@ -75,3 +75,13 @@ def test_asking_for_a_step_adds_one_job_and_asking_again_while_it_runs_runs_it_a
     got = jobs.claim(db, drafts.QUEUE, "w1")
     assert got["id"] == first and drafts.start(db, "read_transcript", s.id, by="dm") == first
     assert jobs.finish(db, first, got["attempts"], {}) and drafts.waiting_sessions(db) == {s.id}  # (back in line: it runs again)
+
+
+def test_a_newer_copys_job_never_keeps_the_drafting_thread_looking(db):
+    """Issue 364: the thread that drafts where no worker does looked again for as long as anything was due, and a kind
+    this copy doesn't know (queued by a newer one) is due for ever."""
+    s = _session(db)
+    drafts.start(db, "revise", s.id)
+    assert jobs.due(db, drafts.QUEUE) == jobs.due(db, drafts.QUEUE, kinds=drafts.STEPS) == 1
+    db.execute(text("UPDATE jobs SET kind = 'draft_song' WHERE kind = 'revise'"))
+    assert jobs.due(db, drafts.QUEUE) == 1 and jobs.due(db, drafts.QUEUE, kinds=drafts.STEPS) == 0

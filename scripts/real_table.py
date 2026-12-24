@@ -88,6 +88,7 @@ class Table:
         self.opened: set[tuple[str, int]] = set()  # the other sheets (a twin) this run opened: tidied after it (`attempt`)
         self.until = float("inf")  # when the run's try must stop (`attempt`, RUN_BUDGET)
         self.offer_misses = 0  # `offered` misses in a row in this try
+        self.tried_once: list[str] = []  # the runs that missed with no second try (`run_part`)
 
     def in_time(self) -> None:
         """Stops the run once its try is over RUN_BUDGET (a check or a window's look asks)."""
@@ -678,8 +679,12 @@ def aid(t: Table, seat: str = "player3") -> None:
     connects(t, page)
     start, me = record(sheet), cid_of(page)
     bonus = lambda d: d.get("bonusHitPoints") or 0
-    if page.locator("[data-aid-on]:visible").count():
-        raise AssertionError("Vi is already under Aid: an earlier run left it (End Aid in her Hit Points panel)")
+    if page.locator("[data-aid-on]:visible").count():  # (an earlier try left it: ended first, so this one isn't stopped; issue 355)
+        page.locator("[data-aid-on]:visible").first.click(timeout=8000)
+        page.locator("[data-gift-end]:visible").first.click(timeout=8000)
+        t.expect("an Aid left by an earlier try is ended", lambda: page.locator("[data-aid-on]:visible").count() == 0, SLOW)
+        page.goto(page.url, wait_until="domcontentloaded")
+        start = record(sheet)
     page.locator(".spellbook-btn").first.click(timeout=8000)
     go(page, page.locator('.sb-actions button[data-use-url*="/cast?key=spell%3AAid"]').first)
     win = page.locator(".roll-win").first
@@ -714,17 +719,30 @@ def mastery(t: Table, seat: str = "player4") -> None:
     connects(t, page)
     start = record(sheet)
     page.goto(page.url.split("/battle")[0], wait_until="domcontentloaded")  # (the Sheet)
-    go(page, page.locator("[data-change-mastery]:visible").first)
     weapons = page.locator("[data-mastery-weapon]:visible option:not([disabled])")
-    t.expect("the window offers a weapon", lambda: weapons.count() > 0, 10)
-    page.locator("[data-mastery-weapon]:visible").first.select_option(weapons.first.get_attribute("value"))
-    page.locator('[data-use-go][data-to="change"]:visible').first.click(timeout=8000)
+
+    def change(to: str = "", instead_of: str = "") -> str:
+        """The mastery of `instead_of` (else the first) changed to the weapon `to` (else the first offered): its name."""
+        go(page, page.locator("[data-change-mastery]:visible").first)
+        t.expect("the window offers a weapon", lambda: weapons.count() > 0, 10)
+        if instead_of:
+            page.locator("[data-mastery-slots]:visible label", has_text=instead_of).first.click(timeout=3000)
+        to = to or weapons.first.get_attribute("value")
+        name = page.locator(f'[data-mastery-weapon]:visible option[value="{to}"]').first.inner_text().split(" · ")[0].strip()
+        page.locator("[data-mastery-weapon]:visible").first.select_option(to)
+        page.locator('[data-use-go][data-to="change"]:visible').first.click(timeout=8000)
+        return name
+
+    new = change()
     # (each mastery by its weapon: D&D Beyond gives a choice a new id, and its modifiers new ids, each time it's set)
     held = lambda d: sorted(c.get("optionValue") or 0 for c in (d.get("choices") or {}).get("feat") or [] if c.get("componentId") == WEAPON_MASTERY_FEAT)
     t.expect("the mastery changes on D&D Beyond", lambda: held(record(sheet)) != held(start), SLOW)
-    if not undo(page):
-        raise AssertionError("the corner card's Undo was gone before D&D Beyond showed the change")
-    t.expect("Undo puts the weapon back on D&D Beyond", lambda: held(record(sheet)) == held(start), SLOW)
+    if undo(page):
+        t.expect("Undo puts the weapon back on D&D Beyond", lambda: held(record(sheet)) == held(start), SLOW)
+    if held(record(sheet)) != held(start):  # (the twin keeps its own mastery whatever happened: issue 355)
+        page.goto(page.url, wait_until="domcontentloaded")
+        change(str(next(iter(set(held(start)) - set(held(record(sheet)))))), instead_of=new)
+        t.expect("the twin has its own mastery back", lambda: held(record(sheet)) == held(start), SLOW)
 
 
 def give_homebrew(t: Table, seat: str = "player3") -> None:
@@ -2451,7 +2469,7 @@ def to_send(lines: list[dict], line: dict, missed: list[str]) -> list[Send]:
     - a run that missed twice: an error in an issue of its own, dated the first night of its misses in a row
       (`missing_since`), sent every night it misses (Dec 8: every miss of part 1 since Nov 2 joined ASKDND-V2-D);
     - more than MANY runs missing in one night (counting what part 1 already sent tonight, for through the DM): one
-      error, in an issue of that night's;
+      error, in an issue of that night's, the same one for both parts;
     - a run that passed only on a second try: sent once, as a warning, on the night it reaches REPEATS[0] of its last
       REPEATS[1] nights, in an issue dated when it started (`repeating`); not every night (issue 296: 61 events in a
       month);
@@ -2472,10 +2490,12 @@ def to_send(lines: list[dict], line: dict, missed: list[str]) -> list[Send]:
     earlier = 0 if line.get("after_deploy") else missed_that_night(lines, today, False)
     if runs and len(runs) + earlier > MANY:
         first = next(iter(runs.values()))[0]
-        sends.append((["live-test", key, "many", many_since(lines, line)],
+        sends.append((["live-test", "after-deploy" if line.get("after_deploy") else "nightly", "many", many_since(lines, line)],  # (both parts': issue 363)
                       "error", f"{part}: {len(runs)} runs missed ({first[:120]})", [w for ws in runs.values() for w in ws]))
     else:
-        sends += [(["live-test", key, run, missing_since(lines, run, line)], "error", f"{part}: {run} missed ({whats[0][:120]})", whats)
+        once = set(line.get("tried_once") or [])  # (no second try, for time or --once: a warning, not a miss twice over; issue 363)
+        sends += [(["live-test", key, run, missing_since(lines, run, line)], "warning" if run in once else "error",
+                   f"{part}: {run} missed{', not tried again' if run in once else ''} ({whats[0][:120]})", whats)
                   for run, whats in runs.items()]
     if not line.get("after_deploy"):
         for run in sorted(second_tries(line)):
@@ -2507,23 +2527,36 @@ def past() -> list[dict]:
 def report(sends: list[Send], ran: list[str], log: str) -> list[list[str]]:
     """To Sentry (askdnd-v2), where the app's own errors go and alert Brett, and from there to Workshop Vibes (askdnd
     sends each new Sentry issue on as a note, app/fft/sentry_in.py). What's sent, and in which issue: `to_send`.
-    Returns the fingerprints Sentry took (an event id back), so the history says only what went: one that didn't is
-    sent again on a later night."""
+    Returns the fingerprints Sentry took, so the history says only what went: one that didn't is sent again on a later
+    night. Each is sent before the next and counts once it's gone: an event id only says it was queued, and sending it
+    can still fail without a word (issue 363)."""
     import os
 
     import sentry_sdk
+    from sentry_sdk.transport import HttpTransport
 
     went: list[list[str]] = []
+    lost: list[str] = []
+
+    class Heard(HttpTransport):
+        def on_dropped_event(self, reason):  # (Sentry out of reach, or it answered no)
+            lost.append(str(reason))
+
     try:
-        sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], environment="live-test", server_name="mac-mini", default_integrations=False)
+        sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], environment="live-test", server_name="mac-mini", default_integrations=False,
+                        transport=Heard)
         for fingerprint, level, title, whats in sends:
             with sentry_sdk.new_scope() as scope:
                 scope.fingerprint = fingerprint
                 scope.set_tag("source", "live-test")
                 scope.set_context("live test", {"runs": ", ".join(ran), "what": list(whats)[:40], "log": log[-6000:]})
+                lost.clear()
                 if sentry_sdk.capture_message(title, level=level):
-                    went.append(fingerprint)
-        sentry_sdk.flush(10)
+                    sentry_sdk.flush(10, callback=lambda pending, _: lost.append(f"{pending} not sent in time"))
+                    if lost:
+                        print("Sentry didn't take it:", title[:120], lost[0], flush=True)
+                    else:
+                        went.append(fingerprint)
     except Exception as e:  # (no key, or Sentry out of reach: the night's line is still written)
         print("Sentry didn't take it:", type(e).__name__, str(e)[:200], flush=True)
     return went
@@ -2666,7 +2699,7 @@ def history(t: Table, names: list[str], versions: dict, via_dm: bool, deployed: 
     from datetime import datetime
 
     return {"at": datetime.now().astimezone().isoformat(timespec="seconds"), "via_dm": via_dm, "after_deploy": deployed or None,
-            "runs": names, "extension": versions, "checks": t.checks}
+            "runs": names, "extension": versions, "checks": t.checks, "tried_once": t.tried_once}
 
 
 def write(line: dict) -> None:
@@ -2690,7 +2723,9 @@ def run_part(t: Table, names: list[str], once: bool = False) -> None:
         print("==", name, flush=True)
         t.run = name
         first = attempt(t, name)
-        if first and not once and time.time() < until:
+        if first and (once or time.time() >= until):
+            t.tried_once.append(name)
+        elif first:
             # A second try, on tidied sheets: missed twice is askdnd's (or D&D Beyond changed); passed the second
             # time, the first try's misses are kept as passed only on a second try, which is still worth knowing
             # (timing bugs so far only showed in some runs), but isn't an alarm

@@ -80,10 +80,12 @@ def alone(queue: str) -> int:
     return max((k.alone for k in KINDS.values() if k.queue == queue), default=0)
 
 
-def due(db: Session, queue: str, waited: float = 0) -> int:
-    """How many of a queue's jobs are due and waiting, `waited` seconds past their time at least."""
+def due(db: Session, queue: str, waited: float = 0, kinds: tuple[str, ...] = ()) -> int:
+    """How many of a queue's jobs are due and waiting, `waited` seconds past their time at least; only of `kinds`, when
+    given."""
     return db.execute(text("SELECT count(*) FROM jobs WHERE queue = :q AND state = 'queued' "
-                           "AND run_at <= now() - make_interval(secs => :w)"), {"q": queue, "w": waited}).scalar() or 0
+                           "AND run_at <= now() - make_interval(secs => :w) AND (:every OR kind = ANY(:kinds))"),
+                      {"q": queue, "w": waited, "every": not kinds, "kinds": list(kinds)}).scalar() or 0
 
 
 def load_kinds() -> None:
