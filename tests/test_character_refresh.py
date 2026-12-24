@@ -221,6 +221,9 @@ def test_a_read_from_the_sheet_beats_a_public_one_made_a_moment_after_it(db):
     assert snap.raw["_mark"] == "sheet"
     characters.store(db, cole, read("older sheet", -5, sheet=True))
     assert snap.raw["_mark"] == "sheet"
+    characters.store(db, cole, read("public again", 0), over_sheet=True)
+    characters.store(db, cole, read("much older sheet", -20, sheet=True))
+    assert snap.raw["_mark"] == "public again"  # (what was changed since, on D&D Beyond's phone app, may be in it)
     characters.store(db, cole, read("read-back", 0), over_sheet=True)
     for state in ("done", "stopped"):  # (stopped: part of it landed)
         batch = BridgeBatch(character_id=cole.id, state=state, intents=[], ops=[], before={}, target={}, names={})

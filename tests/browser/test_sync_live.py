@@ -6,6 +6,8 @@ import json
 
 from sqlalchemy import create_engine, text
 
+SERVER_ENV = {"DDB_BRIDGE": "1"}  # (as askdnd.ai runs: its page and health are only there with the bridge)
+
 
 def test_the_sync_page_shows_a_change_moving_on_without_a_reload(people, server, browser_db):
     engine = create_engine(browser_db[0])
@@ -33,3 +35,13 @@ def test_the_sync_page_shows_a_change_moving_on_without_a_reload(people, server,
     page.keyboard.type("x")
     assert page.locator("[data-ls-search]").first.input_value() == "potxion"
     assert not admin.errors, admin.errors
+
+
+def test_the_bridge_pages_health_line_follows_the_servers_word_and_tone(people):
+    """Issue 341: the line's word and tone come with /bridge/health (app/states.py), not from a list of app.js's own."""
+    admin = people("admin")
+    page = admin.open("/manage/bridge")
+    answer = {**page.evaluate("fetch('/bridge/health').then(r => r.json())"), "state": "off", "word": "Zed", "tone": "zed"}
+    page.route("**/bridge/health", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(answer)))
+    page.reload()
+    page.locator('.needs-line[data-state="bridge:off"][data-tone="zed"] .needs-word', has_text="Zed").wait_for()

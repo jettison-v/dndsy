@@ -739,7 +739,7 @@ def written(db: Session, character_ids: list[int]) -> set[int]:
     ids = [i for i in character_ids if i]
     batches = db.scalars(select(BridgeBatch).where(
         BridgeBatch.character_id.in_(ids), or_(and_(BridgeBatch.state == "sending", BridgeBatch.written_at.is_not(None)),
-                                               and_(BridgeBatch.state == "done", BridgeBatch.updated_at > datetime.now(UTC) - timedelta(minutes=1))),
+                                               and_(BridgeBatch.state == "done", BridgeBatch.updated_at > func.now() - timedelta(minutes=1))),
     ).execution_options(populate_existing=True)) if ids else ()
     return {i for b in batches if b.state == "done" or _saved(b) for i in b.intents}
 
