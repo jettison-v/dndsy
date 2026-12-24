@@ -284,6 +284,37 @@ def test_the_floor_is_the_maximum_with_no_aid_at_all(player, db, table, sheet):
     assert coming(db, cole)[1] == -3
 
 
+def test_a_second_aid_after_one_cleared_by_hand_never_ends_below_the_start(player, db, table, sheet):
+    """The review of PR 665: the first, cleared on D&D Beyond, still counted, so the second's end went to −5."""
+    cole = with_sheet(db, sheet, bonusHitPoints=None)
+    first, second = aid_waiting(db, cole), aid_waiting(db, cole)
+    first.state = gifts.ON  # (its +5 cleared by hand: the bonus is back at 0)
+    gifts._forget(db)
+    gifts.take(db, second, cole)
+    assert coming(db, cole)[1] == 5
+    assert gifts.long_rest(db, cole)
+    assert coming(db, cole)[1] == 0
+
+
+def test_a_long_rest_says_to_check_a_maximum_that_changed(player, db, table, sheet):
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=2)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON
+    gifts._forget(db)
+    assert gifts.CHANGED in gifts.long_rest(db, cole)
+    assert coming(db, cole) == (10, 2)
+
+
+def test_an_aid_undone_after_it_was_cleared_by_hand_raises_again_when_applied(player, db, table, sheet):
+    cole = with_sheet(db, sheet, bonusHitPoints=None)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON
+    gifts._forget(db)
+    gifts.end(db, g, state=gifts.WAITING)
+    gifts.take(db, g, cole)
+    assert coming(db, cole)[1] == 5
+
+
 def test_an_aid_undone_before_d_and_d_beyond_refused_it_leaves_nothing_to_try_again(player, db, table, sheet):
     cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
     g = aid_waiting(db, cole)
@@ -392,7 +423,7 @@ def test_an_aid_never_applied_ends_quietly_and_a_long_rest_stops_one_waiting(pla
     player = sign_in(monkeypatch, db, "player@example.com")
     player.post(cast_url(cole, table), data={"way": "slot:2", "aid": f"{trah.id}"})
     waiting = db.scalar(select(Gift).where(Gift.state == gifts.WAITING))
-    assert gifts.long_rest(db, trah) == [] and waiting.state == gifts.WITHDRAWN
+    assert gifts.long_rest(db, trah) == "" and waiting.state == gifts.WITHDRAWN
 
 
 def test_an_end_aid_undo_never_brings_back_one_a_long_rest_ended(player, db, table):
