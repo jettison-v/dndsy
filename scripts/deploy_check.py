@@ -29,6 +29,7 @@ import urllib.request
 from datetime import datetime
 
 SERVICES = ["askdnd-v2", "askdnd-backup"]
+WORKER = "askdnd-worker"  # (its background jobs: the app's code in a service of its own; no watch paths, so every merge builds it)
 # The backup service's watch paths: it rebuilds only when one of these changes. Every app module the backup script loads
 # must be here (tests/test_deploy.py checks), so a new column in app/models.py still reaches the nightly backup.
 # Railway keeps this list in the service's settings; --set-backup-watch copies it there. (Railway's config files are
@@ -122,7 +123,7 @@ def changes_what_it_runs(service: str, sha: str) -> bool:
     """Whether anything since the commit the service last deployed changes a file its watch paths cover (what Railway
     builds it for). Since its last deploy, not just this commit: Nov 10, PR 306's merge run failed a flaky test, the
     fix after it changed only a test, and Railway skipped it, so 306 never reached prod until built from source."""
-    watch = APP_WATCH if service == SERVICES[0] else BACKUP_WATCH
+    watch = BACKUP_WATCH if service == SERVICES[1] else APP_WATCH
     base = last_built(service)
     if not base or subprocess.run(["git", "cat-file", "-e", f"{base}^{{commit}}"], capture_output=True).returncode:
         base = f"{sha}~1"
@@ -240,6 +241,7 @@ def main() -> None:
     if not args.no_ci:
         wait_ci(sha)
     ok = follow(SERVICES[0], sha, appear=600)
+    ok = follow(WORKER, sha, appear=120) and ok  # (Dec 24: skipped with the app, it stayed 10 hours on the older version)
     ok = follow(SERVICES[1], sha, appear=120) and ok  # it starts with the app's deploy, or not at all
     up = beta_answers()
     say(f"Beta {'answers' if up else 'does NOT answer'}.")

@@ -9,6 +9,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).parent.parent
 
 
@@ -146,8 +148,25 @@ def test_a_skipped_deploy_that_changes_what_a_service_runs_is_noticed(monkeypatc
     spec.loader.exec_module(mod)
     monkeypatch.setattr(mod, "run", lambda *cmd, check=True: "app/unwatched.py\ndocs/roadmap.html\n")
     assert mod.changes_what_it_runs("askdnd-v2", "abc") and not mod.changes_what_it_runs("askdnd-backup", "abc")
+    assert mod.changes_what_it_runs("askdnd-worker", "abc")
     monkeypatch.setattr(mod, "run", lambda *cmd, check=True: "docs/roadmap.html\ntests/test_x.py\n")
     assert not mod.changes_what_it_runs("askdnd-v2", "abc")
+
+
+def test_every_service_that_runs_askdnd_is_followed(monkeypatch):
+    """Issue 449 (Dec 24): the worker, skipped with the app, stayed on the older version for 10 hours: only the app was
+    built again. One left behind fails the check."""
+    mod, followed = _deploy_check(), []
+    monkeypatch.setattr("sys.argv", ["deploy_check.py", "--sha", "abc1234", "--no-ci"])
+    monkeypatch.setattr(mod, "run", lambda *cmd, check=True: "")
+    monkeypatch.setattr(mod, "say", lambda text: None)
+    monkeypatch.setattr(mod, "beta_answers", lambda: True)
+    monkeypatch.setattr(mod, "version", lambda want="": want)
+    monkeypatch.setattr(mod, "for_commit", lambda service, sha: {"status": "SUCCESS"})
+    monkeypatch.setattr(mod, "follow", lambda service, sha, appear: followed.append(service) or service != "askdnd-worker")
+    with pytest.raises(SystemExit) as ended:
+        mod.main()
+    assert followed == ["askdnd-v2", "askdnd-worker", "askdnd-backup"] and ended.value.code == 1
 
 
 def test_the_one_skipped_security_warning_still_has_its_reason():
