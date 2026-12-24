@@ -4,6 +4,7 @@ reload, while the search box still has focus: its words and focus stay, so typin
 
 import json
 
+from playwright.sync_api import expect
 from sqlalchemy import create_engine, text
 
 SERVER_ENV = {"DDB_BRIDGE": "1"}  # (as askdnd.ai runs: its page and health are only there with the bridge)
@@ -45,5 +46,4 @@ def test_the_bridge_pages_health_line_follows_the_servers_word_and_tone(people):
     page.route("**/bridge/health", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(answer)))
     page.reload()
     word = page.locator('.needs-line[data-state="bridge:off"][data-tone="zed"] .needs-word')
-    word.wait_for()
-    assert word.text_content() == answer["word"]
+    expect(word).to_have_text(answer["word"])  # (made up here: the word the server sent, whatever it is)
