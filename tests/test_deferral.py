@@ -37,7 +37,7 @@ def test_ask_options_and_names(db):
     s = db.scalar(select(GameSession))
     assert review.ask_options(db, s.campaign_id) == [("Robin", "Dungeon Master"), ("Sam", "plays Grumm"), ("Jo", "plays Thessa")]
     names = review.names_for(db, {"email": "player@example.com", "name": "Pat Doe"}, s.campaign_id)
-    assert names == ({"player@example.com", "pat doe"}, {"jo"}, {"pat"})
+    assert names == ({"player@example.com", "pat doe"}, {"jo"}, {"pat"}, "")
     assert "robin" in review.names_for(db, {"email": "dm@example.com", "name": "Robin Smith"}, s.campaign_id).listed
 
 
@@ -93,6 +93,14 @@ def test_a_question_for_a_dm_who_never_signed_in_reaches_no_player_sharing_the_n
     db.add(lee)
     db.flush()
     db.add(CampaignMember(campaign_id=s.campaign_id, user_id=lee.id, role=Role.PLAYER))
+    first_dm = db.scalar(select(User).join(CampaignMember, CampaignMember.user_id == User.id).where(CampaignMember.role == Role.DM))
+    second = User(email="second@example.com", name="Morgan Hill")
+    db.add(second)
+    db.flush()
+    db.add(CampaignMember(campaign_id=s.campaign_id, user_id=second.id, role=Role.DM))
+    db.flush()
+    for dm in (first_dm, second):  # (both are the DM: neither hides it from the other)
+        assert dm is None or review.questions_for(db, {"email": dm.email, "name": dm.name})
     for m in db.scalars(select(CampaignMember).where(CampaignMember.role == Role.DM)):
         db.delete(m)
     db.flush()

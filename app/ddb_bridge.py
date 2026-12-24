@@ -856,7 +856,8 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
     target, _lines, impossible, extra = plan(dicts, n)
     left_out = set(plan(dicts, n, every=True)[0]) - set(target)  # the copy has these already, so nothing checks them
     unchecked = impossible or left_out or (target.get("hp") or {}).get("removedHitPoints", 0) >= n["max"]
-    if behind and unchecked and by == "sheet":  # (through the DM the sheet is closed, and no such read would come)
+    # (through the DM the sheet is closed and no such read would come: it waits only for D&D Beyond to answer at all)
+    if behind and unchecked and (by == "sheet" or got is None or got.raw is None):
         # D&D Beyond's public copy trails the sheet's and askdnd's own may too: nothing would check these, so they wait for
         # the open sheet's next read (every 30 seconds) rather than look made, or refused, on numbers that old (issue 407)
         return None

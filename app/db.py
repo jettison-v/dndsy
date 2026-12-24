@@ -1,5 +1,6 @@
 """Database engine and per-request sessions."""
 
+import re
 import time
 from collections.abc import Iterator
 
@@ -48,6 +49,20 @@ def _read_failed(context) -> None:  # (a read that failed never leaves its start
     starts = conn.info.get("askdnd_read_at") if conn is not None else None
     if starts:
         starts.pop()
+
+
+# Postgres quotes what it refused after its first line (DETAIL: the whole row; CONTEXT, LINE: a piece of it), or at the
+# end of the first after a colon (a value that isn't a number): a recap, a note, an email.
+QUOTED = re.compile(r"\n(?:DETAIL|CONTEXT|HINT|LINE \d+)\b.*|: \".*", re.S)
+
+
+@event.listens_for(Engine, "handle_error")
+def _never_quoted(context) -> None:
+    """A database error says what went wrong, never the words being saved, wherever it's shown after (Sentry, Railway's
+    logs, a job on Sync). `hide_parameters` does the same for SQLAlchemy's own line."""
+    for e in (context.original_exception, context.sqlalchemy_exception):
+        if e is not None and e.args and isinstance(e.args[0], str):
+            e.args = (QUOTED.sub("", e.args[0]), *e.args[1:])
 
 
 def get_db() -> Iterator[Session]:

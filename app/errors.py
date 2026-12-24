@@ -63,7 +63,7 @@ def _scrub(event: dict, hint: dict | None = None) -> dict:
 
 
 def _breadcrumb(crumb: dict, hint: dict | None = None) -> dict | None:
-    if crumb.get("category") in ("query", "redis") or crumb.get("type") == "query" or crumb.get("category", "").startswith("log"):
+    if crumb.get("category") in ("query", "redis") or crumb.get("type") in ("query", "log"):  # (a log line's category is its logger's name)
         return None
     if crumb.get("category") == "httplib" and isinstance(crumb.get("data"), dict):
         crumb["data"] = {k: crumb["data"][k] for k in ("method", "status_code") if k in crumb["data"]}

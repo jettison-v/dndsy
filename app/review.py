@@ -98,6 +98,7 @@ class Names(NamedTuple):
     own: set[str]  # theirs alone: their email, their Google name and askdnd's in full
     listed: set[str]  # what Ask… lists them as: the player name of a character of theirs, the DM's name if they run it
     first: set[str]  # their first names
+    dm: str = ""  # the DM's name, when they run it (every DM of a campaign is listed under its one name)
 
 
 def _tidy(words: str | None) -> str:
@@ -111,13 +112,13 @@ def names_for(db: Session, user: dict, campaign_id: int | None) -> Names:
     email = _tidy(user.get("email"))
     account = db.scalar(select(User).where(User.email == email)) if email else None
     whole = {_tidy(user.get("name")), _tidy(account.name if account else "")} - {""}  # (askdnd's own name, Rename's: issue 276)
-    listed = set()
+    listed, dm = set(), ""
     if account and campaign_id:
         listed = {_tidy(ch.player_name or account.name) for ch in campaign_characters(db, campaign_id) if ch.owner_id == account.id}
         if db.scalar(select(CampaignMember.id).where(CampaignMember.campaign_id == campaign_id, CampaignMember.user_id == account.id,
                                                      CampaignMember.role == Role.DM, CampaignMember.left_on.is_(None))):
-            listed.add(_tidy(db.get(Campaign, campaign_id).dm_name))
-    return Names(({email} | {n for n in whole if " " in n}) - {""}, listed - {""}, {n.split()[0] for n in whole})
+            dm = _tidy(db.get(Campaign, campaign_id).dm_name)
+    return Names(({email} | {n for n in whole if " " in n}) - {""}, (listed | {dm}) - {""}, {n.split()[0] for n in whole}, dm)
 
 
 def _table(db: Session, campaign_id: int | None) -> tuple[dict[str, Names], set[str]]:
@@ -146,7 +147,7 @@ def _asked(asked: str, names: Names, others: list[Names], unknown: set[str]) -> 
     if not asked or asked in unknown:
         return False
     if asked in names.listed:
-        return not any(asked in o.listed for o in others)
+        return not any(asked in o.listed and not names.dm == o.dm == asked for o in others)  # (a second DM is the DM too)
     return asked in names.first and not any(asked in o.listed | o.first for o in others)
 
 

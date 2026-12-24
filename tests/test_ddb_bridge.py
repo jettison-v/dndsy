@@ -1810,10 +1810,12 @@ def test_through_the_dm_nothing_waits_for_a_closed_sheets_read(player, db, sheet
     cole = char(db, "Cole")
     ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))
     ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": not sheet.get("inspiration")}, "Cole: Heroic Inspiration")
-    ddb_bridge.add(db, cole, "damage", {"amount": 500}, "Cole: 500 damage")
+    ddb_bridge.add(db, cole, "hp", {"amount": -500}, "Cole: 500 damage")  # (a drop to 0: nothing the extension checks covers it)
     cole.snapshot.sheet_at = cole.snapshot.fetched_at = datetime.now(UTC) - timedelta(seconds=ddb_bridge.COPY_SECONDS + 5)
     db.commit()
     public = characters.Read(datetime.now(UTC), copy.deepcopy(sheet), characters.ddb.parse_character(copy.deepcopy(sheet)))
+    silent = characters.Read(datetime.now(UTC), None, None, "D&D Beyond didn't answer")
+    assert ddb_bridge.outbox(db, cole, by="dm", got=silent) is None  # (nothing read at all: asked again, not settled)
     assert ddb_bridge.outbox(db, cole, by="dm", got=public)["ops"]
 
 

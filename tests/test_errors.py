@@ -61,17 +61,30 @@ def test_what_leaves_is_the_error_not_whats_around_it():
     assert out["exception"]["values"][0]["value"] == "(psycopg.errors.NotNullViolation) null value in column"
     assert "vars" not in out["exception"]["values"][0]["stacktrace"]["frames"][0]
     assert errors._breadcrumb({"category": "query", "message": "SELECT notes"}) is None
-    assert errors._breadcrumb({"category": "logging", "message": "Page error"}) is None
+    assert errors._breadcrumb({"type": "log", "category": "app.worker", "message": "Page error"}) is None
     assert errors._breadcrumb({"category": "httplib", "data": {"url": "https://x?y", "method": "GET", "status_code": 200}})["data"] == \
         {"method": "GET", "status_code": 200}
 
 
-def test_a_failed_save_never_quotes_what_was_being_saved():
-    """The review of issue 258: SQLAlchemy puts the row's values in its error's words, which Sentry and the logs keep."""
-    from app import db
+@pytest.mark.parametrize("sql", ["INSERT INTO campaigns (slug, name) VALUES ('my secret plan', NULL)", "SELECT 'my secret plan'::int",
+                                 "SELECT '{\"term\": \"my secret plan'::jsonb", "SELECT secret_plan FROM campaigns"], ids=["row", "value", "json", "statement"])
+def test_a_database_error_never_quotes_what_was_being_saved(db, sql):
+    """A standing rule (CLAUDE.md › Privacy; the review of issue 258): Postgres quotes the row it refused, which went to
+    Sentry, Railway's logs and Sync's failed jobs."""
+    import traceback
 
-    for engine in (db.engine, db.loop_engine):
-        assert engine is None or engine.hide_parameters
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    from app import db as database
+
+    with pytest.raises(DBAPIError) as failed, db.begin_nested():
+        db.execute(text(sql))
+    said = [str(failed.value.orig), str(failed.value.args[0])]
+    assert all(said) and "secret plan" not in "".join(said) and "DETAIL" not in "".join(said)
+    # (the statement itself is the code's own text: what's saved goes beside it, and that's hidden)
+    assert "my secret plan" not in "".join(traceback.format_exception(failed.value)).replace(sql, "")
+    assert all(e is None or e.hide_parameters for e in (database.engine, database.loop_engine))
 
 
 def test_a_server_error_reaches_sentry_without_its_local_variables(sentry):
