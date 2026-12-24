@@ -104,8 +104,8 @@ def remove(request: Request, character_id: int, item_id: int, db: Session = Depe
     alone, so the two never disagree). Its last use may still be on its way: the removal goes once D&D Beyond has that."""
     ch, it = _used_up(db, request, character_id, item_id)
     ddb_bridge.reach(ch)
-    using = ddb_bridge.on_its_way(db, ch, {f"charges:{item_id}", f"item:{item_id}"})
-    ddb_bridge.add(db, ch, "remove_item", {"item": item_id, "name": it["name"], **({"after": using} if using else {})},
+    using = ddb_bridge.on_its_way(db, ch, item_id)
+    ddb_bridge.add(db, ch, "remove_item", {"item": item_id, "name": it["name"], "used_up": True, **({"after": using} if using else {})},
                    f"{ch.name}: {it['name']} removed")
     db.commit()
     return JSONResponse({"text": f"{it['name']} removed", "deliver": web.deliver_now(ch)})

@@ -620,19 +620,36 @@ def _ops(character: Character, target: dict, n: dict, extra: dict | None = None)
 
 def add(db: Session, character: Character, kind: str, data: dict, label: str) -> int:
     active(db)  # making a change is using it
+    _not_used_up(db, character, kind, data)
     it = BridgeIntent(character_id=character.id, kind=kind, data=data, label=label[:300])
     db.add(it)
     db.flush()
     return it.id
 
 
-def on_its_way(db: Session, character: Character, fields: set[str]) -> int | None:
-    """The newest change of the character's still going to D&D Beyond that touches one of these fields: what a change
-    that must follow it names as its `after` (`_due`)."""
-    n = numbers(character)
+def _not_used_up(db: Session, character: Character, kind: str, data: dict) -> None:
+    """A used-up item being removed (`used_up`, app/inventory.py) whose uses or count change after all (a drink's Undo, a
+    charge put back): the removal hasn't gone yet, so it's dropped, never a potion deleted with a use left in it."""
+    going = [it for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.kind == "remove_item",
+                                                                BridgeIntent.state == "waiting")) if it.data.get("used_up")]
+    for it in going:
+        if _counts(kind, data, it.data["item"]):
+            it.state, it.error = "dismissed", "It isn't used up after all, so it stays."
+            _log(db, character.id, f"{it.label}: undone, since it isn't used up after all", "live")
+
+
+def _counts(kind: str, data: dict, item_id: int) -> bool:
+    """Whether a change is to this item's uses or its count, read from the change itself (planned alone, a drink's Undo
+    can come to nothing)."""
+    return data.get("field") in (f"charges:{item_id}", f"item:{item_id}") or (kind == "item" and data.get("item") == item_id)
+
+
+def on_its_way(db: Session, character: Character, item_id: int) -> int | None:
+    """The newest change of this item's uses or count still going to D&D Beyond: what its removal names as its `after`
+    (`_due`)."""
     rows = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(("waiting", "sending")))
                       .order_by(BridgeIntent.id.desc()))
-    return next((it.id for it in rows if n and fields & set(plan([_as_dict(it)], n, every=True)[0])), None)
+    return next((it.id for it in rows if _counts(it.kind, it.data, item_id)), None)
 
 
 def leaving(db: Session, character: Character, item_id: int) -> bool:

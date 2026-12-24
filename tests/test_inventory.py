@@ -99,7 +99,7 @@ def test_a_used_up_item_is_removed_from_the_d_and_d_beyond_sheet(player, db, she
     r = player.post(url)
     assert r.status_code == 200 and "undo" not in r.json(), r.text
     [it] = changes(db, cole)
-    assert (it.kind, it.data) == ("remove_item", {"item": row["id"], "name": "Potion of Healing"})
+    assert (it.kind, it.data) == ("remove_item", {"item": row["id"], "name": "Potion of Healing", "used_up": True})
     [op] = ddb_bridge.outbox(db, cole)["ops"]
     assert (op["method"], op["body"]["id"], op["to"]) == ("DELETE", row["id"], None)
     assert not offers(player, cole, row)  # (its row stays, marked on its way, until D&D Beyond has it gone)
@@ -145,6 +145,34 @@ def test_removing_waits_for_the_items_last_use_and_is_undone_with_it(player, db,
     used.state = "dismissed"
     db.flush()
     assert ddb_bridge._due(db, [gone]) == [] and gone.state == "dismissed" and "other sheet" not in gone.error
+
+
+@pytest.mark.parametrize("quantity, use", [(1, {"numberUsed": 0}), (1, None)], ids=["a one-use mark", "a count"])
+@pytest.mark.parametrize("landed", [False, True], ids=["the drink on its way", "the drink on D&D Beyond"])
+def test_undoing_the_drink_after_remove_keeps_the_item(player, db, sheet, quantity, use, landed):
+    """Drink, Remove, then Undo on the drink's card: a potion with a use left is never deleted from D&D Beyond."""
+    cole, row = spent(db, sheet, quantity=quantity, **(use or {}))
+    if use is None:
+        row["limitedUse"] = None
+        characters.refresh(db, cole)
+        db.commit()
+    drunk = player.post(f"/characters/{cole.id}/use/{row['id']}").json()
+    if landed:
+        for it in changes(db, cole):
+            it.state = "live"
+        if use is None:
+            row["quantity"] = 0
+        else:
+            row["limitedUse"]["numberUsed"] = 1
+        characters.refresh(db, cole)
+        db.commit()
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    r = player.post(f"/characters/{cole.id}/use/{row['id']}/undo", data=drunk["undo"])
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    [gone] = [i for i in changes(db, cole) if i.kind == "remove_item"]
+    assert gone.state == "dismissed"
+    assert all(op["method"] != "DELETE" for op in (ddb_bridge.outbox(db, cole) or {"ops": []})["ops"])
 
 
 def test_only_its_player_removes_an_item_and_only_with_the_sheet_open(player, dm, db, sheet, monkeypatch):
