@@ -2613,7 +2613,8 @@
      "on": "hit",
      "parts": [
       "1d8 fire"
-     ]
+     ],
+     "weapon": "melee"
     },
     {
      "cantrip": "extra",

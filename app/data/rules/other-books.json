@@ -281,6 +281,7 @@
       "1d8 fire"
      ],
      "cantrip": "extra",
+     "weapon": "melee",
      "note": "added to the weapon's own damage on a hit (from level 5)"
     },
     {
