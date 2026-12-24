@@ -380,6 +380,16 @@ def picture_png():
     return out.getvalue()
 
 
+def test_a_creatures_picture_without_a_copy_of_its_sheet_is_not_found(player, db, labs):
+    """Issue 427: askdnd's own creature (a summon) stays when its character has no copy of the sheet, and its Picture
+    window answered with an error."""
+    db.delete(labs.snapshot)
+    labs.companions = {"own-1": {"own": True, "state": "here", "c": {"id": "own-1", "own": True, "name": "Bestial Spirit"}}}
+    db.commit()
+    db.expire_all()
+    assert player.get(f"/pictures?for=creature:{labs.id}:own-1").status_code == 404
+
+
 def test_a_creatures_picture_in_the_picture_window(player, dm, db, labs, sheet):
     """Brett, 2026-11-04 (Pictures in askdnd): pressing its picture on its Battle opens the one Picture window; its player
     (or the DM) uploads one, and Battle and Party show it in place of D&D Beyond's art. A familiar keeps one picture
