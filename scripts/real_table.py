@@ -1037,6 +1037,18 @@ def press(page: Page, cid: str, iid: int, label: str) -> None:
     raise TimeoutError(f"no {label} in the item's panel")
 
 
+def bonus_use(page: Page, cid: str, iid: int):
+    """Battle's Use for a potion: every potion is a Bonus Action, in its See all (issue 52), or pinned with nothing held
+    back, its own row."""
+    page.goto(f"{SITE}/characters/{cid}/battle", wait_until="domcontentloaded")
+    see = page.locator('[data-econ-col="bonus"] .seeall [data-panel-url$="/all/bonus"]')
+    page.locator('[data-econ-col="bonus"]').first.wait_for(timeout=8000)
+    if see.count():
+        see.first.click(timeout=8000)
+    where = ".peek.open" if see.count() else '[data-econ-col="bonus"]'
+    return page.locator(f'{where} [data-use-url$="/use/{iid}"]').first
+
+
 def inventory(t: Table, seat: str = "player2") -> None:
     """Equip, attune, an item's count, its charges and a potion drunk through Use, each made in askdnd and confirmed on
     D&D Beyond's own record, then put back."""
@@ -1082,13 +1094,7 @@ def inventory(t: Table, seat: str = "player2") -> None:
     hp_window(page, "damage", 5)  # (so the potion's healing shows)
     hurt = start["removedHitPoints"] + 5
     t.expect("D&D Beyond has the damage", lambda: record(sheet)["removedHitPoints"] == hurt, SLOW)
-    page.goto(f"{SITE}/characters/{cid}/battle", wait_until="domcontentloaded")
-    see = page.locator('[data-econ-col="bonus"] .seeall [data-panel-url$="/all/bonus"]')  # (every potion is a Bonus Action: in its See all, issue 52)
-    page.locator('[data-econ-col="bonus"]').first.wait_for(timeout=8000)
-    if see.count():
-        see.first.click(timeout=8000)
-    where = ".peek.open" if see.count() else '[data-econ-col="bonus"]'  # (or pinned, with nothing held back: its own row)
-    go(page, page.locator(f'{where} [data-use-url$="/use/{potion}"]').first)
+    go(page, bonus_use(page, cid, potion))
     page.locator("[data-use-go]").first.click()
     t.expect("drinking a Potion of Healing takes one off D&D Beyond", lambda: count(record(sheet)) == count(start) - 1, SLOW)
     t.expect("and heals there", lambda: record(sheet)["removedHitPoints"] < hurt, SLOW)
@@ -1260,6 +1266,7 @@ def remove_used(t: Table, seat: str = "player2") -> None:
     mine = lambda: [i for i in record(sheet)["inventory"] if i["definition"]["name"] == name and i["id"] not in old]
     try:
         browse(page, cid, name)
+        page.click("[data-ib-go]", timeout=8000)
         if not t.expect("the potion added in askdnd is on D&D Beyond", lambda: len(mine()) == 1, SLOW):
             return
         iid = mine()[0]["id"]
@@ -1270,7 +1277,7 @@ def remove_used(t: Table, seat: str = "player2") -> None:
             page.wait_for_timeout(3000)
         item_panel(page, cid, iid)
         t.expect("a full potion offers no Remove", lambda: page.locator(".peek.open [data-item-remove]").count() == 0, 3)
-        go(page, page.locator(f'.peek.open [data-use-url$="/use/{iid}"]').first)
+        go(page, bonus_use(page, cid, iid))
         page.locator("[data-use-go]").first.click()
         spent = lambda i: (i.get("limitedUse") or {}).get("numberUsed") or not i["quantity"]
         t.expect("drunk: D&D Beyond marks it used", lambda: all(spent(i) for i in mine()), SLOW)
