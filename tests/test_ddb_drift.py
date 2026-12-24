@@ -48,8 +48,10 @@ def test_the_mini_starts_the_check_and_githubs_timer_stands_aside_on_a_day_it_di
     assert flow["permissions"]["actions"] == "read"
     nightly = (root / "scripts/real_table_nightly.sh").read_text()
     assert "actions/workflows/ddb-drift.yml/dispatches" in nightly and "\n    start_drift\n" in nightly
-    # the token never on curl's command line (a file only its user reads, removed after); a refusal is a Sentry warning
+    # the token never on curl's command line (a file only its user reads, removed after); a refusal is in the nightly's
+    # own report, which reaches Workshop Vibes (issue 360: a Sentry warning in the live test's environment reached nobody)
     assert '-K "$auth"' in nightly and 'rm -f "$auth"' in nightly and "Bearer $GH_DRIFT_TOKEN\" -H" not in nightly
-    assert '"drift-start"' in nightly and 'level="warning"' in nightly and 'time.strftime("%Y-%m")' in nightly  # (a new issue each month)
+    assert "sentry_sdk" not in nightly and nightly.index("\n    start_drift\n") < nightly.index("report nightly failed")
+    assert nightly.count("${drift:+. $drift}") == 1 and 'report nightly failed "Part 1 and through the DM passed. $drift"' in nightly
     # killed mid-call, the token's file still goes; the seats' lock only if this script took it
     assert "trap cleanup EXIT" in nightly and "trap 'exit 143' TERM INT HUP" in nightly and "held=1" in nightly
