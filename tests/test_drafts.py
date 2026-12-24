@@ -13,7 +13,6 @@ from app import drafts, jobs
 from app.importer import import_bundle
 from app.models import ExtractionRun, GameSession
 
-
 START_HERE = drafts._run_here_if_nobody_will  # (as it is: every test has it stand in for, tests/conftest.py)
 
 
