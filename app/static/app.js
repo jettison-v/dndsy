@@ -2700,7 +2700,8 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       : ({ choose: 0, attack: choice ? 1 : 0, rolling: choice ? 1 : 0, result: choice ? 1 : 0, damage: choice ? 2 : 1, done: 9 })[st.step];
     const pill = (attr, on, text, small) => '<button type="button" class="chip rcard-pill" ' + attr + ' aria-pressed="' + !!on + '">' + esc(text) + (small ? ' <small>' + esc(small) + '</small>' : '') + '</button>';
     const adder = target => '<div class="rcard-adder" data-adder="' + target + '">' + CARD_DICE.map(([v, t]) => '<button type="button" class="chip" data-add="' + v + '">' + t + '</button>').join('') + '</div>';
-    const added = (list = st.added, off = 'data-unadd') => list.map((a, i) => pill(off + '="' + i + '"', true, a.replace(/^Added:/, ''), 'tap to take off')).join('');
+    const bare = a => a.replace(/^Added:/, '');  // (a die or a bonus of your own, as you see it: +1d4)
+    const added = (list = st.added, off = 'data-unadd') => list.map((a, i) => pill(off + '="' + i + '"', true, bare(a), 'tap to take off')).join('');
     const plus = target => '<button type="button" class="chip rcard-pill rcard-plus" data-adding>+ die or bonus</button></div>' + (st.adding ? adder(target) : '');
     const visLine = () => !spec.shared
       ? '<div class="rcard-vis"><span>Only you see this: you don\'t play this character</span></div>'
@@ -2758,7 +2759,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     function singleText() {
       if (d20) return '';
       const base = single && plan.roll === 'dice' && !cast ? spec.dmg || '' : dmgText();
-      return single ? [base, ...st.added.map(a => a.replace(/^Added:/, ''))].filter(Boolean).join(' ') : base;
+      return single ? [base, ...st.added.map(bare)].filter(Boolean).join(' ') : base;
     }
     // Which effect (a spell with a choice of them) and at what level: fixed once it's cast, else the levels the plan has
     function castAt() {
@@ -2798,7 +2799,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         const ok = { half: ': half damage on a success', none: ': no damage on a success' }[plan.save.success] || '';
         h += '<p class="rcard-q">Each target makes a <b>' + esc(plan.save.ability) + ' save</b> against <b>DC ' + mathNum(plan.save.dc, (plan.math || {}).dc ? { rows: plan.math.dc, total: plan.save.dc } : null, 'Save DC') + '</b>' + ok + '. The DM rolls them.</p>' + dmgPills();
         h += '<div class="rcard-group"><span class="rcard-lbl">Adds to the damage</span><div class="rcard-pills">' + added() + plus('pre') + '</div>';
-        h += '<button type="button" class="btn primary rcard-go" data-roll-save' + (cast && !now() ? ' disabled' : '') + '>Roll damage <small>' + esc([dmgText(), ...st.added.map(a => a.replace(/^Added:/, ''))].join(' ')) + '</small></button>' + visLine();
+        h += '<button type="button" class="btn primary rcard-go" data-roll-save data-adds="' + esc(st.added.map(bare).join(' ')) + '"' + (cast && !now() ? ' disabled' : '') + '>Roll damage <small>' + esc([dmgText(), ...st.added.map(bare)].join(' ')) + '</small></button>' + visLine();
       } else if (st.step === 'saved') {
         const e = st.entry, half = plan.save.success === 'half' ? Math.floor(e.total / 2) : plan.save.success === 'none' ? 0 : null;
         h += '<div class="rcard-result rcard-dmg"><span class="rcard-big">' + mathNum(e.total, (e.math || {}).dmg, 'Damage') + '</span><span class="rcard-what">damage on a failed save</span><span class="rcard-how">' + dline(e.main, false) + '</span></div>'
@@ -2837,7 +2838,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
           if (attack && c.damage && allMiss) {
             h += '<div class="rcard-acts"><button type="button" class="btn" data-missed>It misses</button></div>';
           } else if (attack && c.damage) {
-            h += onHit() + '<div class="rcard-acts"><button type="button" class="btn primary rcard-go" data-roll-dmg>Roll ' + (e.nat === 20 ? 'critical ' : '') + 'damage <small>' + esc(c.damage) + dmgAdds() + '</small></button>'
+            h += onHit() + '<div class="rcard-acts"><button type="button" class="btn primary rcard-go" data-roll-dmg data-adds="' + esc(st.addedDmg.map(bare).join(' ')) + '">Roll ' + (e.nat === 20 ? 'critical ' : '') + 'damage <small>' + esc(c.damage) + dmgAdds() + '</small></button>'
               + (sure ? '' : '<button type="button" class="btn" data-missed>Missed</button>') + '</div>';
           } else {
             h += d20 ? '<div class="rcard-acts"><button type="button" class="btn primary" data-done>Done</button></div>'
@@ -2885,7 +2886,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     function dmgAdds() {
       const on = acts().filter(r => st.ride[r.name]), type = on.find(r => r.act.type), twice = on.some(r => r.act.twice);
       return dmgMods().filter(m => st.on[m.name]).map(m => ' + ' + madds(m)).join('')
-        + on.flatMap(rideDice).map(p => ' + ' + p).join('') + st.addedDmg.map(a => ' ' + a.replace(/^Added:/, '')).join('') + (type ? ' · as ' + type.act.type : '') + (twice ? ' · rolled twice' : '');
+        + on.flatMap(rideDice).map(p => ' + ' + p).join('') + st.addedDmg.map(a => ' ' + bare(a)).join('') + (type ? ' · as ' + type.act.type : '') + (twice ? ' · rolled twice' : '');
     }
     // Roll damage with what's pressed: on-hit dice and riders' dice in it, its type or rolled twice as a rider says; then
     // each save rider's DC into this attack's entry, then each rider's cost (a Focus Point, Divine Smite's slot), with Undo
@@ -3418,6 +3419,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         throwTune(tune);
         throwEl.classList.remove('landed');
         throwEl.classList.add('on', 'others');
+        throwEl.dataset.of = li.dataset.id;  // (whose roll is being thrown, by its id)
         throwEl.querySelector('.dt-who').innerHTML = swatch + '<b>' + esc(name) + '</b> · ' + esc(followUp ? 'damage' : what);
       }, () => { window.askdndThrowing.landed(li.dataset.id); throwCard(name + ' · ' + (followUp ? 'damage' : what), total, nat, nat ? 'Natural ' + nat : ''); }, tune, Date.now() + LIVE_MS));
     }

@@ -147,9 +147,9 @@ def test_a_die_or_a_bonus_of_your_own_adds_to_the_damage(people, server, browser
         for v in ("+1d6", "+2", "-1"):
             card.locator('[data-adding="dmg"]').click()
             card.locator(f'[data-adder="dmg"] [data-add="{v}"]').click()
-        assert "+1d6 +2 -1" in card.locator("[data-roll-dmg]").inner_text()
+        assert card.locator("[data-roll-dmg]").get_attribute("data-adds") == "+1d6 +2 -1"
         card.locator('[data-unadd-dmg="1"]').click()
-        assert "+1d6 -1" in card.locator("[data-roll-dmg]").inner_text()
+        assert card.locator("[data-roll-dmg]").get_attribute("data-adds") == "+1d6 -1"
         with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/rolls")) as sent:
             card.locator("[data-roll-dmg]").click()
         rolled = sent.value.json()["roll"]
@@ -160,7 +160,7 @@ def test_a_die_or_a_bonus_of_your_own_adds_to_the_damage(people, server, browser
         page.locator('.peek [data-roll="damage"][data-label="Moonbeam"]').first.click()
         card.locator("[data-adding]").click()
         card.locator('[data-add="+1d4"]').click()
-        assert "+1d4" in card.locator("[data-roll-save]").inner_text()
+        assert card.locator("[data-roll-save]").get_attribute("data-adds") == "+1d4"
         with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/rolls")) as sent:
             card.locator("[data-roll-save]").click()
         assert [x["formula"] for x in sent.value.json()["roll"]["main"]["extras"]] == ["+1d4"]

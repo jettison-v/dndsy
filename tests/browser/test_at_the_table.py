@@ -183,8 +183,8 @@ def test_back_at_askdnd_the_newest_roll_you_missed_is_thrown_once(people, server
     player, dm = people("player", "dm")
     dm.context.add_init_script("""localStorage.setItem('askdnd.rollsAnim', 'on');
         window.__throws = [];
-        new MutationObserver(() => { const w = document.querySelector('.dice-throw.on.others .dt-who');
-            const t = w ? w.textContent : ''; if (t !== window.__throws.at(-1)) window.__throws.push(t); })
+        new MutationObserver(() => { const w = document.querySelector('.dice-throw.on.others'), t = w ? w.dataset.of : '';
+            if (t !== window.__throws.at(-1)) window.__throws.push(t); })
           .observe(document, { subtree: true, childList: true, attributes: true, characterData: true });""")
     watching = dm.open("/c/main/party")
     dm.live()
@@ -193,34 +193,34 @@ def test_back_at_askdnd_the_newest_roll_you_missed_is_thrown_once(people, server
         Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__seen }); }""")
     page = battle(player, server)
 
-    def rolls(*abilities):
-        for ability in abilities:
+    def roll(ability):
+        """A save rolled by the player: its id."""
+        with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/rolls")) as sent:
             page.click(save(ability), modifiers=["Shift"])
-            page.wait_for_function(f"document.querySelector('#roll-log > li')?.textContent.includes('{ability} save')")
-            page.keyboard.press("Escape")
-        watching.wait_for_function(f"document.querySelector('#roll-log > li')?.textContent.includes('{abilities[-1]} save')")
+        rolled = str(sent.value.json()["roll"]["id"])
+        page.wait_for_selector(f'#roll-log > li[data-id="{rolled}"]', state="attached")
+        page.keyboard.press("Escape")
+        return rolled
 
     def thrown():
         return [t for t in watching.evaluate("window.__throws") if t]
 
+    def comes(rolled):
+        watching.wait_for_function("id => window.__throws.includes(id)", arg=rolled, timeout=15000)
+        watching.wait_for_selector(".dice-throw.on", state="hidden", timeout=15000)
+
     watching.evaluate("window.__seen = 'hidden'; document.dispatchEvent(new Event('visibilitychange'))")
-    for ability in ("Dex", "Con", "Wis"):
-        page.click(save(ability), modifiers=["Shift"])
-        page.wait_for_function(f"document.querySelector('#roll-log > li')?.textContent.includes('{ability} save')")
-        page.keyboard.press("Escape")
+    missed = [roll(ability) for ability in ("Dex", "Con", "Wis")]
     assert thrown() == []
     watching.evaluate("window.__seen = 'visible'; document.dispatchEvent(new Event('visibilitychange'))")
-    watching.wait_for_function("window.__throws.some(t => t.includes('Wis save'))", timeout=15000)
-    watching.wait_for_selector(".dice-throw.on", state="hidden", timeout=15000)
-    assert len(thrown()) == 1
+    comes(missed[-1])
+    assert thrown() == missed[-1:]
 
     watching.evaluate("window.dispatchEvent(new Event('blur'))")  # another window in front: still thrown as it's made
-    rolls("Dex")
-    watching.wait_for_function("window.__throws.some(t => t.includes('Dex save'))", timeout=15000)
-    watching.wait_for_selector(".dice-throw.on", state="hidden", timeout=15000)
+    behind = roll("Dex")
+    comes(behind)
     watching.evaluate("window.__throws = []; window.dispatchEvent(new Event('focus'))")
-    watching.wait_for_function("window.__throws.some(t => t.includes('Dex save'))", timeout=15000)
-    watching.wait_for_selector(".dice-throw.on", state="hidden", timeout=15000)
+    comes(behind)
     watching.evaluate("window.__throws = []; window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus'))")
     watching.wait_for_timeout(1500)
     assert thrown() == []
