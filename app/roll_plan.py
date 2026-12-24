@@ -100,12 +100,14 @@ def with_weapon(sheet: dict, sp: dict, recipe: dict | None) -> tuple[dict, dict 
     """A spell cast by striking with a weapon (Green-Flame Blade; its recipe's hit says `weapon`), and its recipe, as this
     character makes it: the weapon's to-hit and damage with the spell's own dice after, and `weapon`, which one it is
     (issue 285: D&D Beyond only marks it as an attack roll, which read as a spell attack). The weapon is their melee weapon
-    that hits best; with none there's no attack to roll. Any other spell comes back as it is."""
+    that hits best (of those that hit alike, the one that does more); with none there's no attack to roll. Any other spell comes back as it is."""
     if not any(e.get("weapon") for e in (recipe or {}).get("events") or []):
         return sp, recipe
+    from app.item_fit import average
+
     held = [a for a in sheet.get("attacks") or [] if a.get("key") != "attack:unarmed" and a.get("damage")
             and "melee_weapon" in traits(sheet, a, "weapon")]
-    w = max(held, key=lambda a: _bonus(a.get("to_hit") or "") or 0, default=None)
+    w = max(held, key=lambda a: (_bonus(a.get("to_hit") or "") or 0, average(a["damage"]) or 0), default=None)
     if w is None:
         return {**sp, "attack": ""}, recipe
     strike = w["damage"].replace("\u2212", "-")  # (one roll: the weapon's damage, then the spell's own dice once it has them)
@@ -450,7 +452,8 @@ def plan(sheet: dict, o: dict, scope: str = "own") -> dict:
         if out["save"] and "save" not in on and "hit" in on:
             out["notes"].append("D&D Beyond's sheet makes it a save; the 2024 rules make it an attack roll")
             out["save"] = None
-        if "hit" in on and not out["attack"] and (b := _spell_attack(sheet)) is not None:
+        blade = any(e.get("weapon") for e in events)  # (made with a weapon, and none is held: no attack at all)
+        if "hit" in on and not out["attack"] and not blade and (b := _spell_attack(sheet)) is not None:
             out["attack"], src["attack"] = {"bonus": b}, "sheet"
     if out["save"] and not out["save"].get("dc"):  # its words say the DC ("DC 14"); a spell's is the spell save DC; a
         said = re.search(r"\bDC (\d+)", f"{o.get('text') or ''} {o.get('summary') or ''} {o.get('meta') or ''}")  # feature's

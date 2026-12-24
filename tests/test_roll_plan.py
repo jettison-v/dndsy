@@ -272,4 +272,37 @@ def test_green_flame_blade_strikes_with_the_weapon():
 def test_green_flame_blade_without_a_weapon_has_no_attack():
     s = sheet("big_c")
     s["attacks"] = [a for a in s["attacks"] if a["key"] == "attack:unarmed"]
-    assert next(o for o in options(s) if o["key"] == "spell:Green-Flame Blade")["hit"] == ""
+    o = next(o for o in options(s) if o["key"] == "spell:Green-Flame Blade")
+    assert o["hit"] == "" and not o["plan"]["attack"]  # (nor the spell attack in its place)
+
+
+def test_green_flame_blade_takes_the_better_of_two_weapons_that_hit_alike():
+    s = sheet("big_c")
+    maul = next(a for a in s["attacks"] if a["name"] == max((x for x in s["attacks"] if x["key"] != "attack:unarmed"), key=lambda a: int(a["to_hit"]))["name"])
+    weaker = {**maul, "damage": "1d4+8 bludgeoning"}
+    s["attacks"] = [weaker, maul]
+    o = next(o for o in options(s) if o["key"] == "spell:Green-Flame Blade")
+    assert o["rolls"]["hit"]["effects"][0]["at"]["0"]["parts"][0] == maul["damage"]
+
+
+def test_green_flame_blade_says_one_to_hit_and_how_its_damage_adds_up():
+    """The side panel's Attack line and its Roll button agree, and Show the Math breaks the weapon's part down as its own
+    row does, the fire from the rules after it."""
+    from types import SimpleNamespace
+
+    from app import character_views, roll_math
+
+    s = sheet("big_c")
+    d = character_views.detail(s, "spell:Green-Flame Blade")
+    assert d["x"]["attack"] == d["roll"]["hit"] == d["opt"]["hit"]
+    o = d["opt"]
+    weapon = next(a for a in s["attacks"] if a["name"] == o["weapon"]["name"])
+    math = roll_math.option_math(s, o, o["plan"])
+    flat = sum(r["n"] for r in roll_math.rows(weapon["damage_parts"]) if not isinstance(r["n"], str))
+    rolled = SimpleNamespace(dice=[1, 5, 4], modifier=flat, extras=[], total=10 + flat, crit=False, formula="", parts=[
+        {"label": "", "kind": "bludgeoning", "formula": f"2d6{flat:+d}", "dice": [1, 5], "total": 6 + flat},
+        {"label": "", "kind": "fire", "formula": "1d8", "dice": [4], "total": 4}])
+    got = roll_math.dice_lines(rolled, math)["rows"]
+    assert sum(r["n"] for r in got) == 10 + flat and got[0]["n"] == 6 and got[0]["src"] == "sheet"
+    assert [r["n"] for r in got[1:-1]] == [r["n"] for r in roll_math.rows(weapon["damage_parts"]) if not isinstance(r["n"], str)]
+    assert got[-1]["n"] == 4 and got[-1]["src"] == "rules"

@@ -35,7 +35,7 @@ def _with(dice: str, n: int) -> str:
     return f"{dice} {'+' if n >= 0 else '−'} {abs(n)}" if n else dice
 
 
-def _avg(text: str) -> float | None:
+def average(text: str) -> float | None:
     """The average of a damage like "1d6+3 bludgeoning", "1d8 − 1" or "8": the formula before the words, as Table rolls
     reads it (table_rolls.parse_formula)."""
     from app.table_rolls import parse_formula
@@ -138,7 +138,7 @@ def _weapon(sheet, item, who, lines, catches, goods):
         now_hit = int((a.get("to_hit") or "").replace("−", "-") or 0) if a.get("to_hit") else None
         rows = [_row("To hit", a.get("to_hit") or "—", _signed(hit), hit - now_hit if now_hit is not None else None, "Hit", parts)]
         if dmg:
-            was, new = _avg(a.get("damage") or ""), _avg(dmg)
+            was, new = average(a.get("damage") or ""), average(dmg)
             now_text = re.sub(r"\s+[a-z]+$", "", a.get("damage") or "") or "—"
             delta = (round((new - was) * 2) / 2) if was is not None and new is not None else None
             rows.append(_row("Damage", now_text, dmg, delta, "Dmg",

@@ -2691,8 +2691,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const madds = m => (m.adds_at && m.adds_at[String(st.level)]) || m.adds;
     const dmgExtras = () => dmgMods().filter(m => st.on[m.name]).map(m => (m.short || m.name).slice(0, 40) + ':+' + madds(m).replace(/^\+/, '').split(' ')[0]);
     const dmgModsText = () => (attack ? '' : dmgMods().filter(m => st.on[m.name]).map(m => ' + ' + madds(m)).join(''));
+    const modPill = m => pill('data-on="' + esc(m.name) + '"', st.on[m.name], m.short || m.name, madds(m) + (m.once ? ' · once a turn' : '') + (m.slot ? ' · with a slot' : ''));
     const dmgPills = () => { const ms = dmgMods(); return ms.length ? '<div class="rcard-group"><span class="rcard-lbl">' + (eff() && eff().kind === 'heal' ? 'Adds to the healing' : 'Adds to the damage') + '</span><div class="rcard-pills">'
-      + ms.map(m => pill('data-on="' + esc(m.name) + '"', st.on[m.name], m.short || m.name, madds(m) + (m.once ? ' · once a turn' : '') + (m.slot ? ' · with a slot' : ''))).join('') + '</div></div>' : ''; };
+      + ms.map(modPill).join('') + '</div></div>' : ''; };
     const healPills = () => (healOps('max').length ? '<div class="rcard-group"><span class="rcard-lbl">The dice</span><div class="rcard-pills">'
       + healOps('max').map(m => pill('data-on="' + esc(m.name) + '"', st.on[m.name], m.short || m.name, m.says || '')).join('') + '</div></div>' : '');
     const steps = () => d20 || single ? ['Roll'] : save ? ['The save', 'Damage'] : [...(choice ? ['Choose'] : []), 'To hit', 'Damage'];
@@ -2797,8 +2798,8 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       } else if (st.step === 'save') {
         h += castAt() + notes();
         const ok = { half: ': half damage on a success', none: ': no damage on a success' }[plan.save.success] || '';
-        h += '<p class="rcard-q">Each target makes a <b>' + esc(plan.save.ability) + ' save</b> against <b>DC ' + mathNum(plan.save.dc, (plan.math || {}).dc ? { rows: plan.math.dc, total: plan.save.dc } : null, 'Save DC') + '</b>' + ok + '. The DM rolls them.</p>' + dmgPills();
-        h += '<div class="rcard-group"><span class="rcard-lbl">Adds to the damage</span><div class="rcard-pills">' + added() + plus('pre') + '</div>';
+        h += '<p class="rcard-q">Each target makes a <b>' + esc(plan.save.ability) + ' save</b> against <b>DC ' + mathNum(plan.save.dc, (plan.math || {}).dc ? { rows: plan.math.dc, total: plan.save.dc } : null, 'Save DC') + '</b>' + ok + '. The DM rolls them.</p>';
+        h += '<div class="rcard-group"><span class="rcard-lbl">Adds to the damage</span><div class="rcard-pills">' + dmgMods().map(modPill).join('') + added() + plus('pre') + '</div>';
         h += '<button type="button" class="btn primary rcard-go" data-roll-save data-adds="' + esc(st.added.map(bare).join(' ')) + '"' + (cast && !now() ? ' disabled' : '') + '>Roll damage <small>' + esc([dmgText(), ...st.added.map(bare)].join(' ')) + '</small></button>' + visLine();
       } else if (st.step === 'saved') {
         const e = st.entry, half = plan.save.success === 'half' ? Math.floor(e.total / 2) : plan.save.success === 'none' ? 0 : null;
@@ -2877,10 +2878,11 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     }
     function onHit() {  // what you can add once an attack hits: on-hit dice, riders to press, riders in words
       const hitMods = dmgMods(), said = riderList('hit'), rows = acts();
+      const several = ((st.entry && st.entry.main && st.entry.main.parts) || []).filter(x => x.kept != null).length > 1;  // (rays: added to every one that hits)
       // (and a die or a bonus of your own to the damage, as the roll to hit has: Mark, Dec 23, issue 439)
       return '<div class="rcard-group"><span class="rcard-lbl">On a hit</span>'
         + '<div class="rcard-pills" data-dmg-adds>' + hitMods.map(m => pill('data-on="' + esc(m.name) + '"', st.on[m.name], m.name, m.adds + (m.once ? ' · once a turn' : ''))).join('')
-        + added(st.addedDmg, 'data-unadd-dmg') + '<button type="button" class="chip rcard-pill rcard-plus" data-adding="dmg">+ die or bonus to damage</button></div>' + (st.adding === 'dmg' ? adder('dmg') : '')
+        + added(st.addedDmg, 'data-unadd-dmg') + '<button type="button" class="chip rcard-pill rcard-plus" data-adding="dmg">+ die or bonus to ' + (several ? 'each hit' : 'damage') + '</button></div>' + (st.adding === 'dmg' ? adder('dmg') : '')
         + rows.map(rideRow).join('') + (said ? '<ul class="rw-notes" data-riders>' + said + '</ul>' : '') + '</div>';
     }
     function dmgAdds() {
@@ -3397,11 +3399,15 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     trayBox = diceBox(trayEl.querySelector('.dtr-box'), {}, tuning('tray'), 300);  // (Dice tuning's tray is 300 wide)
     return trayBox;
   }
-  function throwOthers(li) {
-    let t; try { t = JSON.parse(li.dataset.throw || '{}'); } catch (err) { return Promise.reject(err); }
+  function diceToThrow(li) {  // a row's roll and the dice it throws: its damage's, once that's been rolled
+    const t = JSON.parse(li.dataset.throw || '{}');
     t.damage = t.dmg;  // (named dmg in the markup)
     const followUp = +li.dataset.seq !== +li.dataset.id && t.damage;
-    const list = throwList({ ...t, kind: t.kind }, followUp ? 'damage' : null);
+    return { t, followUp, list: throwList({ ...t, kind: t.kind }, followUp ? 'damage' : null) };
+  }
+  function throwOthers(li) {
+    let got; try { got = diceToThrow(li); } catch (err) { return Promise.reject(err); }
+    const { t, followUp, list } = got;
     if (!list.length) return Promise.reject(new Error('nothing to throw'));
     const name = li.querySelector('.roll-who b').textContent, what = li.querySelector('.roll-what').textContent.trim().replace(/\s+/g, ' ');
     const total = followUp ? li.querySelector('.roll-dmg-line > b').textContent : (li.querySelector('.roll-total') || {}).textContent;
@@ -4164,19 +4170,25 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // or six in a row): the newest is thrown once, and one card says how many there were while Table rolls is closed (Mark's
   // note, Brett's yes Dec 23, issue 424). Back in askdnd's window from another one, the same: its dice were thrown as it
   // was made, but perhaps behind Zoom or the VTT (a browser can't tell), so the newest is thrown once more.
+  // Never ahead of a roll of your own: your first press back in askdnd drops it.
   const away = { on: false, rolls: 0, out: false, last: null };
+  const throwable = li => { if (li.classList.contains('hidden-roll')) return false; try { return !!diceToThrow(li).list.length; } catch { return false; } };
+  document.addEventListener('click', e => { if (e.target.closest('[data-roll], .roll-win')) away.last = null; }, true);
   function replay() {
     const li = away.last && log && log.querySelector('.roll-item[data-id="' + away.last + '"]');
     away.last = null;
-    if (!li || !animate() || li.classList.contains('hidden-roll') || (throwEl && throwEl.classList.contains('on')) || document.querySelector('.roll-win')) return;
+    if (!li || !animate() || (throwEl && throwEl.classList.contains('on')) || document.querySelector('.roll-win')) return;
     window.askdndThrowing.throwing(li.dataset.id);
     throwOthers(li).catch(() => {}).finally(() => window.askdndThrowing.landed(li.dataset.id));
   }
-  addEventListener('blur', () => { away.out = true; away.last = null; });
+  addEventListener('blur', () => {
+    if (document.activeElement && document.activeElement.tagName === 'IFRAME') return;  // (into a frame of this page: still here)
+    away.out = true; away.last = null;
+  });
   addEventListener('focus', () => {
     if (!away.out) return;
     away.out = false;
-    if (!away.on) replay();  // (a tab that was out of sight reads what came in first, below)
+    if (!away.on) setTimeout(replay, 600);  // (the press that brought you back lands first; a tab that was out of sight: below)
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { away.on = true; return; }
@@ -4218,7 +4230,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (+li.dataset.seq > before) fresh.add(li.dataset.person);
       if (+li.dataset.seq > before && !li.dataset.mine) {
         const applied = +(li.dataset.thrown || li.dataset.seq) <= before;
-        if ((away.on || away.out) && !applied) away.last = li.dataset.id;  // (the newest you may have missed: `replay`)
+        if ((away.on || away.out) && !applied && throwable(li)) away.last = li.dataset.id;  // (the newest you may have missed: `replay`)
         if (thrownEarly.delete(li.dataset.seq)) { /* its dice started from the live message */ }
         else if (away.on) away.rolls++;  // (they happened without you: no dice, no card)
         else if (applied) { /* applied to someone: it moves up, no dice (Brett's test, Nov 16) */ }

@@ -153,7 +153,8 @@ def test_a_die_or_a_bonus_of_your_own_adds_to_the_damage(people, server, browser
         with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/rolls")) as sent:
             card.locator("[data-roll-dmg]").click()
         rolled = sent.value.json()["roll"]
-        assert [x["formula"][1:].lstrip("2") for x in rolled["damage"]["extras"]][1:] == ["1"], rolled["damage"]
+        die = "+2d6" if rolled["damage"]["crit"] else "+1d6"  # (a die of your own doubles on a critical, a bonus doesn't)
+        assert [x["formula"].replace("−", "-") for x in rolled["damage"]["extras"]] == [die, "-1"], rolled["damage"]
         card.locator("[data-done]").click()
 
         page.locator('[data-panel-url*="/all/action"]').first.click()

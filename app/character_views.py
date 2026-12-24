@@ -675,15 +675,16 @@ def detail(sheet: dict, ref: str, starred: set[str] = frozenset()) -> dict | Non
                 x.setdefault("state", same["state"])
                 x.setdefault("class", book["class"])
                 x.setdefault("prep", same.get("prep"))  # Prepare or Unprepare (app/preparing.py)
+    recipe = None
+    if x["section"] == "spells":  # (Green-Flame Blade's to-hit is its weapon's here too, with the Roll button's)
+        from app.roll_plan import with_weapon
+
+        x, recipe = with_weapon(sheet, x, house_rules.spell(x.get("name") or "") or x.get("roll"))
     roll = opt
     if roll is None and x["section"] in ("spells", "inventory", "attacks", "actions", "features", "creatures"):
         weapon = next((a for a in sheet.get("attacks") or [] if a["name"] == x.get("name")), None)
         effect = x.get("damage") or (f"heals {x['healing']}" if x.get("healing") else "")
-        recipe = house_rules.spell(x.get("name") or "") or x.get("roll") if x["section"] == "spells" else rr.item_for(sheet, x.get("name") or "")
-        if x["section"] == "spells":
-            from app.roll_plan import with_weapon
-
-            x, recipe = with_weapon(sheet, x, recipe)
+        recipe = recipe if x["section"] == "spells" else rr.item_for(sheet, x.get("name") or "")
         roll = rollable({"name": x.get("name") or "", "kind": "spell" if x["section"] == "spells" else "item", "recipe": recipe,
                          "hit": x.get("attack") or x.get("save") or (weapon or {}).get("to_hit", ""), "meta": effect if isinstance(effect, str) else "",
                          "summary": x.get("summary") or "", "text": x.get("text") or "", "adv": []})
