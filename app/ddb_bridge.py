@@ -651,6 +651,7 @@ def _ops(character: Character, target: dict, n: dict, extra: dict | None = None)
 
 def add(db: Session, character: Character, kind: str, data: dict, label: str) -> int:
     active(db)  # making a change is using it
+    _not_used_up(db, character, kind, data)
     it = BridgeIntent(character_id=character.id, kind=kind, data=data, label=label[:300])
     db.add(it)
     db.flush()
@@ -662,6 +663,38 @@ def coming(db: Session, character: Character, n: dict) -> dict:
     rows = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(("waiting", "sending")))
                       .order_by(BridgeIntent.id))
     return plan([_as_dict(it) for it in rows], n)[0]
+
+
+def _not_used_up(db: Session, character: Character, kind: str, data: dict) -> None:
+    """A used-up item being removed (`used_up`, app/inventory.py) whose uses or count change after all (a drink's Undo, a
+    charge put back): the removal hasn't gone yet, so it's dropped, never a potion deleted with a use left in it."""
+    going = [it for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.kind == "remove_item",
+                                                                BridgeIntent.state == "waiting")) if it.data.get("used_up")]
+    for it in going:
+        if _counts(kind, data, it.data["item"]):
+            it.state, it.error = "dismissed", "It isn't used up after all, so it stays."
+            _log(db, character.id, f"{it.label}: undone, since it isn't used up after all", "live")
+
+
+def _counts(kind: str, data: dict, item_id: int) -> bool:
+    """Whether a change is to this item's uses or its count, read from the change itself (planned alone, a drink's Undo
+    can come to nothing)."""
+    return data.get("field") in (f"charges:{item_id}", f"item:{item_id}") or (kind == "item" and data.get("item") == item_id)
+
+
+def on_its_way(db: Session, character: Character, item_id: int) -> int | None:
+    """The newest change of this item's uses or count still going to D&D Beyond: what its removal names as its `after`
+    (`_due`)."""
+    rows = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(("waiting", "sending")))
+                      .order_by(BridgeIntent.id.desc()))
+    return next((it.id for it in rows if _counts(it.kind, it.data, item_id)), None)
+
+
+def leaving(db: Session, character: Character, item_id: int) -> bool:
+    """This item's removal is already on its way (removed, or the last of it given): until D&D Beyond has it, askdnd
+    still shows its row, marked."""
+    return any(it.data.get("item") == item_id for it in db.scalars(select(BridgeIntent).where(
+        BridgeIntent.character_id == character.id, BridgeIntent.kind == "remove_item", BridgeIntent.state.in_(OPEN))))
 
 
 def _as_dict(it: BridgeIntent) -> dict:
@@ -911,8 +944,9 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
     for it in waiting:
         first = db.get(BridgeIntent, it.data["after"]) if it.data.get("after") else None
         if first is not None and first.state == "dismissed":
-            it.state, it.error = "dismissed", "Undone: the other sheet never got it, so it stays here."
-            _log(db, it.character_id, f"{it.label}: undone, since the other sheet never got it", "live")
+            here = first.character_id == it.character_id  # (Remove, after the item's last use on the same sheet: app/inventory.py)
+            it.state, it.error = "dismissed", "Undone: it wasn't used after all, so it stays." if here else "Undone: the other sheet never got it, so it stays here."
+            _log(db, it.character_id, f"{it.label}: undone, since " + ("its last use was" if here else "the other sheet never got it"), "live")
         elif first is None or first.state == "live":
             out.append(it)
     return out
@@ -1375,6 +1409,8 @@ def progress(db: Session, character: Character, intents: list[BridgeIntent]) -> 
         first = db.get(BridgeIntent, it.data["after"]) if not b and (it.data or {}).get("after") else None
         if b and _saved(b):  # (D&D Beyond answered it saved: shown as made while the read-back decides it)
             out[it.id] = {"state": "written"}
+        elif first is not None and first.state != "live" and first.character_id == it.character_id:  # (Remove: after the item's last use, the same sheet's)
+            out[it.id] = {"state": "behind"}
         elif first is not None and first.state == "not_yet":  # (the receiver's didn't go through: the Live window has it)
             out[it.id] = {"state": "other_failed"}
         elif first is not None and first.state != "live":  # (Give: the giver's copy goes once the receiver's sheet has it)

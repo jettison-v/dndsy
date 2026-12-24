@@ -214,3 +214,53 @@ def test_aid_takes_up_to_3_and_still_casts_with_none_ticked(people, server):
     assert page.evaluate(ticks) == ["-", "-", "-", "-"]
     assert page.evaluate("() => document.querySelector('#aid-test [data-use-go]').disabled") is False
     assert player.errors == []
+
+
+def test_a_used_up_item_is_removed_from_its_panel(people, server, browser_db):
+    """Issue 440 (Mark's idea, Brett's yes, Dec 23): a used-up item's side panel has Remove, which asks first in its own
+    window, then takes it off the D&D Beyond sheet; its panel then no longer offers it."""
+    was = _pieces(browser_db, server, ["sync"])
+    engine, item = create_engine(browser_db[0]), 758022089  # (Cole's Potions of Healing)
+    removed = lambda: [r[0] for r in conn_all(engine, "SELECT data FROM bridge_intents WHERE character_id = :c AND kind = 'remove_item'", server)]
+    try:
+        player = people("player")
+        for _ in range(20):  # (the server keeps a campaign's switches for a few seconds)
+            with engine.begin() as conn:
+                conn.execute(text("DELETE FROM bridge_intents WHERE character_id = :c"), {"c": server["cole"]})
+                conn.execute(text("INSERT INTO bridge_intents (character_id, kind, data, label, state, error) VALUES (:c, 'item', :d, 'Cole: both drunk', 'waiting', '')"),
+                             {"c": server["cole"], "d": json.dumps({"item": item, "delta": -2, "name": "Potion of Healing"})})
+                conn.execute(text("UPDATE characters SET sheet_heard_at = now(), sheet_seen_at = now() WHERE id = :c"), {"c": server["cole"]})
+            page = battle(player, server)
+            if page.locator("main[data-spends='play']").count():
+                break
+            page.wait_for_timeout(500)
+        page.goto(f"{server['base']}/characters/{server['cole']}")
+        page.evaluate("ref => document.querySelector(`[data-panel-url$='${ref}']`).click()", f"detail?ref=item%3A{item}")
+        go = page.locator("[data-item-remove]")
+        go.wait_for()
+        if os.environ.get("SHOT_OUT"):  # (a picture for a look by eye, never in git)
+            page.screenshot(path=os.environ["SHOT_OUT"] + "-panel.png")
+        go.click()
+        page.locator(".roll-win [data-use-close]").click()  # (Cancel: nothing changes)
+        assert removed() == []
+        go.click()
+        page.locator(".roll-win [data-use-go]").wait_for()
+        if os.environ.get("SHOT_OUT"):
+            page.screenshot(path=os.environ["SHOT_OUT"] + "-window.png")
+        page.locator(".roll-win [data-use-go]").click()
+        go.wait_for(state="detached")
+        if os.environ.get("SHOT_OUT"):
+            page.wait_for_timeout(600)
+            page.screenshot(path=os.environ["SHOT_OUT"] + "-after.png")
+        [d] = removed()
+        assert d["item"] == item and player.errors == []
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM bridge_intents WHERE character_id = :c"), {"c": server["cole"]})
+        _pieces(browser_db, server, was)
+        engine.dispose()
+
+
+def conn_all(engine, sql, server):
+    with engine.begin() as conn:
+        return list(conn.execute(text(sql), {"c": server["cole"]}))
