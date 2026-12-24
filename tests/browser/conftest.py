@@ -30,6 +30,10 @@ ROOT = Path(__file__).resolve().parents[2]
 PEOPLE = {"player": "player@example.com", "other": "other@example.com", "dm": "dm@example.com", "admin": "admin@example.com"}
 
 
+LOG_SECTION = "askdnd's log, its last lines"
+LOGS: list[Path] = []  # each test server's log, newest last: a failing test shows its end (`pytest_runtest_makereport`)
+
+
 def _listening() -> socket.socket:
     """A socket already listening on a free port, handed to the server as it starts. Picking a free port and letting the
     server bind it later left a gap: another session's server could take the port meanwhile, and the tests would then
@@ -112,6 +116,7 @@ def server(browser_db, tmp_path_factory, request):
                 proc.kill()
                 pytest.fail("askdnd didn't start:\n" + log.read_text())
             time.sleep(0.2)
+    LOGS.append(log)
     yield {"base": base, "files": files, **ids}
     proc.terminate()
     try:
@@ -307,5 +312,17 @@ def pytest_runtest_logreport(report):
     if report.outcome == "rerun" and report.longreprtext:
         import sys
 
-        sys.__stdout__.write(f"\n=== {report.nodeid} failed on its first try:\n{report.longreprtext[-3000:]}\n=== (trying it again)\n")
+        log = "".join(f"\n--- {name}\n{words}" for name, words in report.sections if name == LOG_SECTION)
+        sys.__stdout__.write(f"\n=== {report.nodeid} failed on its first try:\n{report.longreprtext[-3000:]}{log}\n=== (trying it again)\n")
         sys.__stdout__.flush()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """What askdnd was doing as a browser test failed: the last lines of its server's log, with the failure (Dec 24: one
+    failed only on GitHub, whose log showed what the test waited for and nothing of why it never came)."""
+    report = yield
+    if report.when == "call" and report.failed and LOGS and LOGS[-1].exists():
+        lines = [ln for ln in LOGS[-1].read_text(errors="replace").splitlines() if "/static/" not in ln]
+        report.sections.append((LOG_SECTION, "\n".join(lines[-60:])))
+    return report

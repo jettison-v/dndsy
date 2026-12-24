@@ -11,6 +11,7 @@ button whose `data-menu` names its id), each item in it `[data-item="<key>"]`, a
 """
 
 from playwright.sync_api import Locator, Page
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 # The door that holds an item, opened by its own button (the one on screen: a phone's bottom bar has its own)
 _OPEN = """item => {
@@ -48,7 +49,13 @@ def tone(page: Page) -> str:
 
 def wait_tone(page: Page, *tones: str, timeout: float = 10000) -> None:
     """Until the Live pill's tone is one of these."""
-    page.wait_for_function("ts => ts.includes(document.getElementById('live-pill')?.dataset.tone)", arg=list(tones), timeout=timeout)
+    try:
+        page.wait_for_function("ts => ts.includes(document.getElementById('live-pill')?.dataset.tone)", arg=list(tones), timeout=timeout)
+    except PlaywrightTimeout as e:
+        said = page.evaluate("""() => { const p = document.getElementById('live-pill');
+            return `${p ? p.dataset.tone + ' (' + p.innerText.trim() + ')' : 'no pill'}, live connection ${window.askdndLive && window.askdndLive.up ? 'up' : 'down'}, `
+                 + `extension ${document.body.dataset.bridgeVersion || 'not heard'}` }""")
+        raise PlaywrightTimeout(f"the Live pill never said {' or '.join(tones)}: {said}") from e
 
 
 def press(locator: Locator) -> None:

@@ -282,6 +282,17 @@ def item_left(it: dict) -> int:
     return max(0, it.get("count", it.get("quantity", 1)) - (ch["used"] if ch else 0))
 
 
+def used_up(it: dict) -> bool:
+    """None left and nothing brings it back: a potion drunk, a scroll read, the last arrow. D&D Beyond still lists it, so
+    its player may remove it (app/inventory.py). Never a bag, nor anything whose charges come back or don't say, a weapon,
+    armor or an attuned item out of its charges (still worth having), or several of something with several charges each."""
+    ch = it.get("charges")
+    if it.get("bag") or item_left(it):
+        return False
+    kept = it.get("damage") or it.get("armor_class") or it.get("attunement") or (_counts_charges(it) and (it.get("count") or 0) > 1)
+    return not ch or (ch["reset"] == "Used up" and not kept)
+
+
 def item_spends(it: dict) -> str:
     """What one use changes on D&D Beyond: "charges" (its marks) or "item" (its count). The last of a stack with a
     one-use mark takes the mark, as using it on D&D Beyond does."""

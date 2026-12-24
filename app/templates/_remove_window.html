@@ -1,0 +1,13 @@
+{# Remove a used-up item, inside the roll window (app.js "using an item"; app/inventory.py `remove`). #}
+<button type="button" class="rp-x" aria-label="Close">×</button>
+<div class="rw-title">Remove {{ name }}</div>
+{% if reachable %}
+<p class="use-what">It's used up. This takes it off {{ c.name }}'s D&amp;D Beyond sheet too, and can't be undone.</p>
+<div class="rw-row use-foot">
+  <button type="button" class="btn primary small" data-use-go>Remove</button>
+  <button type="button" class="btn link small" data-use-close>Cancel</button>
+</div>
+<p class="use-said" role="alert" hidden></p>
+{% else %}
+<p class="use-said">{{ c.name }}'s D&amp;D Beyond sheet can't be reached: open it in Chrome with the askdnd bridge to remove it from here, or remove it on D&amp;D Beyond.</p>
+{% endif %}

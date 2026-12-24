@@ -366,10 +366,30 @@ def test_a_found_spell_copied_into_the_spellbook_is_paid_from_the_purse_and_undo
     u = player.post(j["undoUrl"], json={"undo": j["undo"]})
     assert u.status_code == 200, u.text
     assert "100 gp back" in u.json()["text"]
+    assert "Alter Self taken out of the spellbook" in u.json()["text"]  # (issue 409: it said "let go")
     assert [i.data["deltas"] for i in intents(db) if i.kind == "coins"][-1] == {"coin:gp": 100}
+    paid, back = [i for i in intents(db) if i.kind == "coins"]
+    assert back.data["after"] == paid.id  # (still on its way: the refund goes only if the payment does)
+    n = len(intents(db))
+    again = player.post(j["undoUrl"], json={"undo": j["undo"]})  # (issue 435: pressed twice, the gold comes back once)
+    assert again.status_code == 409 and len(intents(db)) == n
     forged = {**j["undo"], "paid": json.dumps({"coin:gp": 10000})}
     assert player.post(j["undoUrl"], json={"undo": forged}).status_code == 409
     assert cole.name == "Cole"  # (Trah's sheet at Cole's place)
+
+
+@pytest.mark.parametrize("state", ["not_yet", "dismissed"])
+def test_undoing_a_copy_whose_payment_never_reached_d_and_d_beyond_gives_no_gold(player, db, sheet, state):
+    """The gold never left the purse on D&D Beyond, so Undo has none to give back; a payment still listed is dropped."""
+    trah_with_ids(db, sheet, 120)
+    j = player.post(spells_url(db), json={"changes": [{"id": row("Wizard:book", "spell:Alter Self"), "on": True}], "pay": True}).json()
+    [paid] = [i for i in intents(db) if i.kind == "coins"]
+    paid.state = state
+    db.commit()
+    u = player.post(j["undoUrl"], json={"undo": j["undo"]})
+    assert u.status_code == 200 and "back" not in u.json()["text"]
+    db.expire_all()
+    assert [(i.data["deltas"], i.state) for i in intents(db) if i.kind == "coins"] == [({"coin:gp": -100}, "dismissed")]
 
 
 def test_copying_without_paying_or_without_enough_gold(player, db, sheet):

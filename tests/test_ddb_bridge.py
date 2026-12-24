@@ -1859,33 +1859,6 @@ def test_a_pull_waiting_on_the_lock_compares_with_the_copy_kept_meanwhile(player
     assert poisoned_on(db, cole)
 
 
-def test_an_end_sent_nowhere_is_reported_with_states_only(player, db, sheet, monkeypatch):
-    """Issue 366's diagnostic (Dec 17): an End for a D&D Beyond condition askdnd doesn't list (the page showed it) goes to
-    Sentry once, with states, field kinds and seconds; a condition's value, never another field's (a familiar's name, a
-    homebrew item's, are what a person typed)."""
-    from app import errors
-    from app.models import BridgeBatch
-
-    sent = []
-    monkeypatch.setattr(errors, "on", lambda: True)
-    monkeypatch.setattr("sentry_sdk.capture_message", lambda m, level=None: sent.append((m, level)))
-    monkeypatch.setattr(ddb_bridge, "_diagnosed", {})
-    cole = char(db, "Cole")
-    db.add(BridgeBatch(character_id=cole.id, intents=[], ops=[], before={}, names={}, state="done", attempts=1, sent_at=0, next_at=0, check="",
-                       target={"condition:11": True, "creature_name:5": "Whiskers the Bold", "customitem:Moonblade of Ys": True}))
-    db.commit()
-    assert player.post(f"/characters/{cole.id}/conditions/end", data={"name": "Poisoned"}, headers=HX).status_code == 200
-    assert sent == [("Issue 366: an End for a condition askdnd doesn't list", "warning")]
-    player.post(f"/characters/{cole.id}/conditions/end", data={"name": "Poisoned"}, headers=HX)
-    assert len(sent) == 1  # (once every 10 minutes, for this character)
-    got = ddb_bridge.diagnosis(db, cole, ["condition:11", "creature_name:5"])
-    said = json.dumps(got)
-    assert "Whiskers" not in said and "Moonblade" not in said and "Cole" not in said
-    assert got["batches"][0]["target"] == {"condition:11": True, "creature_name": "…", "customitem": "…"} and list(got["kept"]) == ["condition:11"]
-    monkeypatch.setattr(ddb_bridge, "diagnosis", lambda *a: 1 / 0)
-    ddb_bridge.diagnose(db, cole, "another", [])  # (a diagnostic that fails never fails its caller)
-
-
 def signed_in_read(data):
     """The sheet as the extension sends it, read signed in (never with what askdnd adds to a public read)."""
     data = copy.deepcopy(data)

@@ -443,6 +443,8 @@ def detail_panel(request: Request, character_id: int, ref: str, db: Session = De
                                       "can_correct": can_correct, "corrections": _corrections(db, ch, oref) if can_correct else {},
                                       "item_kinds": cond.item_options(d["x"]) if d["section"] == "inventory" else None,
                                       "item_kind": ch.item_choices.get(ref.split(":", 1)[1], "") if d["section"] == "inventory" else "",
+                                      "used_up": d["section"] == "inventory" and d["x"]["key"].startswith("item:") and cond.used_up(d["x"])
+                                                 and not ddb_bridge.leaving(db, ch, int(d["x"]["key"].split(":", 1)[1])),
                                       "cost_from": views.COST_FROM,
                                       "underline": terms.underlined(_overrides(db)),
                                       "choices": views.OVERRIDE_CHOICES, "field_labels": views.FIELD_LABELS,
@@ -547,6 +549,7 @@ def vital_panel(request: Request, character_id: int, kind: str, db: Session = De
     return templates.TemplateResponse(request, "_panel_vital.html", {
         **ctx, "kind": "skill" if skill else kind, "title": f"{skill['name']} ({skill['ability']})" if skill else VITALS[kind],
         "skill": skill, "gives": gives, "perception": perception, "bonus_dash": bonus_dash,
+        "aid_reach": ddb_bridge.reachable(ch),  # (End Aid is refused with the sheet closed, so it isn't offered: issue 377)
         "hp_change": kind == "hp" and ddb_bridge.on_for(db, ch) and hit_points.can_apply(db, user, ch),
         "underline": terms.underlined(_overrides(db))})
 
@@ -776,8 +779,6 @@ def end_condition(request: Request, character_id: int, name: str = Form(...), db
     # landed after it was ended)
     now = next((c for c in listed(db, ch, ddb_bridge.as_shown(db, ch, chars.character_summary(ch))) if c["name"] == name), None)
     synced = bool(now and now.get("on_ddb")) and ddb_bridge.on_for(db, ch)
-    if not synced and name in cond.ON_DDB and not (now and now.get("sync") == "failed") and ddb_bridge.on_for(db, ch):  # (issue 366: a D&D Beyond condition ended here only)
-        ddb_bridge.diagnose(db, ch, "an End askdnd sent nowhere" if now else "an End for a condition askdnd doesn't list", [cond.ddb_field(name)])
     if now and now.get("on_ddb") and not synced:
         raise HTTPException(409, f"{name} is ticked on {ch.name}'s D&D Beyond sheet: end it there, and askdnd shows it when it next reads the sheet.")
     if synced:

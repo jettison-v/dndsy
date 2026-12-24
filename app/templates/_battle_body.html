@@ -144,6 +144,7 @@
       {% elif can_pick %}{% set pool = col.all | rejectattr("kind", "equalto", "item") | list %}{% if not pool and not col["items"] %}{% set pool = col.all | list %}{% endif %}{# (a column of only items offers them to pin: the review of #610) #}
       {% for o in pool[:3] %}{{ move(o, pin=true) }}{% else %}{{ empty_state("No " ~ plural ~ " on this sheet yet.") }}{% endfor %}
       {% elif show_picks %}{{ empty_state(c.name ~ "'s player hasn't pinned any " ~ plural ~ ".") }}
+      {% elif col.all | rejectattr("kind", "equalto", "item") | list %}{{ empty_state("The " ~ plural ~ " are in See all.") }}
       {% elif col.item_count > col["items"] | length %}{{ empty_state("Only items here: they're in See all.") }}
       {% elif col.item_count %}{{ empty_state("Only items here.") }}
       {% else %}{{ empty_state("No " ~ plural ~ " on this sheet yet.") }}{% endif %}{% endfor %}

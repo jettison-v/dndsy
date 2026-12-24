@@ -1,7 +1,7 @@
 """Inventory in play (roadmap 1.5): equip, attune and coins, through the bridge. An item's count and charges are counted
 in app/resources.py, using one in app/item_use.py.
 
-An item's side panel has Equip, Attune and Move to (another of your bags, or carried); Sheet › Items' purse opens the Coins window (app/coins.py: carried and in bags, Spend · Gain · Move). D&D Beyond keeps all of it, and what it does to
+An item's side panel has Equip, Attune and Move to (another of your bags, or carried), and Remove once it's used up; Sheet › Items' purse opens the Coins window (app/coins.py: carried and in bags, Spend · Gain · Move). D&D Beyond keeps all of it, and what it does to
 a character's numbers (AC, spells from an item) comes back with its next read. Attunement stops at 3, as the rules do.
 """
 
@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from app import coins, ddb_bridge, web
+from app import coins, conditions, ddb_bridge, web
 from app.db import get_db
 from app.item_use import _guard as _player
 from app.item_use import _sheet
@@ -79,6 +79,36 @@ def move(request: Request, character_id: int, item_id: int, to: str = Form(""), 
             raise HTTPException(404)
         value, where = int(to), f"in {bag['name']}"
     return _set(db, ch, f"container:{item_id}", value, f"{it['name']} {where}")
+
+
+def _used_up(db: Session, request: Request, character_id: int, item_id: int):
+    ch, _ = _guard(db, request, character_id)
+    _, it = _item(db, ch, item_id)
+    if not conditions.used_up(it):
+        raise HTTPException(409, f"{it['name']} isn't used up.")
+    if ddb_bridge.leaving(db, ch, item_id):
+        raise HTTPException(409, f"{it['name']} is already on its way off D&D Beyond.")
+    return ch, it
+
+
+@router.get("/characters/{character_id:int}/items/{item_id:int}/remove")
+def remove_window(request: Request, character_id: int, item_id: int, db: Session = Depends(get_db)):
+    """Remove, from a used-up item's side panel: asked first, since D&D Beyond has no way back."""
+    ch, it = _used_up(db, request, character_id, item_id)
+    return templates.TemplateResponse(request, "_remove_window.html", {"c": ch, "name": it["name"], "reachable": ddb_bridge.reachable(ch)})
+
+
+@router.post("/characters/{character_id:int}/items/{item_id:int}/remove")
+def remove(request: Request, character_id: int, item_id: int, db: Session = Depends(get_db)):
+    """A used-up item off the D&D Beyond sheet, and so off askdnd's (issue 440, Brett's yes, Dec 23: never hidden here
+    alone, so the two never disagree). Its last use may still be on its way: the removal goes once D&D Beyond has that."""
+    ch, it = _used_up(db, request, character_id, item_id)
+    ddb_bridge.reach(ch)
+    using = ddb_bridge.on_its_way(db, ch, item_id)
+    ddb_bridge.add(db, ch, "remove_item", {"item": item_id, "name": it["name"], "used_up": True, **({"after": using} if using else {})},
+                   f"{ch.name}: {it['name']} removed")
+    db.commit()
+    return JSONResponse({"text": f"{it['name']} removed", "deliver": web.deliver_now(ch)})
 
 
 DOING = ("spend", "gain", "move")

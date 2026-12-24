@@ -139,6 +139,6 @@ def checked(sheet: dict, raw: str) -> dict | None:
     return deltas if ok else None
 
 
-def make(db: Session, ch: Character, deltas: dict, said: str) -> int:
+def make(db: Session, ch: Character, deltas: dict, said: str, after: int | None = None) -> int:
     """One change for D&D Beyond: every place's coins or none of them (ddb_bridge's planner, kind "coins")."""
-    return ddb_bridge.add(db, ch, "coins", {"deltas": deltas, "said": said}, f"{ch.name}: {said}")
+    return ddb_bridge.add(db, ch, "coins", {"deltas": deltas, "said": said, **({"after": after} if after else {})}, f"{ch.name}: {said}")
