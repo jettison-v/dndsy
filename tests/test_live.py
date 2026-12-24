@@ -1,6 +1,7 @@
 """One Character page with Play / Sheet / Plan modes, the menu bar's characters (your character, Party ▾), and
 the Live control (each sheet and refreshing). D&D Beyond is never called (fake fetch)."""
 
+import contextlib
 import json
 import re
 
@@ -341,8 +342,33 @@ def test_the_menu_bar_reads_a_stored_sheet_once_until_it_changes(player, db):
         cole.conditions = [{"name": "Poisoned"}]
         db.flush()
         assert row()[0]["conditions"] == ["Poisoned"]  # (a copy from before askdnd kept D&D Beyond's: its own show)
+        before = row()[0]
+        with contextlib.suppress(ZeroDivisionError), db.begin_nested():  # (a write that never lands leaves nothing behind)
+            db.execute(text("UPDATE character_snapshots SET summary = jsonb_set(summary, '{hit_points,current}', '1') WHERE id = :i"), {"i": snap.id})
+            assert row()[0]["hp"].startswith("1/")
+            raise ZeroDivisionError
+        assert row()[0] == before
         db.delete(db.get(CharacterSnapshot, snap.id))
         db.flush()
         assert row()[0]["hp"] == ""
     finally:
         event.remove(engine, "before_cursor_execute", keep)
+
+
+def test_a_character_linked_to_another_sheet_leaves_the_old_sheets_game(player, db, monkeypatch):
+    """In a D&D Beyond game (its rolls go to the Game Log) by the sheet it's linked to now, also before that one's first
+    good read (the independent review of the menu bar's reading, Dec 24)."""
+    import_bundle(db, BUNDLE)
+    cole = char(db, "Cole")
+    characters.refresh(db, cole)
+    cole.ddb_campaign_id = "4242"
+    db.flush()
+    in_game = lambda: next(r for r in live.rows_from(db) if r["id"] == cole.id)["in_game"]
+    monkeypatch.setattr(live.config, "DDB_BRIDGE", True)
+    monkeypatch.setattr(live.vtt, "on", lambda *a: True)
+    assert in_game()
+    characters.set_ddb_link(db, cole, "999999")
+    assert not in_game()
+    characters.store(db, cole, characters.Read(live.datetime.now(live.UTC), error="Private."))
+    db.flush()
+    assert not in_game()

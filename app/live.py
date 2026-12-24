@@ -71,18 +71,20 @@ def _version():
 def briefs(db: Session, versions: dict[int, str]) -> dict[int, Brief]:
     """Each character's Brief, read from its stored sheet only once per version of it. Every page, pill and refresh asks,
     and Postgres unpacks a whole sheet for each piece read out of it (Dec 24: 22 ms of a 14-character table's every page)."""
-    stale = [cid for cid, v in versions.items() if (_briefs.get(cid) or ("",))[0] != v]
-    if stale:
+    kept = {cid: got for cid in versions if (got := _briefs.get(cid))}  # (taken once: another request may put an older one back meanwhile)
+    told = {cid: brief for cid, (version, brief) in kept.items() if version == versions[cid]}
+    if stale := [cid for cid in versions if cid not in told]:
         summary = CharacterSnapshot.summary
         for cid, version, portrait, classes, hp, conditions in db.execute(
                 select(CharacterSnapshot.character_id, _version(), summary["portrait"].astext, summary["classes"], summary["hit_points"],
                        summary["conditions"]).where(CharacterSnapshot.character_id.in_(stale))):
             hp = hp if isinstance(hp, dict) else {}
             now, most = hp.get("current"), hp.get("max")
-            _briefs[cid] = (version, Brief(
+            told[cid] = Brief(
                 portrait or "", " / ".join(f"{k.get('name')} {k.get('level')}" for k in classes or [] if isinstance(k, dict)),
-                f"{now}/{most} HP" if now is not None and most is not None else "", None if conditions is None else tuple(conditions)))
-    return {cid: _briefs[cid][1] for cid in versions if cid in _briefs}
+                f"{now}/{most} HP" if now is not None and most is not None else "", None if conditions is None else tuple(conditions))
+            _briefs[cid] = (version, told[cid])
+    return told
 
 
 def rows_from(db: Session) -> list[dict]:
