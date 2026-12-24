@@ -3,6 +3,7 @@ stop across pages, lighting a target that's really there on each one, and Esc as
 stop's target fails here, so the tour can't quietly break."""
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from tests.browser.pages import click_item
 
@@ -23,9 +24,15 @@ def card_title(page) -> str:
 
 
 def lit(page) -> bool:
-    """The spotlight is showing and sits over something on the page (not the card alone in the middle)."""
-    return page.evaluate("""() => { const s = document.querySelector('.tour-spot'), c = document.querySelector('.tour-card');
-      return !!s && !s.hidden && !c.classList.contains('alone') && s.getBoundingClientRect().width > 12; }""")
+    """The spotlight is showing and sits over something on the page (not the card alone in the middle). It's put in its
+    place a frame after its card has its words (app.js `show`), so it's waited for (Dec 24: read in that frame, it had no
+    width yet, and this failed now and then)."""
+    try:
+        page.wait_for_function("""() => { const s = document.querySelector('.tour-spot'), c = document.querySelector('.tour-card');
+          return !!s && !s.hidden && !c.classList.contains('alone') && s.getBoundingClientRect().width > 12; }""", timeout=5000)
+    except PlaywrightTimeout:
+        return False
+    return True
 
 
 def pinned(page) -> list[str]:
