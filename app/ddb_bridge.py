@@ -715,8 +715,9 @@ def _saved(b: BridgeBatch) -> bool:
     """D&D Beyond answered this batch's writes as saved (extension 0.15.0, /bridge/written), and the read-back hasn't
     decided it yet. The one rule for showing such a change as made (Brett, Nov 25, kept Dec 8: its mark clears in about a
     second, not the 3 to 10 the read-back takes): its ↻ goes, on every page and the corner card following it; a
-    read-back that then finds it missing marks it again, ↻ trying again (`_again`) or ! didn't go through (`_stop`)."""
-    return b.state == "sending" and b.written_at is not None
+    read-back that then finds it missing marks it again, ↻ trying again (`_again`) or ! didn't go through (`_stop`). With
+    no read-back in SENDING_SECONDS (the tab closed first: issue 362) it isn't known, so its mark is back."""
+    return b.state == "sending" and b.written_at is not None and time.time() - b.sent_at < SENDING_SECONDS
 
 
 def _unwrite(db: Session, b: BridgeBatch) -> None:

@@ -1595,6 +1595,20 @@ def test_only_a_browser_the_change_went_to_says_d_and_d_beyond_saved_it(player, 
     assert db.get(BridgeBatch, batch["id"]).state == "done" and db.get(BridgeBatch, batch["id"]).written_at == first
 
 
+def test_a_saved_change_nobody_read_back_shows_its_mark_again(player, db, sheet):
+    """Issue 362: the tab closed after D&D Beyond answered saved and before the read-back, so it showed as made for good."""
+    cole = char(db, "Cole")
+    drink(db, cole)
+    batch = ddb_bridge.outbox(db, cole)
+    db.commit()
+    assert saved(player, batch).status_code == 200
+    assert shown(db, cole)["sync"] == {}
+    db.expire_all()
+    db.get(BridgeBatch, batch["id"]).sent_at -= ddb_bridge.SENDING_SECONDS + 1
+    db.commit()
+    assert shown(db, cole)["sync"]["hp"] == "on"
+
+
 def test_the_mark_coming_back_tells_every_open_page(player, db, sheet, monkeypatch):
     """The review of #643, finding 1: a batch D&D Beyond had answered as saved going again changes nothing a page
     watches (its intents stay on their way), so the ↻ came back only on the next reload. `_again`, and `outbox` sending
