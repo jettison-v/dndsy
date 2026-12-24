@@ -142,7 +142,7 @@ def _put_on(db: Session, g: Gift, ch: Character) -> str:
     if g.kind == AID:
         n = int(g.data.get("amount") or 0)
         now, healed = _sheet_now(db, ch), int((g.data or {}).get("healed") or 0)
-        g.data = {k: v for k, v in g.data.items() if k not in ("healed", "off")} | {"floor": min(0, now["bonus"] or 0)}
+        g.data = {k: v for k, v in g.data.items() if k not in ("healed", "off")} | {"floor": min(0, now["bonus"] or 0), "before": now["bonus"]}
         if (g.data or {}).pop("gone", None):  # (its end found Aid's part already off, by hand: undoing that end adds nothing)
             return f"Aid on {ch.name} again"
         made = [ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": n}, f"{ch.name}: Aid, Hit Point maximum +{n}")]
@@ -184,7 +184,9 @@ def _take_off(db: Session, g: Gift, ch: Character, why: str = "", undo: bool = F
         short = now["bonus"] is not None and now["bonus"] - n < floor  # (Aid's part isn't in the maximum)
         raised = [it for i in g.data.get("raise") or [] if (it := db.get(BridgeIntent, i, populate_existing=True))]
         g.data = {k: v for k, v in g.data.items() if k not in ("healed", "raise", "gone")} | {"off": False}
-        if short and raised and raised[0].state in ("not_yet", "dismissed"):  # (the raise never landed: dropped, never made later)
+        before = g.data.get("before")  # (their own bonus, before Aid: a raise that never landed takes nothing off it either)
+        landed = not short and (before is None or now["bonus"] is None or now["bonus"] > before)
+        if raised and raised[0].state in ("not_yet", "dismissed") and not landed:  # (never on the sheet: dropped, never made later)
             for it in raised:
                 it.state = "dismissed" if it.state == "not_yet" else it.state
             return said

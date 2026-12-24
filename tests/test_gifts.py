@@ -195,17 +195,18 @@ def aid_waiting(db, cole):
     return g
 
 
-def test_an_aid_that_never_reached_the_sheet_is_never_put_on_after_it_ends(player, db, table, sheet):
+@pytest.mark.parametrize("own", [None, 10])
+def test_an_aid_that_never_reached_the_sheet_is_never_put_on_after_it_ends(player, db, table, sheet, own):
     """The independent review, Dec 23: the sheet closed before the raise went, Aid ended meanwhile, and the raise was
-    made once the sheet was back: +5 for good, with no End Aid."""
-    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
+    made once the sheet was back: +5 for good, with no End Aid. A bonus of their own stays whole too."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=own)
     g = aid_waiting(db, cole)
     gifts.take(db, g, cole)
     up = db.scalar(select(BridgeIntent))
     up.state, up.error = "not_yet", "Its sheet went quiet."
     db.flush()
     assert gifts.end(db, g, "8 hours") and g.state == gifts.ENDED
-    assert up.state == "dismissed" and coming(db, cole) == (10, 0)
+    assert up.state == "dismissed" and coming(db, cole) == (10, own or 0)
 
 
 def test_an_end_waits_for_a_raise_still_on_its_way(player, db, table, sheet):
