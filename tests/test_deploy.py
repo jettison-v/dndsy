@@ -153,7 +153,8 @@ def test_a_skipped_deploy_that_changes_what_a_service_runs_is_noticed(monkeypatc
 def test_the_one_skipped_security_warning_still_has_its_reason():
     """pip-audit skips CVE-2026-137940 (Brett's yes, 2026-12-23): Pillow's ImageMath can crash on a made-up picture, no
     Pillow without it was out, and nothing askdnd runs uses ImageMath. When this fails, take --ignore-vuln out of
-    .github/workflows/tests.yml; keep it (and name the new version here) only if the scan still finds the warning."""
+    .github/workflows/tests.yml and delete this test; keep both (naming the new version here) only if the scan still
+    finds the warning."""
     workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text()
     assert re.findall(r"--ignore-vuln[ =](\S+)", workflow) == ["CVE-2026-137940"]
     locked = {p["name"]: p["version"] for p in tomllib.loads((ROOT / "uv.lock").read_text())["package"] if "version" in p}

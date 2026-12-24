@@ -98,7 +98,7 @@ jobs:
         run: uv run djlint app/templates --lint
       - name: Known vulnerabilities in the Python dependencies (pip-audit)
         # One warning skipped (Brett's yes, Dec 23): CVE-2026-137940, a crash in Pillow's ImageMath, which askdnd
-        # doesn't use, with no fixed Pillow out. tests/test_deploy.py fails when either changes: then take it out.
+        # doesn't use, with no fixed Pillow out. tests/test_deploy.py fails when askdnd uses it or uv.lock's Pillow moves.
         run: uv run --with pip-audit pip-audit --ignore-vuln CVE-2026-137940
       - name: Tests, with how much of the app they reach
         run: uv run pytest -q --durations=15 --ignore=tests/browser --cov=app --cov-branch --cov-report= --cov-fail-under=90
