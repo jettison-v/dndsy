@@ -199,3 +199,30 @@ def test_a_public_read_never_takes_the_place_of_a_fresher_read_from_the_sheet(db
     later = characters.read(cole.ddb_id, lambda i: {**fake_fetch(i), "_public": 1})
     characters.store(db, cole, later)
     assert snap.raw["_public"] == 1 and snap.fetched_at == later.at and not characters.trails(snap)
+
+
+def test_a_read_from_the_sheet_beats_a_public_one_made_a_moment_after_it(db):
+    """Issue 417: a save's read from the sheet, dated when it was taken, lost to a public re-read askdnd began since, which
+    can trail the sheet by minutes. It still loses to a newer read from the sheet, and to a write askdnd confirmed since."""
+    from datetime import timedelta
+
+    from app.models import BridgeBatch
+
+    import_bundle(db, BUNDLE)
+    cole = char(db, "Cole")
+
+    def read(mark, seconds, sheet=False):
+        got = characters.read(cole.ddb_id, lambda i: {**fake_fetch(i), "_mark": mark})
+        got.at, got.sheet = got.at + timedelta(seconds=seconds), sheet
+        return got
+
+    snap = characters.store(db, cole, read("public", 0), over_sheet=True)
+    characters.store(db, cole, read("sheet", -3, sheet=True))
+    assert snap.raw["_mark"] == "sheet"
+    characters.store(db, cole, read("older sheet", -5, sheet=True))
+    assert snap.raw["_mark"] == "sheet"
+    characters.store(db, cole, read("read-back", 0), over_sheet=True)
+    db.add(BridgeBatch(character_id=cole.id, state="done", intents=[], ops=[], before={}, target={}, names={}))
+    db.commit()
+    characters.store(db, cole, read("before the write", -1, sheet=True))
+    assert snap.raw["_mark"] == "read-back"

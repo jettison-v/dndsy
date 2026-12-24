@@ -78,7 +78,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
-from app import access, config, ddb, ddb_fields, ddb_sheet, live, picks, realtime, table_rolls, timing, web
+from app import access, config, ddb, ddb_fields, ddb_sheet, live, picks, realtime, states, table_rolls, timing, web
 from app import characters as chars
 from app import conditions as cond
 from app.auth import current_user, is_admin, is_dm
@@ -813,7 +813,7 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
     _lock(db, character.id)
     if not awake(db)["awake"]:
         return None
-    now = time.time()
+    now, behind = time.time(), False  # (`behind`: the read wasn't kept, so askdnd's copy is all there is to plan on)
     live = db.scalars(select(BridgeBatch).where(BridgeBatch.character_id == character.id,
                                                 BridgeBatch.state.in_(("ready", "sending"))).order_by(BridgeBatch.id)).first()
     if live:
@@ -841,8 +841,10 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
         if _taken_before_a_write(db, character, got):
             if character.snapshot is not None:
                 character.snapshot.attempted_at = got.at  # (asked: the refresh and the unwatched reader count it)
-            return None
-        chars.store(db, character, got)
+            behind = True
+        else:
+            snap = chars.store(db, character, got)
+            behind = got.raw is not None and snap.fetched_at != got.at and now - snap.fetched_at.timestamp() >= COPY_SECONDS
     else:
         snap = character.snapshot
         if not (snap and snap.status != "error" and snap.fetched_at and now - snap.fetched_at.timestamp() < COPY_SECONDS):
@@ -853,7 +855,12 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
     dicts = [_as_dict(i) for i in waiting]
     target, _lines, impossible, extra = plan(dicts, n)
     left_out = set(plan(dicts, n, every=True)[0]) - set(target)  # the copy has these already, so nothing checks them
-    if got is None and (impossible or left_out or (target.get("hp") or {}).get("removedHitPoints", 0) >= n["max"]):
+    unchecked = impossible or left_out or (target.get("hp") or {}).get("removedHitPoints", 0) >= n["max"]
+    if behind and unchecked:
+        # D&D Beyond's public copy trails the sheet's and askdnd's own may too: nothing would check these, so they wait for
+        # the open sheet's next read (every 30 seconds) rather than look made, or refused, on numbers that old (issue 407)
+        return None
+    if got is None and unchecked:
         # what the extension's check doesn't cover: read fresh and work it out again (Nov 2: a copy a moment behind
         # D&D Beyond had no death save mark yet, so clearing the marks looked made already and was never sent)
         return outbox(db, character, by, chars.read_released(db, character))
@@ -1334,7 +1341,8 @@ def health(db: Session) -> dict:
                     if stuck and not (rt and rt["state"] == "failed") else "Open the test character's sheet in Chrome with the extension, then run the check again."),
             "wait": "Open any D&D Beyond page in Chrome with the extension on." if not extension and not waiting and not (rt and rt["state"] == "running") else "",
             "live": "" if rt and rt["state"] == "passed" else "Run the check to be sure."}[state]  # (what to do, on Right now: Brett's pick BR1, Nov 25)
-    return {"state": state, "text": text, "said": said, "todo": todo, "checked_at": rt["done_at"] if working else None, "awake": a, "read_check": {k: rc[k] for k in ("ok", "error", "at")}, "round_trip": rt,
+    word, tone = states.said(f"bridge:{state}")  # (the needs-you line's, as the page draws it: app.js keeps it current with these)
+    return {"state": state, "word": word, "tone": tone, "text": text, "said": said, "todo": todo, "checked_at": rt["done_at"] if working else None, "awake": a, "read_check": {k: rc[k] for k in ("ok", "error", "at")}, "round_trip": rt,
             "extension": extension, "sheets": _health["sheets"] if extension else [], "test_ddb_id": TEST_DDB_ID,
             "heard_at": datetime.fromtimestamp(_health["heard_at"], UTC).isoformat() if _health["heard_at"] else None}
 
@@ -1523,10 +1531,10 @@ def bridge_links(request: Request, db: Session = Depends(get_db)):
     out = []
     for c in mine:
         its = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == c.id, BridgeIntent.state.in_(OPEN))))
-        states = [p["state"] for p in progress(db, c, its).values()]
-        failed = states.count("failed")  # (and one D&D Beyond answered as saved is as made: `_saved`)
+        marks = [p["state"] for p in progress(db, c, its).values()]
+        failed = marks.count("failed")  # (and one D&D Beyond answered as saved is as made: `_saved`)
         out.append({"name": c.name, "sheet": f"https://www.dndbeyond.com/characters/{c.ddb_id}", "page": f"/characters/{c.id}/battle",
-                    "how": how(c) if on_for(db, c) else None, "on_way": len(states) - failed - states.count("written"), "failed": failed})
+                    "how": how(c) if on_for(db, c) else None, "on_way": len(marks) - failed - marks.count("written"), "failed": failed})
     return _json({"characters": out, "table": f"https://www.dndbeyond.com/games/{game}" if game else "", "version": EXTENSION_VERSION})
 
 
