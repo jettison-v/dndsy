@@ -73,17 +73,17 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from sqlalchemy import event, func, inspect, select
+from sqlalchemy import and_, event, func, inspect, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
-from app import access, config, ddb, ddb_fields, ddb_sheet, live, picks, realtime, table_rolls, timing, web
+from app import access, config, ddb, ddb_fields, ddb_sheet, live, picks, realtime, states, table_rolls, timing, web
 from app import characters as chars
 from app import conditions as cond
 from app.auth import current_user, is_admin, is_dm
 from app.db import get_db
-from app.models import BridgeBatch, BridgeIntent, BridgeKey, BridgeLog, Campaign, Character, TableRoll, ToolSetting
+from app.models import BridgeBatch, BridgeIntent, BridgeKey, BridgeLog, Campaign, Character, CharacterSnapshot, TableRoll, ToolSetting
 from app.templating import templates
 
 router = APIRouter()
@@ -653,11 +653,12 @@ def add(db: Session, character: Character, kind: str, data: dict, label: str) ->
     return it.id
 
 
-def coming(db: Session, character: Character, n: dict) -> dict:
-    """The values the character's changes on their way to D&D Beyond will leave ({} with none): planned, not sent."""
-    rows = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(("waiting", "sending")))
-                      .order_by(BridgeIntent.id))
-    return plan([_as_dict(it) for it in rows], n)[0]
+def coming(db: Session, character: Character) -> tuple[dict, dict]:
+    """What D&D Beyond has for the character (`numbers`), and the values its changes on their way will leave ({} with
+    none): planned, not sent. Read together (`_open_changes`)."""
+    rows = open_changes(db, character)
+    n = numbers(character)
+    return n, plan([_as_dict(it) for it in rows if it.state != "not_yet"], n)[0] if n else {}
 
 
 def _not_used_up(db: Session, character: Character, kind: str, data: dict) -> None:
@@ -715,8 +716,9 @@ def _saved(b: BridgeBatch) -> bool:
     """D&D Beyond answered this batch's writes as saved (extension 0.15.0, /bridge/written), and the read-back hasn't
     decided it yet. The one rule for showing such a change as made (Brett, Nov 25, kept Dec 8: its mark clears in about a
     second, not the 3 to 10 the read-back takes): its ↻ goes, on every page and the corner card following it; a
-    read-back that then finds it missing marks it again, ↻ trying again (`_again`) or ! didn't go through (`_stop`)."""
-    return b.state == "sending" and b.written_at is not None
+    read-back that then finds it missing marks it again, ↻ trying again (`_again`) or ! didn't go through (`_stop`). With
+    no read-back in SENDING_SECONDS (the tab closed first: issue 362) it isn't known, so its mark is back."""
+    return b.state == "sending" and b.written_at is not None and time.time() - b.sent_at < SENDING_SECONDS
 
 
 def _unwrite(db: Session, b: BridgeBatch) -> None:
@@ -731,11 +733,51 @@ def _unwrite(db: Session, b: BridgeBatch) -> None:
 
 
 def written(db: Session, character_ids: list[int]) -> set[int]:
-    """The ids of these characters' changes D&D Beyond answered as saved (`_saved`)."""
+    """The ids of these characters' changes D&D Beyond answered as saved (`_saved`), or that were settled as made just
+    now: this is read after the changes themselves, and one still on its way then, settled in between, had its ↻ back for
+    a moment (Dec 24, a browser test caught it)."""
     ids = [i for i in character_ids if i]
-    batches = db.scalars(select(BridgeBatch).where(BridgeBatch.character_id.in_(ids), BridgeBatch.state == "sending",
-                                                   BridgeBatch.written_at.is_not(None))) if ids else ()
-    return {i for b in batches if _saved(b) for i in b.intents}
+    batches = db.scalars(select(BridgeBatch).where(
+        BridgeBatch.character_id.in_(ids), or_(and_(BridgeBatch.state == "sending", BridgeBatch.written_at.is_not(None)),
+                                               and_(BridgeBatch.state == "done", BridgeBatch.updated_at > func.now() - timedelta(minutes=1))),
+    ).execution_options(populate_existing=True)) if ids else ()
+    return {i for b in batches if b.state == "done" or _saved(b) for i in b.intents}
+
+
+def _open_changes(db: Session, characters: list[Character]) -> tuple[dict[int, list[BridgeIntent]], set[int]]:
+    """Each character's open changes, oldest first, with the copy of the sheet they belong to: read in one statement with
+    which copy askdnd holds now, and where that isn't the one this request read, the copy is read again first (`newer`,
+    their ids). A read-back keeps D&D Beyond's new copy and closes the change together; read apart, a request in between
+    had the old copy and no change on its way, so the change looked never made (Dec 24, the live test's nightly miss:
+    Heroic Inspiration spent, "Give it" offered, then refused half a second later as "already has it")."""
+    by_id, newer = {c.id: c for c in characters}, set()
+    for _ in range(4):
+        rows, stale, unread = {i: [] for i in by_id}, [], []
+        for cid, at, it in db.execute(
+                select(CharacterSnapshot.character_id, CharacterSnapshot.fetched_at, BridgeIntent)
+                .outerjoin(BridgeIntent, and_(BridgeIntent.character_id == CharacterSnapshot.character_id, BridgeIntent.state.in_(OPEN)))
+                .where(CharacterSnapshot.character_id.in_(by_id)).order_by(BridgeIntent.id)
+                .execution_options(populate_existing=True)):  # (on the second look, each change as it is by then)
+            snap = by_id[cid].snapshot
+            if it is not None:
+                rows[cid].append(it)
+            if snap is not None and snap.fetched_at != at and snap not in stale:
+                stale.append(snap)
+            elif snap is not None and it is not None and "raw" in inspect(snap).unloaded and snap not in unread:
+                unread.append(snap)
+        for snap in stale:
+            db.refresh(snap)
+            newer.add(snap.character_id)
+        for snap in unread:  # (the changes are worked out on the whole sheet: read it, then look once more that it's still the one)
+            _ = snap.raw
+        if not stale and not unread:
+            break
+    return rows, newer
+
+
+def open_changes(db: Session, character: Character) -> list[BridgeIntent]:
+    """A character's changes on their way or given up, oldest first; its copy of the sheet is then the one they belong to."""
+    return _open_changes(db, [character])[0][character.id]
 
 
 def as_shown(db: Session, character: Character, summary: dict | None) -> dict | None:
@@ -745,19 +787,17 @@ def as_shown(db: Session, character: Character, summary: dict | None) -> dict | 
     D&D Beyond answered as saved (`_saved`) shows as made, unmarked. Without any, `summary` as it is."""
     if not summary or not character.id:
         return summary
-    rows = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id,
-                                                      BridgeIntent.state.in_(OPEN)).order_by(BridgeIntent.id)))
+    on_way, newer = _open_changes(db, [character])
+    rows = on_way[character.id]
+    summary = chars.character_summary(character) if character.id in newer else summary
     return _shown(character, summary, rows, written(db, [character.id]) if any(it.state == "sending" for it in rows) else set())
 
 
 def as_shown_all(db: Session, characters: list[Character], summaries: list[dict | None]) -> list[dict | None]:
     """`as_shown` for several characters at once (Party, askdnd's table): their changes on the way read in one go, not
     one read a character (issue 77: Party was the slowest page on askdnd.ai)."""
-    ids = [ch.id for ch, s in zip(characters, summaries, strict=True) if s and ch.id]
-    rows: dict[int, list[BridgeIntent]] = {}
-    for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id.in_(ids), BridgeIntent.state.in_(OPEN))
-                         .order_by(BridgeIntent.id)) if ids else ():
-        rows.setdefault(it.character_id, []).append(it)
+    rows, newer = _open_changes(db, [ch for ch, s in zip(characters, summaries, strict=True) if s and ch.id])
+    summaries = [chars.character_summary(ch) if ch.id in newer else s for ch, s in zip(characters, summaries, strict=True)]
     saved = written(db, [cid for cid, its in rows.items() if any(it.state == "sending" for it in its)])
     return [_shown(ch, s, rows.get(ch.id, []), saved) if s and ch.id else s for ch, s in zip(characters, summaries, strict=True)]
 
@@ -1333,7 +1373,8 @@ def health(db: Session) -> dict:
                     if stuck and not (rt and rt["state"] == "failed") else "Open the test character's sheet in Chrome with the extension, then run the check again."),
             "wait": "Open any D&D Beyond page in Chrome with the extension on." if not extension and not waiting and not (rt and rt["state"] == "running") else "",
             "live": "" if rt and rt["state"] == "passed" else "Run the check to be sure."}[state]  # (what to do, on Right now: Brett's pick BR1, Nov 25)
-    return {"state": state, "text": text, "said": said, "todo": todo, "checked_at": rt["done_at"] if working else None, "awake": a, "read_check": {k: rc[k] for k in ("ok", "error", "at")}, "round_trip": rt,
+    word, tone = states.said(f"bridge:{state}")  # (the needs-you line's, as the page draws it: app.js keeps it current with these)
+    return {"state": state, "word": word, "tone": tone, "text": text, "said": said, "todo": todo, "checked_at": rt["done_at"] if working else None, "awake": a, "read_check": {k: rc[k] for k in ("ok", "error", "at")}, "round_trip": rt,
             "extension": extension, "sheets": _health["sheets"] if extension else [], "test_ddb_id": TEST_DDB_ID,
             "heard_at": datetime.fromtimestamp(_health["heard_at"], UTC).isoformat() if _health["heard_at"] else None}
 
@@ -1522,10 +1563,10 @@ def bridge_links(request: Request, db: Session = Depends(get_db)):
     out = []
     for c in mine:
         its = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == c.id, BridgeIntent.state.in_(OPEN))))
-        states = [p["state"] for p in progress(db, c, its).values()]
-        failed = states.count("failed")  # (and one D&D Beyond answered as saved is as made: `_saved`)
+        marks = [p["state"] for p in progress(db, c, its).values()]
+        failed = marks.count("failed")  # (and one D&D Beyond answered as saved is as made: `_saved`)
         out.append({"name": c.name, "sheet": f"https://www.dndbeyond.com/characters/{c.ddb_id}", "page": f"/characters/{c.id}/battle",
-                    "how": how(c) if on_for(db, c) else None, "on_way": len(states) - failed - states.count("written"), "failed": failed})
+                    "how": how(c) if on_for(db, c) else None, "on_way": len(marks) - failed - marks.count("written"), "failed": failed})
     return _json({"characters": out, "table": f"https://www.dndbeyond.com/games/{game}" if game else "", "version": EXTENSION_VERSION})
 
 
