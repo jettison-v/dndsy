@@ -18,6 +18,7 @@ def test_the_sync_page_shows_a_change_moving_on_without_a_reload(people, server,
     row = f'tr[data-modal-url="/manage/sync/c{change}"]'
     page.locator(row).wait_for()
     page.locator("[data-ls-search]").first.fill("potion")
+    page.evaluate("document.activeElement.setSelectionRange(3, 3)")  # (typing mid-word: issue 209)
     page.evaluate("window.__same = document.body")  # (the same page throughout: never a reload)
     page.wait_for_function("window.askdndLive && window.askdndLive.up")  # (its live connection open, to hear the change)
     with engine.begin() as conn:
@@ -28,4 +29,7 @@ def test_the_sync_page_shows_a_change_moving_on_without_a_reload(people, server,
     assert page.evaluate("window.__same === document.body"), "the page reloaded"
     assert page.locator("[data-ls-search]").first.input_value() == "potion"
     assert page.evaluate("document.activeElement.matches('[data-ls-search]')"), "the search box lost its focus"  # (typing goes on)
+    page.wait_for_function("document.activeElement.selectionStart === 3")  # (and the caret stays where it was)
+    page.keyboard.type("x")
+    assert page.locator("[data-ls-search]").first.input_value() == "potxion"
     assert not admin.errors, admin.errors

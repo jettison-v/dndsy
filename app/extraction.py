@@ -809,6 +809,7 @@ def revise_suggestions(db: Session, session: GameSession,
         spending.check(db)
         data, response = call_claude(client_factory(), revise_messages(db, session), step="revise")
         _usage(run, response)
+        db.commit()  # (as extract_session's)
         _store_suggestions(db, session, run, data)
         run.status = "done"
     except (ExtractionError, anthropic.APIError, json.JSONDecodeError, KeyError, ValueError) as e:
@@ -980,6 +981,7 @@ def extract_session(
         messages = build_messages(db, session, source, background, background_images, step=step, update=update)
         data, response = call_claude(client_factory(), messages, step=step)
         _usage(run, response)
+        db.commit()  # (what it cost counts, even if saving its draft then fails)
         store_result(db, session, run, data)
         run.status = "done"
     except (ExtractionError, anthropic.APIError, json.JSONDecodeError, KeyError, ValueError) as e:

@@ -66,6 +66,11 @@ class Expected(Exception):
     """A failure the job expects at times (D&D Beyond not answering): kept on the job as its own words, no stack trace."""
 
 
+class Final(Exception):
+    """A failure not tried again by itself (a paid step, app/drafts.py): kept on the job as its own words; the Sync page's
+    Retry still runs it."""
+
+
 def register(kind: Kind) -> Kind:
     KINDS[kind.name] = kind
     return kind

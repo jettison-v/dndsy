@@ -101,7 +101,8 @@ class Lane:
             except Exception as e:  # (any failure is the job's, recorded on it; the lane goes on)
                 log.warning("Job %s (%s) failed: %s", job["id"], job["kind"], e, exc_info=not isinstance(e, jobs.Expected))
                 with self.factory() as db:
-                    jobs.fail(db, job["id"], job["attempts"], str(e) if isinstance(e, jobs.Expected) else f"{type(e).__name__}: {e}")
+                    jobs.fail(db, job["id"], job["attempts"], str(e) if isinstance(e, jobs.Expected | jobs.Final) else f"{type(e).__name__}: {e}",
+                              retry=not isinstance(e, jobs.Final))
                 self.last = (job["kind"], "failed")
                 return True
             # (done: saying so is tried again, never taken for the job failing, which would run it, and pay for it, twice;

@@ -19,6 +19,7 @@ other, and the next one's start marking the first's run interrupted while it sti
 """
 
 import time
+from collections.abc import Callable
 from datetime import timedelta
 
 from sqlalchemy import text, update
@@ -115,7 +116,36 @@ def _draft_recap(db: Session, payload: dict) -> dict:
     return {"session": s.id}
 
 
-_RUN = {"draft_notes": _draft_notes, "read_transcript": _read_transcript, "revise": _revise, "draft_recap": _draft_recap}
+WENT_WRONG = "Something went wrong in askdnd, not with Claude, so nothing was changed. An admin can see what stopped it on Backstage › Sync, and run it again there."
+
+
+def _kept(step: str, run: Callable[[Session, dict], dict]) -> Callable[[Session, dict], dict]:
+    """The step, with a failure nothing expected (saving the draft, reading its file) said on the session's run, never left
+    on a run that says it's still drafting (issue 258). The job fails for good (`jobs.Final`): the queue would run the
+    step again, and pay for it again, and most would fail the same way."""
+    def go(db: Session, payload: dict) -> dict:
+        from app.models import NON_DRAFTING_SOURCES, ExtractionRun, GameSession
+
+        try:
+            return run(db, payload)
+        except Exception as e:
+            db.rollback()
+            s = db.get(GameSession, int(payload.get("session_id") or 0))
+            if s is None:
+                raise
+            left = db.execute(update(ExtractionRun).where(
+                ExtractionRun.session_id == s.id, ExtractionRun.status == "running",
+                ExtractionRun.source.notin_(NON_DRAFTING_SOURCES)).values(status="error", error=WENT_WRONG))
+            if not left.rowcount:  # (it stopped before its run began)
+                source = {"draft_notes": s.source, "read_transcript": "transcript", "draft_recap": "recap"}.get(step, step)
+                db.add(ExtractionRun(session_id=s.id, source=source, status="error", error=WENT_WRONG))
+            db.commit()
+            raise jobs.Final(f"{type(e).__name__}: {e}") from e
+    return go
+
+
+_RUN = {step: _kept(step, run) for step, run in (("draft_notes", _draft_notes), ("read_transcript", _read_transcript),
+                                                 ("revise", _revise), ("draft_recap", _draft_recap))}
 for _step in STEPS:  # (tried once more only after an interruption: a failure Claude reports is kept on its run, not retried)
     jobs.register(jobs.Kind(_step, QUEUE, _RUN[_step], max_attempts=2, timeout=timedelta(minutes=20), backoff=(0,),
                             keep_done=timedelta(days=90), again_if_asked=True, alone=LOCK))  # (asked again while it runs, a resent

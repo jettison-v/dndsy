@@ -143,10 +143,11 @@ def owner(db: Session, ref: str, user: dict | None) -> Owner | None:
         ch = db.get(Character, int(cid)) if cid.isdigit() else None
         if ch is None or not hit_points.can_apply(db, user, ch):
             return None
-        c = creatures.find(chars.character_summary(ch), crid, ch)  # (askdnd's own too, as Battle lists them: issue 386)
-        if c is None:
+        sheet = chars.character_summary(ch)
+        c = creatures.find(sheet, crid, ch)  # (askdnd's own too, as Battle lists them: issue 386)
+        if c is None or not sheet:  # (no copy of its sheet, no card to draw it from: not there, never an error; issue 427)
             return None
-        k = creatures.placed(ch, creatures.card(chars.character_summary(ch), c), c)
+        k = creatures.placed(ch, creatures.card(sheet, c), c)
         what = f"a {k['made'].lower()} {k['kind'].lower()}" if k["made"] else f"a {k['kind'].lower()}"
         return Owner(ref, ch.campaign_id, f"{k['name']}'s picture", f"{k['name']}, {ch.name}'s {k['role']}: {what}",
                      ddb_art=c.get("picture") or "", character=ch, creature=creature_key(c), frame="creature")

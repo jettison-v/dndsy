@@ -183,6 +183,9 @@ def test_a_computer_signed_in_for_askdnd_needs_no_key(monkeypatch, tmp_path, pro
     _signed_in(tmp_path / "home", product)
     env = shim.env_for({"product": "askdnd"}, tmp_path)
     assert ("WV_KEY" in env) is keyed
+    monkeypatch.setenv("WV_KEY", "wv_old")  # (one left in the session's environment hides the sign-in as well: issue 359)
+    assert shim.env_for({"product": "askdnd"}, tmp_path).get("WV_KEY") == ("wv_old" if keyed else None)
+    monkeypatch.delenv("WV_KEY")
     _signed_in(tmp_path / "home", product, url="https://elsewhere.test")  # (signed in at another address only)
     assert shim.env_for({"product": "askdnd"}, tmp_path)["WV_KEY"] == "wv_claude"
 
