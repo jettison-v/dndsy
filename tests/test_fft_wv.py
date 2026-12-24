@@ -410,6 +410,10 @@ def test_the_mac_minis_try_at_a_check_goes_on_with_the_runner_key(api, stand_in)
     for bad in ({"check": "163", "result": "passed"}, {"check": 163, "result": "ok"}, {"check": True, "result": "passed"}, {"check": 0, "result": "cant"}, {"check": 10**9, "result": "passed"}):
         r = api.post("/api/fft/runner/tries", headers=_as(MINI), json=bad)
         assert r.status_code == 422 and "Workshop Vibes" not in r.json()["detail"]  # (askdnd's own refusal)
+    for status in (403, 409):  # (its answer about this check, never read as an outage: issue 408)
+        stand_in.answers["/v1/products/askdnd/runner/tries"] = (status, {"error": {"code": "no", "message": "That check isn't for a runner."}})
+        r = api.post("/api/fft/runner/tries", headers=_as(MINI), json={"check": 163, "result": "passed"})
+        assert r.status_code == status and "refused it" in r.json()["detail"]
     stand_in.down = True
     assert api.post("/api/fft/runner/tries", headers=_as(MINI), json={"check": 163, "result": "passed"}).status_code == 502
 
@@ -982,6 +986,27 @@ def test_commits_either_side_of_the_pause_are_each_told_rightly(db, monkeypatch,
     wv._last["at"] = 0.0
     assert wv.freeze(db, str(since + 30)) == {"frozen": False, "goes": True, "from": "wv"}
     assert "goes_upto" not in wv._last and "stops_from" not in wv._last  # (not paused: nothing kept to work from)
+
+
+def test_a_stream_of_commits_is_never_asked_about_without_a_rest(db, monkeypatch, stand_in, signer):
+    """Issue 365: the address is public, and while paused each new commit time was asked about at once as long as an
+    earlier one was still waiting to be told, so a stream of them asked Workshop Vibes back to back for ever."""
+    asked: list[str] = []
+    since = int(_recent(600))
+    stand_in.answers[DEPLOYS] = _paused_since(signer, since, asked)
+    wv.freeze(db)
+    monkeypatch.setattr(wv, "OWN_GAP", 0.5)
+    waits = {"merged": str(since - 500), "when": float(since - 500), "seen": True, "told": False}  # (still waiting to be told)
+
+    def ask(run: int, merged: int) -> float:
+        wv._last.update(own_at=wv.time.monotonic(), own_run=run, waiting=[waits], last_went=True)
+        start = wv.time.monotonic()
+        assert wv.freeze(db, str(merged))["goes"] is False
+        return wv.time.monotonic() - start
+
+    assert ask(wv.OWN_RUN, since + 60) >= 0.5 and wv._last["own_run"] == 1  # (it rests, then starts a new run)
+    assert ask(2, since + 30) >= 0 and wv._last["own_run"] == 3  # (a few waiting are still told one after another)
+    assert asked == ["", str(since + 60), str(since + 30)]
 
 
 def test_a_commit_asked_about_while_workshop_vibes_cant_say_is_told_at_once(db, monkeypatch, stand_in, signer):

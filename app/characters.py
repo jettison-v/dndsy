@@ -51,6 +51,7 @@ def set_ddb_link(db: Session, character: Character, value: str) -> None:
     if ddb_id != character.ddb_id and character.snapshot is not None:
         db.delete(character.snapshot)  # a different character: the old copy no longer applies
         character.snapshot = None
+        character.ddb_campaign_id = None  # (that sheet's game; the new one's comes with its first read)
     character.ddb_id = ddb_id
     db.flush()
 

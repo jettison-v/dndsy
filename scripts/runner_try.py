@@ -38,7 +38,10 @@ def main(argv: list[str]) -> int:
     version = ""
     if "--app-version" in argv:
         i = argv.index("--app-version")
-        version, argv = argv[i + 1], argv[:i] + argv[i + 2:]
+        version, argv = " ".join(argv[i + 1:i + 2]), argv[:i] + argv[i + 2:]
+        if not version or version.startswith("--"):
+            print("--app-version needs the version after it, like 0.15.2: nothing sent.")
+            return 2
     if len(argv) < 2 or not argv[0].isdigit() or argv[1] not in ("passed", "failed", "cant"):
         print(__doc__)
         return 2
@@ -54,7 +57,13 @@ def main(argv: list[str]) -> int:
             print(r.status, r.read().decode()[:400])
             return 0
     except urllib.error.HTTPError as e:
-        print(e.code, e.read().decode()[:400])
+        print(e.code, e.read().decode()[:400] if e.fp else e.reason)
+        return 1
+    except urllib.error.URLError as e:  # (it never got there)
+        print(f"askdnd.ai couldn't be reached ({e.reason}): nothing sent, try again.")
+        return 1
+    except OSError as e:  # (sent, then a timeout or a line cut: it may have been taken)
+        print(f"askdnd.ai didn't answer ({e}): it may have been sent, so look at the check before trying again.")
         return 1
 
 

@@ -15,6 +15,7 @@ what each does to your rolls is askdnd's reading of them, below. Summaries are o
 
 import json
 import re
+from collections.abc import Sequence
 from functools import cache
 from pathlib import Path
 
@@ -129,7 +130,7 @@ def from_field(field: str) -> str:
     return ddb_fields.CONDITIONS.get(int(arg), "") if kind == "condition" and arg.isdigit() else ""
 
 
-def with_changes(sheet: list[dict] | None, changes) -> list[dict] | None:
+def with_changes(sheet: Sequence[dict] | None, changes) -> list[dict] | None:
     """D&D Beyond's conditions with the bridge's changes on their way already made (each {"field", "value"}, oldest
     first), for what reads the stored summary and not ddb_bridge.as_shown (the menu bar)."""
     if sheet is None:
