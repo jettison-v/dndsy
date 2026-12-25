@@ -183,8 +183,8 @@ def _run_here_if_nobody_will() -> None:
             if lane.run_once():
                 continue
             with SessionLocal() as db:
-                if not jobs.due(db, QUEUE):
-                    return
+                if not jobs.due(db, QUEUE, kinds=STEPS):  # (only what this copy can take: a newer copy's kind would keep
+                    return                                # it looking for ever; issue 364)
             time.sleep(worker.POLL_SECONDS)
 
     threading.Thread(target=take_all, name="drafts-here", daemon=True).start()

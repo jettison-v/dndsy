@@ -90,6 +90,16 @@ def hurt(db, sheet, removed=20, count=2):
     return cole, pid
 
 
+def test_a_column_with_actions_is_never_said_to_hold_only_items(dm, db, sheet, monkeypatch):
+    """Issue 320: the campaign's DM sees no pins, only a column's common options. With none of its bonus actions common
+    (corrections decide that) and a potion there, it said "Only items here". The words are the point here."""
+    cole, _ = hurt(db, sheet)
+    monkeypatch.setattr(picks, "can_see", lambda *_: False)
+    monkeypatch.setattr(views, "_battle_override", lambda *_: "all")
+    column = dm.get(f"/characters/{cole.id}/battle").text.split('data-econ-col="bonus"')[1].split('data-econ-col="reaction"')[0]
+    assert "are in See all." in column and "Only items here" not in column
+
+
 def test_items_follow_pinning_and_the_rest_are_in_the_side_panel(player, db, sheet):
     """Brett, 2026-10-30: their own section, under the rules of pinning, so the list doesn't grow too long."""
     cole, pid = hurt(db, sheet)

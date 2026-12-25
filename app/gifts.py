@@ -172,10 +172,9 @@ def _put_on(db: Session, g: Gift, ch: Character) -> str:
 def _sheet_now(db: Session, ch: Character) -> dict:
     """The sheet's maximum bonus and damage taken with the changes on their way made, and whether its maximum is set by
     hand (then D&D Beyond's bonus doesn't move it: issue 357)."""
-    n = ddb_bridge.numbers(ch)
+    n, vals = ddb_bridge.coming(db, ch)
     if not n:
         return {"bonus": None, "removed": 0, "most": None, "by_hand": False}  # (no copy of the sheet: the bridge decides when it's sent)
-    vals = ddb_bridge.coming(db, ch, n)
     return {"bonus": int(vals.get("hpbonus", ddb_bridge._value(n, "hpbonus")) or 0),
             "removed": max(0, int(vals.get("hp", {}).get("removedHitPoints", n["removed"]) or 0)),
             "most": ddb_bridge._most(n, vals), "by_hand": bool(n["raw"].get("overrideHitPoints"))}

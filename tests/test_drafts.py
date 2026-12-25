@@ -5,6 +5,7 @@ the drafting itself is a stand-in."""
 
 import contextlib
 import threading
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select, text
@@ -12,6 +13,8 @@ from sqlalchemy import select, text
 from app import drafts, jobs, worker
 from app.importer import import_bundle
 from app.models import ExtractionRun, GameSession
+
+START_HERE = drafts._run_here_if_nobody_will  # (as it is: every test has it stand in for, tests/conftest.py)
 
 
 def _session(db):
@@ -108,3 +111,26 @@ def test_asking_for_a_step_adds_one_job_and_asking_again_while_it_runs_runs_it_a
     got = jobs.claim(db, drafts.QUEUE, "w1")
     assert got["id"] == first and drafts.start(db, "read_transcript", s.id, by="dm") == first
     assert jobs.finish(db, first, got["attempts"], {}) and drafts.waiting_sessions(db) == {s.id}  # (back in line: it runs again)
+
+
+def test_a_newer_copys_job_never_keeps_the_drafting_thread_looking(db, monkeypatch):
+    """Issue 364: the thread that drafts where no worker does looked again for as long as anything was due, and a kind
+    this copy doesn't know (queued by a newer one) is due for ever."""
+    s = _session(db)
+    drafts.start(db, "revise", s.id)
+    assert jobs.due(db, drafts.QUEUE) == jobs.due(db, drafts.QUEUE, kinds=drafts.STEPS) == 1
+    db.execute(text("UPDATE jobs SET kind = 'draft_song' WHERE kind = 'revise'"))
+    db.commit()
+    assert jobs.due(db, drafts.QUEUE) == 1 and jobs.due(db, drafts.QUEUE, kinds=drafts.STEPS) == 0
+    from app import db as database
+    from app import worker
+
+    looks = []
+    monkeypatch.setattr(worker, "runner", lambda: "inline")
+    monkeypatch.setattr(worker, "serving", lambda queue: False)
+    monkeypatch.setattr(worker, "Lane", lambda *a: SimpleNamespace(run_once=lambda: False))
+    monkeypatch.setattr(database, "SessionLocal", lambda: contextlib.nullcontext(db))
+    monkeypatch.setattr(drafts.time, "sleep", lambda s: looks.append(s) or (_ for _ in ()).throw(AssertionError("still looking")))
+    monkeypatch.setattr(threading, "Thread", lambda target, **kw: SimpleNamespace(start=target))  # (here, so its end is seen)
+    START_HERE()
+    assert not looks

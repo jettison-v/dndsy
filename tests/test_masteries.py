@@ -3,10 +3,12 @@ docs/mockups/choices-in-askdnd/): the count the classes give, one changed at a t
 Mastery feat's choice, Undo putting the weapon back; Sheet › Actions and the Long Rest window open it."""
 
 import copy
+import json
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
-from app import characters, ddb_bridge
+from app import characters, ddb_bridge, ddb_fields
+from app import masteries as mastery_rules
 from app.models import BridgeIntent
 from tests.table_setup import char
 
@@ -92,6 +94,20 @@ def test_a_change_on_its_way_counts_so_no_weapon_is_had_twice(player, db, sheet)
     assert "Greataxe · Cleave" not in page.split("data-mastery-weapon")[1]
     r = player.post(f"/characters/{cole.id}/weapon-masteries", data={"slot": "3-261842", "weapon": str(CLEAVE)})
     assert r.status_code == 409 and "already has Greataxe's mastery" in r.json()["detail"]
+
+
+def test_a_mastery_that_lands_as_the_window_opens_is_shown_with_its_sheet(player, db, sheet):
+    """Dec 24: the sheet read before a change's read-back and the changes after it showed the mastery it had before."""
+    cole = masteries(db, sheet)
+    assert player.post(f"/characters/{cole.id}/weapon-masteries", data={"slot": "3-261841", "weapon": str(CLEAVE)}).status_code == 200
+    db.expire_all()
+    assert ddb_fields.value(cole.snapshot.raw, "mastery:3-261841") == SAP  # (read by this request before the read-back's saved)
+    after = copy.deepcopy(cole.snapshot.raw)
+    ddb_fields.put(after, "mastery:3-261841", CLEAVE)
+    db.execute(text("UPDATE character_snapshots SET raw = CAST(:raw AS jsonb), fetched_at = fetched_at + interval '1 second' WHERE character_id = :c"),
+               {"raw": json.dumps(after), "c": cole.id})
+    db.execute(text("UPDATE bridge_intents SET state = 'live' WHERE character_id = :c"), {"c": cole.id})
+    assert ddb_fields.value(mastery_rules._now(db, cole), "mastery:3-261841") == CLEAVE
 
 
 def test_sheet_and_the_long_rest_window_open_it(player, db, sheet):

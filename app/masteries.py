@@ -13,13 +13,12 @@ from html import escape
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import class_rules, ddb_bridge, ddb_fields, web
 from app.db import get_db
 from app.item_use import _guard
-from app.models import BridgeIntent, Character
+from app.models import Character
 from app.templating import templates
 
 router = APIRouter()
@@ -33,9 +32,9 @@ def _raw(ch: Character) -> dict:
 def _now(db: Session, ch: Character) -> dict:
     """The sheet with every mastery change still on its way made (as ddb_bridge.as_shown shows the rest), so the window
     shows it and no weapon is had twice while one waits."""
+    rows = ddb_bridge.open_changes(db, ch)
     raw = copy.deepcopy(_raw(ch))
-    for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == ch.id, BridgeIntent.kind == "set",
-                                                    BridgeIntent.state.in_(ddb_bridge.OPEN)).order_by(BridgeIntent.id)):
+    for it in (it for it in rows if it.kind == "set"):
         f = (it.data or {}).get("field") or ""
         if f.startswith("mastery:"):
             ddb_fields.put(raw, f, it.data.get("value"))

@@ -787,6 +787,8 @@ def signed_body(answer: dict, now: datetime | None = None) -> dict | None:
 
 FREEZE_SECONDS = 45  # (Workshop Vibes' answer is asked for at most this often, whoever asks askdnd)
 OWN_GAP = 5  # (while paused, a new question about a particular commit at most this often; those waiting share it)
+OWN_RUN = 8  # (questions one after another, for commits still waiting to be told, before OWN_GAP counts again: the address
+#              is public, and a stream of new ones asked back to back without end; issue 365)
 WAIT = 6  # (the longest a question waits for the pause's answer on its way; then the last answer)
 WAIT_OWN = 16  # (the longest a commit's own question waits for its answer: the freeze job's curl allows 20 seconds)
 ASK_TAKES = 10  # (the longest a question to Workshop Vibes can take: connecting and reading, 5 s each; a commit's own
@@ -865,7 +867,8 @@ def freeze(db: Session, merged: str = "") -> dict:
                     waiting.append(mine)
                 untold = [w for w in waiting if got is None or _known(got, w["merged"], w["when"]) is None]
                 # (when it may be asked about: at once while one it was asked with is still untold, else OWN_GAP after the last)
-                turn = now if not own or any(w["seen"] for w in untold) else _last.get("own_at", -OWN_GAP) + OWN_GAP
+                straight_on = any(w["seen"] for w in untold) and _last.get("own_run", 0) < OWN_RUN
+                turn = now if not own or straight_on else _last.get("own_at", -OWN_GAP) + OWN_GAP
                 if not asking and turn <= now:
                     if own and end - now < ASK_TAKES:
                         return _answer(got, merged)  # (too late to ask: its answer could come after the freeze job gave up)
@@ -885,6 +888,8 @@ def freeze(db: Session, merged: str = "") -> dict:
                         _turn.notify_all()
                     _last.update(at=time.monotonic(), got=got)
                     if ask:
+                        rested = _last["at"] - _last.get("own_at", -OWN_GAP) >= OWN_GAP
+                        _last["own_run"] = 1 if rested else _last.get("own_run", 0) + 1
                         _last["own_at"] = time.monotonic()
                         body = got.get("body") or {}
                         its_own = got["from"] == "wv" and body.get("merged") == ask
@@ -1033,7 +1038,8 @@ def runner_try(body: dict) -> dict:
         raise ValueError("a check's number and passed, failed or cant")  # (askdnd's own refusal: nothing went to Workshop Vibes)
     out = {"check": check, "result": result, "words": str(body.get("words") or "")[:500]}
     out |= {k: str(body[k])[:60] for k in ("app_version", "environment") if body.get(k)}
-    return call("POST", f"/v1/products/{host.WV_PRODUCT}/runner/tries", out, key="runner")
+    # (a 403 or 409 is its answer about this check, not an outage to try again after: issue 408)
+    return call("POST", f"/v1/products/{host.WV_PRODUCT}/runner/tries", out, key="runner", final=frozenset({403, 409}))
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover  (run on askdnd's server: railway ssh)
