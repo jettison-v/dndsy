@@ -13,21 +13,28 @@ down_revision = "c3e8f1a5b7d2"
 branch_labels = None
 depends_on = None
 
-FILL = """
-WITH people AS (
-    SELECT campaign_id, user_id FROM campaign_members WHERE left_on IS NULL
-    UNION SELECT cc.campaign_id, ch.owner_id FROM campaign_characters cc JOIN characters ch ON ch.id = cc.character_id
-          WHERE cc.left_on IS NULL AND ch.owner_id IS NOT NULL
+# Everyone at each table and every name they go by, as review.at_table has them: the one account a name could mean gets it
+FILL = r"""
+WITH names AS (
+    SELECT m.campaign_id, 'u' || u.id AS person, u.id AS user_id, n.name FROM campaign_members m JOIN users u ON u.id = m.user_id
+           JOIN campaigns c ON c.id = m.campaign_id
+           CROSS JOIN LATERAL (VALUES (u.name), (u.email), (CASE WHEN m.role = 'dm' THEN c.dm_name END)) AS n(name)
+     WHERE m.left_on IS NULL
+    UNION ALL
+    SELECT cc.campaign_id, coalesce('u' || u.id, 'c' || ch.id), u.id, n.name FROM campaign_characters cc JOIN characters ch ON ch.id = cc.character_id
+           LEFT JOIN users u ON u.id = ch.owner_id CROSS JOIN LATERAL (VALUES (u.name), (u.email), (ch.player_name)) AS n(name)
+     WHERE cc.left_on IS NULL
+    UNION ALL
+    SELECT c.id, 'dm', NULL, c.dm_name FROM campaigns c
+     WHERE NOT EXISTS (SELECT 1 FROM campaign_members m WHERE m.campaign_id = c.id AND m.role = 'dm' AND m.left_on IS NULL)
+), tidy AS (
+    SELECT campaign_id, person, user_id, lower(regexp_replace(trim(name), '\s+', ' ', 'g')) AS name FROM names WHERE trim(name) <> ''
 ), meant AS (
-    SELECT c.id, min(u.id) AS user_id FROM corrections c
-    JOIN people p ON p.campaign_id = c.campaign_id JOIN users u ON u.id = p.user_id
-    WHERE c.kind = 'ask' AND lower(trim(c.asked_of)) IN (lower(u.email), lower(trim(u.name)), lower(split_part(trim(u.name), ' ', 1)))
-      AND NOT EXISTS (SELECT 1 FROM campaign_characters cc JOIN characters ch ON ch.id = cc.character_id
-                      WHERE cc.campaign_id = c.campaign_id AND cc.left_on IS NULL AND ch.owner_id IS NULL
-                        AND lower(trim(ch.player_name)) = lower(trim(c.asked_of)))
-    GROUP BY c.id HAVING count(*) = 1
+    SELECT c.id, min(t.user_id) AS user_id FROM corrections c JOIN tidy t ON t.campaign_id = c.campaign_id
+     WHERE c.kind = 'ask' AND lower(regexp_replace(trim(c.asked_of), '\s+', ' ', 'g')) IN (t.name, split_part(t.name, ' ', 1))
+     GROUP BY c.id HAVING count(DISTINCT t.person) = 1
 )
-UPDATE corrections SET asked_user_id = meant.user_id FROM meant WHERE meant.id = corrections.id
+UPDATE corrections SET asked_user_id = meant.user_id FROM meant WHERE meant.id = corrections.id AND meant.user_id IS NOT NULL
 """
 
 

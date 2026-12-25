@@ -74,7 +74,7 @@
             {% call field("Who should answer?", size="mid") %}<input type="text" name="person" list="ask-people" required autocomplete="off" placeholder="Pick or type a name">{% endcall %}
             {% call field("Note", help="Optional.") %}<textarea name="note" rows="2" placeholder="Anything that helps them answer…"></textarea>{% endcall %}
             <div class="row"><button type="submit" class="btn primary">Ask</button><button type="button" class="btn link" data-cancel="{{ qid }}-ask" data-restore="{{ qid }}-buttons">Cancel</button>
-              <span class="note">They'll see it on Previously on… once they sign in. You can still publish meanwhile.</span></div>
+              <span class="note">Someone with an account sees it on Previously on…; otherwise, record their answer here. You can still publish meanwhile.</span></div>
           </form>
           <form id="{{ qid }}-form" class="stack" hidden hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/answer" {{ hx | safe }}>
             <input type="hidden" name="q" value="{{ q }}">
@@ -95,15 +95,16 @@
           <div class="item">
             <p class="item-title">{{ c.before }}</p>
             {% if c.note %}<p class="note byline">{{ c.asked_by or "You" }}: {{ c.note }}</p>{% endif %}
-            {% if c.asked_user_id is none %}<p class="note" data-unseen>Only reviewers see this one: no single account at the table goes by {{ c.asked_of }}. Record their answer, or stop waiting and ask again with a name from the list.</p>{% endif %}
+            {% set seat = seated.get(c.asked_user_id) %}
+            {% if not seat %}<p class="note" data-unseen>Only reviewers see this one: {% if c.asked_user_id %}{{ person }} isn't at the table any more{% else %}no single account at the table goes by this name{% endif %}. Record their answer, or stop waiting and ask again with a name from the list.</p>{% endif %}
             <div class="row" id="{{ wid }}-buttons">
               {{ state_word("queued") }}
               <button type="button" class="btn link" data-show="{{ wid }}-form" data-hide="{{ wid }}-buttons">Record their answer</button>
               <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/reopen" {{ hx | safe }}><input type="hidden" name="q" value="{{ c.before }}"><button type="submit" class="btn link">Stop waiting</button></form>
             </div>
             <form id="{{ wid }}-form" class="stack" hidden hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/answer" {{ hx | safe }}>
-              <input type="hidden" name="q" value="{{ c.before }}"><input type="hidden" name="on_behalf_of" value="{{ c.asked_of }}">
-              <textarea name="answer" rows="2" placeholder="{{ c.asked_of }}'s answer…" required></textarea>
+              <input type="hidden" name="q" value="{{ c.before }}"><input type="hidden" name="on_behalf_of" value="{{ (seat.name if seat else "") or person }}">
+              <textarea name="answer" rows="2" placeholder="Their answer…" required></textarea>
               <label class="check"><input type="checkbox" name="remember" value="1"> Use in every future draft (for lasting facts like name spellings)</label>
               <div class="row"><button type="submit" class="btn primary">Save answer</button><button type="button" class="btn link" data-cancel="{{ wid }}-form" data-restore="{{ wid }}-buttons">Cancel</button></div>
             </form>

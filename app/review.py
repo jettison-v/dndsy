@@ -84,18 +84,22 @@ class AtTable(NamedTuple):
 
     label: str  # what Ask… calls them, theirs alone at this table; never an email
     hint: str  # "Dungeon Master", "plays Thessa"
-    user_id: int | None = None  # None: no account, so nobody sees it and a reviewer records their answer
-    email: str = ""
-    name: str = ""
+    user_id: int | None  # None: no account, so nobody sees it and a reviewer records their answer
+    email: str
+    name: str  # their account's (or the table's, with no account), "" when it's only an email
+    also: tuple[str, ...]  # what the table calls them besides: a character's player name, the DM's name in Settings
+
+
+NOBODY = "someone askdnd doesn't know"  # (asked by an email nobody at the table has: it isn't shown)
 
 
 def _tidy(words: str | None) -> str:
     return " ".join((words or "").split()).casefold()
 
 
-def _called(name: str) -> set[str]:
-    """What someone with this name is called: all of it, or the first word."""
-    return {_tidy(name), _tidy(name).split(" ")[0]} - {""}
+def _called(*names: str) -> set[str]:
+    """What someone with these names is called: all of each, or its first word."""
+    return {w for name in names for w in (_tidy(name), _tidy(name).split(" ")[0])} - {""}
 
 
 def at_table(db: Session, campaign_id: int) -> list[AtTable]:
@@ -107,23 +111,26 @@ def at_table(db: Session, campaign_id: int) -> list[AtTable]:
         CampaignMember.campaign_id == campaign_id, CampaignMember.left_on.is_(None)).order_by(User.id)).all()
     characters = campaign_characters(db, campaign_id)
     owners = db.scalars(select(User).where(User.id.in_({ch.owner_id for ch in characters if ch.owner_id})).order_by(User.id)).all()
-    dms = [u for u, role in members if role == Role.DM]
-    plays: dict[int, list[str]] = {}
+    dms = {u.id for u, role in members if role == Role.DM}
+    dm_name = db.get(Campaign, campaign_id).dm_name
+    plays: dict[int, list] = {}
     for ch in characters:
         if ch.owner_id:
-            plays.setdefault(ch.owner_id, []).append(ch.name)
-    accounts = {u.id: u for u in [*dms, *sorted(owners, key=lambda u: plays[u.id]), *(u for u, _ in members)]}
-    found = [("" if "@" in u.name else u.name, "Dungeon Master" if u in dms else f"plays {', '.join(plays[u.id])}" if u.id in plays else "at this table", u)
+            plays.setdefault(ch.owner_id, []).append(ch)
+    accounts = {u.id: u for u in [*(u for u, _ in members if u.id in dms), *sorted(owners, key=lambda u: plays[u.id][0].name), *(u for u, _ in members)]}
+    found = [AtTable("", "Dungeon Master" if u.id in dms else f"plays {', '.join(ch.name for ch in plays[u.id])}" if u.id in plays else "at this table",
+                     u.id, _tidy(u.email), u.name, (*(ch.player_name for ch in plays.get(u.id, [])), *([dm_name] if u.id in dms else [])))
              for u in accounts.values()]
-    dm_name = db.get(Campaign, campaign_id).dm_name
     if not dms and dm_name:
-        found.insert(0, (dm_name, "Dungeon Master", None))
-    found += [("" if "@" in ch.player_name else ch.player_name, f"plays {ch.name}", None) for ch in characters if ch.owner_id is None and ch.player_name]
-    out = []
-    for n, (name, hint, u) in enumerate(found):
-        shared = any(_tidy(name) in _called(other) for m, (other, _, _) in enumerate(found) if m != n)
-        label = f"{name} ({hint})" if name and shared else name or f"No name yet ({hint})"
-        out.append(AtTable(label, hint, u.id if u else None, _tidy(u.email) if u else "", name))
+        found.insert(0, AtTable("", "Dungeon Master", None, "", dm_name, ()))
+    found += [AtTable("", f"plays {ch.name}", None, "", ch.player_name, ()) for ch in characters if ch.owner_id is None and ch.player_name]
+    out: list[AtTable] = []
+    for n, p in enumerate(found):
+        name = "" if "@" in p.name else " ".join(p.name.split())
+        shared = any(_tidy(name) in _called(o.name, *o.also) for m, o in enumerate(found) if m != n)
+        label = f"{name} ({p.hint})" if name and shared else name or f"No name yet ({p.hint})"
+        taken = {o.label for o in out}
+        out.append(p._replace(name=name, label=next(x for x in (label, *(f"{label} {k}" for k in range(2, len(found) + 2))) if x not in taken)))
     return out
 
 
@@ -134,12 +141,15 @@ def ask_options(db: Session, campaign_id: int) -> list[tuple[str, str]]:
 
 def who_is(db: Session, campaign_id: int, person: str) -> tuple[str, int | None]:
     """Who a question asked of `person` (picked, or typed) is for: what Ask… calls them, and their account. A name that
-    could mean two people at the table, or nobody askdnd knows, is kept as typed with no account: a question may quote the
-    session, so it reaches nobody and a reviewer records the answer. Decided once, as it's asked (issues 316, 450)."""
+    could mean two people at the table, one the table only calls somebody (it may be left from an earlier player), or
+    nobody's, is kept as typed with no account: a question may quote the session, so it reaches nobody and a reviewer
+    records the answer. Decided once, as it's asked (issues 316, 450)."""
     asked, people = _tidy(person), at_table(db, campaign_id)
     meant = ([p for p in people if asked in (_tidy(p.label), p.email)]
-             or [p for p in people if asked in _called(p.name)])
-    return (meant[0].label, meant[0].user_id) if len(meant) == 1 else (person, None)
+             or [p for p in people if asked in _called(p.name, *p.also)])
+    if len(meant) == 1 and asked in {_tidy(meant[0].label), meant[0].email} | _called(meant[0].name):
+        return meant[0].label, meant[0].user_id
+    return (NOBODY if "@" in person else person), None
 
 
 def questions_for(db: Session, user: dict) -> list[Correction]:
@@ -706,9 +716,10 @@ def review_context(db: Session, session: GameSession, drafting: bool) -> dict:
     open_questions = [q for q in questions if q not in rows]
     handled = [rows[q] for q in questions if q in rows] + [c for q, c in rows.items() if q not in questions]
     waiting: dict[str, list[Correction]] = {}
+    seated = {p.user_id: p for p in at_table(db, session.campaign_id) if p.user_id} if any(c.kind == "ask" for c in handled) else {}
     for c in handled:
         if c.kind == "ask":
-            waiting.setdefault(c.asked_of, []).append(c)
+            waiting.setdefault(NOBODY if "@" in c.asked_of else c.asked_of, []).append(c)
     done_questions = [c for c in handled if c.kind != "ask"]
     proposals = list(db.scalars(select(Proposal).where(Proposal.session_id == session.id).order_by(Proposal.id)))
     open_proposals = [p for p in proposals if p.status == "pending"]
@@ -727,6 +738,7 @@ def review_context(db: Session, session: GameSession, drafting: bool) -> dict:
         "open_questions": open_questions,
         "done_questions": done_questions,
         "waiting": sorted(waiting.items(), key=lambda kv: kv[0].casefold()),
+        "seated": seated,  # (who can see one waiting on them: at the table, with an account)
         "waiting_count": sum(len(v) for v in waiting.values()),
         "ask_options": ask_options(db, session.campaign_id),
         "unused_answers": unused_answer_count(db, session),

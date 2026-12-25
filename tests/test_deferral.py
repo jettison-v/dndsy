@@ -94,6 +94,31 @@ def test_a_name_two_people_could_answer_to_reaches_nobody(db):
     assert _waits(db, pat, lee) == [0, 1]
 
 
+def test_a_name_the_table_calls_someone_never_means_another(admin, db):
+    """The fourth review: Thessa's page says Jo plays it (Pat Doe's account), the DM is listed as Robin (Alex Kay), and a
+    Jo Smith and a Robin Lee sit at the table: typed, either name could mean two people."""
+    s = drafted(db)
+    pat, dm = _account(db, "player@example.com"), _account(db, "dm@example.com")
+    dm.name = "Alex Kay"
+    smith, lee = _joins(db, s, "smith@example.com", "Jo Smith"), _joins(db, s, "lee@example.com", "Robin Lee")
+    for name in ("Jo", "Robin"):
+        assert _asks(db, s, name).asked_user_id is None
+    assert _waits(db, pat, dm, smith, lee) == [0, 0, 0, 0]
+    for u in (pat, dm, smith, lee):
+        assert _asks(db, s, u.name).asked_user_id == u.id
+
+
+def test_everyone_ask_offers_can_be_picked(admin, db):
+    """Two DMs with one name, and two players with no name whose characters have none either: each label leads to one."""
+    s = drafted(db)
+    _joins(db, s, "robin2@example.com", "Robin Smith", role="dm")
+    for n in (1, 2):
+        admin.post("/manage/table/add", data={"email": f"new{n}@example.com", "role": "player"})
+    people = review.at_table(db, s.campaign_id)
+    assert len({p.label for p in people}) == len(people) and not any("@" in p.label for p in people)
+    assert [review.who_is(db, s.campaign_id, p.label)[1] for p in people] == [p.user_id for p in people]
+
+
 def test_two_people_with_one_name_are_told_apart_by_what_they_play(admin, db):
     s = drafted(db)
     first, second = _joins(db, s, "one@example.com", "Sam Jones"), _joins(db, s, "two@example.com", "Sam Jones")
@@ -122,6 +147,7 @@ def test_a_question_only_ever_waits_on_the_person_it_was_asked_of(admin, db, the
     if then == "leaves-and-returns":
         admin.post("/manage/table/people", data={"email": jones.email, "role": "player"})
     assert _waits(db, jones, smith, lee) == [0 if then == "leaves" else 1, 0, 0]
+    assert ("data-unseen" in admin.get(f"/c/main/manage/sessions/{s.id}").text) == (then == "leaves")  # (the page says when nobody sees it)
 
 
 def test_a_question_for_someone_with_no_account_never_reaches_who_comes_after(admin, db):
@@ -176,6 +202,7 @@ def test_no_email_is_shown_where_a_name_belongs(admin, db):
     label = "No name yet (plays Grumm)"
     assert _grumm(db).player == "" and (label, "plays Grumm") in review.ask_options(db, s.campaign_id)
     assert _asks(db, s, new.email).asked_of == label and _waits(db, new) == [1]
+    assert "@" not in _asks(db, s, "ghost@example.com").asked_of
 
 
 def test_the_tables_name_for_a_player_goes_when_someone_else_takes_over(admin, db):
@@ -209,14 +236,27 @@ def test_questions_waiting_before_the_account_was_kept_are_given_theirs_once(db)
     spec = importlib.util.spec_from_file_location("asked_user", path)
     spec.loader.exec_module(step := importlib.util.module_from_spec(spec))
     _joins(db, s, "one@example.com", "Kim Ames")
-    _joins(db, s, "two@example.com", "Kim Bell")
-    names = {"Pat": "player@example.com", "Robin Smith": "dm@example.com", "Sam": None, "Kim": None, "Kim Bell": "two@example.com", "Nobody": None}
+    _joins(db, s, "two@example.com", "Kim  Bell")
+    _joins(db, s, "sam@example.com", "Sam Jones")
+    names = {"Pat": "player@example.com", "jo": "player@example.com", "Robin": "dm@example.com", "Robin  smith": "dm@example.com",
+             "Sam": None, "Sam Jones": "sam@example.com", "Kim": None, "Kim Bell": "two@example.com", "Nobody": None}
     for name in names:
         db.add(Correction(campaign_id=s.campaign_id, session_id=s.id, kind="ask", before=f"{name}?", asked_of=name))
     db.commit()
     db.execute(text(step.FILL))
     got = {c.asked_of: c.asked_user_id for c in db.scalars(select(Correction).where(Correction.kind == "ask").execution_options(populate_existing=True))}
     assert got == {name: _account(db, email).id if email else None for name, email in names.items()}
+    # the DM leaves with a Robin Lee at the table, and a Jo Smith comes: neither is who Robin or Jo was
+    from app.models import CampaignMember, Role
+
+    for m in db.scalars(select(CampaignMember).where(CampaignMember.role == Role.DM)):
+        db.delete(m)
+    _joins(db, s, "lee@example.com", "Robin Lee")
+    _joins(db, s, "smith@example.com", "Jo Smith")
+    db.execute(text("UPDATE corrections SET asked_user_id = NULL"))
+    db.execute(text(step.FILL))
+    db.expire_all()
+    assert not [c.asked_of for c in db.scalars(select(Correction)) if c.asked_user_id and c.asked_of in ("jo", "Robin", "Robin  smith")]
 
 
 def test_many_questions_read_the_tables_names_once(db):
