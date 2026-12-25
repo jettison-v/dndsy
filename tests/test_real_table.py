@@ -504,7 +504,8 @@ def test_a_read_between_checks_outlasts_a_spell_of_old_copies(monkeypatch):
     reads.clear()
     looks = []
     t = table(Page(Window(ready=1)))
-    assert t.expect("the change shows", lambda: looks.append(1) or rt.record_of(page, 7)["n"] == 2, 5)
+    seen = t.expect("the change shows", lambda: looks.append(1) or rt.record_of(page, 7)["n"] == 2, 5)
+    assert seen
     assert len(looks) == 4 and rt._checking == [False]
 
 
