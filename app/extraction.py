@@ -386,7 +386,7 @@ def _known_world(db: Session, campaign: Campaign, players: bool = True) -> str:
         lines.append(f"Dungeon Master: {first_name(campaign.dm_name)}")
     lines.append("\nPlayer characters (character — player):" if players else "\nPlayer characters:")
     for ch in campaign_characters(db, campaign.id):
-        player = first_name(ch.player_name or (ch.owner.name if ch.owner else "")) or "unknown"
+        player = first_name(ch.player) or "unknown"
         lines.append(f"- {ch.name}" + (f" — {player}" if players else "") + _alias_text(ch.entity))
     lines.append("\nKnown people, places and things (name [kind]: summary; aliases):")
     # A hidden entry is as if it didn't exist until the DM shows it (Brett, Nov 6): never in what Claude is given, nor

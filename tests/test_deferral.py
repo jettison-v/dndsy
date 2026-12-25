@@ -1,3 +1,4 @@
+import pytest
 from sqlalchemy import select
 
 from app import review
@@ -72,15 +73,192 @@ def test_a_first_name_someone_else_could_answer_to_reaches_nobody(db):
     db.flush()
     assert waits({"email": "player@example.com", "name": "Pat Doe"}) == [QUESTIONS[1]]  # (the only Pat here)
     joins("lee@example.com", "Pat Lee")
-    assert waits({"email": "player@example.com", "name": "Pat Doe"}) == []  # (two could be meant)
+    assert waits({"email": "player@example.com", "name": "Pat Doe"}) == [QUESTIONS[1]]  # (asked while they were the only Pat)
+    review.ask_question(db, s, QUESTIONS[1], "Pat", "", "Brett")
+    db.flush()
+    assert waits({"email": "player@example.com", "name": "Pat Doe"}) == []  # (asked now, two could be meant)
     # both Sams listed as "Sam", each playing a character: Ask… shows one Sam, so nobody can tell which (review of the fix)
     jo = db.scalar(select(Character).where(Character.player_name == "Jo"))
     jo.player_name, jo.owner_id = "Sam", db.scalar(select(User.id).where(User.email == "smith@example.com"))
+    db.flush()
+    assert waits(smith) == [] and waits(jones) == [QUESTIONS[0]]  # (asked of Grumm's player, before there were two)
+    review.ask_question(db, s, QUESTIONS[0], "Sam", "", "Brett")
     db.flush()
     assert waits(smith) == waits(jones) == []
     review.ask_question(db, s, QUESTIONS[0], "Sam Smith", "", "Brett")
     db.flush()
     assert waits(smith) == [QUESTIONS[0]] and waits(jones) == []  # (a full name settles it)
+
+
+def _joins(db, s, email, name):
+    from app.models import CampaignMember, Role, User
+
+    u = User(email=email, name=name)
+    db.add(u)
+    db.flush()
+    db.add(CampaignMember(campaign_id=s.campaign_id, user_id=u.id, role=Role.PLAYER))
+    db.commit()
+    return u
+
+
+def _waits(db, u):
+    return [c.before for c in review.questions_for(db, {"email": u.email, "name": u.name})]
+
+
+def _plays(admin, ch, u):
+    admin.post(f"/manage/table/characters/{ch.id}", data={"user_id": str(u.id) if u else ""})
+
+
+def test_a_question_stays_with_its_person_when_their_character_changes_hands(admin, db):
+    """A standing rule (who sees what; issue 450): Grumm goes from Sam to Lee on the Table page. A question asked of Sam,
+    which may quote the session, never reaches Lee, and Sam still gets it."""
+    s = drafted(db)
+    grumm = db.scalar(select(Character).where(Character.player_name == "Sam"))
+    sam, lee = _joins(db, s, "sam@example.com", "Sam Jones"), _joins(db, s, "lee@example.com", "Lee Park")
+    review.ask_question(db, s, QUESTIONS[0], "Sam", "", "Brett")
+    db.commit()
+    _plays(admin, grumm, sam)
+    assert grumm.player_name == "Sam" and (_waits(db, sam), _waits(db, lee)) == ([QUESTIONS[0]], [])
+    _plays(admin, grumm, lee)
+    assert grumm.player == "Lee Park" and (_waits(db, sam), _waits(db, lee)) == ([QUESTIONS[0]], [])
+    assert ("Lee Park", "plays Grumm") in review.ask_options(db, s.campaign_id)
+    _plays(admin, grumm, None)
+    assert grumm.player == "" and _waits(db, sam) == [QUESTIONS[0]]
+
+
+@pytest.mark.parametrize("leaves", [True, False], ids=["leaves", "hands-over"])
+def test_a_question_never_moves_to_another_person_the_name_now_fits(admin, db, leaves):
+    """The review of issue 450's fix: Sam Jones, listed as Sam, leaves the table or hands Grumm over, and the question
+    waiting on him went to Sam Smith."""
+    s = drafted(db)
+    grumm = db.scalar(select(Character).where(Character.player_name == "Sam"))
+    jones, smith, lee = (_joins(db, s, e, n) for e, n in (("jones@example.com", "Sam Jones"), ("smith@example.com", "Sam Smith"), ("lee@example.com", "Lee Park")))
+    _plays(admin, grumm, jones)
+    review.ask_question(db, s, QUESTIONS[0], "Sam", "", "Brett")
+    db.commit()
+    assert (_waits(db, jones), _waits(db, smith)) == ([QUESTIONS[0]], [])
+    if leaves:
+        admin.post("/manage/table/people", data={"email": jones.email, "role": ""})
+    else:
+        _plays(admin, grumm, lee)
+    assert (_waits(db, jones), _waits(db, smith), _waits(db, lee)) == ([] if leaves else [QUESTIONS[0]], [], [])
+
+
+def test_a_nickname_stays_when_its_player_gets_an_account(admin, db):
+    """The same review: Grumm's player, written as Mikey, gets an account that has only an email yet. The name stays
+    theirs until someone else takes over, and a question asked of them stays theirs after; no page shows an email."""
+    s = drafted(db)
+    grumm = db.scalar(select(Character).where(Character.player_name == "Sam"))
+    grumm.player_name = "Mikey"
+    michael, lee = _joins(db, s, "michael@example.com", "michael@example.com"), _joins(db, s, "lee@example.com", "lee@example.com")
+    review.ask_question(db, s, QUESTIONS[0], "Mikey", "", "Brett")
+    db.commit()
+    _plays(admin, grumm, michael)
+    assert grumm.player == "Mikey" and _waits(db, michael) == []  # (Mikey, or someone who took over? a reviewer answers)
+    assert ("Mikey", "plays Grumm") in review.ask_options(db, s.campaign_id)
+    review.ask_question(db, s, QUESTIONS[0], "Mikey", "", "Brett")  # (asked now, it's plain who)
+    db.commit()
+    assert _waits(db, michael) == [QUESTIONS[0]]
+    _plays(admin, grumm, lee)
+    assert grumm.player == "" and (_waits(db, michael), _waits(db, lee)) == ([QUESTIONS[0]], [])
+    lee.name = "Lee Park"  # (their first sign-in brings their name)
+    db.commit()
+    assert grumm.player == "Lee Park"
+
+
+def test_a_name_left_from_an_earlier_player_reaches_neither(db):
+    """A character that changed hands before issue 450's fix: whose name it is can't be told, so a reviewer answers, and a
+    full name still gets through, to someone at this table only."""
+    from app.models import User
+
+    s = drafted(db)
+    grumm = db.scalar(select(Character).where(Character.player_name == "Sam"))
+    sam, lee = _joins(db, s, "sam@example.com", "Sam Jones"), _joins(db, s, "lee@example.com", "Lee Park")
+    grumm.owner_id = lee.id
+    review.ask_question(db, s, QUESTIONS[0], "Sam", "", "Brett")
+    db.commit()
+    assert _waits(db, sam) == _waits(db, lee) == []
+    review.ask_question(db, s, QUESTIONS[1], "Sam Jones", "", "Brett")
+    db.commit()
+    assert _waits(db, sam) == [QUESTIONS[1]] and _waits(db, User(email="other@example.com", name="Sam Jones")) == []
+
+
+def test_a_question_two_people_fit_never_settles_on_the_one_who_stays(admin, db):
+    """The second review: asked of "Sam" with two Sams listed so, it reached neither, then Sam Smith once Sam Jones left."""
+    s = drafted(db)
+    grumm, thessa = (db.scalar(select(Character).where(Character.player_name == n)) for n in ("Sam", "Jo"))
+    jones, smith = _joins(db, s, "jones@example.com", "Sam Jones"), _joins(db, s, "smith@example.com", "Sam Smith")
+    _plays(admin, grumm, jones)
+    _plays(admin, thessa, smith)
+    thessa.player_name = "Sam"
+    db.commit()
+    assert {n for n, _ in review.ask_options(db, s.campaign_id)} == {"Robin", "Sam Jones", "Sam Smith"}  # (offered in full)
+    review.ask_question(db, s, QUESTIONS[0], "Sam", "", "Brett")
+    db.commit()
+    assert _waits(db, jones) == _waits(db, smith) == []
+    admin.post("/manage/table/people", data={"email": jones.email, "role": ""})
+    assert _waits(db, smith) == []
+
+
+def test_a_question_for_a_player_with_no_account_waits_for_them_alone(admin, db):
+    """The second review: Grumm's player is Sam, with no account, and Lee is given Grumm: Sam's question isn't Lee's.
+    Nor another Sam's who joins; it's Sam's own once they're the one who plays Grumm."""
+    s = drafted(db)
+    grumm = db.scalar(select(Character).where(Character.player_name == "Sam"))
+    review.ask_question(db, s, QUESTIONS[0], "Sam", "", "Brett")
+    db.commit()
+    lee, other, sam = (_joins(db, s, e, n) for e, n in (("lee@example.com", "Lee Park"), ("other@example.com", "Sam Smith"), ("sam@example.com", "Sam Jones")))
+    _plays(admin, grumm, lee)
+    assert _waits(db, lee) == _waits(db, other) == _waits(db, sam) == []
+    _plays(admin, grumm, sam)
+    assert _waits(db, sam) == [QUESTIONS[0]] and _waits(db, other) == []
+
+
+def test_a_question_asked_before_the_person_was_kept_is_settled_before_names_change(admin, db):
+    """One waiting since before issue 450's fix has only its name: it's read as it was, and settled as the table changes."""
+    s = drafted(db)
+    grumm = db.scalar(select(Character).where(Character.player_name == "Sam"))
+    sam, lee = _joins(db, s, "sam@example.com", "Sam Jones"), _joins(db, s, "lee@example.com", "Lee Park")
+    _plays(admin, grumm, sam)
+    review.ask_question(db, s, QUESTIONS[0], "Sam", "", "Brett")
+    row = db.scalar(select(Correction).where(Correction.kind == "ask"))
+    row.asked_key = None
+    db.commit()
+    assert _waits(db, sam) == [QUESTIONS[0]]
+    _plays(admin, grumm, lee)
+    assert row.asked_key == str(sam.id) and (_waits(db, sam), _waits(db, lee)) == ([QUESTIONS[0]], [])
+
+
+def test_the_dms_question_stays_the_dms_when_their_name_changes(admin, db):
+    """The second review: the DM's listed name changed in Settings to a player's first name."""
+    from app.models import CampaignMember, Role, User
+
+    s = drafted(db)
+    dm = db.scalar(select(User).join(CampaignMember, CampaignMember.user_id == User.id).where(CampaignMember.role == Role.DM))
+    if dm is None:
+        dm = User(email="dm2@example.com", name="Alex Doe")
+        db.add(dm)
+        db.flush()
+        db.add(CampaignMember(campaign_id=s.campaign_id, user_id=dm.id, role=Role.DM))
+    lee = _joins(db, s, "lee@example.com", "Robin Lee")
+    review.ask_question(db, s, QUESTIONS[0], "Robin", "", "Brett")
+    db.commit()
+    assert (_waits(db, dm), _waits(db, lee)) == ([QUESTIONS[0]], [])
+    admin.post("/manage/settings", data={"name": "Main", "dm_name": "Alex", "ddb_campaign_id": ""})
+    assert (_waits(db, dm), _waits(db, lee)) == ([QUESTIONS[0]], [])
+
+
+def test_who_plays_a_character_is_kept_in_version_history(admin, db):
+    """The second review: a change of player left nothing in Version history."""
+    from app.models import Revision
+
+    s = drafted(db)
+    grumm = db.scalar(select(Character).where(Character.player_name == "Sam"))
+    sam = _joins(db, s, "sam@example.com", "Sam Jones")
+    _plays(admin, grumm, sam)
+    _plays(admin, grumm, None)
+    kept = [r for r in db.scalars(select(Revision)) if "owner_id" in str(r.__dict__)]
+    assert len(kept) >= 2
 
 
 def test_a_question_for_a_dm_who_never_signed_in_reaches_no_player_sharing_the_name(db):

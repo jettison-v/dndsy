@@ -2,7 +2,7 @@
 {% from "_char.html" import vitals, portrait, pips, saves_block %}
 {% set s = sheet %}
 {% from "_window.html" import window %}
-{% set w_sub %}{% if s %}{{ s.species }} · {% for k in s.classes %}{{ k.name }} {{ k.level }}{{ " / " if not loop.last }}{% endfor %}{% if c.player_name %} · {{ c.player_name }}{% endif %}{% endif %}{% endset %}
+{% set w_sub %}{% if s %}{{ s.species }} · {% for k in s.classes %}{{ k.name }} {{ k.level }}{{ " / " if not loop.last }}{% endfor %}{% if c.player %} · {{ c.player }}{% endif %}{% endif %}{% endset %}
 {# Give loot here too: Party is where the DM hands it out (feedback 6, Nov 4) #}
 {% set w_foot %}<a class="btn" href="/characters/{{ c.id }}/battle" data-no-peek>Battle</a><a class="btn" href="/characters/{{ c.id }}" data-no-peek>Sheet</a>{% if can_loot and not can_play %}<button type="button" class="btn" data-modal-url="/characters/{{ c.id }}/items/browse" data-modal-size="large">Give loot</button>{% endif %}{% endset %}
 {% call window("", c.name, foot=w_foot, body_class="", pic=portrait(s, "md"), sub=w_sub) %}

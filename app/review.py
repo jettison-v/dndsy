@@ -7,7 +7,7 @@ tested on its own.
 
 from typing import NamedTuple
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import extraction, relations, web
@@ -74,19 +74,24 @@ def ask_question(db: Session, session: GameSession, question: str, person: str, 
     )
     row.kind, row.after, row.standing_instruction = "ask", "", False
     row.asked_of, row.asked_by, row.note, row.answered_by = person[:200], asked_by[:200], note.strip(), ""
+    row.asked_key = asked_key(db, session.campaign_id, person)
     db.add(row)
 
 
 def ask_options(db: Session, campaign_id: int) -> list[tuple[str, str]]:
-    """People a question can be sent to: (name, hint) for the DM and each player."""
+    """People a question can be sent to: (name, hint) for the DM and each player. A name that doesn't say which of two
+    people is meant is offered as the account's own (issue 450)."""
     from app.models import Campaign
 
     campaign = db.get(Campaign, campaign_id)
     options: dict[str, str] = {}
     if campaign and campaign.dm_name:
         options[campaign.dm_name] = "Dungeon Master"
+    table = _table(db, campaign_id)
     for ch in campaign_characters(db, campaign_id):
-        player = ch.player_name or (ch.owner.name if ch.owner else "")
+        player = ch.player or (ch.owner.name if ch.owner else ch.player_name)
+        if ch.owner and _reached(_tidy(player), *table) != {_tidy(ch.owner.email)}:
+            player = ch.owner.name if _reached(_tidy(ch.owner.name), *table) == {_tidy(ch.owner.email)} else ch.owner.email
         if player and player not in options:
             options[player] = f"plays {ch.name}"
     return list(options.items())
@@ -114,7 +119,7 @@ def names_for(db: Session, user: dict, campaign_id: int | None) -> Names:
     whole = {_tidy(user.get("name")), _tidy(account.name if account else "")} - {""}  # (askdnd's own name, Rename's: issue 276)
     listed, dm = set(), ""
     if account and campaign_id:
-        listed = {_tidy(ch.player_name or account.name) for ch in campaign_characters(db, campaign_id) if ch.owner_id == account.id}
+        listed = {_tidy(ch.player or account.name) for ch in campaign_characters(db, campaign_id) if ch.owner_id == account.id}
         if db.scalar(select(CampaignMember.id).where(CampaignMember.campaign_id == campaign_id, CampaignMember.user_id == account.id,
                                                      CampaignMember.role == Role.DM, CampaignMember.left_on.is_(None))):
             dm = _tidy(db.get(Campaign, campaign_id).dm_name)
@@ -147,8 +152,75 @@ def _asked(asked: str, names: Names, others: list[Names], unknown: set[str]) -> 
     if not asked or asked in unknown:
         return False
     if asked in names.listed:
+        if asked != names.dm and asked not in names.first and any(asked in o.own | o.first for o in others):
+            return False  # (a name left from whoever played their character before, and that person is here: issue 450)
         return not any(asked in o.listed and not names.dm == o.dm == asked for o in others)  # (a second DM is the DM too)
     return asked in names.first and not any(asked in o.listed | o.first for o in others)
+
+
+def _reached(asked: str, people: dict[str, Names], unknown: set[str]) -> set[str]:
+    """Everyone at the table a question asked of `asked` would wait on, by email."""
+    return {who for who, names in people.items() if _asked(asked, names, [n for o, n in people.items() if o != who], unknown)}
+
+
+DM, UNCLEAR, EMAIL = "dm", "unclear", "email"
+
+
+def asked_key(db: Session, campaign_id: int, name: str) -> str:
+    """Who a question asked of `name` is for, kept with it (Correction.asked_key): names change hands, and a question may
+    quote the session, so whoever a name fits later is never who it was asked of (issue 450).
+    - an account's id: the one person at the table the name means, or anyone's whose email it is;
+    - DM: the name the campaign's DM is listed by, for whoever runs it;
+    - "ch:" and a character's id: its player, who has no account yet (`_is_for`);
+    - EMAIL: an email with no account yet; UNCLEAR: two people, or nobody askdnd knows. A reviewer answers for them."""
+    from app.models import Campaign, User
+
+    asked = _tidy(name)
+    if "@" in asked:
+        user_id = db.scalar(select(User.id).where(func.lower(User.email) == asked))
+        return str(user_id) if user_id else EMAIL
+    if asked and asked == _tidy(db.get(Campaign, campaign_id).dm_name):
+        return DM
+    people, unknown = _table(db, campaign_id)
+    who = _reached(asked, people, unknown)
+    if len(who) == 1:
+        return str(db.scalar(select(User.id).where(User.email == next(iter(who)))))
+    theirs = [ch.id for ch in campaign_characters(db, campaign_id) if ch.owner_id is None and asked and _tidy(ch.player_name) == asked]
+    return f"ch:{theirs[0]}" if len(theirs) == 1 else UNCLEAR
+
+
+def settle_asks(db: Session, campaign_id: int) -> None:
+    """Before anything that changes who is at a table, who plays whom or a name there: a question still waiting there from
+    before `asked_key` was kept gets its own, while its name still means who it was asked of, and one for a character's
+    player who had no account then (`ch:`) is theirs once they have, whatever they play next."""
+    from app.models import User
+
+    people = None
+    for c in db.scalars(select(Correction).where(Correction.kind == "ask", Correction.campaign_id == campaign_id,
+                                                 or_(Correction.asked_key.is_(None), Correction.asked_key.startswith("ch:")))):
+        if c.asked_key is None:
+            c.asked_key = asked_key(db, campaign_id, c.asked_of)
+        else:
+            people = people or _table(db, campaign_id)[0]
+            theirs = next((email for email in people if _is_for(db, c, email, people)), None)
+            c.asked_key = str(db.scalar(select(User.id).where(User.email == theirs))) if theirs else c.asked_key
+
+
+def _is_for(db: Session, c: Correction, email: str, people: dict[str, Names]) -> bool:
+    """Whether a question with its `asked_key` waits on this person: at that table, unless asked by their email."""
+    from app.models import User
+
+    asked, names, user_id = _tidy(c.asked_of), people.get(email), db.scalar(select(User.id).where(User.email == email))
+    if "@" in asked:
+        return asked == email or c.asked_key == str(user_id)
+    if names is None or user_id is None:
+        return False
+    if c.asked_key == DM:
+        return bool(names.dm)
+    if c.asked_key.startswith("ch:"):  # (theirs once they're signed up, by a name that's their own: another may have taken over)
+        ch = next((ch for ch in campaign_characters(db, c.campaign_id) if f"ch:{ch.id}" == c.asked_key), None)
+        return ch is not None and ch.owner_id == user_id and asked in names.own | names.first
+    return c.asked_key == str(user_id)
 
 
 def _waiting_on(db: Session, asks: list[Correction], user: dict) -> list[Correction]:
@@ -157,9 +229,10 @@ def _waiting_on(db: Session, asks: list[Correction], user: dict) -> list[Correct
         if c.campaign_id not in tables:  # (each table's names read once, however many questions wait there)
             people, unknown = _table(db, c.campaign_id)
             mine = names_for(db, user, c.campaign_id)
-            tables[c.campaign_id] = (mine if email in people else Names(mine.own, set(), set()),  # (not at this table: only by a name theirs alone)
-                                     [names for who, names in people.items() if who != email], unknown)
-        if _asked(_tidy(c.asked_of), *tables[c.campaign_id]):
+            tables[c.campaign_id] = (mine if email in people else Names({email} - {""}, set(), set()),  # (not at this table: only by their email)
+                                     [names for who, names in people.items() if who != email], unknown, people)
+        *table, people = tables[c.campaign_id]
+        if _asked(_tidy(c.asked_of), *table) if c.asked_key is None else _is_for(db, c, email, people):
             out.append(c)
     return out
 
