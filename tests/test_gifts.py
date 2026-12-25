@@ -335,6 +335,19 @@ def test_an_aid_whose_end_was_refused_is_never_taken_for_their_own_bonus(player,
     assert coming(db, cole)[1] == 0
 
 
+def test_aid_again_while_the_last_ones_end_is_on_its_way_keeps_their_own_bonus(player, db, table, sheet):
+    """Issue 452: the end still on its way made the new Aid's floor 0, so cleared by hand it then took 5 of their +10."""
+    cole = with_sheet(db, sheet, bonusHitPoints=10)
+    first, second = aid_waiting(db, cole), aid_waiting(db, cole)
+    gifts.take(db, first, cole)
+    on_the_sheet(db, sheet, 15)
+    gifts.end(db, first, "ended by hand")
+    gifts.take(db, second, cole)
+    on_the_sheet(db, sheet, 10)  # (cleared by hand)
+    gifts.end(db, second, "8 hours")
+    assert coming(db, cole)[1] == 10
+
+
 def test_a_bonus_of_their_own_taken_off_while_aid_is_on_says_to_check_it(player, db, table, sheet):
     """askdnd can't tell their +10 taken off from Aid taken off, so it leaves the maximum and says so; a second Aid
     meanwhile still comes off whole."""

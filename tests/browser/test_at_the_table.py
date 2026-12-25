@@ -226,6 +226,13 @@ def test_back_at_askdnd_the_newest_roll_you_missed_is_thrown_once(people, server
     watching.wait_for_timeout(1500)
     assert thrown() == []
 
+    watching.evaluate("window.dispatchEvent(new Event('blur'))")  # back while its dice are in the air: never a second time
+    flying = roll("Con")
+    comes(flying)
+    watching.evaluate("id => { window.__throws = []; window.askdndThrowing.throwing(id); window.dispatchEvent(new Event('focus')); }", flying)
+    watching.wait_for_timeout(1500)
+    assert thrown() == []
+
 
 def test_back_at_askdnd_the_replay_skips_a_dm_only_roll_and_never_delays_your_own(people, server):
     """The review of issue 424: with a DM-only roll the newest, nothing was thrown; and a player clicking back in from Zoom

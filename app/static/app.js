@@ -4180,7 +4180,8 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   function replay() {
     const li = away.last && log && log.querySelector('.roll-item[data-id="' + away.last + '"]');
     away.last = null;
-    if (!li || !animate() || (throwEl && throwEl.classList.contains('on')) || document.querySelector('.roll-win')) return;
+    // (never one whose dice are in the air now, in the tray too, or still loading: it would play twice; issue 455)
+    if (!li || !animate() || window.askdndLanding.has(li.dataset.id) || (throwEl && throwEl.classList.contains('on')) || document.querySelector('.roll-win')) return;
     window.askdndThrowing.throwing(li.dataset.id);
     throwOthers(li).catch(() => {}).finally(() => window.askdndThrowing.landed(li.dataset.id));
   }
