@@ -204,16 +204,18 @@ def test_a_public_read_never_takes_the_place_of_a_fresher_read_from_the_sheet(db
 def test_a_read_from_the_sheet_beats_a_public_one_made_a_moment_after_it(db):
     """Issue 417: a save's read from the sheet, dated when it was taken, lost to a public re-read askdnd began since, which
     can trail the sheet by minutes. It still loses to a newer read from the sheet, and to a write askdnd confirmed since."""
-    from datetime import timedelta
+    from datetime import UTC, datetime, timedelta
 
     from app.models import BridgeBatch
 
     import_bundle(db, BUNDLE)
     cole = char(db, "Cole")
 
+    now = datetime.now(UTC)  # (one moment for every read: counted from when each ran, a slow machine changed their order)
+
     def read(mark, seconds, sheet=False):
         got = characters.read(cole.ddb_id, lambda i: {**fake_fetch(i), "_mark": mark})
-        got.at, got.sheet = got.at + timedelta(seconds=seconds), sheet
+        got.at, got.sheet = now + timedelta(seconds=seconds), sheet
         return got
 
     snap = characters.store(db, cole, read("public", 0), over_sheet=True)
