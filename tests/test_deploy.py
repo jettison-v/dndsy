@@ -205,6 +205,30 @@ def test_a_worker_railway_skipped_is_built_from_source(monkeypatch):
     assert not mod.follow("askdnd-worker", "abc1234", appear=60) and built == ["askdnd-worker"]
 
 
+def test_a_later_merge_this_copy_hasnt_heard_of_counts_as_newer(monkeypatch, tmp_path):
+    """Issue 456, on real repositories: a merge made during the long wait for the tests isn't in this copy until fetched."""
+    import subprocess
+
+    def git(where, *args):
+        return subprocess.run(["git", "-C", str(where), "-c", "user.name=T", "-c", "user.email=t@example.com", *args],
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    far, here = tmp_path / "far", tmp_path / "here"
+    far.mkdir()
+    git(far, "init", "-q", "-b", "main")
+    git(far, "commit", "-q", "--allow-empty", "-m", "ours")
+    ours = git(far, "rev-parse", "HEAD")
+    git(tmp_path, "clone", "-q", str(far), str(here))
+    git(far, "commit", "-q", "--allow-empty", "-m", "later")
+    later = git(far, "rev-parse", "HEAD")
+    mod = _deploy_check()
+    monkeypatch.chdir(here)
+    monkeypatch.setattr(mod, "last_built", lambda service: later)
+    assert mod.runs_newer("askdnd-worker", ours)
+    monkeypatch.setattr(mod, "last_built", lambda service: ours)
+    assert not mod.runs_newer("askdnd-worker", later)
+
+
 def test_no_deploy_at_all_is_a_miss_for_the_worker_only(monkeypatch):
     """Every merge builds the worker, so no deploy means it was left behind; the backup service starts one only when a file
     it runs changed. One already on a newer version is neither built again nor a miss."""

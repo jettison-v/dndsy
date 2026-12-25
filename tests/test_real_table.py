@@ -483,8 +483,29 @@ def test_only_older_copies_is_no_answer(monkeypatch):
     """A copy known to be from before a change never passes for the sheet, however often D&D Beyond sends it."""
     page = SimpleNamespace(evaluate=lambda js, url: {"data": {"dateModified": "2026-12-24T07:54:15Z"}}, wait_for_timeout=lambda ms: None)
     monkeypatch.setattr(rt, "_newest", {"7": rt.stamp({"dateModified": "2026-12-24T07:54:21Z"})})
+    monkeypatch.setattr(rt, "PATIENCE", 0.05)
     with pytest.raises(RuntimeError, match="older copies"):
         rt.record_of(page, 7)
+
+
+def test_a_read_between_checks_outlasts_a_spell_of_old_copies(monkeypatch):
+    """Dec 24: a few seconds of old copies stopped two runs, where a check would have looked again. Inside a check one look
+    stays short, so the check still ends on its own clock."""
+    old, new = {"n": 1, "dateModified": "2026-12-24T07:54:15Z"}, {"n": 2, "dateModified": "2026-12-24T07:54:21Z"}
+    reads = []
+
+    def answer(js, url):
+        reads.append(1)
+        return {"data": new if len(reads) > rt.LOOKS * 3 else old}
+
+    page = SimpleNamespace(evaluate=answer, wait_for_timeout=lambda ms: None)
+    monkeypatch.setattr(rt, "_newest", {"7": rt.stamp(new)})
+    assert rt.record_of(page, 7)["n"] == 2
+    reads.clear()
+    looks = []
+    t = table(Page(Window(ready=1)))
+    assert t.expect("the change shows", lambda: looks.append(1) or rt.record_of(page, 7)["n"] == 2, 5)
+    assert len(looks) == 4 and rt._checking == [False]
 
 
 def test_back_as_it_was_takes_more_than_one_old_copy():
