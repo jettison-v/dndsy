@@ -581,9 +581,9 @@ def test_the_mark_clears_when_d_and_d_beyond_answers_before_the_read_back(chrome
             break
         page.wait_for_timeout(250)
     assert held["removedHitPoints"] == before + 3 and reads, "the write reached the stand-in, its read-back is held"
-    expect(tile).not_to_have_attribute("data-sync", re.compile(".*"), timeout=10000)
     hp = str(ddb.parse_character(held)["hit_points"]["current"])  # (what D&D Beyond holds now: the number shown, kept)
-    expect(tile.locator(".nt-val b")).to_have_text(hp)
+    expect(tile.locator(".nt-val b")).to_have_text(hp)  # (the change drawn first: before that there's no mark to clear)
+    expect(tile).not_to_have_attribute("data-sync", re.compile(".*"), timeout=10000)
     engine = create_engine(browser_db[0])
     newest = "SELECT state, written_at FROM bridge_batches WHERE character_id = :c ORDER BY id DESC LIMIT 1"
     with engine.connect() as conn:
