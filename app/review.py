@@ -82,7 +82,7 @@ def ask_question(db: Session, session: GameSession, question: str, person: str, 
 class AtTable(NamedTuple):
     """Someone a question can be sent to."""
 
-    label: str  # what Ask… calls them, theirs alone at this table; never an email
+    label: str  # what Ask… calls them; never an email. Two with one name and one part share it, and it reaches neither
     hint: str  # "Dungeon Master", "plays Thessa"
     user_id: int | None  # None: no account, so nobody sees it and a reviewer records their answer
     email: str
@@ -90,7 +90,7 @@ class AtTable(NamedTuple):
     also: tuple[str, ...]  # what the table calls them besides: a character's player name, the DM's name in Settings
 
 
-NOBODY = "someone askdnd doesn't know"  # (asked by an email nobody at the table has: it isn't shown)
+NOBODY = "someone askdnd doesn't know"  # (asked by an email before Dec 25, and nobody at the table has it: it isn't shown)
 
 
 def _tidy(words: str | None) -> str:
@@ -128,9 +128,7 @@ def at_table(db: Session, campaign_id: int) -> list[AtTable]:
     for n, p in enumerate(found):
         name = "" if "@" in p.name else " ".join(p.name.split())
         shared = any(_tidy(name) in _called(o.name, *o.also) for m, o in enumerate(found) if m != n)
-        label = f"{name} ({p.hint})" if name and shared else name or f"No name yet ({p.hint})"
-        taken = {o.label for o in out}
-        out.append(p._replace(name=name, label=next(x for x in (label, *(f"{label} {k}" for k in range(2, len(found) + 2))) if x not in taken)))
+        out.append(p._replace(name=name, label=f"{name} ({p.hint})" if name and shared else name or f"No name yet ({p.hint})"))
     return out
 
 
@@ -149,7 +147,9 @@ def who_is(db: Session, campaign_id: int, person: str) -> tuple[str, int | None]
              or [p for p in people if asked in _called(p.name, *p.also)])
     if len(meant) == 1 and asked in {_tidy(meant[0].label), meant[0].email} | _called(meant[0].name):
         return meant[0].label, meant[0].user_id
-    return (NOBODY if "@" in person else person), None
+    if "@" in person:
+        raise ReviewError("Nobody at this table has that email. Pick a name from the list.")
+    return person, None
 
 
 def questions_for(db: Session, user: dict) -> list[Correction]:
@@ -719,7 +719,8 @@ def review_context(db: Session, session: GameSession, drafting: bool) -> dict:
     seated = {p.user_id: p for p in at_table(db, session.campaign_id) if p.user_id} if any(c.kind == "ask" for c in handled) else {}
     for c in handled:
         if c.kind == "ask":
-            waiting.setdefault(NOBODY if "@" in c.asked_of else c.asked_of, []).append(c)
+            seat = seated.get(c.asked_user_id)
+            waiting.setdefault(seat.label if seat else NOBODY if "@" in c.asked_of else c.asked_of, []).append(c)
     done_questions = [c for c in handled if c.kind != "ask"]
     proposals = list(db.scalars(select(Proposal).where(Proposal.session_id == session.id).order_by(Proposal.id)))
     open_proposals = [p for p in proposals if p.status == "pending"]

@@ -96,14 +96,14 @@
             <p class="item-title">{{ c.before }}</p>
             {% if c.note %}<p class="note byline">{{ c.asked_by or "You" }}: {{ c.note }}</p>{% endif %}
             {% set seat = seated.get(c.asked_user_id) %}
-            {% if not seat %}<p class="note" data-unseen>Only reviewers see this one: {% if c.asked_user_id %}{{ person }} isn't at the table any more{% else %}no single account at the table goes by this name{% endif %}. Record their answer, or stop waiting and ask again with a name from the list.</p>{% endif %}
+            {% if not seat %}<p class="note" data-unseen>Only reviewers see this one: {% if c.asked_user_id %}{{ person }} isn't at the table any more{% else %}no single account at the table goes by this name{% endif %}. Record their answer, or stop waiting and ask again with a name from the list or their email.</p>{% endif %}
             <div class="row" id="{{ wid }}-buttons">
               {{ state_word("queued") }}
               <button type="button" class="btn link" data-show="{{ wid }}-form" data-hide="{{ wid }}-buttons">Record their answer</button>
               <form class="inline" hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/reopen" {{ hx | safe }}><input type="hidden" name="q" value="{{ c.before }}"><button type="submit" class="btn link">Stop waiting</button></form>
             </div>
             <form id="{{ wid }}-form" class="stack" hidden hx-post="{{ cbase }}/manage/sessions/{{ s.id }}/questions/answer" {{ hx | safe }}>
-              <input type="hidden" name="q" value="{{ c.before }}"><input type="hidden" name="on_behalf_of" value="{{ (seat.name if seat else "") or person }}">
+              <input type="hidden" name="q" value="{{ c.before }}"><input type="hidden" name="on_behalf_of" value="{{ seat.name if seat else person if "(" not in person and "@" not in c.asked_of else "" }}">
               <textarea name="answer" rows="2" placeholder="Their answer…" required></textarea>
               <label class="check"><input type="checkbox" name="remember" value="1"> Use in every future draft (for lasting facts like name spellings)</label>
               <div class="row"><button type="submit" class="btn primary">Save answer</button><button type="button" class="btn link" data-cancel="{{ wid }}-form" data-restore="{{ wid }}-buttons">Cancel</button></div>

@@ -108,15 +108,19 @@ def test_a_name_the_table_calls_someone_never_means_another(admin, db):
         assert _asks(db, s, u.name).asked_user_id == u.id
 
 
-def test_everyone_ask_offers_can_be_picked(admin, db):
-    """Two DMs with one name, and two players with no name whose characters have none either: each label leads to one."""
+def test_two_people_nothing_tells_apart_are_reached_only_by_email(admin, db):
+    """Two DMs with one name, and two players with no name whose characters have none either: a pick reaches neither."""
     s = drafted(db)
     _joins(db, s, "robin2@example.com", "Robin Smith", role="dm")
     for n in (1, 2):
         admin.post("/manage/table/add", data={"email": f"new{n}@example.com", "role": "player"})
     people = review.at_table(db, s.campaign_id)
-    assert len({p.label for p in people}) == len(people) and not any("@" in p.label for p in people)
-    assert [review.who_is(db, s.campaign_id, p.label)[1] for p in people] == [p.user_id for p in people]
+    assert not any("@" in p.label for p in people)
+    alike = {p.label for p in people if [o.label for o in people].count(p.label) > 1}
+    assert len(alike) == 2
+    for p in people:
+        assert review.who_is(db, s.campaign_id, p.label)[1] == (None if p.label in alike else p.user_id)
+        assert p.user_id is None or review.who_is(db, s.campaign_id, p.email)[1] == p.user_id
 
 
 def test_two_people_with_one_name_are_told_apart_by_what_they_play(admin, db):
@@ -202,7 +206,13 @@ def test_no_email_is_shown_where_a_name_belongs(admin, db):
     label = "No name yet (plays Grumm)"
     assert _grumm(db).player == "" and (label, "plays Grumm") in review.ask_options(db, s.campaign_id)
     assert _asks(db, s, new.email).asked_of == label and _waits(db, new) == [1]
-    assert "@" not in _asks(db, s, "ghost@example.com").asked_of
+    with pytest.raises(review.ReviewError):  # (nobody here has it: said at once, not saved)
+        review.who_is(db, s.campaign_id, "ghost@example.com")
+    row = _asks(db, s, new.email)
+    row.asked_of = new.email  # (as one asked by email before was kept)
+    db.commit()
+    page = admin.get(f"/c/main/manage/sessions/{s.id}").text
+    assert f"Waiting on {label}" in page and "data-unseen" not in page and 'name="on_behalf_of" value=""' in page
 
 
 def test_the_tables_name_for_a_player_goes_when_someone_else_takes_over(admin, db):
@@ -238,7 +248,7 @@ def test_questions_waiting_before_the_account_was_kept_are_given_theirs_once(db)
     _joins(db, s, "one@example.com", "Kim Ames")
     _joins(db, s, "two@example.com", "Kim  Bell")
     _joins(db, s, "sam@example.com", "Sam Jones")
-    names = {"Pat": "player@example.com", "jo": "player@example.com", "Robin": "dm@example.com", "Robin  smith": "dm@example.com",
+    names = {"Pat": "player@example.com", "jo": None, "Robin": "dm@example.com", "Robin  smith": "dm@example.com",
              "Sam": None, "Sam Jones": "sam@example.com", "Kim": None, "Kim Bell": "two@example.com", "Nobody": None}
     for name in names:
         db.add(Correction(campaign_id=s.campaign_id, session_id=s.id, kind="ask", before=f"{name}?", asked_of=name))
