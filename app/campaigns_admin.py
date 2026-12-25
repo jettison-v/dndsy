@@ -12,7 +12,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import access, books, drawing, picture_window, review, trophies, vtt, web
+from app import access, books, drawing, picture_window, trophies, vtt, web
 from app import characters as chars
 from app.auth import can_edit_settings, is_admin
 from app.db import get_db
@@ -141,7 +141,6 @@ def save_settings(request: Request, name: str = Form(""), dm_name: str = Form(""
         request.session["toast"] = web.notice("That isn't a D&D Beyond campaign link or id: paste the address of its campaign page.", "warn")
     elif c is not None and " ".join(name.split()):
         c.name = " ".join(name.split())[:200]
-        review.settle_asks(db, c.id)
         c.dm_name = " ".join(dm_name.split())[:200]
         c.ddb_campaign_id = ddb or None
         db.commit()
@@ -210,8 +209,6 @@ def move(request: Request, character_id: int, campaign_id: str = Form(""), back:
     ch = db.get(Character, character_id)
     target = db.get(Campaign, int(campaign_id)) if campaign_id.isdigit() else None
     if ch is not None:
-        for there in {ch.campaign_id, target.id if target else None} - {None}:
-            review.settle_asks(db, there)
         chars.move(db, ch, target.id if target else None)
         db.commit()
         request.session["toast"] = f"{ch.name} is now in {target.name}" if target else f"{ch.name} is in no campaign now"

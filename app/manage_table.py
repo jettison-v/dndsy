@@ -18,7 +18,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import access, config, ddb, entities, review, view_as, web
+from app import access, config, ddb, entities, view_as, web
 from app import characters as chars
 from app.auth import can_run_table, can_see_table, is_admin, is_reviewer
 from app.db import get_db
@@ -166,7 +166,6 @@ def save_person(request: Request, email: str = Form(...), role: str = Form(""), 
         request.session["toast"] = web.notice("You can't remove yourself: ask an admin.", "warn")
         return _back()
     u = account(db, email)
-    review.settle_asks(db, campaign.id)
     set_role(db, u, campaign.id, _role(role))
     if _role(role) is None:
         for ch in chars.campaign_characters(db, campaign.id):
@@ -186,7 +185,6 @@ def bring_person_back(request: Request, email: str = Form(""), role: str = Form(
     campaign = web.campaign(db)
     u = db.scalar(select(User).where(func.lower(User.email) == email.strip().lower()))
     if campaign is not None and u is not None:
-        review.settle_asks(db, campaign.id)
         set_role(db, u, campaign.id, _role(role) or access.PLAYER)
         db.commit()
         request.session["toast"] = f"{u.name or u.email} is back in {campaign.name}"
@@ -209,7 +207,6 @@ def save_plays(request: Request, email: str = Form(""), character_id: str = Form
     u = db.scalar(select(User).where(func.lower(User.email) == email.strip().lower()))
     if campaign is None or u is None:
         return _back()
-    review.settle_asks(db, campaign.id)
     here = chars.campaign_characters(db, campaign.id)
     ch = next((c for c in here if str(c.id) == character_id), None)
     for other in here if one_each(campaign) or ch is None else []:  # (nothing picked: none, anywhere)
@@ -252,7 +249,6 @@ def add(request: Request, email: str = Form(""), new_email: str = Form(""), name
     if campaign is None or not (email or ddb_link or char_name) or (email and "@" not in email):
         request.session["toast"] = web.notice("Pick someone, enter an email address, or paste a character's link.", "warn")
         return _back()
-    review.settle_asks(db, campaign.id)
     u, new = None, False
     if email:
         new = db.scalar(select(User).where(User.email == email)) is None
@@ -301,7 +297,6 @@ def remove_character(request: Request, character_id: int, db: Session = Depends(
     ch = db.get(Character, character_id)
     if campaign is not None and ch is not None and ch.campaign_id == campaign.id:
         name = ch.name
-        review.settle_asks(db, campaign.id)
         chars.played_by(ch, None)
         chars.move(db, ch, None)
         db.commit()
@@ -336,7 +331,6 @@ def save_player(request: Request, character_id: int, user_id: str = Form(""), db
     if campaign is None or ch is None or ch.campaign_id != campaign.id:
         return _back()
     player = db.get(User, int(user_id)) if user_id.isdigit() else None
-    review.settle_asks(db, campaign.id)
     if player is not None and one_each(campaign):
         for other in chars.campaign_characters(db, campaign.id):
             if other.owner_id == player.id and other.id != ch.id:

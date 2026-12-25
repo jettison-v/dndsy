@@ -95,6 +95,7 @@
           <div class="item">
             <p class="item-title">{{ c.before }}</p>
             {% if c.note %}<p class="note byline">{{ c.asked_by or "You" }}: {{ c.note }}</p>{% endif %}
+            {% if c.asked_user_id is none %}<p class="note" data-unseen>Only reviewers see this one: no single account at the table goes by {{ c.asked_of }}. Record their answer, or stop waiting and ask again with a name from the list.</p>{% endif %}
             <div class="row" id="{{ wid }}-buttons">
               {{ state_word("queued") }}
               <button type="button" class="btn link" data-show="{{ wid }}-form" data-hide="{{ wid }}-buttons">Record their answer</button>

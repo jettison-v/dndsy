@@ -364,9 +364,9 @@ def answer(
 def ask(request: Request, session_id: int, q: str = Form(...), person: str = Form(""), note: str = Form(""), db: Session = Depends(get_db)):
     def act(s):
         user = request.session.get("user") or {}
-        review.ask_question(db, s, q, person, note, asked_by=web.person_name(user))
+        row = review.ask_question(db, s, q, person, note, asked_by=web.person_name(user))
         db.commit()
-        said = f"Waiting on {' '.join(person.split())}"
+        said = f"Waiting on {row.asked_of}"
         return said + revise_when_settled(db, s)
 
     return _act(request, db, session_id, act)

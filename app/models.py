@@ -681,9 +681,9 @@ class Correction(Timestamped, Base):
     standing_instruction: Mapped[bool] = mapped_column(Boolean, default=False)
     # Deferred questions ("Ask…"): who was asked, who asked, who answered.
     asked_of: Mapped[str] = mapped_column(String(200), default="", server_default="")
-    # The person asked_of meant when it was asked (review.asked_key): names change hands, this doesn't. None: asked before
-    # Dec 25, read by its name until who plays whom next changes (review.settle_asks)
-    asked_key: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # The account it was asked of (review.who_is), the one thing that says who sees it: a name can change hands (issue 450).
+    # None: askdnd couldn't tell, or they have no account, and a reviewer records their answer
+    asked_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     asked_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
     answered_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
 
