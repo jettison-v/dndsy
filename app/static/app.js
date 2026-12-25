@@ -4095,6 +4095,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // Polling every 3 s; every 30 s while the live connection is up, which brings rolls the moment they're made
   let polls = 0;
   let changedRoll = 0;
+  let missedLoading = false;  // (a roll's news came while the first load was on its way: that answer may be from before it)
   window.askdndRolls = {
     wanted: () => atTable() && !loaded,
     poll: () => atTable() && loaded && document.visibilityState === 'visible' && (!(window.askdndLive || {}).up || ++polls % 10 === 0),
@@ -4119,7 +4120,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   document.addEventListener('askdnd:live', e => {
     if (e.detail.type === 'rolls' && atTable()) earlyThrow(e.detail.roll);
     if (e.detail.type === 'rolls' && e.detail.changed) changedRoll = e.detail.changed;
-    if ((e.detail.type === 'rolls' || e.detail.type === 'resync') && atTable() && loaded && log && window.htmx) htmx.trigger(log, 'rolls:load');
+    if ((e.detail.type === 'rolls' || e.detail.type === 'resync') && atTable() && log && window.htmx) {
+      if (loaded) htmx.trigger(log, 'rolls:load'); else missedLoading = true;
+    }
   });
   // Hit Points beside Apply to (Brett's test, Nov 16: they stayed as they were when the roll was drawn): when a character
   // changes, or the connection catches up, every pill showing them is brought up to date from /hp/now.
@@ -4224,7 +4227,11 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     tidy();
     if (window.askdndThrowing) window.askdndThrowing.markLanding();
     loaded = true;
-    if (first) return buildPeople();
+    if (first) {
+      buildPeople();
+      if (missedLoading) setTimeout(() => htmx.trigger(log, 'rolls:load'));  // (once htmx is done with this answer; GitHub, Dec 24: its row came up to 30 s later)
+      return;
+    }
     const fresh = new Set();
     [...log.querySelectorAll('.roll-item[data-seq]')].reverse().forEach(li => {
       if (+li.dataset.seq > before) fresh.add(li.dataset.person);

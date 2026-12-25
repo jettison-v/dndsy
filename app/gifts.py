@@ -150,9 +150,10 @@ def _put_on(db: Session, g: Gift, ch: Character) -> str:
     if g.kind == AID:
         n = int(g.data.get("amount") or 0)
         now, healed = _sheet_now(db, ch), int((g.data or {}).get("healed") or 0)
-        # (`floor`: the bonus with no Aid at all; with others on, the one they started from, never their amounts taken off: one
-        # may have been cleared by hand since)
-        floor = min([int(o.data.get("floor") or 0) for o in aid_on(db, ch) if o.id != g.id] or [now["bonus"] or 0, 0])
+        # (`floor`: the bonus with no Aid at all, their own +10 included, so an Aid cleared by hand never has its end take
+        # from it: issue 442; with others on, the one they started from, never their amounts taken off: one may have been
+        # cleared by hand since)
+        floor = min([int(o.data.get("floor") or 0) for o in aid_on(db, ch) if o.id != g.id] or [now["bonus"] or 0])
         g.data = {k: v for k, v in g.data.items() if k not in ("healed", "off")} | {"sent": True, "floor": floor}
         if g.data.get("gone"):  # (its end found Aid's part already off, by hand: undoing that end adds nothing)
             g.data = {k: v for k, v in g.data.items() if k != "gone"} | {"sent": False}

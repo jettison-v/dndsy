@@ -283,6 +283,20 @@ def test_the_floor_is_the_maximum_with_no_aid_at_all(player, db, table, sheet):
     assert coming(db, cole)[1] == -3
 
 
+@pytest.mark.parametrize("cleared, after", [(False, 10), (True, 10)], ids=["still on", "cleared by hand"])
+def test_ending_aid_never_touches_a_maximum_bonus_of_their_own(player, db, table, sheet, cleared, after):
+    """Issue 442: with +10 of their own, an Aid someone had already taken off on D&D Beyond took 5 more off at its end."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=10)
+    g = aid_waiting(db, cole)
+    gifts.take(db, g, cole)
+    for it in db.scalars(select(BridgeIntent)):
+        it.state = "live"
+    with_sheet(db, sheet, bonusHitPoints=10 if cleared else 15)
+    said = gifts.end(db, g, "ended by hand")
+    assert coming(db, cole) == (10 if cleared else 5, after)
+    assert (gifts.CHANGED in said) == cleared
+
+
 def test_a_second_aid_after_one_cleared_by_hand_never_ends_below_the_start(player, db, table, sheet):
     """The review of PR 665: the first, cleared on D&D Beyond, still counted, so the second's end went to −5."""
     cole = with_sheet(db, sheet, bonusHitPoints=None)
