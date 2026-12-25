@@ -256,8 +256,7 @@ def test_back_at_askdnd_the_replay_skips_a_dm_only_roll_and_never_delays_your_ow
             raise PlaywrightTimeout("the dice never left: " + page.evaluate("""() => JSON.stringify([...(window.askdndDice || new Map()).values()]
                 .map(b => ({ state: b.animstate, frames: b.iteration, steps: b.steps, dice: b.diceList.map(d => d.body.sleepState) })))""")) from e
 
-    # (Table rolls loaded first: a roll made while its first load is on its way comes with the page's next look, and a
-    # page out of sight doesn't look; GitHub, Dec 24)
+    # (Table rolls loaded first: a roll already in its first load happened before you were here, so it's never replayed)
     page.wait_for_function("!window.askdndRolls.wanted()", timeout=10000)
     page.evaluate("window.__seen = 'hidden'; document.dispatchEvent(new Event('visibilitychange'))")
     seen, unseen = roll(), roll("dm")

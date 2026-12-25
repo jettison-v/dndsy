@@ -144,16 +144,26 @@ def _on_its_way(g: Gift, said: str) -> str:
     return said if g.kind == AID and (g.data or {}).get("sent") is False else f"{said}, on its way to D&D Beyond"
 
 
+def _floor(db: Session, g: Gift, ch: Character, bonus: int) -> int:
+    """The maximum's bonus with no Aid at all, which this Aid's end never goes below: their own +10 included, so an Aid
+    cleared by hand never has its end take from it (issue 442). Counted as their own only when no other Aid can be in it:
+    - another Aid on the sheet, one past its 8 hours whose job hasn't run yet too: the bonus that one started from, never
+      its amount taken off (it may have been cleared by hand since), and never more than there is now;
+    - an Aid's end D&D Beyond hasn't made (refused, Try again still to press): nothing above 0 is surely theirs."""
+    others = [int(o.data.get("floor") or 0) for o in _aids(db, ch.campaign_id).get(ch.id, []) if o.state == ON and o.id != g.id]
+    unmade = db.scalar(select(BridgeIntent.id).where(BridgeIntent.character_id == ch.id, BridgeIntent.kind == "use",
+                                                     BridgeIntent.data["field"].astext == "hpbonus", BridgeIntent.data["aid"].astext.is_not(None),
+                                                     BridgeIntent.state.not_in(("live", "dismissed"))).limit(1))
+    return min([bonus, *others, *([0] if unmade else [])])
+
+
 def _put_on(db: Session, g: Gift, ch: Character) -> str:
     """What the gift does on the sheet, on its way to D&D Beyond: Aid's amount added to the maximum's bonus, an item
     added as a custom item."""
     if g.kind == AID:
         n = int(g.data.get("amount") or 0)
         now, healed = _sheet_now(db, ch), int((g.data or {}).get("healed") or 0)
-        # (`floor`: the bonus with no Aid at all, their own +10 included, so an Aid cleared by hand never has its end take
-        # from it: issue 442; with others on, the one they started from, never their amounts taken off: one may have been
-        # cleared by hand since)
-        floor = min([int(o.data.get("floor") or 0) for o in aid_on(db, ch) if o.id != g.id] or [now["bonus"] or 0])
+        floor = _floor(db, g, ch, now["bonus"] or 0)
         g.data = {k: v for k, v in g.data.items() if k not in ("healed", "off")} | {"sent": True, "floor": floor}
         if g.data.get("gone"):  # (its end found Aid's part already off, by hand: undoing that end adds nothing)
             g.data = {k: v for k, v in g.data.items() if k != "gone"} | {"sent": False}
