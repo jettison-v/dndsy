@@ -44,12 +44,14 @@ def bridge_on(server, browser_db):
     engine = create_engine(browser_db[0])
     with engine.connect() as conn:
         conn.execute(text("""UPDATE campaigns SET vtt_pieces = '["sync"]' WHERE id = :c"""), {"c": server["campaign"]})
+        conn.commit()
         # Nothing left from the test before (issue 441): the stand-in D&D Beyond never saves, so a test's changes stay
         # queued and fail after three tries; on a slow machine that came during the next test, whose Live pill then said
-        # "6 didn't go through" instead of Connected
-        conn.execute(text("DELETE FROM bridge_intents"))
-        conn.execute(text("DELETE FROM bridge_batches"))
+        # "6 didn't go through" instead of Connected. (The characters first, as the bridge locks them, app/ddb_bridge.py
+        # `_lock`: a call from the test before may still be under way, and in the other order the two deadlocked; issue 446)
         conn.execute(text("UPDATE characters SET sheet_heard_at = NULL, sheet_seen_at = NULL"))
+        conn.execute(text("DELETE FROM bridge_batches"))
+        conn.execute(text("DELETE FROM bridge_intents"))
         conn.commit()
     engine.dispose()
 

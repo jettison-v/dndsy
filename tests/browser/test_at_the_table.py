@@ -6,6 +6,7 @@ import json
 import re
 import time
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from sqlalchemy import create_engine, text
 
@@ -246,9 +247,17 @@ def test_back_at_askdnd_the_replay_skips_a_dm_only_roll_and_never_delays_your_ow
         return rolled
 
     def comes(rolled):
+        """Its dice are thrown, and gone again. (The dice play in real time and end once they lie still, which a busy
+        machine draws slowly: GitHub, Dec 24, still tumbling after 15 seconds. How long isn't what's tested.)"""
         page.wait_for_function("id => window.__throws.includes(id)", arg=rolled, timeout=15000)
-        page.wait_for_selector(".dice-throw.on", state="hidden", timeout=15000)
+        try:
+            page.wait_for_selector(".dice-throw.on", state="hidden", timeout=60000)
+        except PlaywrightTimeout as e:
+            raise PlaywrightTimeout("the dice never left: " + page.evaluate("""() => JSON.stringify([...(window.askdndDice || new Map()).values()]
+                .map(b => ({ state: b.animstate, frames: b.iteration, steps: b.steps, dice: b.diceList.map(d => d.body.sleepState) })))""")) from e
 
+    # (Table rolls loaded first: a roll already in its first load happened before you were here, so it's never replayed)
+    page.wait_for_function("!window.askdndRolls.wanted()", timeout=10000)
     page.evaluate("window.__seen = 'hidden'; document.dispatchEvent(new Event('visibilitychange'))")
     seen, unseen = roll(), roll("dm")
     assert page.locator(f'#roll-log > li.hidden-roll[data-id="{unseen}"]').count() == 1
@@ -264,6 +273,25 @@ def test_back_at_askdnd_the_replay_skips_a_dm_only_roll_and_never_delays_your_ow
     page.keyboard.press("Escape")  # (even with the card closed again, the press dropped the replay)
     page.wait_for_timeout(1500)
     assert page.evaluate("window.__throws") == []
+
+
+def test_a_roll_made_while_table_rolls_first_loads_is_there_once_it_has(people, server):
+    """GitHub, Dec 24: news of a roll was dropped while the first load was on its way, so its row came with the page's
+    next look, up to 30 seconds later while the live connection is up."""
+    player, other = people("player", "other")
+    held = []
+    player.context.route("**/rolls?since=-1*", lambda r: held.append((r, r.fetch())))  # (answered as it was then, but not yet)
+    page = battle(player, server)
+    player.live()
+    until = time.time() + 10
+    while not held and time.time() < until:
+        page.wait_for_timeout(50)
+    made = other.context.request.post(f"{server['base']}/rolls", form={"kind": "dice", "dmg": "1d20", "to": "table"}).json()["roll"]["id"]
+    page.wait_for_timeout(1000)  # (its news has come)
+    player.context.unroute("**/rolls?since=-1*")
+    for route, answer in held:
+        route.fulfill(response=answer)
+    page.wait_for_selector(f'#roll-log > li[data-id="{made}"]', state="attached", timeout=4000)
 
 
 def test_others_rolls_are_full_screen_unless_you_chose_the_dice_tray(people, server):

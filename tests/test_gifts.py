@@ -283,6 +283,71 @@ def test_the_floor_is_the_maximum_with_no_aid_at_all(player, db, table, sheet):
     assert coming(db, cole)[1] == -3
 
 
+@pytest.mark.parametrize("cleared, after", [(False, 10), (True, 10)], ids=["still on", "cleared by hand"])
+def test_ending_aid_never_touches_a_maximum_bonus_of_their_own(player, db, table, sheet, cleared, after):
+    """Issue 442: with +10 of their own, an Aid someone had already taken off on D&D Beyond took 5 more off at its end."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=10)
+    g = aid_waiting(db, cole)
+    gifts.take(db, g, cole)
+    for it in db.scalars(select(BridgeIntent)):
+        it.state = "live"
+    with_sheet(db, sheet, bonusHitPoints=10 if cleared else 15)
+    said = gifts.end(db, g, "ended by hand")
+    assert coming(db, cole) == (10 if cleared else 5, after)
+    assert (gifts.CHANGED in said) == cleared
+
+
+def on_the_sheet(db, sheet, bonus):
+    """Every change made, and the sheet read again with this bonus."""
+    for it in db.scalars(select(BridgeIntent).where(BridgeIntent.state == "waiting")):
+        it.state = "live"
+    gifts._forget(db)
+    return with_sheet(db, sheet, bonusHitPoints=bonus)
+
+
+def test_an_aid_past_its_time_is_never_taken_for_their_own_bonus(player, db, table, sheet):
+    """The review of issue 442's fix: a second Aid taken before the first one's job had run kept +5 on for good."""
+    cole = with_sheet(db, sheet, bonusHitPoints=None)
+    first, second = aid_waiting(db, cole), aid_waiting(db, cole)
+    gifts.take(db, first, cole)
+    first.until = datetime.now(UTC) - timedelta(seconds=1)
+    on_the_sheet(db, sheet, 5)
+    gifts.take(db, second, cole)
+    gifts.end(db, first, "8 hours")
+    gifts.end(db, second, "ended by hand")
+    assert coming(db, cole)[1] == 0
+
+
+def test_an_aid_whose_end_was_refused_is_never_taken_for_their_own_bonus(player, db, table, sheet):
+    """The same review: Aid cast again, then Try again pressed on the first one's end."""
+    cole = with_sheet(db, sheet, bonusHitPoints=None)
+    first, second = aid_waiting(db, cole), aid_waiting(db, cole)
+    gifts.take(db, first, cole)
+    on_the_sheet(db, sheet, 5)
+    gifts.end(db, first, "ended by hand")
+    down = db.scalar(select(BridgeIntent).where(BridgeIntent.kind == "use").order_by(BridgeIntent.id.desc()))
+    down.state = "not_yet"
+    db.flush()
+    gifts.take(db, second, cole)
+    down.state = "waiting"
+    db.flush()
+    gifts.end(db, second, "ended by hand")
+    assert coming(db, cole)[1] == 0
+
+
+def test_a_bonus_of_their_own_taken_off_while_aid_is_on_says_to_check_it(player, db, table, sheet):
+    """askdnd can't tell their +10 taken off from Aid taken off, so it leaves the maximum and says so; a second Aid
+    meanwhile still comes off whole."""
+    cole = with_sheet(db, sheet, bonusHitPoints=10)
+    first, second = aid_waiting(db, cole), aid_waiting(db, cole)
+    gifts.take(db, first, cole)
+    on_the_sheet(db, sheet, 5)
+    gifts.take(db, second, cole)
+    assert gifts.CHANGED in gifts.end(db, first, "8 hours")
+    gifts.end(db, second, "ended by hand")
+    assert coming(db, cole)[1] == 5
+
+
 def test_a_second_aid_after_one_cleared_by_hand_never_ends_below_the_start(player, db, table, sheet):
     """The review of PR 665: the first, cleared on D&D Beyond, still counted, so the second's end went to −5."""
     cole = with_sheet(db, sheet, bonusHitPoints=None)
