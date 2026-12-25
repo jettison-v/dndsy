@@ -971,7 +971,8 @@ def _goes(body: dict, merged: str) -> bool:
 def _fetch(db: Session, merged: str) -> dict:
     """Workshop Vibes' answer, checked: {"from", "body"} (the signed body, when there's a valid one)."""
     if not os.getenv("WV_DEPLOYS_PUBLIC_KEY", "").strip():
-        report_hourly("WV_DEPLOYS_PUBLIC_KEY isn't set: deploys never pause", ValueError("no public key"))
+        if not config.STAGING:  # (staging isn't meant to have it: issue 459)
+            report_hourly("WV_DEPLOYS_PUBLIC_KEY isn't set: deploys never pause", ValueError("no public key"))
         return {"from": "none", "body": None}
     q = f"?{urllib.parse.urlencode({'merged': merged})}" if merged else ""
     try:

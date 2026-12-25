@@ -817,6 +817,10 @@ def test_a_missing_key_is_said_where_the_runbook_looks(api, db, monkeypatch, sta
     monkeypatch.setenv("RAILWAY_GIT_COMMIT_SHA", "abc123")
     monkeypatch.setattr(config, "STAGING", True)
     assert wv.problems() == []  # (staging never talks to Workshop Vibes: nothing missing there)
+    monkeypatch.delenv("WV_DEPLOYS_PUBLIC_KEY")
+    wv._told.clear()
+    wv._last.update(at=0.0, got=None)
+    assert wv.freeze(db)["frozen"] is False and len(reported) == 1  # (nor does Sentry hear of it from there: issue 459)
 
 
 def test_overview_says_what_is_missing(admin, db, monkeypatch):
