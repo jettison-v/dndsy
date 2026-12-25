@@ -170,7 +170,7 @@ def save_person(request: Request, email: str = Form(...), role: str = Form(""), 
     if _role(role) is None:
         for ch in chars.campaign_characters(db, campaign.id):
             if ch.owner_id == u.id:
-                ch.owner_id = None
+                chars.played_by(ch, None)
     db.commit()
     request.session["toast"] = "Saved" if _role(role) else f"{u.name or email} left {campaign.name}"
     return _back()
@@ -211,9 +211,9 @@ def save_plays(request: Request, email: str = Form(""), character_id: str = Form
     ch = next((c for c in here if str(c.id) == character_id), None)
     for other in here if one_each(campaign) or ch is None else []:  # (nothing picked: none, anywhere)
         if other.owner_id == u.id and other is not ch:
-            other.owner_id = None
+            chars.played_by(other, None)
     if ch is not None:
-        ch.owner_id = u.id
+        chars.played_by(ch, u)
     db.commit()
     request.session["toast"] = f"{u.name or u.email} plays {ch.name}" if ch else f"{u.name or u.email} has no character"
     return _back()
@@ -262,14 +262,14 @@ def add(request: Request, email: str = Form(""), new_email: str = Form(""), name
         set_role(db, u, campaign.id, _role(role) or access.PLAYER)
     note, added = "", (u.name or email) if u else ""
     if ddb_link or char_name:
-        ch = Character(name=char_name or NEW_CHARACTER, player_name=(u.name if u else "")[:200], owner_id=u.id if u else None)
+        ch = Character(name=char_name or NEW_CHARACTER, owner_id=u.id if u else None)
         db.add(ch)
         db.flush()
         chars.move(db, ch, campaign.id)
         if u is not None and one_each(campaign):
             for other in chars.campaign_characters(db, campaign.id):
                 if other.owner_id == u.id and other.id != ch.id:
-                    other.owner_id = None
+                    chars.played_by(other, None)
         if ddb_link:
             try:
                 chars.set_ddb_link(db, ch, ddb_link)
@@ -297,7 +297,7 @@ def remove_character(request: Request, character_id: int, db: Session = Depends(
     ch = db.get(Character, character_id)
     if campaign is not None and ch is not None and ch.campaign_id == campaign.id:
         name = ch.name
-        ch.owner_id = None
+        chars.played_by(ch, None)
         chars.move(db, ch, None)
         db.commit()
         request.session["toast"] = f"{name} left {campaign.name}"
@@ -334,8 +334,8 @@ def save_player(request: Request, character_id: int, user_id: str = Form(""), db
     if player is not None and one_each(campaign):
         for other in chars.campaign_characters(db, campaign.id):
             if other.owner_id == player.id and other.id != ch.id:
-                other.owner_id = None
-    ch.owner_id = player.id if player else None
+                chars.played_by(other, None)
+    chars.played_by(ch, player)
     db.commit()
     request.session["toast"] = f"{ch.name}: played by {player.name or player.email}" if player else f"{ch.name}: nobody plays it now"
     return _back()

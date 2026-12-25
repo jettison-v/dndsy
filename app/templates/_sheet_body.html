@@ -181,6 +181,6 @@
   {% endif %}
 </section>
 {% else %}
-<p class="subtitle">{% if c.player_name %}Played by {{ c.player_name }}. {% endif %}{% if c.ddb_id %}Not fetched from D&amp;D Beyond yet.{% else %}Not linked to D&amp;D Beyond yet.{% endif %}</p>
+<p class="subtitle">{% if c.player %}Played by {{ c.player }}. {% endif %}{% if c.ddb_id %}Not fetched from D&amp;D Beyond yet.{% else %}Not linked to D&amp;D Beyond yet.{% endif %}</p>
 {% if failed %}<p class="flash warn">{{ error }}</p>{% endif %}
 {% endif %}

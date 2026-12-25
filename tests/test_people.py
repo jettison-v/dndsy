@@ -346,7 +346,7 @@ def test_a_change_looked_at_before_it_commits_is_loaded_again_once_it_does(monke
 
 def test_records_name_a_person_as_askdnd_has_them(env, monkeypatch, db):
     """Issue 276: suggestions, entries, review questions and messages recorded the sign-in's (Google's) name."""
-    from app import review, sheet_reads, suggestions, web
+    from app import sheet_reads, suggestions, web
 
     owner, _ = sign_in(monkeypatch, "owner@example.com")
     sign_in(monkeypatch, "player@example.com")
@@ -355,8 +355,6 @@ def test_records_name_a_person_as_askdnd_has_them(env, monkeypatch, db):
     assert access.shown_name(google) == "Pat Lee"
     assert suggestions._author(google)["author_name"] == "Pat Lee"
     assert web.person_name(google) == "Pat Lee" and sheet_reads.who(google) == "Pat"  # (recaps, entries, house rules; Sync)
-    own, _, first, _ = review.names_for(db, google, None)
-    assert "pat lee" in own and {"pat", "player"} <= first
     assert access.shown_name({"email": "new@example.com", "name": "New"}) == "New"
     assert access.shown_name({"email": "new@example.com"}) == "new@example.com" and access.shown_name(None) == ""
 

@@ -159,6 +159,7 @@ class Table:
         page = next(iter(self.contexts.values())).pages[0]  # (waiting on a page, so what pages hear keeps arriving)
         start = time.time()
         while True:  # (on the clock: one look can be several reads of the sheet)
+            _checking[0] = True
             try:
                 if check():
                     took = time.time() - start
@@ -167,6 +168,8 @@ class Table:
                     return True
             except Exception:
                 pass
+            finally:
+                _checking[0] = False
             if time.time() - start >= seconds:
                 break
             page.wait_for_timeout(500)
@@ -1168,7 +1171,9 @@ def inventory(t: Table, seat: str = "player2") -> None:
 
 FIRST_READS = 4
 LOOKS = 12  # a sheet asked for again this many times, until a copy is as new as the newest seen
+PATIENCE = SLOW  # seconds a read between checks goes on asking, as long as a check would
 _newest: dict[str, float] = {}  # each sheet's newest copy seen this run, by D&D Beyond's own date
+_checking = [False]  # inside `Table.expect`, which asks again on its own clock
 
 
 def stamp(d: dict) -> float:
@@ -1185,20 +1190,21 @@ def record_of(page: Page, ddb_id: int) -> dict:
     """A sheet's record read from any D&D Beyond page, for when the sheet itself is closed. For minutes after a change
     D&D Beyond's servers answer with the sheet as it is or as it was, turn about, each copy with its own `dateModified`
     (Dec 24: 5 of 12 reads were four minutes old): a copy older than one already seen is asked for again, and the first
-    look at a sheet is the newest of FIRST_READS. Only older copies in LOOKS reads is no answer at all."""
+    look at a sheet is the newest of FIRST_READS. Only older copies in LOOKS reads is no answer at all to a check, which
+    looks again until its time is up; a read between checks has nothing to look again for it, so it goes on for PATIENCE
+    (Dec 24: two runs were stopped by a few seconds of old copies)."""
     url = f"https://character-service.dndbeyond.com/character/v5/character/{ddb_id}?includeCustomItems=true"
     key, got = str(ddb_id), None
     seen = _newest.get(key)
-    for n in range(FIRST_READS if seen is None else LOOKS):
+    n, start = 0, time.time()
+    while n < FIRST_READS if seen is None else got is None or stamp(got) < seen:
+        if seen is not None and n >= LOOKS and (_checking[0] or time.time() - start >= PATIENCE):
+            raise RuntimeError(f"D&D Beyond answered only with older copies of sheet {ddb_id}")
         if n and seen is not None:
             page.wait_for_timeout(300)
         d = page.evaluate(READ, url)["data"]
         got = d if got is None or stamp(d) >= stamp(got) else got
-        if seen is not None and stamp(got) >= seen:
-            break
-    else:
-        if seen is not None:
-            raise RuntimeError(f"D&D Beyond answered only with older copies of sheet {ddb_id}")
+        n += 1
     _newest[key] = max(stamp(got), seen or 0.0)
     return got
 

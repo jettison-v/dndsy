@@ -63,6 +63,9 @@ def told_session(browser_db):
         conn.execute(text("INSERT INTO recaps (session_id, version, body, author, status, tale, awards, created_at, updated_at) "
                           "VALUES (:s, 1, 'Fog rolled off the Reach.', 'ai', 'published', :tale, :awards, now(), now())"),
                      {"s": sid, "tale": json.dumps(tale), "awards": json.dumps(awards)})
+        conn.execute(text("INSERT INTO corrections (campaign_id, session_id, kind, before, after, note, standing_instruction, asked_of, asked_by) "
+                          "VALUES (:c, :s, 'ask', 'Who rang the bell first?', '', 'You were in the tower', false, 'Bartholomew', 'Brett')"),
+                     {"c": ids["campaign"], "s": sid})  # (a question only reviewers see: its note, issue 450)
     engine.dispose()
     return f"/c/main/sessions/{sid}"
 

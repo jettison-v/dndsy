@@ -132,8 +132,11 @@ def changes_what_it_runs(service: str, sha: str) -> bool:
 
 
 def runs_newer(service: str, sha: str) -> bool:
-    """Whether what the service last built already has `sha` in it: a later merge, built meanwhile."""
+    """Whether what the service last built already has `sha` in it: a later merge, built meanwhile, which this copy of the
+    repository may not have heard of yet (issue 456)."""
     base = last_built(service)
+    if base and subprocess.run(["git", "cat-file", "-e", f"{base}^{{commit}}"], capture_output=True).returncode:
+        run("git", "fetch", "-q", "origin", "main", check=False)
     return bool(base) and subprocess.run(["git", "merge-base", "--is-ancestor", sha, base], capture_output=True).returncode == 0
 
 

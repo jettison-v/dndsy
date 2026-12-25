@@ -393,6 +393,11 @@ class Character(Timestamped, Base):
         if (m := self.membership) is not None:
             m.item_choices = value or None
 
+    @property
+    def player(self) -> str:
+        """Who plays it, as a page says it: the name the table wrote, else their account's (an email isn't a name)."""
+        return next((n for n in (self.player_name, self.owner.name if self.owner else "") if n and "@" not in n), "")
+
 
 class CampaignCharacter(Base):
     """A character in a campaign: its story page there, when it joined and left. Leaving keeps the row (and the
@@ -676,6 +681,9 @@ class Correction(Timestamped, Base):
     standing_instruction: Mapped[bool] = mapped_column(Boolean, default=False)
     # Deferred questions ("Ask…"): who was asked, who asked, who answered.
     asked_of: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # The account it was asked of (review.who_is), the one thing that says who sees it: a name can change hands (issue 450).
+    # None: askdnd couldn't tell, or they have no account, and a reviewer records their answer
+    asked_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     asked_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
     answered_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
 

@@ -149,11 +149,12 @@ def _floor(db: Session, g: Gift, ch: Character, bonus: int) -> int:
     cleared by hand never has its end take from it (issue 442). Counted as their own only when no other Aid can be in it:
     - another Aid on the sheet, one past its 8 hours whose job hasn't run yet too: the bonus that one started from, never
       its amount taken off (it may have been cleared by hand since), and never more than there is now;
-    - an Aid's end D&D Beyond hasn't made (refused, Try again still to press): nothing above 0 is surely theirs."""
+    - an Aid's end D&D Beyond hasn't made (refused, Try again still to press): nothing above 0 is surely theirs. One on
+      its way is already counted in `bonus` (End Aid undone at once: issue 452)."""
     others = [int(o.data.get("floor") or 0) for o in _aids(db, ch.campaign_id).get(ch.id, []) if o.state == ON and o.id != g.id]
     unmade = db.scalar(select(BridgeIntent.id).where(BridgeIntent.character_id == ch.id, BridgeIntent.kind == "use",
                                                      BridgeIntent.data["field"].astext == "hpbonus", BridgeIntent.data["aid"].astext.is_not(None),
-                                                     BridgeIntent.state.not_in(("live", "dismissed"))).limit(1))
+                                                     BridgeIntent.state == "not_yet").limit(1))
     return min([bonus, *others, *([0] if unmade else [])])
 
 

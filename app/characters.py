@@ -13,7 +13,17 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app import config, ddb, timing
-from app.models import NEW_CHARACTER, BridgeBatch, CampaignCharacter, Character, CharacterItemNote, CharacterSnapshot, Entity, EntityKind
+from app.models import (
+    NEW_CHARACTER,
+    BridgeBatch,
+    CampaignCharacter,
+    Character,
+    CharacterItemNote,
+    CharacterSnapshot,
+    Entity,
+    EntityKind,
+    User,
+)
 
 Fetch = Callable[[str], dict]
 FETCH: Fetch = ddb.fetch_character  # how a sheet is read from D&D Beyond (tests put a stand-in here)
@@ -81,6 +91,17 @@ def move(db: Session, character: Character, campaign_id: int | None) -> Campaign
     character.memberships.append(m)
     db.flush()
     return m
+
+
+def played_by(character: Character, user: User | None) -> None:
+    """Who plays a character changes. The name the table wrote for its player before they had an account (`player_name`)
+    stays when they get one, a nickname too; it goes when someone else takes over or nobody plays it, and the account's
+    own name is read instead (`Character.player`): one left behind named the old player to Ask… and to Claude (issue 450)."""
+    new = user.id if user else None
+    if character.owner_id is not None and character.owner_id != new:
+        character.player_name = ""
+    character.owner = user
+    character.owner_id = new  # (said here too: Version history looks before the save works it out)
 
 
 def test_copy(db: Session, original: Character, campaign_id: int, players: set[int] = frozenset()) -> Character:
