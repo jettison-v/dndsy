@@ -1,9 +1,11 @@
 """Inventory in play (app/inventory.py, app/resources.py): equip, attune, counts and coins, through the bridge."""
 
+import copy
+
 import pytest
 from sqlalchemy import select
 
-from app import characters, conditions, ddb_bridge
+from app import characters, conditions, ddb_bridge, ddb_fields
 from app.models import BridgeIntent, Campaign
 from tests.table_setup import char, plain_id
 
@@ -208,7 +210,7 @@ def test_a_removal_waits_for_its_sheet_with_the_drink_before_it(player, db, shee
     its = changes(db, cole)
     for it in its:
         it.state = "not_yet"
-    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), its, quiet=True)
+    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), its, quiet={i.id for i in its})
     ddb_bridge._catch_up(db, cole, ddb_bridge.numbers(cole))
     assert {it.state for it in its} == {"waiting"}
 
@@ -368,3 +370,53 @@ def test_removing_a_stack_waits_for_one_given_to_someone(player, db, sheet, drun
     row["quantity"] = 0
     ddb_bridge.delivered(db, second["id"], ok=True)
     assert [op["method"] for op in ddb_bridge.outbox(db, cole)["ops"]][-1] == "DELETE"
+
+
+def the_sheet(cole, sheet):
+    """The extension's own read of the sheet, as it is now."""
+    got = characters.read(cole.ddb_id, fetch=lambda _id: copy.deepcopy(sheet))
+    got.sheet = True
+    return got
+
+
+def the_extension(db, cole, sheet, batch):
+    """What ddb-page.js `run` does with a batch: nothing with a number at neither value, else each one still to make."""
+    todo, conflicts = [], []
+    for op in batch["ops"]:
+        v = ddb_fields.pick(sheet, op["read"])
+        if v != op["to"]:
+            (todo if v == op["from"] else conflicts).append(op)
+    for op in [] if conflicts else todo:
+        if op["field"] == "hp":
+            sheet.update(op["to"])
+        elif op["field"].startswith("item:"):
+            sheet["inventory"] = [i for i in sheet["inventory"] if f"item:{i['id']}" != op["field"]]
+    ddb_bridge.delivered(db, batch["id"], ok=not conflicts, conflicts=[op["field"] for op in conflicts], fresh=the_sheet(cole, sheet))
+    db.commit()
+
+
+@pytest.mark.parametrize("attempts, landed", [(1, False), (2, False), (2, True)], ids=["first try", "second try", "second try, damage in"])
+@pytest.mark.parametrize("item", ["gone", "put back"])
+def test_a_removal_and_damage_in_one_batch_each_end_as_they_should(player, db, sheet, monkeypatch, item, attempts, landed):
+    """The independent review of the sync batch: judged whole, an item gone already was listed as not removed, or took the
+    damage beside it down with it."""
+    cole, row = spent(db, sheet)
+    was = ddb_bridge.numbers(cole)["removed"]
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole took 5")
+    batch = ddb_bridge.outbox(db, cole)
+    db.get(ddb_bridge.BridgeBatch, batch["id"]).attempts = attempts
+    if landed:
+        sheet["removedHitPoints"] = was + 5
+    if item == "gone":
+        sheet["inventory"] = [i for i in sheet["inventory"] if i["id"] != row["id"]]
+    else:
+        row["limitedUse"]["numberUsed"] = 0
+    monkeypatch.setattr(characters, "read_released", lambda db, character: the_sheet(character, sheet))
+    for _ in range(6):
+        if batch:
+            the_extension(db, cole, sheet, batch)
+        batch = ddb_bridge.outbox(db, cole)
+    removed, hurt = changes(db, cole)
+    assert (removed.state, hurt.state) == ("live" if item == "gone" else "not_yet", "live")
+    assert sheet["removedHitPoints"] == was + 5 and any(i["id"] == row["id"] for i in sheet["inventory"]) == (item == "put back")

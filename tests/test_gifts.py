@@ -215,7 +215,7 @@ def test_an_aid_ended_while_its_sheet_was_closed_is_off_once_it_opens(player, db
     gifts.take(db, g, cole)
     up = db.scalar(select(BridgeIntent))
     up.state = "not_yet"
-    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), [up], quiet=True)
+    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), [up], quiet={up.id})
     db.flush()
     gifts.end(db, g, "8 hours")
     with_sheet(db, sheet, bonusHitPoints=5 if landed else None)  # (the sheet opens)
@@ -698,7 +698,7 @@ def raised_unheard(db, sheet, cole, end=True):
     gifts.take(db, g, cole)
     up = db.scalar(select(BridgeIntent))
     up.state = "not_yet"
-    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), [up], quiet=True)
+    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), [up], quiet={up.id})
     db.flush()
     if end:
         gifts.end(db, g, "8 hours")
@@ -727,7 +727,7 @@ def test_an_end_given_up_too_goes_once_its_raise_turns_out_to_have_landed(player
     downs = list(db.scalars(select(BridgeIntent).where(BridgeIntent.id != up.id)))
     for it in downs:
         it.state = "not_yet"
-    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), downs, quiet=True)
+    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), downs, quiet={d.id for d in downs})
     db.commit()
     with_sheet(db, sheet, bonusHitPoints=5)
     ddb_bridge._catch_up(db, cole, ddb_bridge.numbers(cole))
@@ -819,3 +819,45 @@ def test_an_end_that_took_nothing_off_is_found_however_its_batch_ends(player, db
     assert db.get(Gift, g.id).data["gone"]
     assert player.post(ended["undoUrl"], data=ended["undo"]).status_code == 200
     assert coming(db, cole) == (10, 0)
+
+
+@pytest.mark.parametrize("undone", [True, False], ids=["undone", "not undone"])
+@pytest.mark.parametrize("sent", [True, False], ids=["sent", "never sent"])
+def test_an_end_that_took_nothing_off_given_up_changes_nothing(player, db, table, sheet, sent, undone):
+    """The independent review of the sync batch: the end given up while its sheet was closed; once it opened, the end was
+    found made, and the 5 it would have healed (or its Undo's +5) still went."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=5)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON
+    db.commit()
+    ended = player.post(f"/characters/{cole.id}/gifts/{g.id}/end").json()
+    with_sheet(db, sheet, bonusHitPoints=None)
+    ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": not sheet["inspiration"]}, "Heroic Inspiration")
+    if sent:
+        ddb_bridge.outbox(db, cole)
+    if undone:
+        assert player.post(ended["undoUrl"], data=ended["undo"]).status_code == 200
+    cole.sheet_heard_at = datetime.now(UTC) - timedelta(hours=1)
+    db.commit()
+    ddb_bridge.awake(db)
+    db.commit()
+    ddb_bridge.heard(db, cole, saved=False, fresh=characters.read(cole.ddb_id, fetch=lambda _id: sheet))
+    cole.sheet_heard_at = datetime.now(UTC)
+    db.commit()
+    assert coming(db, cole) == (10, 0) and db.get(Gift, g.id).data.get("gone", undone)
+    batch = ddb_bridge.outbox(db, cole)
+    assert [op["field"] for op in batch["ops"]] == ["inspiration"]
+
+
+def test_a_long_rest_takes_the_character_before_its_gifts(player, db, table, sheet, monkeypatch):
+    """As a batch's read-back does (`found_off`): the other way round, the two could wait for each other (the independent
+    review of the sync batch)."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=5)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON
+    db.commit()
+    seen, ending = [], gifts.end
+    monkeypatch.setattr(ddb_bridge, "_lock", lambda db, character_id: seen.append("character"))
+    monkeypatch.setattr(gifts, "end", lambda *a, **k: (seen.append("gift"), ending(*a, **k))[1])
+    gifts.long_rest(db, cole)
+    assert seen[:2] == ["character", "gift"]

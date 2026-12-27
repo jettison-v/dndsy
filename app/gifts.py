@@ -237,9 +237,12 @@ def found_off(db: Session, gift_id: int) -> None:
     g = _locked(db, gift_id)
     if g is None:
         return
-    again = [it for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == g.character_id, BridgeIntent.state == "waiting"))
-             if it.data.get("again") == g.id]
-    for it in again:
+    # (what hasn't gone, or was given up with its sheet closed: `ddb_bridge._catch_up`)
+    open_ = [it for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == g.character_id, BridgeIntent.state.in_(("waiting", "not_yet"))))
+             if it.state == "waiting" or it.data.get("quiet")]
+    again = [it for it in open_ if it.data.get("again") == g.id]
+    heals = [it for it in open_ if it.kind == "hp" and it.data.get("aid") == g.id]  # (the end's own: with nothing taken off, nothing to heal)
+    for it in again + heals:
         it.state = "dismissed"
     if g.state == ENDED:
         g.data = {**g.data, "healed": 0, "gone": True, "off": False}
@@ -368,6 +371,7 @@ def long_rest(db: Session, ch: Character) -> str:
     """A Long Rest ends each Aid on the character (8 hours pass), and one still waiting for its player stops waiting. What
     to say ("" when none was on)."""
     ended = []
+    ddb_bridge._lock(db, ch.id)  # (the character, then its gifts, as a batch's read-back does: the rest's own changes take it too)
     for g in db.scalars(select(Gift).where(Gift.character_id == ch.id, Gift.kind == AID, Gift.state.in_((WAITING, ON)))
                         .order_by(Gift.id).with_for_update().execution_options(populate_existing=True)):
         on = g.state == ON

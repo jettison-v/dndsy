@@ -2230,3 +2230,106 @@ def test_a_number_with_nothing_to_compare_is_taken_at_the_copys_word(player, db,
     characters.store(db, cole, sheet_read(cole, sheet))
     n = ddb_bridge.numbers(cole)
     assert not ddb_bridge._comparable(cole, "wildshape:1", False, n, {}) and ddb_bridge._comparable(cole, "death", ddb_bridge._value(n, "death"), n, {})
+
+
+def went_quiet_and_opened(db, cole, sheet):
+    """Its sheet closed for the wait timer, askdnd gave up, and the sheet opened again."""
+    cole.sheet_heard_at = datetime.now(UTC) - timedelta(hours=1)
+    db.commit()
+    ddb_bridge.awake(db)
+    db.commit()
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))
+    cole.sheet_heard_at = datetime.now(UTC)
+    db.commit()
+
+
+def hurt_and_paid(db, cole):
+    ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole took 5")
+    ddb_bridge.add(db, cole, "use", {"field": "coin:gp", "delta": -1}, "Cole paid 1 gp")
+    return ddb_bridge.outbox(db, cole)
+
+
+@pytest.mark.parametrize("gold, then", [(0, ("sending", ["coin:gp"])), (49, ("not_yet", None))], ids=["the gold never went", "gold gained since"])
+def test_a_batch_that_landed_in_part_before_its_sheet_closed_makes_only_the_rest(player, db, sheet, gold, then):
+    """The independent review of the sync batch: the tab closed between two writes, and the damage that had landed was
+    sent again with the gold. Gold at neither number is left for a person: askdnd can't tell whether its change landed."""
+    cole = char(db, "Cole")
+    batch, had = hurt_and_paid(db, cole), sheet["currencies"]["gp"]
+    make(sheet, batch)
+    sheet["currencies"]["gp"] = had + gold
+    characters.store(db, cole, sheet_read(cole, sheet))
+    went_quiet_and_opened(db, cole, sheet)
+    after = ddb_bridge.outbox(db, cole)
+    hurt, paid = intents_of(db, cole)
+    assert hurt.state == "live"
+    assert (paid.state, after and [op["field"] for op in after["ops"]]) == then
+
+
+def test_what_landed_on_a_try_before_isnt_listed_when_the_rest_stops(player, db, sheet):
+    """The independent review of the sync batch: the damage landed, the gold didn't, and the gold changed on D&D Beyond
+    before the next try: the damage was listed as not made too, with 5 more counted on it."""
+    cole = char(db, "Cole")
+    batch, had = hurt_and_paid(db, cole), sheet["currencies"]["gp"]
+    make(sheet, batch)
+    sheet["currencies"]["gp"] = had + 50
+    db.get(BridgeBatch, batch["id"]).attempts = 2
+    ddb_bridge.delivered(db, batch["id"], ok=False, conflicts=["coin:gp"], fresh=sheet_read(cole, sheet))
+    hurt, paid = intents_of(db, cole)
+    assert (hurt.state, paid.state) == ("live", "not_yet")
+
+
+def test_three_tries_that_made_only_the_damage_list_only_the_gold(player, db, sheet):
+    cole = char(db, "Cole")
+    batch, had = hurt_and_paid(db, cole), sheet["currencies"]["gp"]
+    make(sheet, batch)
+    sheet["currencies"]["gp"] = had
+    characters.store(db, cole, sheet_read(cole, sheet))
+    db.get(BridgeBatch, batch["id"]).attempts = ddb_bridge.MAX_ATTEMPTS
+    ddb_bridge.delivered(db, batch["id"], ok=False, error="D&D Beyond answered 500")
+    hurt, paid = intents_of(db, cole)
+    assert (hurt.state, paid.state) == ("live", "not_yet") and paid.data["want"] == {"coin:gp": had - 1}
+
+
+def test_a_slot_used_and_given_back_doesnt_double_the_damage_beside_it(player, db, sheet):
+    """The independent review of the sync batch: planned alone, giving a slot back touches nothing, which read as
+    touching everything, so gold changed on the sheet counted the damage again."""
+    cole = char(db, "Cole")
+    was, had = shown(db, cole)["hit_points"]["current"], sheet["currencies"]["gp"]
+    ddb_bridge.add(db, cole, "use", {"field": "slot:1", "delta": 1, "max": 4}, "cast")
+    ddb_bridge.add(db, cole, "use", {"field": "slot:1", "delta": -1, "max": 4}, "undone")
+    make(sheet, hurt_and_paid(db, cole))
+    assert all(i.data["fields"] for i in intents_of(db, cole))
+    sheet["currencies"]["gp"] = had + 49
+    characters.store(db, cole, sheet_read(cole, sheet))
+    db.commit()
+    assert shown(db, cole)["hit_points"]["current"] == was - 5
+
+
+def test_giving_up_leaves_a_character_another_request_has_in_hand(db_engine):
+    """Its answer may be coming in right now: given up under it, a change just made was marked as not made."""
+    from sqlalchemy.orm import Session
+
+    from app.models import Character
+
+    with Session(db_engine) as setup:
+        cole = Character(name="Held", ddb_id="999", sheet_heard_at=datetime.now(UTC) - timedelta(hours=1))
+        setup.add(cole)
+        setup.flush()
+        cid, it = cole.id, BridgeIntent(character_id=cole.id, kind="hp", data={"amount": -5}, label="Held took 5", state="waiting")
+        setup.add(it)
+        setup.commit()
+        iid = it.id
+    try:
+        for held, state in ((True, "waiting"), (False, "not_yet")):
+            with Session(db_engine) as holder, Session(db_engine) as other:
+                if held:
+                    ddb_bridge._lock(holder, cid)
+                ddb_bridge._give_up(other)
+                other.commit()
+                assert other.get(BridgeIntent, iid).state == state
+    finally:
+        with Session(db_engine) as done:
+            done.delete(done.get(BridgeIntent, iid))
+            done.flush()
+            done.delete(done.get(Character, cid))
+            done.commit()
