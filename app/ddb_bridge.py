@@ -1061,7 +1061,8 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
                         next_at=0, check=keep[0].data.get("check", ""), names={f: ddb_fields.name(n["raw"], f) for f in uses | target})
     db.add(batch)
     for i in keep:  # (each intent's own fields: a batch stopped part way settles the ones D&D Beyond has)
-        i.state, i.data = "sending", {**i.data, "fields": _fields(_as_dict(i), n), "by": by}
+        idle = i.kind == "hp" and i.data.get("aid") in nothing  # (the heal of an Aid's end with nothing to take off: it goes with that end)
+        i.state, i.data = "sending", {**i.data, "fields": [] if idle else _fields(_as_dict(i), n), "by": by}
     db.flush()
     return {"id": batch.id, "ops": batch.ops, "ddb": character.ddb_id, "attempt": batch.attempts}
 

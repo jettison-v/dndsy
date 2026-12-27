@@ -862,3 +862,36 @@ def test_a_long_rest_takes_the_character_before_its_gifts(player, db, table, she
     monkeypatch.setattr(gifts, "end", lambda *a, **k: (seen.append("gift"), ending(*a, **k))[1])
     gifts.long_rest(db, cole)
     assert seen[:2] == ["character", "gift"]
+
+
+@pytest.mark.parametrize("how", ["given up", "kept for a later try, then given up", "stopped, then Try again", "a number changed on the first try"])
+def test_an_end_that_took_nothing_off_heals_nothing_beside_damage(player, db, table, sheet, how):
+    """The last review of the sync batch: the end shares no number with its batch, so it was made at once, and the 5 it
+    would have healed, which shares Hit Points with the damage, went by itself later."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=5)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON
+    db.commit()
+    player.post(f"/characters/{cole.id}/gifts/{g.id}/end")
+    with_sheet(db, sheet, bonusHitPoints=None)
+    ddb_bridge.add(db, cole, "hp", {"amount": -3}, "Cole took 3")
+    ddb_bridge.add(db, cole, "use", {"field": "coin:gp", "delta": -1}, "Cole paid 1 gp")
+    batch = db.get(BridgeBatch, ddb_bridge.outbox(db, cole)["id"])
+    now = lambda: characters.read(cole.ddb_id, fetch=lambda _id: sheet)
+    if how.startswith("stopped"):
+        ddb_bridge.delivered(db, batch.id, ok=False, error=ddb_bridge.TOO_OLD)
+        for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cole.id)).all():
+            ddb_bridge.retry(db, it.id)
+    elif how != "given up":
+        sheet["currencies"]["gp"] += 50
+        batch.attempts = 2 if how.startswith("kept") else 1
+        ddb_bridge.delivered(db, batch.id, ok=False, conflicts=["coin:gp"], fresh=now())
+    if how.endswith("given up"):
+        cole.sheet_heard_at = datetime.now(UTC) - timedelta(hours=1)
+        db.commit()
+        ddb_bridge.awake(db)
+        db.commit()
+        ddb_bridge.heard(db, cole, saved=False, fresh=now())
+        cole.sheet_heard_at = datetime.now(UTC)
+    db.commit()
+    assert coming(db, cole) == (13, 0)
