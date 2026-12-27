@@ -288,7 +288,9 @@ def db(db_engine, monkeypatch):
 
     with db_engine.connect() as conn:
         trans = conn.begin()
-        with Session(bind=conn, join_transaction_mode="create_savepoint") as session:
+        # (rows are kept after a save, as the live session does, app/db.py `SessionLocal`: one that forgot them read each
+        # again and hid a change saved over by an older copy, issue 454)
+        with Session(bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False) as session:
             writes = _count_writes(conn)
             monkeypatch.setattr(access, "loader", _until_changed(session, writes, lambda: access.rows_from(session)))
             monkeypatch.setattr(live, "loader", lambda: live.rows_from(session))

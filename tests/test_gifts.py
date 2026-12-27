@@ -687,3 +687,90 @@ def test_a_waiting_item_can_be_withdrawn_and_only_the_dm_gives(dm, player, db):
     dm.post(f"/c/main/dm/items/{row.key}/take-back", data={"gift": str(g.id)})
     db.refresh(g)
     assert g.state == gifts.WITHDRAWN and intents(db, cole) == [] and player.get("/heals/waiting").json()["gifts"] == []
+
+
+# ------------------------------------------------------------------ the sync batch (Dec 27)
+
+
+def raised_unheard(db, sheet, cole, end=True):
+    """Aid put on, its raise given up while the sheet was closed (it waits for the next read), and Aid ended meanwhile."""
+    g = aid_waiting(db, cole)
+    gifts.take(db, g, cole)
+    up = db.scalar(select(BridgeIntent))
+    up.state = "not_yet"
+    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), [up], quiet=True)
+    db.flush()
+    if end:
+        gifts.end(db, g, "8 hours")
+        db.commit()
+    return g, up
+
+
+def test_an_end_never_goes_before_the_raise_waiting_for_its_sheet(player, db, table, sheet):
+    """Issue 443: the sheet's open page asked for changes before its read had brought the raise back: the end went first,
+    found nothing to take off, and the raise then put Aid on for good."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
+    _, up = raised_unheard(db, sheet, cole)
+    assert ddb_bridge.outbox(db, cole) is None
+    down = db.scalar(select(BridgeIntent).where(BridgeIntent.kind == "use").order_by(BridgeIntent.id.desc()))
+    assert down.id != up.id and down.state == "waiting" and up.state == "not_yet"
+    ddb_bridge._catch_up(db, cole, ddb_bridge.numbers(cole))
+    db.commit()
+    assert up.state == "waiting" and coming(db, cole) == (10, 0)
+
+
+def test_an_end_given_up_too_goes_once_its_raise_turns_out_to_have_landed(player, db, table, sheet):
+    """Issue 452: both given up with the sheet closed, the raise having landed: the maximum had changed "since", so the end
+    was left for Try again and Aid stayed on. What changed is the raise itself."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
+    _, up = raised_unheard(db, sheet, cole)
+    downs = list(db.scalars(select(BridgeIntent).where(BridgeIntent.id != up.id)))
+    for it in downs:
+        it.state = "not_yet"
+    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), downs, quiet=True)
+    db.commit()
+    with_sheet(db, sheet, bonusHitPoints=5)
+    ddb_bridge._catch_up(db, cole, ddb_bridge.numbers(cole))
+    db.commit()
+    assert up.state == "live" and {it.state for it in downs} == {"waiting"}
+    assert coming(db, cole)[1] == 0
+
+
+@pytest.mark.parametrize("when", ["after it's sent", "before it's sent"])
+def test_undoing_an_end_that_took_nothing_off_adds_nothing(player, db, table, sheet, when):
+    """Issue 444: Aid cleared on D&D Beyond by hand, not yet seen by askdnd: its end changed nothing there, and its Undo
+    then put +5 and 5 damage on."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=5)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON
+    db.commit()
+    ended = player.post(f"/characters/{cole.id}/gifts/{g.id}/end").json()
+    with_sheet(db, sheet, bonusHitPoints=None)
+    if when == "before it's sent":
+        assert player.post(ended["undoUrl"], data=ended["undo"]).status_code == 200
+        assert db.get(Gift, g.id).state == gifts.ON
+    assert ddb_bridge.outbox(db, cole) is None  # (nothing to take off, nothing to give back)
+    db.commit()
+    if when == "after it's sent":
+        assert db.get(Gift, g.id).data["gone"]
+        assert player.post(ended["undoUrl"], data=ended["undo"]).status_code == 200
+    db.expire_all()
+    assert ddb_bridge.outbox(db, cole) is None and coming(db, cole) == (10, 0)
+    assert db.get(Gift, g.id).state == gifts.ON
+    # (and ending it again still takes nothing off)
+    assert player.post(f"/characters/{cole.id}/gifts/{g.id}/end").status_code == 200
+    assert coming(db, cole) == (10, 0)
+
+
+def test_undoing_an_end_that_did_take_aid_off_puts_it_back(player, db, table, sheet):
+    """The other side of issue 444: a real end, undone before it went."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=5)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON
+    db.commit()
+    ended = player.post(f"/characters/{cole.id}/gifts/{g.id}/end").json()
+    assert player.post(ended["undoUrl"], data=ended["undo"]).status_code == 200
+    assert coming(db, cole) == (10, 5)
+    assert ddb_bridge.outbox(db, cole) is None  # (an end and its Undo: nothing to write)
+    db.expire_all()
+    assert coming(db, cole) == (10, 5) and db.get(Gift, g.id).state == gifts.ON

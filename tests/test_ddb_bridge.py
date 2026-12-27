@@ -1759,7 +1759,8 @@ def test_a_condition_just_ended_doesnt_come_back_from_an_older_read(player, db, 
 def test_an_end_planned_on_an_older_fresh_read_still_goes(player, db, sheet):
     """Issue 366, Dec 16 (the Mac Mini, 8:58 PM: "Poisoned" sent, no "no longer Poisoned" after it): the read askdnd makes
     to plan a change can be D&D Beyond's older copy, from before the write it just confirmed. Kept, it made the End look
-    made already, and it was never sent. It isn't kept (as the regular pull isn't), and the End goes on the next ask."""
+    made already, and it was never sent. It isn't kept (as the regular pull isn't), and the End goes at once, planned on
+    askdnd's copy (issue 407: it waited for the next ask, up to 20 seconds)."""
     cole = char(db, "Cole")
     before = copy.deepcopy(sheet)
     assert player.post(f"/characters/{cole.id}/conditions", data={"name": "Poisoned"}, headers=HX).status_code == 200
@@ -1768,12 +1769,11 @@ def test_an_end_planned_on_an_older_fresh_read_still_goes(player, db, sheet):
     ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
     db.commit()
     assert player.post(f"/characters/{cole.id}/conditions/end", data={"name": "Poisoned"}, headers=HX).status_code == 200
-    assert ddb_bridge.outbox(db, cole, got=sheet_read(cole, before)) is None  # (the older copy: not kept, nothing planned on it)
+    batch = ddb_bridge.outbox(db, cole, got=sheet_read(cole, before))  # (the older copy: not kept, nothing planned on it)
+    assert batch and any("condition" in str(op) for op in batch["ops"])
     db.commit()
     db.expire_all()
     assert poisoned_on(db, cole)
-    batch = ddb_bridge.outbox(db, cole)  # (the next ask, on askdnd's copy with the write)
-    assert batch and any("condition" in str(op) for op in batch["ops"])
 
 
 def _confirmed_by_another_request(conn, cole_id, batch_id, after):
@@ -2062,3 +2062,116 @@ def test_the_extensions_read_back_decides_its_write_when_askdnd_kept_a_newer_rea
     db.expire_all()
     assert db.get(BridgeBatch, batch["id"]).state == "done"
     assert ddb_bridge.numbers(cole)["removed"] == 30  # (the newer read stays askdnd's copy)
+
+
+# ------------------------------------------------------------------ the sync batch (Dec 27)
+
+
+def public_read(data):
+    data = copy.deepcopy(data)
+    return characters.Read(datetime.now(UTC), data, characters.ddb.parse_character(copy.deepcopy(data)))
+
+
+def intents_of(db, cole):
+    return list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cole.id).order_by(BridgeIntent.id)))
+
+
+def test_what_only_askdnds_copy_says_is_made_is_compared_on_the_sheet(player, db, sheet):
+    """Issues 407 and 437: with the public read not kept (it trails the sheet's own), a change askdnd's copy has already
+    went live unsent, on the copy's word. Its number goes along now, from and to the same: the extension writes nothing if
+    the sheet has it, and says so if it doesn't, and the change is then worked out from the sheet itself and sent."""
+    cole = char(db, "Cole")
+    characters.store(db, cole, sheet_read(cole, sheet))
+    before = copy.deepcopy(sheet)
+    sheet["deathSaves"].update(failCount=1)  # (on the sheet, in neither copy)
+    clear = {"field": "death", "value": {"successCount": 0, "failCount": 0}}
+    ddb_bridge.add(db, cole, "set", clear, "Cole: death saves cleared")
+    batch = ddb_bridge.outbox(db, cole, got=public_read(before))
+    [op] = batch["ops"]
+    assert op["field"] == "death" and op["from"] == op["to"]
+    assert [i.state for i in intents_of(db, cole)] == ["sending"]
+    ddb_bridge.delivered(db, batch["id"], ok=False, conflicts=["death"], fresh=sheet_read(cole, sheet))
+    [op] = ddb_bridge.outbox(db, cole)["ops"]
+    assert op["from"]["failCount"] == 1 and op["to"]["failCount"] == 0
+
+
+def test_a_compared_number_the_sheet_agrees_with_settles_the_change(player, db, sheet):
+    cole = char(db, "Cole")
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "set", {"field": "death", "value": {"successCount": 0, "failCount": 0}}, "Cole: death saves cleared")
+    batch = ddb_bridge.outbox(db, cole, got=public_read(sheet))
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    assert [i.state for i in intents_of(db, cole)] == ["live"]
+
+
+@pytest.mark.parametrize("then", [0, -3], ids=["alone", "with another behind it"])
+def test_a_change_d_and_d_beyond_has_already_is_never_shown_twice(player, db, sheet, then):
+    """Issue 447: 5 damage on its way, and a read that has it before the read-back settles it: 10 showed until then."""
+    cole = char(db, "Cole")
+    was = shown(db, cole)["hit_points"]["current"]
+    ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole took 5")
+    batch = ddb_bridge.outbox(db, cole)
+    if then:
+        ddb_bridge.add(db, cole, "hp", {"amount": then}, "Cole took 3")
+    assert shown(db, cole)["hit_points"]["current"] == was - 5 + then
+    characters.store(db, cole, sheet_read(cole, make_copy(sheet, batch)))
+    db.commit()
+    now = shown(db, cole)
+    assert now["hit_points"]["current"] == was - 5 + then and now.get("sync", {}) == ({"hp": "on"} if then else {})
+    assert ddb_bridge.coming(db, cole)[1].get("hp", {"removedHitPoints": 19})["removedHitPoints"] == 19 - then
+
+
+def test_a_number_changed_on_the_sheet_meanwhile_still_counts_the_change_on_its_way(player, db, sheet):
+    """The other side of issue 447: neither what it was nor what askdnd is writing, so the change is worked out on it."""
+    cole = char(db, "Cole")
+    ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole took 5")
+    ddb_bridge.outbox(db, cole)
+    sheet["removedHitPoints"] = 20
+    characters.store(db, cole, sheet_read(cole, sheet))
+    db.commit()
+    assert ddb_bridge.coming(db, cole)[1]["hp"]["removedHitPoints"] == 25
+
+
+def test_a_note_made_on_a_change_while_the_sheet_is_read_is_kept(player, db, sheet, monkeypatch):
+    """Issue 454: a copied spell undone while askdnd read the sheet for its payment: the payment's "refunded" was saved
+    over by the copy of it from before the read, so the same Undo gave the gold back twice."""
+    cole = char(db, "Cole")
+    pay = ddb_bridge.add(db, cole, "use", {"field": "coin:gp", "delta": -1}, "Cole paid")
+    db.commit()
+    read = characters.read_released
+
+    def undone_meanwhile(db, ch, *a, **k):
+        got = read(db, ch, *a, **k)
+        db.connection().execute(text("UPDATE bridge_intents SET data = data || '{\"refunded\": true}'::jsonb WHERE id = :i"), {"i": pay})
+        return got
+
+    monkeypatch.setattr(characters, "read_released", undone_meanwhile)
+    later = ddb_bridge.time.time() + ddb_bridge.COPY_SECONDS + 1
+    monkeypatch.setattr(ddb_bridge.time, "time", lambda: later)
+    assert ddb_bridge.outbox(db, cole)
+    db.commit()
+    kept = db.scalar(text("SELECT data FROM bridge_intents WHERE id = :i").bindparams(i=pay))
+    assert kept["refunded"] is True and kept["fields"] == ["coin:gp"]
+
+
+def test_open_pages_are_told_when_a_saved_change_is_never_read_back(player, db, sheet, monkeypatch):
+    """Issue 458: the sheet closed after D&D Beyond answered saved: past SENDING_SECONDS its ↻ is back, and open pages
+    showed it as made until something else redrew them. The round every 30 seconds tells them, once."""
+    from app import realtime, unwatched
+
+    monkeypatch.setattr(unwatched, "unwatched", lambda db: [])
+    cole = char(db, "Cole")
+    drink(db, cole)
+    batch = ddb_bridge.outbox(db, cole)
+    db.commit()
+    saved(player, batch)
+    sent = []
+    monkeypatch.setattr(realtime, "publish", lambda cid, kind, **d: sent.append((kind, d)))
+    unwatched.tick(db)
+    assert sent == [] and shown(db, cole)["sync"] == {}
+    db.get(BridgeBatch, batch["id"]).sent_at -= ddb_bridge.SENDING_SECONDS + 1
+    db.commit()
+    unwatched.tick(db)
+    assert sent == [("character", {"id": cole.id})] and shown(db, cole)["sync"]["hp"] == "on"
+    unwatched.tick(db)
+    assert len(sent) == 1
