@@ -265,16 +265,54 @@ def test_a_removal_goes_with_the_items_uses_to_compare(player, db, sheet):
     assert gone.state == "not_yet" and "isn't used up any more" in gone.error
 
 
-def test_a_removal_that_landed_on_an_earlier_try_is_settled(player, db, sheet):
-    """The item gone with its uses: on the next try only the compared number differs, and the removal is made."""
+@pytest.mark.parametrize("attempts", [1, 2], ids=["deleted by hand", "landed on the try before"])
+def test_a_removal_whose_item_is_gone_already_is_settled(player, db, sheet, attempts):
+    """The item gone with its uses: only the compared number differs, and the removal is made. (The independent review of
+    the sync batch: deleted by hand on D&D Beyond first, Remove failed for good.)"""
     cole, row = spent(db, sheet)
     assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
     batch = ddb_bridge.outbox(db, cole)
-    db.get(ddb_bridge.BridgeBatch, batch["id"]).attempts = 2
+    db.get(ddb_bridge.BridgeBatch, batch["id"]).attempts = attempts
     sheet["inventory"] = [i for i in sheet["inventory"] if i["id"] != row["id"]]
     ddb_bridge.delivered(db, batch["id"], ok=False, conflicts=[f"charges:{row['id']}"])
     [gone] = changes(db, cole)
     assert gone.state == "live"
+
+
+@pytest.mark.parametrize("landed", [False, True], ids=["nothing landed", "the damage landed"])
+def test_a_use_put_back_before_a_later_try_stops_only_the_removal(player, db, sheet, landed):
+    """The removal is never marked made, and damage in the same batch is made once."""
+    cole, row = spent(db, sheet)
+    was = ddb_bridge.numbers(cole)["removed"]
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole took 5")
+    batch = ddb_bridge.outbox(db, cole)
+    db.get(ddb_bridge.BridgeBatch, batch["id"]).attempts = 2
+    row["limitedUse"]["numberUsed"] = 0
+    if landed:
+        sheet["removedHitPoints"] = was + 5
+    ddb_bridge.delivered(db, batch["id"], ok=False, conflicts=[f"charges:{row['id']}"])
+    after = ddb_bridge.outbox(db, cole)
+    gone, hurt = changes(db, cole)
+    assert gone.state == "not_yet" and hurt.state == ("live" if landed else "sending")
+    assert (after is None) if landed else [(op["field"], op["to"]["removedHitPoints"]) for op in after["ops"]] == [("hp", was + 5)]
+
+
+def test_undoing_a_drink_waits_for_a_removal_another_page_is_saving(player, db, sheet, monkeypatch):
+    """The independent review of the sync batch: looked before Remove had saved, the Undo missed it, and both went."""
+    cole, row = spent(db, sheet)
+    lock, first = ddb_bridge._lock, []
+
+    def the_other_page_first(db, character_id):
+        lock(db, character_id)
+        if not first:
+            first.append(BridgeIntent(character_id=cole.id, kind="remove_item", data={"item": row["id"], "name": "Potion of Healing", "used_up": True}, label="removed"))
+            db.add(first[0])
+            db.flush()
+
+    monkeypatch.setattr(ddb_bridge, "_lock", the_other_page_first)
+    ddb_bridge.add(db, cole, "use", {"field": f"charges:{row['id']}", "delta": -1}, "put back")
+    assert first[0].state == "dismissed"
 
 
 def test_remove_pressed_on_two_pages_at_once_makes_one_removal(player, db, sheet, monkeypatch):

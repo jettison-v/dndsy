@@ -299,7 +299,11 @@ def _give_up(db: Session) -> None:
     quiet = {cid: name for cid, name in quiet.items() if not carried(db.get(Character, cid))}  # (the DM's browser makes it)
     if not quiet:
         return
-    for b in db.scalars(select(BridgeBatch).where(BridgeBatch.character_id.in_(quiet), BridgeBatch.state.in_(("sending", "ready")))):
+    for b in db.scalars(select(BridgeBatch).where(BridgeBatch.character_id.in_(quiet), BridgeBatch.state.in_(("sending", "ready")))).all():
+        n = numbers(db.get(Character, b.character_id))
+        if n and b.target != b.before and all(_value(n, f) == v for f, v in b.target.items()):
+            _settle(db, b)  # (it landed, by a read since: given up, it was worked out again on the new numbers and made twice)
+            continue
         b.state, b.error = "stopped", "Its D&D Beyond sheet went quiet."
     for cid, name in quiet.items():
         its = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cid, BridgeIntent.state.in_(("waiting", "sending")))
@@ -570,7 +574,7 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
                 pending |= set(want)
             continue
         if all(_value(n, f) == v for f, v in want.items()):  # D&D Beyond has it: made there by hand
-            it.state = "live"
+            _went(db, it)
             _clean(it)
             _log(db, character.id, f"{it.label} (made on D&D Beyond)", "seen")
         elif quiet and (all(_value(n, f) == v for f, v in was.items()) or _raise_landed(db, it)):  # its sheet is back and nothing changed: make it now
@@ -684,13 +688,18 @@ def _planned(n: dict, rows: list[BridgeIntent], batches: list[BridgeBatch]) -> d
     """The values a character's changes on their way will leave (`plan`'s end state). Those in a batch count as the
     totals that batch writes, never added again: a read can bring D&D Beyond's new number before the read-back settles
     the batch, and 5 damage showed as 10 until then (issue 447). A number D&D Beyond holds at neither what it was nor
-    what askdnd wrote was changed there meanwhile: the batch is worked out again, so its changes are planned on it."""
+    what askdnd wrote was changed there meanwhile, so the changes that touch it are planned on it, with whatever else
+    they touch; the batch's other changes still count as its totals."""
     going = [it for it in rows if it.state != "not_yet"]
-    ids, start, counted = {it.id for it in going}, {}, set()
+    start, counted = {}, set()
     for b in batches:
-        if ids.intersection(b.intents) and all(_value(n, f) in (v, b.before.get(f)) for f, v in b.target.items()):
-            start |= b.target
-            counted |= set(b.intents)
+        its = {it.id: set(it.data.get("fields") or b.target) for it in going if it.id in b.intents}
+        moved = {f for f, v in b.target.items() if _value(n, f) not in (v, b.before.get(f))}
+        while more := {f for fs in its.values() if fs & moved for f in fs} - moved:
+            moved |= more
+        if its:
+            start |= {f: v for f, v in b.target.items() if f not in moved}
+            counted |= {i for i, fs in its.items() if not fs & moved}
     return plan([_as_dict(it) for it in going if it.id not in counted], n, start=start)[0]
 
 
@@ -698,12 +707,13 @@ def _not_used_up(db: Session, character: Character, kind: str, data: dict) -> No
     """A used-up item being removed (`used_up`, app/inventory.py) whose uses or count change after all (a drink's Undo, a
     charge put back): the removal hasn't gone yet (or didn't go through), so it's dropped, never a potion deleted with a use left in it.
     One already with the browser can't be called back, so the change is refused, saying so (issue 453: "put back", and
-    the item was deleted anyway). Looked at under the character's lock, as `outbox` hands removals out under it."""
-    removals = select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.kind == "remove_item", BridgeIntent.state.in_(OPEN))
-    if not any(it.data.get("used_up") and _counts(kind, data, it.data["item"]) for it in db.scalars(removals)):
+    the item was deleted anyway). Every change of an item's uses or count looks under the character's lock, as Remove is
+    made and `outbox` hands it out under it: a removal another page is saving is waited for, never missed."""
+    if kind != "item" and not str(data.get("field") or "").startswith(("charges:", "item:")):
         return
     _lock(db, character.id)
-    for it in db.scalars(removals.execution_options(populate_existing=True)).all():
+    for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.kind == "remove_item",
+                                                    BridgeIntent.state.in_(OPEN)).execution_options(populate_existing=True)).all():
         if not it.data.get("used_up") or not _counts(kind, data, it.data["item"]):
             continue
         if it.state == "sending":
@@ -1027,7 +1037,7 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
     made; if that one is undone, so is this, and the item stays where it was."""
     out = []
     for it in waiting:
-        up = db.get(BridgeIntent, it.data["raise"]) if it.data.get("raise") else None
+        up = db.get(BridgeIntent, it.data["raise"], populate_existing=True) if it.data.get("raise") else None
         if up is not None and (up.state == "dismissed" or (up.state == "not_yet" and not up.data.get("quiet"))):
             up.state = it.state = "dismissed"  # (Aid ended before D&D Beyond refused its raise: nothing to take off, nor to try again)
             continue
@@ -1115,25 +1125,26 @@ def delivered(db: Session, batch_id: int, ok: bool, error: str = "", conflicts: 
         return  # settled already (a pull got there first), or offered again
     character = db.get(Character, b.character_id)
     if conflicts:  # D&D Beyond changed in the moment since askdnd read it, and the extension wrote nothing
-        replans = max((it.data.get("replans", 0) for it in _intents_of(db, b)), default=0)
-        if b.attempts == 1 and replans < MAX_ATTEMPTS:  # nothing of it was written: work it out again from the new numbers
+        again = max((it.data.get("replans", 0) for it in _intents_of(db, b)), default=0) < MAX_ATTEMPTS
+        compared = not set(conflicts) & set(b.target)  # (only a number it compares: an item's uses, gone with the item)
+        if (b.attempts == 1 and again) or compared:
             # (read now: the next batch mustn't build on the copy that was out of date)
             if not _reread(db, b, character, fresh):
                 return
-            b.state = "replanned"
-            for it in _intents_of(db, b):
-                it.state, it.data = "waiting", {**it.data, "replans": it.data.get("replans", 0) + 1}
-        elif not set(conflicts) & set(b.target):  # (a later try, and only a number it compares: the one before may have landed)
-            if not _reread(db, b, character, fresh):
-                return
-            n = _numbers(fresh.raw, fresh.summary) if fresh is not None and fresh.raw is not None else numbers(character)
+            n = (_numbers(fresh.raw, fresh.summary) if fresh is not None and fresh.raw is not None else numbers(character)) or {}
             missing = [f for f, v in b.target.items() if not n or _value(n, f) != v]
-            if missing:
-                _stop(db, b, f"D&D Beyond's {_say(conflicts, b)} changed while askdnd was writing it.", missing)
-            else:
+            if compared and not missing:  # (the item is gone already: a try before this one landed, or someone removed it)
                 _settle(db, b)
-        else:
-            _stop(db, b, f"D&D Beyond's {_say(conflicts, b)} changed while askdnd was writing it.")
+                return
+            if again and (b.attempts == 1 or (n and all(_value(n, f) == v for f, v in b.before.items()))):
+                b.state = "replanned"  # nothing of it was written: work it out again from the new numbers
+                for it in _intents_of(db, b):
+                    it.state, it.data = "waiting", {**it.data, "replans": it.data.get("replans", 0) + 1}
+                return
+            if compared:
+                _stop(db, b, f"D&D Beyond's {_say(conflicts, b)} changed while askdnd was writing it.", missing)
+                return
+        _stop(db, b, f"D&D Beyond's {_say(conflicts, b)} changed while askdnd was writing it.")
         return
     if not ok and error.startswith(TOO_OLD):  # an older extension refuses a change it doesn't know: trying again can't help
         _stop(db, b, OUT_OF_DATE)

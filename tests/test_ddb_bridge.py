@@ -2175,3 +2175,58 @@ def test_open_pages_are_told_when_a_saved_change_is_never_read_back(player, db, 
     assert sent == [("character", {"id": cole.id})] and shown(db, cole)["sync"]["hp"] == "on"
     unwatched.tick(db)
     assert len(sent) == 1
+
+
+def test_one_number_changed_on_the_sheet_doesnt_double_the_others(player, db, sheet):
+    """The independent review of the sync batch: a batch with 5 damage, Heroic Inspiration and a gold piece landed, and the
+    player gained 50 gp on the sheet: the gold fit neither number, so the whole batch counted again."""
+    cole = char(db, "Cole")
+    was, gold = shown(db, cole)["hit_points"]["current"], ddb_bridge._value(ddb_bridge.numbers(cole), "coin:gp")
+    ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole took 5")
+    ddb_bridge.add(db, cole, "use", {"field": "coin:gp", "delta": -1}, "Cole paid 1 gp")
+    batch = ddb_bridge.outbox(db, cole)
+    after = make_copy(sheet, batch)
+    after["currencies"]["gp"] = gold + 49
+    characters.store(db, cole, sheet_read(cole, after))
+    db.commit()
+    assert shown(db, cole)["hit_points"]["current"] == was - 5
+
+
+def test_a_change_that_landed_before_its_sheet_closed_isnt_made_twice(player, db, sheet):
+    """The independent review of the sync batch (on the live version too): 5 damage written, the tab closed before the
+    read-back, a routine read brought the new number, and the wait ran out: worked out again on it, the damage was sent
+    a second time once the sheet opened."""
+    cole = char(db, "Cole")
+    ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole took 5")
+    batch = ddb_bridge.outbox(db, cole)
+    make(sheet, batch)
+    characters.store(db, cole, sheet_read(cole, sheet))
+    cole.sheet_heard_at = datetime.now(UTC) - timedelta(hours=1)
+    db.commit()
+    ddb_bridge.awake(db)
+    db.commit()
+    assert [i.state for i in intents_of(db, cole)] == ["live"] and db.get(BridgeBatch, batch["id"]).state == "done"
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))
+    cole.sheet_heard_at = datetime.now(UTC)
+    db.commit()
+    assert ddb_bridge.outbox(db, cole) is None
+
+
+def test_a_change_that_never_landed_still_waits_for_its_closed_sheet(player, db, sheet):
+    cole = char(db, "Cole")
+    ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole took 5")
+    ddb_bridge.outbox(db, cole)
+    cole.sheet_heard_at = datetime.now(UTC) - timedelta(hours=1)
+    db.commit()
+    ddb_bridge.awake(db)
+    db.commit()
+    [it] = intents_of(db, cole)
+    assert ddb_bridge._for_sheet(it) and it.data["want"]["hp"]["removedHitPoints"] == 19
+
+
+def test_a_number_with_nothing_to_compare_is_taken_at_the_copys_word(player, db, sheet):
+    """A Wild Shape form let go of that the sheet doesn't have: there's no request for it, so nothing goes along."""
+    cole = char(db, "Cole")
+    characters.store(db, cole, sheet_read(cole, sheet))
+    n = ddb_bridge.numbers(cole)
+    assert not ddb_bridge._comparable(cole, "wildshape:1", False, n, {}) and ddb_bridge._comparable(cole, "death", ddb_bridge._value(n, "death"), n, {})

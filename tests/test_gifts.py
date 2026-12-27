@@ -795,3 +795,27 @@ def test_an_end_that_took_nothing_off_undone_and_ended_again_adds_nothing(player
     db.expire_all()
     assert coming(db, cole) == (10, 0) and db.get(Gift, g.id).state == gifts.ENDED
     assert not list(db.scalars(select(BridgeIntent).where(BridgeIntent.state.in_(("waiting", "sending", "not_yet")))))
+
+
+@pytest.mark.parametrize("how", ["made", "stopped"])
+def test_an_end_that_took_nothing_off_is_found_however_its_batch_ends(player, db, table, sheet, how):
+    """Issue 444 with something else in the same batch: made, or stopped and then found on the sheet by the next read."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=5)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON
+    db.commit()
+    ended = player.post(f"/characters/{cole.id}/gifts/{g.id}/end").json()
+    with_sheet(db, sheet, bonusHitPoints=None)
+    ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": not sheet["inspiration"]}, "Heroic Inspiration")
+    batch = ddb_bridge.outbox(db, cole)
+    assert [op["field"] for op in batch["ops"]] == ["inspiration"]
+    if how == "made":
+        sheet["inspiration"] = not sheet["inspiration"]
+        ddb_bridge.delivered(db, batch["id"], ok=True)
+    else:
+        ddb_bridge.delivered(db, batch["id"], ok=False, error=ddb_bridge.TOO_OLD)
+        ddb_bridge.heard(db, cole, saved=False)
+    db.commit()
+    assert db.get(Gift, g.id).data["gone"]
+    assert player.post(ended["undoUrl"], data=ended["undo"]).status_code == 200
+    assert coming(db, cole) == (10, 0)
