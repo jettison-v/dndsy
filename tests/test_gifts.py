@@ -774,3 +774,24 @@ def test_undoing_an_end_that_did_take_aid_off_puts_it_back(player, db, table, sh
     assert ddb_bridge.outbox(db, cole) is None  # (an end and its Undo: nothing to write)
     db.expire_all()
     assert coming(db, cole) == (10, 5) and db.get(Gift, g.id).state == gifts.ON
+
+
+def test_an_end_that_took_nothing_off_undone_and_ended_again_adds_nothing(player, db, table, sheet):
+    """Issue 444, pressed again: End, Undo, End, all before any of it goes. The Undo's part, held for the first end, went by
+    itself afterwards and put Aid on for good."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=5)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON
+    db.commit()
+    for press in ("end", "undo", "end"):
+        if press == "end":
+            ended = player.post(f"/characters/{cole.id}/gifts/{g.id}/end").json()
+        else:
+            assert player.post(ended["undoUrl"], data=ended["undo"]).status_code == 200
+    with_sheet(db, sheet, bonusHitPoints=None)
+    for _ in range(3):
+        assert ddb_bridge.outbox(db, cole) is None
+        db.commit()
+    db.expire_all()
+    assert coming(db, cole) == (10, 0) and db.get(Gift, g.id).state == gifts.ENDED
+    assert not list(db.scalars(select(BridgeIntent).where(BridgeIntent.state.in_(("waiting", "sending", "not_yet")))))

@@ -232,19 +232,18 @@ def _take_off(db: Session, g: Gift, ch: Character, why: str = "", undo: bool = F
 def found_off(db: Session, gift_id: int) -> None:
     """An Aid's end that changed nothing on D&D Beyond (`ddb_bridge._went`): its part was cleared there before, where
     askdnd hadn't seen it yet, so nothing was healed either (issue 444: Undo then added 5 damage never healed). Its Undo
-    adds nothing; one pressed already is dropped, before any of it goes."""
+    adds nothing; one pressed already is dropped, before any of it goes, whatever was pressed after it (an end after that
+    Undo goes with it: `ddb_bridge._due`)."""
     g = _locked(db, gift_id)
     if g is None:
         return
+    again = [it for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == g.character_id, BridgeIntent.state == "waiting"))
+             if it.data.get("again") == g.id]
+    for it in again:
+        it.state = "dismissed"
     if g.state == ENDED:
         g.data = {**g.data, "healed": 0, "gone": True, "off": False}
-    elif g.state == ON:
-        again = [it for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == g.character_id, BridgeIntent.state == "waiting"))
-                 if it.data.get("again") == g.id]
-        if not again:
-            return
-        for it in again:
-            it.state = "dismissed"
+    elif again and g.state == ON:
         g.data = {k: v for k, v in g.data.items() if k != "raise"} | {"sent": False}
     realtime.announce(db, g.campaign_id, "gifts")
 
