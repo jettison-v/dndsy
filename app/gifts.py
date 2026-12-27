@@ -237,9 +237,8 @@ def found_off(db: Session, gift_id: int) -> None:
     g = _locked(db, gift_id)
     if g is None:
         return
-    # (what hasn't gone, or was given up with its sheet closed: `ddb_bridge._catch_up`)
-    open_ = [it for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == g.character_id, BridgeIntent.state.in_(("waiting", "not_yet"))))
-             if it.state == "waiting" or it.data.get("quiet")]
+    # (what hasn't gone, or was given up or stopped with it)
+    open_ = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == g.character_id, BridgeIntent.state.in_(("waiting", "not_yet")))).all()
     again = [it for it in open_ if it.data.get("again") == g.id]
     heals = [it for it in open_ if it.kind == "hp" and it.data.get("aid") == g.id]  # (the end's own: with nothing taken off, nothing to heal)
     for it in again + heals:

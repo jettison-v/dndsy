@@ -819,6 +819,7 @@ def test_an_end_that_took_nothing_off_is_found_however_its_batch_ends(player, db
     assert db.get(Gift, g.id).data["gone"]
     assert player.post(ended["undoUrl"], data=ended["undo"]).status_code == 200
     assert coming(db, cole) == (10, 0)
+    assert not [i for i in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cole.id, BridgeIntent.kind == "hp")) if i.state == "not_yet"]
 
 
 @pytest.mark.parametrize("undone", [True, False], ids=["undone", "not undone"])

@@ -302,7 +302,7 @@ def _give_up(db: Session) -> None:
     # (one another request has in hand is left to it: its answer may be coming in right now)
     mine = db.scalars(select(Character.id).where(Character.id.in_(quiet)).order_by(Character.id).with_for_update(key_share=True, skip_locked=True)).all()
     for cid in mine:
-        n, unclear = numbers(db.get(Character, cid)), set()
+        n, unclear, there = numbers(db.get(Character, cid)), set(), {}
         for b in db.scalars(select(BridgeBatch).where(BridgeBatch.character_id == cid, BridgeBatch.state.in_(("sending", "ready")))
                             .execution_options(populate_existing=True)).all():
             its = _intents_of(db, b)
@@ -314,13 +314,14 @@ def _give_up(db: Session) -> None:
                 if it.id in made:
                     _landed(db, b, it)
             unclear |= {it.id for it in its if n and it.id not in made | as_was}
+            there |= _in_part(b, unclear, n)
             b.state, b.error = "stopped", "Its D&D Beyond sheet went quiet."
         its = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cid, BridgeIntent.state.in_(("waiting", "sending")))
                               .order_by(BridgeIntent.id).execution_options(populate_existing=True)))
         for it in its:
             it.state, it.error = "not_yet", CHANGED_SINCE if it.id in unclear else (
                 f"{quiet[cid]}'s D&D Beyond sheet wasn't heard for {_span(wait)}; askdnd makes it as soon as the sheet is open again.")
-        _note_stopped(n, its, quiet={it.id for it in its} - unclear)
+        _note_stopped(n, its, quiet={it.id for it in its} - unclear, there=there)
 
 
 def active(db: Session) -> None:
@@ -547,20 +548,28 @@ STOPPED_KEYS = ("was", "want", "quiet")
 CHANGED_SINCE = "D&D Beyond changed since; check it there, then Try again or Undo in askdnd."
 
 
-def _note_stopped(n: dict | None, intents: list[BridgeIntent], quiet: set[int] = frozenset()) -> None:
-    """`quiet`: the ones (ids) that wait only for their sheet to be open again."""
+def _note_stopped(n: dict | None, intents: list[BridgeIntent], quiet: set[int] = frozenset(), there: dict[int, set[str]] | None = None) -> None:
+    """`quiet`: the ones (ids) that wait only for their sheet to be open again. `there`: numbers of a change that landed in
+    part which D&D Beyond has already (a payment's gold, not its silver): only the rest is listed."""
     if not n:
         return
     done: list[dict] = []
     for it in intents:
         d = _as_dict(it)
-        fields = list(plan([d], n, every=True)[0])
         before = plan(done, n, every=True)[0] if done else {}
         after, _, impossible, _ = plan(done + [d], n, every=True)
+        fields = [f for f in _fields(d, n) if f in after and f not in (there or {}).get(it.id, ())]
         if (impossible and impossible[-1][0] is d) or not fields:
             continue  # (one that can't happen any more has no end result: it stays until Try again or Undo)
         it.data = {**it.data, "was": {f: before.get(f, _value(n, f)) for f in fields}, "want": {f: after[f] for f in fields}, "quiet": it.id in quiet}
         done.append(d)
+
+
+def _fields(d: dict, n: dict) -> list[str]:
+    """The numbers a change touches: planned alone, and the one it names (a slot given back, planned without its cast,
+    comes to nothing: given up together, the cast went and its Undo never did)."""
+    own = d["data"].get("field") or (f"item:{d['data']['item']}" if d["kind"] == "item" else None)
+    return sorted({*plan([d], n, every=True)[0], *([own] if own else [])})
 
 
 def _for_sheet(it: BridgeIntent) -> bool:
@@ -716,14 +725,21 @@ def _apart(b: BridgeBatch, its: list[BridgeIntent], n: dict | None, written_only
     """Which of a batch's changes (ids) D&D Beyond has, and which it has nothing of, each judged by its own numbers: a
     batch can land in part, and one judged whole was made twice, or listed as not made with its end result counted again.
     Any left over touch a number that's neither what it was nor what askdnd wrote. `written_only`: a number that was
-    there before too (`outbox` only compares it) says nothing of whether the change was made."""
+    there before too (`outbox` only compares it) says nothing of whether the change was made. One the batch had nothing to
+    write for (a slot used and given back) goes by the changes it shares its numbers with; with none, it's made."""
     if not n:
         return set(), set()
     touched = _touched(b, its)
     there = {f for f, v in b.target.items() if _value(n, f) == v and not (written_only and v == b.before.get(f))}
-    made = {i for i, fs in touched.items() if fs & set(b.target) and fs & set(b.target) <= there}
+    made = {i for i, fs in touched.items() if ((fs if fs & set(b.target) else _spread(touched, fs)) & set(b.target)) <= there}
     moved = _spread(touched, {f for f in b.target if _value(n, f) != b.before.get(f)})
     return made, {i for i, fs in touched.items() if i not in made and not fs & moved}
+
+
+def _in_part(b: BridgeBatch, ids: set[int], n: dict | None) -> dict[int, set[str]]:
+    """The numbers of these changes of a batch that landed (`_note_stopped`'s `there`)."""
+    got = {f for f, v in b.target.items() if n and v != b.before.get(f) and _value(n, f) == v}
+    return dict.fromkeys(ids, got)
 
 
 def _planned(n: dict, rows: list[BridgeIntent], batches: list[BridgeBatch]) -> dict:
@@ -1045,8 +1061,7 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
                         next_at=0, check=keep[0].data.get("check", ""), names={f: ddb_fields.name(n["raw"], f) for f in uses | target})
     db.add(batch)
     for i in keep:  # (each intent's own fields: a batch stopped part way settles the ones D&D Beyond has)
-        own = {i.data["field"]} if i.data.get("field") else set()  # (a slot given back comes to nothing planned alone)
-        i.state, i.data = "sending", {**i.data, "fields": sorted(own | set(plan([_as_dict(i)], n, every=True)[0])), "by": by}
+        i.state, i.data = "sending", {**i.data, "fields": _fields(_as_dict(i), n), "by": by}
     db.flush()
     return {"id": batch.id, "ops": batch.ops, "ddb": character.ddb_id, "attempt": batch.attempts}
 
@@ -1175,12 +1190,15 @@ def delivered(db: Session, batch_id: int, ok: bool, error: str = "", conflicts: 
             return
         n = _numbers(fresh.raw, fresh.summary) if fresh is not None and fresh.raw is not None else numbers(character)
         its = _intents_of(db, b)
-        made, again = _apart(b, its, n)  # (an item gone already, or what a try before this one wrote: made)
-        if b.attempts == 1:  # nothing of it was written by askdnd: the rest is worked out again from the new numbers
-            again = {it.id for it in its} - made
+        made, as_was = _apart(b, its, n)  # (an item gone already, or what a try before this one wrote: made)
+        # On the first try nothing was written by askdnd: the rest is worked out again from the new numbers. Later, what
+        # D&D Beyond seems to have nothing of keeps its totals and is tried again: this read can be from before a write
+        # that landed, and worked out again on it the damage went twice. A removal whose item's uses changed is new work.
+        uses = {it.id for it in its if it.kind == "remove_item" and f"charges:{it.data['item']}" in conflicts}
+        again, keep = ({it.id for it in its} - made, set()) if b.attempts == 1 else (as_was & uses, as_was - uses)
         if max((it.data.get("replans", 0) for it in its), default=0) >= MAX_ATTEMPTS:
             again = set()
-        _part(db, b, f"D&D Beyond's {_say(conflicts, b)} changed while askdnd was writing it.", made, again)
+        _part(db, b, f"D&D Beyond's {_say(conflicts, b)} changed while askdnd was writing it.", made, again, keep)
         return
     if not ok and error.startswith(TOO_OLD):  # an older extension refuses a change it doesn't know: trying again can't help
         _stop(db, b, OUT_OF_DATE)
@@ -1292,9 +1310,10 @@ def _stop(db: Session, b: BridgeBatch, why: str, missing: list[str] | None = Non
     _part(db, b, why, made)
 
 
-def _part(db: Session, b: BridgeBatch, why: str, made: set[int], again: set[int] = frozenset()) -> None:
-    """A batch taken apart, change by change (ids): the `made` ones are, the ones to try `again` wait to be worked out from
-    D&D Beyond's numbers as they are now, and the rest stop, listed to make by hand with why."""
+def _part(db: Session, b: BridgeBatch, why: str, made: set[int], again: set[int] = frozenset(), keep: set[int] = frozenset()) -> None:
+    """A batch taken apart, change by change (ids): the `made` ones are; the ones to try `again` wait to be worked out from
+    D&D Beyond's numbers as they are now; the ones to `keep` stay in it, with the totals they had, for its next try; and
+    the rest stop, listed to make by hand with why."""
     its = _intents_of(db, b)
     if len(made) == len(its):
         _settle(db, b)
@@ -1305,16 +1324,24 @@ def _part(db: Session, b: BridgeBatch, why: str, made: set[int], again: set[int]
             _landed(db, b, it)
         elif it.id in again:
             it.state, it.data = "waiting", {**it.data, "replans": it.data.get("replans", 0) + 1}
-        else:
+        elif it.id not in keep:
             it.state, it.error = "not_yet", (why + " Nothing on the sheet changed.")[:400]
             left.append(it)
-    if not left:
-        b.state = "replanned"
+    if left:
+        n = numbers(db.get(Character, b.character_id))
+        _note_stopped(n, left, there=_in_part(b, {it.id for it in left}, n))
+        bad = {f for it in left for f in it.data.get("fields", b.target)}
+        _check_step(db, b, False, why, [f for f in b.target if f not in bad])
+    if keep:
+        theirs = {f for fs in _touched(b, [it for it in its if it.id in keep]).values() for f in fs}
+        theirs |= {f"charges:{it.data['item']}" for it in its if it.id in keep and it.kind == "remove_item"}  # (only compared)
+        b.intents = [it.id for it in its if it.id in keep]
+        b.ops = [op for op in b.ops if op["field"] in theirs]
+        b.target, b.before = ({f: v for f, v in was.items() if f in theirs} for was in (b.target, b.before))
+        _again(db, b, why)
         return
-    b.state, b.error = "stopped", why[:400]
-    _note_stopped(numbers(db.get(Character, b.character_id)), left)
-    bad = {f for it in left for f in it.data.get("fields", b.target)}
-    _check_step(db, b, False, why, [f for f in b.target if f not in bad])
+    b.state = "stopped" if left else "replanned"
+    b.error = why[:400] if left else b.error
 
 
 def heard(db: Session, character: Character, saved: bool = True, fresh: chars.Read | None = None) -> None:
@@ -1338,7 +1365,8 @@ def heard(db: Session, character: Character, saved: bool = True, fresh: chars.Re
     _catch_up(db, character, n)
     open_batches = list(db.scalars(select(BridgeBatch).where(BridgeBatch.character_id == character.id, BridgeBatch.state.in_(("sending", "ready")))))
     for b in open_batches:
-        if all(_value(n, f) == v for f, v in b.target.items()):
+        # (one that only compares is always as the copy has it: just the sheet's own read says it's there)
+        if (fresh or b.target != b.before) and all(_value(n, f) == v for f, v in b.target.items()):
             _settle(db, b)
 
 

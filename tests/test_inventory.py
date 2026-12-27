@@ -294,10 +294,16 @@ def test_a_use_put_back_before_a_later_try_stops_only_the_removal(player, db, sh
     if landed:
         sheet["removedHitPoints"] = was + 5
     ddb_bridge.delivered(db, batch["id"], ok=False, conflicts=[f"charges:{row['id']}"])
+    db.get(ddb_bridge.BridgeBatch, batch["id"]).next_at = 0  # (its next try waits a few seconds)
     after = ddb_bridge.outbox(db, cole)
     gone, hurt = changes(db, cole)
-    assert gone.state == "not_yet" and hurt.state == ("live" if landed else "sending")
-    assert (after is None) if landed else [(op["field"], op["to"]["removedHitPoints"]) for op in after["ops"]] == [("hp", was + 5)]
+    if landed:
+        assert after is None and (gone.state, hurt.state) == ("not_yet", "live")
+        return
+    assert [(op["field"], op["to"]["removedHitPoints"]) for op in after["ops"]] == [("hp", was + 5)] and hurt.state == "sending"
+    sheet["removedHitPoints"] = was + 5
+    ddb_bridge.delivered(db, after["id"], ok=True)
+    assert ddb_bridge.outbox(db, cole) is None and (gone.state, hurt.state) == ("not_yet", "live")
 
 
 def test_undoing_a_drink_waits_for_a_removal_another_page_is_saving(player, db, sheet, monkeypatch):
@@ -416,6 +422,7 @@ def test_a_removal_and_damage_in_one_batch_each_end_as_they_should(player, db, s
     for _ in range(6):
         if batch:
             the_extension(db, cole, sheet, batch)
+            db.get(ddb_bridge.BridgeBatch, batch["id"]).next_at = 0  # (its next try waits a few seconds)
         batch = ddb_bridge.outbox(db, cole)
     removed, hurt = changes(db, cole)
     assert (removed.state, hurt.state) == ("live" if item == "gone" else "not_yet", "live")

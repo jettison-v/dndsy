@@ -2333,3 +2333,73 @@ def test_giving_up_leaves_a_character_another_request_has_in_hand(db_engine):
             done.flush()
             done.delete(done.get(Character, cid))
             done.commit()
+
+
+@pytest.mark.parametrize("batch", ["landed", "never landed", "never sent"])
+def test_a_cast_and_its_undo_given_up_together_spend_nothing(player, db, sheet, batch):
+    """The third review of the sync batch: given up with its sheet closed, the cast went once it opened and its Undo,
+    which planned alone comes to nothing, never did."""
+    cole = char(db, "Cole")
+    ddb_bridge.add(db, cole, "use", {"field": "slot:1", "delta": 1, "max": 4}, "cast")
+    ddb_bridge.add(db, cole, "use", {"field": "slot:1", "delta": -1, "max": 4}, "undone")
+    ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole took 5")
+    if batch != "never sent":
+        sent = ddb_bridge.outbox(db, cole)
+        if batch == "landed":
+            make(sheet, sent)
+            characters.store(db, cole, sheet_read(cole, sheet))
+    went_quiet_and_opened(db, cole, sheet)
+    after = ddb_bridge.outbox(db, cole)
+    assert (after is None) if batch == "landed" else [op["field"] for op in after["ops"] if op["from"] != op["to"]] == ["hp"]
+    if after:
+        make(sheet, after)
+        ddb_bridge.delivered(db, after["id"], ok=True, fresh=sheet_read(cole, sheet))
+    assert [i.state for i in intents_of(db, cole)] == ["live"] * 3
+
+
+def test_a_slow_read_on_a_later_try_doesnt_send_the_damage_twice(player, db, sheet):
+    """The third review of the sync batch: the damage had landed, but the read with the changed gold didn't show it yet:
+    worked out again, it went a second time. It keeps its total, which the extension then finds there."""
+    cole = char(db, "Cole")
+    batch, had = hurt_and_paid(db, cole), sheet["currencies"]["gp"]
+    db.get(BridgeBatch, batch["id"]).attempts = 2
+    slow = copy.deepcopy(sheet)
+    make(sheet, batch)
+    slow["currencies"]["gp"] = sheet["currencies"]["gp"] = had + 50
+    ddb_bridge.delivered(db, batch["id"], ok=False, conflicts=["coin:gp"], fresh=sheet_read(cole, slow))
+    kept = db.get(BridgeBatch, batch["id"])
+    assert (kept.state, [op["field"] for op in kept.ops], list(kept.target), list(kept.before)) == ("ready", ["hp"], ["hp"], ["hp"])
+    assert [i.state for i in intents_of(db, cole)] == ["sending", "not_yet"]
+    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    assert [i.state for i in intents_of(db, cole)] == ["live", "not_yet"] and ddb_bridge.outbox(db, cole) is None
+
+
+def test_a_payment_that_landed_in_part_lists_only_the_rest(player, db, sheet):
+    """The third review of the sync batch: the gold went and the platinum didn't; the list then asked for the gold again."""
+    cole = char(db, "Cole")
+    sheet["currencies"]["pp"] = 5
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -1, "coin:pp": -1}, "said": "paid"}, "Cole paid")
+    ddb_bridge.outbox(db, cole)
+    sheet["currencies"]["gp"] -= 1
+    characters.store(db, cole, sheet_read(cole, sheet))
+    cole.sheet_heard_at = datetime.now(UTC) - timedelta(hours=1)
+    db.commit()
+    ddb_bridge.awake(db)
+    [paid] = intents_of(db, cole)
+    assert paid.state == "not_yet" and paid.data["want"] == {"coin:pp": 4}
+
+
+def test_a_change_only_compared_isnt_made_by_a_read_that_isnt_the_sheets(player, db, sheet, monkeypatch):
+    """The third review of the sync batch: askdnd's copy had Heroic Inspiration off already, so the change went along only
+    to be compared, and the next public read, as old, marked it made with the sheet still showing it on."""
+    cole = char(db, "Cole")
+    sheet["inspiration"] = False
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": False}, "Heroic Inspiration spent")
+    monkeypatch.setattr(characters, "read_released", lambda db, character: public_read(sheet))
+    assert ddb_bridge.outbox(db, cole)["ops"][0]["from"] is False
+    ddb_bridge.heard(db, cole, saved=False)
+    assert [i.state for i in intents_of(db, cole)] == ["sending"]
+    ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))
+    assert [i.state for i in intents_of(db, cole)] == ["live"]
