@@ -247,7 +247,10 @@ def act(db: Session, key: str, did: str, by: str) -> bool:
         it = db.get(BridgeIntent, int(num))
         if it is None or (did == "retry" and it.state != "not_yet") or (did == "cancel" and it.state not in ("waiting", "not_yet")):
             return False
-        (ddb_bridge.retry if did == "retry" else ddb_bridge.dismiss)(db, it.id)
+        if did == "retry":
+            ddb_bridge.retry(db, it.id)
+        elif not ddb_bridge.dismiss(db, it.id):
+            return False  # (it had just gone to the browser)
         _mark(it, did, by)
         ch = db.get(Character, it.character_id)
         if ch is not None and ch.campaign_id:  # (as the bridge's own Retry and Undo do: the extension told to make it now, open pages to show it)

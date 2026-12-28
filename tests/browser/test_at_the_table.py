@@ -322,6 +322,13 @@ ESC_IN_THE_AIR = """() => { const flying = [...(window.askdndDice || new Map()).
     if (flying) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return flying; }"""
 
 
+# (the dice stay in the air until the test lets them land, so nothing depends on how fast the machine is)
+HOLD_IN_THE_AIR = """() => { window.__held = true; window.__inAir = false;
+    const box = Object.getPrototypeOf([...window.askdndDice.values()][0]), real = box.throwFinished;  // (every box: a dramatic roll builds its own)
+    box.throwFinished = function (...a) { if (this.animstate !== 'throw' || !window.__held) return real.apply(this, a);
+            if (this.iteration > 5) window.__inAir = true; return false; }; }"""  # (never in its "simulate" pass: that loops until finished)
+
+
 def _plain_throw(page, roll):
     """An ordinary roll of theirs is thrown, and gone again."""
     rolled = roll()
@@ -345,17 +352,43 @@ def test_a_key_while_a_dramatic_roll_waits_leaves_the_dice_in_the_air_alone(peop
     """The review of issue 469: a dramatic roll waiting behind someone's dice could be skipped already, which cut theirs short."""
     _, page, roll = _throws_ready(people, server)
     _plain_throw(page, roll)  # (the library is loaded)
+    page.evaluate(HOLD_IN_THE_AIR)
     first = roll()
     page.wait_for_selector(f'.dice-throw.on.others[data-of="{first}"]', timeout=15000)
+    page.wait_for_function("window.__inAir", timeout=15000)
     page.evaluate("""() => { window.__cards = []; new MutationObserver(() => { const w = document.querySelector('.dice-throw.on.landed');
         const c = w && (w.classList.contains('drama') ? 'drama' : 'plain'); if (c && c !== window.__cards.at(-1)) window.__cards.push(c); })
         .observe(document.querySelector('.dice-throw'), { attributes: true }); }""")
     drama = roll(dramatic="1")
     page.wait_for_selector(f'#roll-log > li[data-id="{drama}"]', state="attached")
     page.wait_for_timeout(100)  # (its throw is in the queue)
-    if page.evaluate(ESC_IN_THE_AIR):  # (landed already: nothing left to cut)
-        page.wait_for_function("window.__cards.includes('drama')", timeout=60000)
-        assert page.evaluate("window.__cards") == ["plain", "drama"]
+    page.keyboard.press("Escape")
+    page.evaluate("() => { window.__held = false; }")
+    page.wait_for_function("window.__cards.includes('drama')", timeout=60000)
+    assert page.evaluate("window.__cards") == ["plain", "drama"]
+
+
+def test_a_result_is_seen_before_the_next_throw_and_typing_never_skips_a_dramatic_roll(people, server):
+    """The nightly review (issues 474 and 476): with another roll waiting, a result was gone the instant it landed; and a
+    letter typed as a dramatic roll started skipped it."""
+    _, page, roll = _throws_ready(people, server)
+    _plain_throw(page, roll)
+    page.evaluate(HOLD_IN_THE_AIR)
+    first = roll(dramatic="1")
+    page.wait_for_function("window.__inAir", timeout=15000)
+    page.evaluate("""() => { window.__up = 0; const w = document.querySelector('.dice-throw'); let since = 0;
+        new MutationObserver(() => { const on = w.matches('.on.landed.drama'); if (on && !since) since = performance.now();
+            if (!on && since && !window.__up) window.__up = performance.now() - since; }).observe(w, { attributes: true }); }""")
+    page.keyboard.press("a")
+    assert page.locator(".dice-throw.on.drama:not(.landed)").count() == 1, "typing skipped it"
+    page.evaluate("() => { const at = Date.now(); Date.now = () => at; }")  # (how long the first takes to land never drops the second)
+    second = roll()
+    for sent in (first, second):
+        page.wait_for_selector(f'#roll-log > li[data-id="{sent}"]', state="attached")
+    page.evaluate("() => { window.__held = false; }")
+    page.wait_for_function("window.__up", timeout=60000)
+    assert page.evaluate("window.__up") > 1000
+    page.wait_for_selector(f'.dice-throw.on.others[data-of="{second}"]:not(.drama)', timeout=15000)
 
 
 def test_dice_stuck_in_the_air_show_their_result_and_the_next_still_fly(people, server):
