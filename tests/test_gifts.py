@@ -393,6 +393,8 @@ def test_an_aid_undone_after_it_was_cleared_by_hand_raises_again_when_applied(pl
 
 
 def test_an_aid_undone_before_d_and_d_beyond_refused_it_leaves_nothing_to_try_again(player, db, table, sheet):
+    from tests.test_ddb_bridge import sheet_read
+
     cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
     g = aid_waiting(db, cole)
     gifts.take(db, g, cole)
@@ -402,6 +404,8 @@ def test_an_aid_undone_before_d_and_d_beyond_refused_it_leaves_nothing_to_try_ag
     batch = db.scalar(select(BridgeBatch))
     ddb_bridge._stop(db, batch, "D&D Beyond refused it.")
     db.commit()
+    assert ddb_bridge.outbox(db, cole) is None  # (the raise may be there all the same: its end waits for a read)
+    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
     assert ddb_bridge.outbox(db, cole) is None
     assert {i.state for i in db.scalars(select(BridgeIntent))} == {"dismissed"}
 

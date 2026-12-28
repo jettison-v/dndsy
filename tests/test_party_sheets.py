@@ -156,7 +156,7 @@ def test_a_pool_spends_and_gives_back_several_at_once(player, db, sheet):
     url = f"/characters/{cole.id}/count?field=uses%3A9414047"
     assert 'name="n"' in player.get(url).text and "How many" in player.get(url).text
     r = player.post(url, data={"to": "use", "n": "7"}).json()
-    assert r["text"] == "Lay On Hands: Healing Pool: 23 of 30 left" and r["undo"] == {"to": "back", "n": "7"}
+    assert r["text"] == "Lay On Hands: Healing Pool: 23 of 30 left" and (r["undo"]["to"], r["undo"]["n"]) == ("back", "7")
     assert [i.data.get("delta") for i in db.scalars(select(BridgeIntent))] == [7]
     assert player.post(url, data={"to": "use", "n": "99"}).json()["text"].endswith("0 of 30 left")  # never more than is left
     # A small count keeps Use one, a press each

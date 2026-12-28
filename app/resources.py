@@ -75,17 +75,19 @@ def _wild_key(db: Session, ch, field: str) -> str:
 
 @router.post("/characters/{character_id:int}/count")
 def change(request: Request, character_id: int, field: str, to: str = Form("use"), how_many: str = Form("1", alias="n"),
-           db: Session = Depends(get_db)):
-    """Use one, or give one back (Undo is the other of the two); a pool (Lay On Hands) takes how many."""
+           undo: str = Form(""), db: Session = Depends(get_db)):
+    """Use one, or give one back (Undo is the other of the two); a pool (Lay On Hands) takes how many. `undo`, the change
+    being undone: only what D&D Beyond got of it goes back (`ddb_bridge.give_back`), whatever the count says by now."""
     ch, _ = _guard(db, request, character_id)
     ddb_bridge.reach(ch)
     n = count(_sheet(db, ch), field)
     if not n or to not in ("use", "back"):
         raise HTTPException(404)
-    if (to == "use" and n["left"] <= 0) or (to == "back" and n["max"] is not None and n["left"] >= n["max"]):
+    undoing = int(undo) if undo.isdigit() else 0
+    if not undoing and ((to == "use" and n["left"] <= 0) or (to == "back" and n["max"] is not None and n["left"] >= n["max"])):
         raise HTTPException(409, f"{n['name']}: none left." if to == "use" else f"{n['name']}: none to give back.")
     k = int(how_many) if how_many.strip().isdigit() and int(how_many) > 0 else 1
-    k = min(k, n["left"]) if to == "use" else min(k, n["max"] - n["left"]) if n["max"] is not None else k
+    k = min(k, 999) if undoing else min(k, n["left"]) if to == "use" else min(k, n["max"] - n["left"]) if n["max"] is not None else k
     delta = k if to == "use" else -k
     numbers = ddb_bridge.numbers(ch)
     if field.startswith("item:"):  # (an item's count goes down as it's used, where the others count what's used)
@@ -94,10 +96,15 @@ def change(request: Request, character_id: int, field: str, to: str = Form("use"
         made = ddb_bridge._change(numbers, {"kind": "use", "field": field, "delta": delta})
     if not made:
         raise HTTPException(409, "That isn't a change askdnd can make on D&D Beyond.")
-    ddb_bridge.add(db, ch, *made, f"{ch.name}: {n['name']} {(str(k) + ' ') if k > 1 else ''}{'used' if to == 'use' else 'back'}")
+    if undoing:
+        ddb_bridge.give_back(db, ch, undoing, *made, f"{ch.name}: {n['name']} undone")
+        db.commit()
+        n = count(_sheet(db, ch), field) or n
+        return JSONResponse({"text": f"{n['name']}: {n['left']}" + (f" of {n['max']}" if n["max"] else "") + " left", "deliver": web.deliver_now(ch)})
+    went = ddb_bridge.add(db, ch, *made, f"{ch.name}: {n['name']} {(str(k) + ' ') if k > 1 else ''}{'used' if to == 'use' else 'back'}")
     db.commit()
     left = n["left"] - delta
-    return JSONResponse({"text": f"{n['name']}: {left}" + (f" of {n['max']}" if n["max"] else "") + " left", "undo": {"to": "back" if to == "use" else "use", "n": str(k)},
+    return JSONResponse({"text": f"{n['name']}: {left}" + (f" of {n['max']}" if n["max"] else "") + " left", "undo": {"to": "back" if to == "use" else "use", "n": str(k), "undo": str(went)},
                          "undoUrl": f"/characters/{ch.id}/count?field={field}", "deliver": web.deliver_now(ch)})
 
 
@@ -110,21 +117,26 @@ def inspiration_window(request: Request, character_id: int, db: Session = Depend
 
 
 @router.post("/characters/{character_id:int}/inspiration")
-def inspiration_change(request: Request, character_id: int, to: str = Form(...), db: Session = Depends(get_db)):
-    """Spend it or give it (Undo is the other of the two)."""
+def inspiration_change(request: Request, character_id: int, to: str = Form(...), undo: str = Form(""), db: Session = Depends(get_db)):
+    """Spend it or give it (Undo is the other of the two; `undo`, the change it undoes, as for `change`)."""
     ch, _ = hit_points._guard(db, request, character_id)
     ddb_bridge.reach(ch)
     if to not in ("spend", "gain"):
         raise HTTPException(404)
     have = to == "gain"
-    if bool(_sheet(db, ch).get("inspiration")) == have:
+    undoing = int(undo) if undo.isdigit() else 0
+    if not undoing and bool(_sheet(db, ch).get("inspiration")) == have:
         raise HTTPException(409, f"{ch.name} {'already has' if have else 'no longer has'} Heroic Inspiration.")
     made = ddb_bridge._change(ddb_bridge.numbers(ch), {"kind": "set", "field": "inspiration", "value": have})
     if not made:
         raise HTTPException(409, "That isn't a change askdnd can make on D&D Beyond.")
     text = f"{ch.name}: Heroic Inspiration {'given' if have else 'spent'}"
-    ddb_bridge.add(db, ch, *made, text)
+    if undoing:
+        ddb_bridge.give_back(db, ch, undoing, *made, f"{ch.name}: Heroic Inspiration undone")
+        db.commit()
+        return JSONResponse({"text": text, "deliver": web.deliver_now(ch)})
+    went = ddb_bridge.add(db, ch, *made, text)
     db.commit()
-    return JSONResponse({"text": text, "undo": {"to": "spend" if have else "gain"}, "undoUrl": f"/characters/{ch.id}/inspiration",
+    return JSONResponse({"text": text, "undo": {"to": "spend" if have else "gain", "undo": str(went)}, "undoUrl": f"/characters/{ch.id}/inspiration",
                          "deliver": web.deliver_now(ch)})
 

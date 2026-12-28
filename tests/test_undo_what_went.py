@@ -8,7 +8,7 @@ from urllib.parse import quote
 import pytest
 from sqlalchemy import select
 
-from app import characters, ddb_bridge
+from app import characters, ddb_bridge, resources
 from app.models import BridgeBatch, BridgeIntent
 from tests.table_setup import char
 from tests.test_ddb_bridge import make, sheet_read
@@ -37,6 +37,22 @@ def lay_on_hands(db, sheet):
     return cole, f"/characters/{cole.id}/feature?key={quote('action:Lay On Hands: Heal')}", {"way": "heal", "n": "7", "target": str(cole.id)}
 
 
+def counter(db, sheet):
+    cole = big_c(db, sheet)
+    pool = next(f for f in ddb_bridge.fields(ddb_bridge.numbers(cole)) if f.startswith("uses:") and (resources.count(resources._sheet(db, cole), f) or {}).get("left"))
+    return cole, f"/characters/{cole.id}/count?field={quote(pool)}", {"to": "use"}
+
+
+def item_count(db, sheet):
+    cole, pid = hurt(db, sheet)
+    return cole, f"/characters/{cole.id}/count?field=item:{pid}", {"to": "use"}
+
+
+def inspiration(db, sheet):
+    cole = big_c(db, sheet)
+    return cole, f"/characters/{cole.id}/inspiration", {"to": "spend" if ddb_bridge.fields(ddb_bridge.numbers(cole))["inspiration"] else "gain"}
+
+
 def big_c(db, sheet):
     sheet.clear()
     sheet.update(copy.deepcopy(json.loads((FIXTURES / "big_c.json").read_text())["data"]))
@@ -48,7 +64,8 @@ def big_c(db, sheet):
 
 def rounds(db, cole, sheet):
     """Everything waiting is made, until nothing is."""
-    for _ in range(4):
+    for _ in range(6):
+        ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
         if not (batch := ddb_bridge.outbox(db, cole)):
             break
         make(sheet, batch)
@@ -57,7 +74,7 @@ def rounds(db, cole, sheet):
     db.commit()
 
 
-@pytest.mark.parametrize("what", [potion, cast, free_cast, lay_on_hands])
+@pytest.mark.parametrize("what", [potion, cast, free_cast, lay_on_hands, counter, item_count, inspiration])
 @pytest.mark.parametrize("when", ["not gone", "failed", "on its way, then lands", "on its way, then fails", "landed"])
 def test_an_undo_gives_back_only_what_went(player, db, sheet, what, when):
     """The weekly review (issue 486): a potion drunk whose change failed gave one back when undone, and D&D Beyond ended
