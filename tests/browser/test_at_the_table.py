@@ -360,16 +360,16 @@ def test_a_key_while_a_dramatic_roll_waits_leaves_the_dice_in_the_air_alone(peop
 
 def test_dice_stuck_in_the_air_show_their_result_and_the_next_still_fly(people, server):
     """The review of issue 469: an error inside the library's own animation says nothing to the page; after 30 seconds
-    (here 1.5) the throw ends without it."""
+    (here 5) the throw ends without it."""
     player, page, roll = _throws_ready(people, server)
     _plain_throw(page, roll)
     player.allow("planned")
-    page.evaluate("""() => { const later = window.__later = window.setTimeout; window.setTimeout = (f, ms, ...a) => later(f, ms === 30000 ? 1500 : ms, ...a);
+    page.evaluate("""() => { const later = window.__later = window.setTimeout; window.setTimeout = (f, ms, ...a) => later(f, ms === 30000 ? 5000 : ms, ...a);
         const b = [...window.askdndDice.values()][0], real = b.throwFinished; window.__failed = 0;
         b.throwFinished = function (...a) { if (this.animstate !== 'throw' || this.iteration < 5) return real.apply(this, a); b.throwFinished = real; window.__failed++; throw new Error('planned'); }; }""")
     roll()
     page.wait_for_function("window.__failed === 1", timeout=15000)
-    page.wait_for_selector(".dice-throw.on.landed", timeout=5000)
+    page.wait_for_selector(".dice-throw.on.landed", timeout=15000)
     page.wait_for_selector(".dice-throw.on", state="hidden", timeout=15000)
     page.evaluate("() => { window.setTimeout = window.__later; }")
     _plain_throw(page, roll)

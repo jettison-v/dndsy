@@ -3301,20 +3301,20 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       return over() ? null : box.roll(notation(list));
     }
     // (the library never says a throw ended when its dice are cleared in the air: every throw after it waited for good, issue 469)
-    return { get ready() { return ready; }, clear: () => { if (box) box.clearDice(); if (cut) cut(); },
+    return { get ready() { return ready; }, clear: () => { if (cut) cut(); if (box) box.clearDice(); },
       throw: (list, dice, before, after, t, until) => (queue = queue.catch(() => {}).then(async () => {
         // (until: a test, a dramatic throw skipped; or a time, the latest it may start. Once in the air its time no longer counts:
         // on a slow computer it passed as the dice landed, and they never left the screen, issue 468)
         const skipped = () => typeof until === 'function' && until();
         if (skipped() || (typeof until === 'number' && Date.now() > until)) return;
-        let over = false;
+        let over = false, ended = false;  // (over: its dice were cleared, so no result; ended: too late to start, its turn is past)
         const cleared = new Promise(res => { cut = () => { over = true; res(); }; });
         let timer;
-        const stuck = new Promise(res => { timer = setTimeout(() => { if (box) box.clearDice(); res(); }, AIR_MS); });
+        const stuck = new Promise(res => { timer = setTimeout(() => { res(); if (box) box.clearDice(); }, AIR_MS); });
         try {
           if (before) await before();
-          await Promise.race([go(list, dice, t, () => over), cleared, stuck]);
-        } catch (err) { if (lost) lost(); throw err; } finally { cut = null; clearTimeout(timer); }
+          await Promise.race([go(list, dice, t, () => over || ended), cleared, stuck]);
+        } catch (err) { if (lost) lost(); throw err; } finally { ended = true; cut = null; clearTimeout(timer); }
         if (after && !over && !skipped()) await after(); })) };
   }
   // The page-wide layer: dim, dice, who rolled (others' rolls), and the result card
@@ -3367,7 +3367,8 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const start = () => { throwEl.querySelector('.dt-strip').innerHTML = ''; up(); };
     const end = () => { throwCard((name ? name + ' · ' : '') + what, rays.length > 1 ? rays.map(r => r.total).join(' · ') : total, dmg || rays.length > 1 ? null : e.nat,
                                   !dmg && rays.length <= 1 && e.nat && e.kind !== 'death' ? 'Natural ' + e.nat : ''); throwEl._skip = null; };
-    throwEl && (throwEl._skip = null);
+    // (a dramatic roll still in the air gives way to this one: Esc now only clears its dice)
+    if (throwEl && throwEl._skip) throwEl._skip = () => { throwEl._skip = null; box.clear(); };
     return box.ready.then(() => {
       if (rays.length > 1) {  // (one at a time: the tension builds to the last)
         let chain = Promise.resolve();
@@ -3391,7 +3392,8 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     return box.ready.then(() => box.throw(list, diceOf(document.body), () => {
       clearTimeout(throwTimer);
       throwTune(t);
-      throwEl.classList.remove('landed', 'others');
+      throwEl.classList.remove('landed', 'others', 'drama');
+      throwEl._skip = null;  // (thrown between a dramatic roll's rays: a click skips nothing of this one)
       throwEl.classList.add('on');
     }, () => {
       const dmg = focus === 'damage' && e.damage;
@@ -3438,7 +3440,8 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       return box.ready.then(() => box.throw(list, dice, () => {
         clearTimeout(throwTimer);
         throwTune(tune);
-        throwEl.classList.remove('landed');
+        throwEl.classList.remove('landed', 'drama');
+        throwEl._skip = null;
         throwEl.classList.add('on', 'others');
         throwEl.dataset.of = li.dataset.id;  // (whose roll is being thrown, by its id)
         throwEl.querySelector('.dt-who').innerHTML = swatch + '<b>' + esc(name) + '</b> · ' + esc(followUp ? 'damage' : what);
