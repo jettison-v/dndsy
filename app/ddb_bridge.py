@@ -413,7 +413,7 @@ def plan(intents: list[dict], n: dict, every: bool = False, start: dict | None =
         elif kind == "hp":  # + heals, - damage; temporary hit points take damage first (2024 rules)
             hp = get("hp")
             removed, temp = hp["removedHitPoints"], hp["temporaryHitPoints"]
-            if d.get("aid") and any(x["kind"] == "use" and x["data"].get("aid") == d["aid"]
+            if d.get("aid") and any(x["kind"] == "use" and _ending(x["data"]) == _ending(d)
                                     and (get("hpbonus") or 0) + x["data"]["delta"] < x["data"]["floor"] for x in intents):
                 pass  # (Aid's end, going with a maximum that has nothing of Aid's to take off: nothing to keep, so nothing healed)
             elif d.get("fit"):  # (Aid undone: never more damage than the maximum it leaves)
@@ -640,8 +640,8 @@ def _credited(db: Session, listed: list[BridgeIntent], n: dict) -> dict[int, set
                 out[it.id].add(f)
             if upto:
                 credit.add(f)
-        for it in its:  # (one with nothing to do, such as a heal at full Hit Points)
-            if all(it.data["was"].get(f) == v and holds(f, it, taken) for f, v in it.data["want"].items()):
+        for it in its:  # (one with nothing to do, such as a heal at full Hit Points; not Aid's end, while its raise may yet go)
+            if it.data.get("raise") not in {x.id for x in listed} and all(it.data["was"].get(f) == v and holds(f, it, taken) for f, v in it.data["want"].items()):
                 out[it.id] |= set(it.data["want"])
         taken |= credit
     return out
@@ -1129,7 +1129,7 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
         return None
     dicts = [_as_dict(i) for i in waiting]
     if nothing := _nothing_to_end(dicts, n):  # (that end undone meanwhile: it waits for the end, `gifts.found_off`)
-        waiting = [i for i in waiting if i.data.get("again") not in nothing]
+        waiting = [i for i in waiting if i.data.get("again") not in {aid for aid, _ in nothing}]
         dicts = [_as_dict(i) for i in waiting]
     target, _lines, impossible, extra = plan(dicts, n)
     left_out = set(plan(dicts, n, every=True)[0]) - set(target)  # the copy has these already, so nothing checks them
@@ -1143,7 +1143,7 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
     keep = [i for i in waiting if i.state == "waiting"]
     for i in keep:
         if i.kind == "use" and i.data.get("aid"):
-            i.data = {**i.data, "nothing": i.data["aid"] in nothing}
+            i.data = {**i.data, "nothing": _ending(i.data) in nothing}
     if keep and not kept:
         whole = plan([_as_dict(i) for i in keep], n, every=True)[0]
         target |= {f: whole[f] for f in sorted(left_out & set(whole)) if _comparable(character, f, whole[f], n, extra)}
@@ -1163,21 +1163,27 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
                         next_at=0, check=keep[0].data.get("check", ""), names={f: ddb_fields.name(n["raw"], f) for f in uses | target})
     db.add(batch)
     for i in keep:  # (each intent's own fields: a batch stopped part way settles the ones D&D Beyond has)
-        idle = i.kind == "hp" and i.data.get("aid") in nothing  # (the heal of an Aid's end with nothing to take off: it goes with that end)
+        idle = i.kind == "hp" and _ending(i.data) in nothing  # (the heal of an Aid's end with nothing to take off: it goes with that end)
         i.state, i.data = "sending", {**i.data, "fields": [] if idle else _fields(_as_dict(i), n), "by": by}
     db.flush()
     return {"id": batch.id, "ops": batch.ops, "ddb": character.ddb_id, "attempt": batch.attempts}
 
 
-def _nothing_to_end(dicts: list[dict], n: dict) -> set[int]:
-    """The Aids (gift ids) whose end changes nothing as it's sent: their part is off D&D Beyond already (`plan`'s floor)."""
+def _ending(d: dict) -> tuple:
+    """Which end of which Aid a change belongs to (a gift, and its first end, second…): ended, undone and ended again, one
+    end's healing was taken for the other's, and dropped with it (issue 487)."""
+    return d.get("aid"), d.get("end")
+
+
+def _nothing_to_end(dicts: list[dict], n: dict) -> set[tuple]:
+    """The ends of an Aid (`_ending`) that change nothing as they're sent: its part is off D&D Beyond already (`plan`'s floor)."""
     off = set()
     for k, d in enumerate(dicts):
         x = d["data"]
         if d["kind"] == "use" and x.get("aid") and "floor" in x:
             now = plan(dicts[:k], n)[0].get(x["field"], _value(n, x["field"])) or 0
             if now + x["delta"] < x["floor"]:
-                off.add(x["aid"])
+                off.add(_ending(x))
     return off
 
 
@@ -1187,7 +1193,7 @@ def _went(db: Session, it: BridgeIntent) -> None:
     if it.data.get("nothing"):  # (Aid's end, found off already: its Undo mustn't give back what it never took, issue 444)
         from app import gifts  # (it builds on this module)
 
-        gifts.found_off(db, it.data["aid"])
+        gifts.found_off(db, *_ending(it.data))
 
 
 def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:

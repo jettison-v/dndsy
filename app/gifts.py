@@ -214,7 +214,8 @@ def _take_off(db: Session, g: Gift, ch: Character, why: str = "", undo: bool = F
         if not late and now["bonus"] is not None and now["bonus"] - n < floor:  # (lowered by hand on D&D Beyond meanwhile: issue 353)
             g.data = {**g.data, "gone": True}  # (or something else lowered it, a life drain: askdnd can't tell which, so it says so)
             return f"{said}: {CHANGED}"
-        mine = {"aid": g.id, **({"raise": put.id} if put is not None and put.state != "live" else {})}  # (dropped with a raise refused later: `_due`)
+        g.data = {**g.data, "ends": int(g.data.get("ends") or 0) + 1}
+        mine = {"aid": g.id, "end": g.data["ends"], **({"raise": put.id} if put is not None and put.state != "live" else {})}  # (dropped with a raise refused later: `_due`)
         healed = 0 if undo or late or now["by_hand"] else min(n, now["removed"])
         if healed:
             ddb_bridge.add(db, ch, "hp", {"amount": healed, **mine}, f"{ch.name}: Aid ended, current Hit Points kept")
@@ -229,18 +230,18 @@ def _take_off(db: Session, g: Gift, ch: Character, why: str = "", undo: bool = F
     return f"{name} taken back from {ch.name}"
 
 
-def found_off(db: Session, gift_id: int) -> None:
+def found_off(db: Session, gift_id: int, end: int | None = None) -> None:
     """An Aid's end that changed nothing on D&D Beyond (`ddb_bridge._went`): its part was cleared there before, where
     askdnd hadn't seen it yet, so nothing was healed either (issue 444: Undo then added 5 damage never healed). Its Undo
     adds nothing; one pressed already is dropped, before any of it goes, whatever was pressed after it (an end after that
-    Undo goes with it: `ddb_bridge._due`)."""
+    Undo goes with it: `ddb_bridge._due`). `end`: which of its ends (`ddb_bridge._ending`)."""
     g = _locked(db, gift_id)
     if g is None:
         return
     # (what hasn't gone, or was given up or stopped with it)
     open_ = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == g.character_id, BridgeIntent.state.in_(("waiting", "not_yet")))).all()
     again = [it for it in open_ if it.data.get("again") == g.id]
-    heals = [it for it in open_ if it.kind == "hp" and it.data.get("aid") == g.id]  # (the end's own: with nothing taken off, nothing to heal)
+    heals = [it for it in open_ if it.kind == "hp" and ddb_bridge._ending(it.data) == (g.id, end)]  # (the end's own: with nothing taken off, nothing to heal)
     for it in again + heals:
         it.state = "dismissed"
     if g.state == ENDED:

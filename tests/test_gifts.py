@@ -895,3 +895,88 @@ def test_an_end_that_took_nothing_off_heals_nothing_beside_damage(player, db, ta
         cole.sheet_heard_at = datetime.now(UTC)
     db.commit()
     assert coming(db, cole) == (13, 0)
+
+
+def closed(db, cole):
+    """The sheet's been closed past the wait: what waits is given up, to be made once it's open again."""
+    cole.sheet_heard_at = datetime.now(UTC) - timedelta(hours=3)
+    db.commit()
+    ddb_bridge._give_up(db)
+    cole.sheet_heard_at = datetime.now(UTC)
+    db.commit()
+
+
+def opened(db, cole, sheet):
+    """The sheet's open again: read, and everything waiting made."""
+    from tests.test_ddb_bridge import make, sheet_read
+
+    for _ in range(6):
+        ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+        if not (batch := ddb_bridge.outbox(db, cole)):
+            break
+        make(sheet, batch)
+        ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    db.commit()
+    db.expire_all()
+
+
+@pytest.mark.parametrize("landed", [False, True], ids=["never landed", "landed unheard"])
+def test_an_aid_that_ran_out_while_its_sheet_was_closed_twice_over_is_off(player, db, table, sheet, landed):
+    """Found with issue 487: the raise given up as the sheet closed, then the end (its 8 hours up): looked at alone, the
+    end had nothing to take off and was ticked off, and the raise then went and left Aid on for good."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
+    g = aid_waiting(db, cole)
+    gifts.take(db, g, cole)
+    db.commit()
+    closed(db, cole)
+    gifts.end(db, g, "8 hours")
+    db.commit()
+    closed(db, cole)
+    if landed:
+        sheet["bonusHitPoints"] = 5
+    opened(db, cole, sheet)
+    assert coming(db, cole)[1] == 0 and g.state == gifts.ENDED
+    assert not list(db.scalars(select(BridgeIntent).where(BridgeIntent.state.in_(("waiting", "sending", "not_yet")))))
+
+
+def test_aid_ended_again_around_a_closed_sheet_keeps_its_hit_points(player, db, table, sheet):
+    """Issue 487: ended, undone and ended again, one end's healing was matched to the other by the gift: it looked like
+    nothing to do, and Cole was left 5 Hit Points short."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=5)
+    g = aid_waiting(db, cole)
+    g.state = gifts.ON
+    db.commit()
+
+    def end():
+        return player.post(f"/characters/{cole.id}/gifts/{g.id}/end").json()
+
+    first = end()
+    assert player.post(first["undoUrl"], data=first["undo"]).status_code == 200
+    end()
+    ends = [i.data.get("end") for i in db.scalars(select(BridgeIntent).order_by(BridgeIntent.id)) if i.data.get("aid") == g.id]
+    assert ends == [1, 1, 2, 2]  # (each heal with the end it's part of)
+    closed(db, cole)
+    opened(db, cole, sheet)
+    assert coming(db, cole) == (5, 0) and not g.data.get("gone")
+
+
+@pytest.mark.parametrize("landed", [False, True], ids=["none landed", "landed unheard"])
+def test_aid_taken_undone_and_taken_again_in_one_stopped_batch_is_on_once(player, db, table, sheet, landed):
+    """The weekly review (issue 485): it ended with 10 more, not 5."""
+    from tests.test_ddb_bridge import make, stops_after
+
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
+    g = aid_waiting(db, cole)
+    gifts.take(db, g, cole)
+    gifts.end(db, g, state=gifts.WAITING)
+    gifts.take(db, g, cole)
+    db.commit()
+    batch = stops_after(db, cole, sheet)
+    if landed:
+        make(sheet, batch)
+    opened(db, cole, sheet)
+    for it in db.scalars(select(BridgeIntent).where(BridgeIntent.state == "not_yet").order_by(BridgeIntent.id)).all():
+        ddb_bridge.retry(db, it.id)
+    db.commit()
+    opened(db, cole, sheet)
+    assert coming(db, cole)[1] == 5
