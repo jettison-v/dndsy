@@ -3254,7 +3254,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   };
   function diceBox(host, opts, tune, relative) {
     if (!host.id) host.id = 'dice-box-' + Math.random().toString(36).slice(2);
-    let box = null, built = null, ready = null, queue = Promise.resolve();
+    let box = null, built = null, ready = null, queue = Promise.resolve(), cut = null;  // (cut: ends the throw in the air, its dice cleared)
     function make(t) {
       // (relative: true, the room the page gives the dice; a number, the width the tuning was made for, so the corner
       // tray's dice grow with it)
@@ -3289,22 +3289,29 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (box.sounds) box.loadSounds().catch(() => {});
     }
     make(tune);
-    async function go(list, dice, t) {
+    async function go(list, dice, t, over) {
       await make(t || tune);
       if (t) box.strength = t.strength;
       const c = box.renderer.domElement;
       if (host.clientWidth && (c.clientWidth !== host.clientWidth || c.clientHeight !== host.clientHeight)) box.setDimensions({ x: host.clientWidth, y: host.clientHeight });
       await box.updateConfig({ theme_colorset: colorset(list, dice), theme_material: dice.material || 'glass' });
       sound();
-      return box.roll(notation(list));
+      return over() ? null : box.roll(notation(list));
     }
-    return { get ready() { return ready; }, clear: () => box && box.clearDice(),
+    // (the library never says a throw ended when its dice are cleared in the air: every throw after it waited for good, issue 469)
+    return { get ready() { return ready; }, clear: () => { if (box) box.clearDice(); if (cut) cut(); },
       throw: (list, dice, before, after, t, until) => (queue = queue.catch(() => {}).then(async () => {
-        // (until: a test, a dramatic throw skipped; or a time, the latest it may start. Once in the air a throw always ends:
-        // on a slow computer its time passed as it landed, and its dice never left the screen, issue 468)
+        // (until: a test, a dramatic throw skipped; or a time, the latest it may start. Once in the air its time no longer counts:
+        // on a slow computer it passed as the dice landed, and they never left the screen, issue 468)
         const skipped = () => typeof until === 'function' && until();
         if (skipped() || (typeof until === 'number' && Date.now() > until)) return;
-        if (before) await before(); await go(list, dice, t); if (after && !skipped()) await after(); })) };
+        let over = false;
+        const cleared = new Promise(res => { cut = () => { over = true; res(); }; });
+        try {
+          if (before) await before();
+          await Promise.race([go(list, dice, t, () => over), cleared]);
+        } finally { cut = null; }
+        if (after && !over && !skipped()) await after(); })) };
   }
   // The page-wide layer: dim, dice, who rolled (others' rolls), and the result card
   let throwEl = null, throwBox = null, throwTimer = null;
@@ -3325,6 +3332,8 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   }
   function throwDone() { if (!throwEl) return; clearTimeout(throwTimer); throwEl.classList.remove('on', 'landed', 'drama'); throwEl._skip = null;
     throwTimer = setTimeout(() => { if (throwBox && !throwEl.classList.contains('on')) throwBox.clear(); }, ((throwEl._t || TUNE.mine).fade_out + 0.1) * 1000); }
+  // A throw the library failed to finish: its layer goes, and whoever threw it carries on as if there were no dice
+  const thrown = p => p.catch(err => { throwDone(); throw err; });
   function throwCard(what, total, nat, sub) {
     throwEl.querySelector('.dt-card').innerHTML = '<span class="ds-what">' + esc(what) + '</span><b class="ds-total' + (nat === 20 ? ' nat20' : nat === 1 ? ' nat1' : '') + '">' + total + '</b>'
       + (sub ? '<span class="ds-what">' + esc(sub) + '</span>' : '');
@@ -3366,9 +3375,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
             if (i < rays.length - 1) { await sleep(0.8); box.clear(); }
           }, t, gone));
         });
-        return chain.then(() => { if (!gone()) end(); });
+        return thrown(chain.then(() => { if (!gone()) end(); }));
       }
-      return box.throw(throwList(e, focus), dice, start, () => { if (!gone()) end(); }, t, gone);
+      return thrown(box.throw(throwList(e, focus), dice, start, () => { if (!gone()) end(); }, t, gone));
     });
   }
   function throwMine(e, focus) {
@@ -3376,7 +3385,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (!list.length) return Promise.resolve();
     if (e.dramatic) return throwDrama(e, focus, diceOf(document.body), '');
     const box = thrower(), t = tuning('mine');
-    return box.ready.then(() => box.throw(list, diceOf(document.body), () => {
+    return box.ready.then(() => thrown(box.throw(list, diceOf(document.body), () => {
       clearTimeout(throwTimer);
       throwTune(t);
       throwEl.classList.remove('landed', 'others');
@@ -3386,7 +3395,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       const total = dmg ? e.damage.total : focus === 'bonus' && e.bonus ? e.bonus.total : e.total;
       throwCard(dmg ? (e.damage.crit ? 'Critical damage' : 'Damage') : e.label + (KIND_WORDS[e.kind] || ''), total, dmg ? null : e.nat,
                 !dmg && e.nat && e.kind !== 'death' ? 'Natural ' + e.nat : '');
-    }, t));
+    }, t)));
   }
   // Someone else's roll: on the whole page (the VTT piece), else in the corner tray. Their dice are live or they're
   // nothing: a throw still waiting after LIVE_MS is dropped, and the roll stays in Table rolls
@@ -3423,14 +3432,14 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     }
     if (!diceOf(document.body).tray || document.querySelector('.table-page')) {
       const box = thrower(), tune = tuning('vtt');
-      return box.ready.then(() => box.throw(list, dice, () => {
+      return box.ready.then(() => thrown(box.throw(list, dice, () => {
         clearTimeout(throwTimer);
         throwTune(tune);
         throwEl.classList.remove('landed');
         throwEl.classList.add('on', 'others');
         throwEl.dataset.of = li.dataset.id;  // (whose roll is being thrown, by its id)
         throwEl.querySelector('.dt-who').innerHTML = swatch + '<b>' + esc(name) + '</b> · ' + esc(followUp ? 'damage' : what);
-      }, () => { window.askdndThrowing.landed(li.dataset.id); throwCard(name + ' · ' + (followUp ? 'damage' : what), total, nat, nat ? 'Natural ' + nat : ''); }, tune, Date.now() + LIVE_MS));
+      }, () => { window.askdndThrowing.landed(li.dataset.id); throwCard(name + ' · ' + (followUp ? 'damage' : what), total, nat, nat ? 'Natural ' + nat : ''); }, tune, Date.now() + LIVE_MS)));
     }
     const box = tray(), tune = tuning('tray');
     return box.ready.then(() => box.throw(list, dice, async () => {
@@ -3446,7 +3455,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       trayEl.classList.remove('up');
       await sleep(tune.slide + 0.05);
       box.clear();
-    }, tune, Date.now() + LIVE_MS));
+    }, tune, Date.now() + LIVE_MS)).catch(err => { trayEl.classList.remove('up'); throw err; });
   }
   // Your dice changed (the picker saved): use them from now on
   document.body.addEventListener('diceChanged', ev => {

@@ -304,6 +304,51 @@ def test_dice_that_took_long_to_land_still_leave_the_screen(people, server, tray
     page.wait_for_selector(up, state="hidden" if not tray else "detached", timeout=45000)
 
 
+def _throws_ready(people, server):
+    """A player's Battle with dice on, Table rolls loaded, and a way for another player to roll a d20 to the table."""
+    player, other = people("player", "other")
+    player.context.add_init_script("localStorage.setItem('askdnd.rollsAnim', 'on');")
+    page = battle(player, server)
+    player.live()
+    page.wait_for_function("!window.askdndRolls.wanted()", timeout=10000)
+
+    def roll(**more):
+        return str(other.context.request.post(f"{server['base']}/rolls", form={"kind": "dice", "dmg": "1d20", "to": "table", **more}).json()["roll"]["id"])
+    return page, roll
+
+
+def _plain_throw(page, roll):
+    """An ordinary roll of theirs is thrown, and gone again."""
+    rolled = roll()
+    page.wait_for_selector(f'.dice-throw.on.others[data-of="{rolled}"]:not(.drama)', timeout=15000)
+    page.wait_for_selector(".dice-throw.on", state="hidden", timeout=60000)
+
+
+def test_dice_still_fly_after_a_dramatic_roll_was_skipped_in_the_air(people, server):
+    """The review of issue 468 (issue 469): Esc on a dramatic roll in the air left every later throw waiting until a reload."""
+    page, roll = _throws_ready(people, server)
+    roll(dramatic="1")
+    page.wait_for_function("[...(window.askdndDice || new Map()).values()].some(b => b.animstate === 'throw' && b.running)", timeout=15000)
+    assert page.locator(".dice-throw.on.drama:not(.landed)").count() == 1
+    page.keyboard.press("Escape")
+    page.wait_for_selector(".dice-throw.landed", timeout=5000)
+    page.keyboard.press("Escape")
+    page.wait_for_selector(".dice-throw.on", state="hidden", timeout=5000)
+    _plain_throw(page, roll)
+
+
+def test_dice_that_fail_in_the_air_leave_the_screen_and_the_next_still_fly(people, server):
+    """Issue 469: an error in the dice library mid-throw left the layer up, with nothing to press to clear it."""
+    page, roll = _throws_ready(people, server)
+    _plain_throw(page, roll)  # (the library is loaded)
+    page.evaluate("""() => { const b = [...window.askdndDice.values()][0], real = b.roll; window.__failed = 0;
+        b.roll = function () { b.roll = real; window.__failed++; return Promise.reject(new Error('planned')); }; }""")
+    roll()
+    page.wait_for_function("window.__failed === 1", timeout=15000)
+    page.wait_for_selector(".dice-throw.on", state="hidden", timeout=5000)
+    _plain_throw(page, roll)
+
+
 def test_a_roll_made_while_table_rolls_first_loads_is_there_once_it_has(people, server):
     """GitHub, Dec 24: news of a roll was dropped while the first load was on its way, so its row came with the page's
     next look, up to 30 seconds later while the live connection is up."""
