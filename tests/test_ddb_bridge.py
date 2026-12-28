@@ -2464,6 +2464,62 @@ def test_a_coin_found_gone_later_isnt_taken_again(player, db, sheet, quiet, then
     assert db.get(BridgeBatch, ddb_bridge.outbox(db, cole)["id"]).target == {"coin:pp": 4}
 
 
+def test_coins_spent_from_a_gain_beside_them_arent_made_unwritten(player, db, sheet):
+    """The nightly review (issue 470): 100 gp gained and 50 spent with 5 in the purse; planned alone the spend can't be
+    made, so it counted as touching nothing, and a change meanwhile on D&D Beyond marked it made: 105 gp, not 55."""
+    cole = char(db, "Cole")
+    sheet["currencies"] |= {"gp": 5}
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": 100}, "said": "gained"}, "Cole gained")
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -50}, "said": "spent"}, "Cole spent")
+    batch = ddb_bridge.outbox(db, cole)
+    sheet["currencies"]["gp"] = 6
+    ddb_bridge.delivered(db, batch["id"], ok=False, conflicts=["coin:gp"], fresh=sheet_read(cole, sheet))
+    assert [i.state for i in intents_of(db, cole)] == ["waiting", "waiting"]
+    assert db.get(BridgeBatch, ddb_bridge.outbox(db, cole)["id"]).target == {"coin:gp": 56}
+
+
+def test_most_of_a_purse_gone_in_part_is_remembered(player, db, sheet):
+    """The nightly review (issue 471): 30 of 50 gp went and the silver didn't; 30 can't be paid from the 20 left, so
+    nothing was noted, Try again was refused and Undo gave nothing back."""
+    cole = char(db, "Cole")
+    sheet["currencies"] |= {"gp": 50, "sp": 9}
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -30, "coin:sp": -5}, "said": "paid"}, "Cole paid")
+    stops_after(db, cole, sheet, gp=20)
+    [paid] = intents_of(db, cole)
+    assert paid.data["landed"] == ["coin:gp"] and paid.data["want"] == {"coin:sp": 4}
+    player.post(f"/bridge/retry/{paid.id}")
+    assert db.get(BridgeBatch, ddb_bridge.outbox(db, cole)["id"]).target == {"coin:sp": 4}
+
+
+def test_a_later_payment_isnt_credited_to_one_that_stopped(player, db, sheet):
+    """The nightly review (issue 472): a move of 10 gp failed, 10 gp was then spent, and the move's gold counted as gone."""
+    cole = char(db, "Cole")
+    sheet["currencies"] |= {"gp": 50, "sp": 9}
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -10, "coin:sp": 1}, "said": "changed"}, "Cole changed")
+    stops_after(db, cole, sheet)
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -10}, "said": "spent"}, "Cole spent")
+    batch = ddb_bridge.outbox(db, cole)
+    make(sheet, batch)
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    stopped, spent = intents_of(db, cole)
+    assert (stopped.state, spent.state, stopped.data.get("landed")) == ("not_yet", "live", None)
+
+
+def test_undo_says_so_when_the_change_had_gone(player, db, sheet):
+    """The nightly review (issue 473): pressed as the change went to the browser, the page said undone, and it was made."""
+    cole = char(db, "Cole")
+    it = ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -1}, "said": "paid"}, "Cole paid")
+    ddb_bridge.outbox(db, cole)
+    assert ddb_bridge.dismiss(db, it) is False
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:sp": -1}, "said": "paid"}, "Cole paid")
+    waiting = intents_of(db, cole)[1]
+    assert ddb_bridge.dismiss(db, waiting.id) and ddb_bridge.dismiss(db, waiting.id)  # (pressed twice: undone is undone)
+
+
 def test_two_stopped_changes_that_cancel_out_on_a_coin_are_both_still_to_make(player, db, sheet):
     """The second review of issue 467: 1 gp paid and 1 gp gained, neither made: the gold looked as if the gain had gone."""
     cole = char(db, "Cole")
