@@ -110,6 +110,6 @@ def test_a_small_window_is_the_screens_width_until_a_laptop(people, server, widt
     page = admin.open("/manage/campaigns")
     page.locator('main [data-modal-url="/manage/campaigns/new"]').click()
     page.wait_for_selector('.peek.open [data-window-size="small"]')
-    window, room = page.evaluate("[document.querySelector('.peek.open').offsetWidth, document.documentElement.clientWidth]")
-    assert window == (560 if width > 900 else room)  # (the room beside a scrollbar, where the browser draws one: Linux)
+    window, room = page.evaluate("[document.querySelector('.peek.open').offsetWidth, document.querySelector('.peek-backdrop').offsetWidth]")
+    assert window == (560 if width > 900 else room)  # (as wide as the dimmed page behind it: less than the screen where the browser keeps a scrollbar's room, Linux)
     assert not admin.errors, admin.errors
