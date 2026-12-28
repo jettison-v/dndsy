@@ -314,7 +314,12 @@ def _throws_ready(people, server):
 
     def roll(**more):
         return str(other.context.request.post(f"{server['base']}/rolls", form={"kind": "dice", "dmg": "1d20", "to": "table", **more}).json()["roll"]["id"])
-    return page, roll
+    return player, page, roll
+
+
+# (a key pressed in the same moment the dice are seen in the air: on a slow machine they could land in between)
+ESC_IN_THE_AIR = """() => { const flying = [...(window.askdndDice || new Map()).values()].some(b => b.animstate === 'throw' && b.running && b.iteration);
+    if (flying) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return flying; }"""
 
 
 def _plain_throw(page, roll):
@@ -326,20 +331,53 @@ def _plain_throw(page, roll):
 
 def test_dice_still_fly_after_a_dramatic_roll_was_skipped_in_the_air(people, server):
     """The review of issue 468 (issue 469): Esc on a dramatic roll in the air left every later throw waiting until a reload."""
-    page, roll = _throws_ready(people, server)
+    _, page, roll = _throws_ready(people, server)
     roll(dramatic="1")
-    page.wait_for_function("[...(window.askdndDice || new Map()).values()].some(b => b.animstate === 'throw' && b.running)", timeout=15000)
-    assert page.locator(".dice-throw.on.drama:not(.landed)").count() == 1
-    page.keyboard.press("Escape")
+    page.wait_for_selector(".dice-throw.on.drama", timeout=15000)
+    page.wait_for_function(ESC_IN_THE_AIR, timeout=15000)
     page.wait_for_selector(".dice-throw.landed", timeout=5000)
     page.keyboard.press("Escape")
     page.wait_for_selector(".dice-throw.on", state="hidden", timeout=5000)
     _plain_throw(page, roll)
 
 
-def test_dice_that_fail_in_the_air_leave_the_screen_and_the_next_still_fly(people, server):
-    """Issue 469: an error in the dice library mid-throw left the layer up, with nothing to press to clear it."""
-    page, roll = _throws_ready(people, server)
+def test_a_key_while_a_dramatic_roll_waits_leaves_the_dice_in_the_air_alone(people, server):
+    """The review of issue 469: a dramatic roll waiting behind someone's dice could be skipped already, which cut theirs short."""
+    _, page, roll = _throws_ready(people, server)
+    _plain_throw(page, roll)  # (the library is loaded)
+    first = roll()
+    page.wait_for_selector(f'.dice-throw.on.others[data-of="{first}"]', timeout=15000)
+    page.evaluate("""() => { window.__cards = []; new MutationObserver(() => { const w = document.querySelector('.dice-throw.on.landed');
+        const c = w && (w.classList.contains('drama') ? 'drama' : 'plain'); if (c && c !== window.__cards.at(-1)) window.__cards.push(c); })
+        .observe(document.querySelector('.dice-throw'), { attributes: true }); }""")
+    drama = roll(dramatic="1")
+    page.wait_for_selector(f'#roll-log > li[data-id="{drama}"]', state="attached")
+    page.wait_for_timeout(100)  # (its throw is in the queue)
+    if page.evaluate(ESC_IN_THE_AIR):  # (landed already: nothing left to cut)
+        page.wait_for_function("window.__cards.includes('drama')", timeout=60000)
+        assert page.evaluate("window.__cards") == ["plain", "drama"]
+
+
+def test_dice_stuck_in_the_air_show_their_result_and_the_next_still_fly(people, server):
+    """The review of issue 469: an error inside the library's own animation says nothing to the page; after 30 seconds
+    (here 1.5) the throw ends without it."""
+    player, page, roll = _throws_ready(people, server)
+    _plain_throw(page, roll)
+    player.allow("planned")
+    page.evaluate("""() => { const later = window.__later = window.setTimeout; window.setTimeout = (f, ms, ...a) => later(f, ms === 30000 ? 1500 : ms, ...a);
+        const b = [...window.askdndDice.values()][0], real = b.throwFinished; window.__failed = 0;
+        b.throwFinished = function (...a) { if (this.animstate !== 'throw' || this.iteration < 5) return real.apply(this, a); b.throwFinished = real; window.__failed++; throw new Error('planned'); }; }""")
+    roll()
+    page.wait_for_function("window.__failed === 1", timeout=15000)
+    page.wait_for_selector(".dice-throw.on.landed", timeout=5000)
+    page.wait_for_selector(".dice-throw.on", state="hidden", timeout=15000)
+    page.evaluate("() => { window.setTimeout = window.__later; }")
+    _plain_throw(page, roll)
+
+
+def test_dice_that_fail_to_start_leave_the_screen_and_the_next_still_fly(people, server):
+    """Issue 469: an error in the dice library as it throws left the layer up, with nothing to press to clear it."""
+    _, page, roll = _throws_ready(people, server)
     _plain_throw(page, roll)  # (the library is loaded)
     page.evaluate("""() => { const b = [...window.askdndDice.values()][0], real = b.roll; window.__failed = 0;
         b.roll = function () { b.roll = real; window.__failed++; return Promise.reject(new Error('planned')); }; }""")
