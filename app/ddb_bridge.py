@@ -549,17 +549,20 @@ def _line(n: dict, f: str, v) -> str:
 # was made by hand) → ticked off; it gave up only because the sheet went quiet and D&D Beyond still holds `was` → made
 # now, by itself; anything else → it stays, saying D&D Beyond changed since. So nothing waits for a button, and "Make
 # these on D&D Beyond" shows the fixed end results, never asking for the same change twice.
-STOPPED_KEYS = ("was", "want", "quiet", "last")
+STOPPED_KEYS = ("was", "want", "quiet", "last", "stop")
 CHANGED_SINCE = "D&D Beyond changed since; check it there, then Try again or Undo in askdnd."
 
 
-def _note_stopped(n: dict | None, intents: list[BridgeIntent], quiet: set[int] = frozenset(), there: dict[int, set[str]] | None = None) -> None:
+def _note_stopped(n: dict | None, intents: list[BridgeIntent], quiet: set[int] = frozenset(), there: dict[int, set[str]] | None = None,
+                  last: int | None = None) -> None:
     """`quiet`: the ones (ids) that wait only for their sheet to be open again. `there`: numbers of a change that landed in
     part which D&D Beyond has already (a payment's gold, not its silver): the change remembers them (`landed`), so only the
-    rest is listed, made by Try again, and what landed is given back by Undo (issue 467)."""
+    rest is listed, made by Try again, and what landed is given back by Undo (issue 467). Those noted together (`stop`)
+    are one chain, each end result built on the one before (`_credited`). `last`: noted again, the newest batch at first."""
     if not n or not intents:
         return
-    last = object_session(intents[0]).scalar(select(func.max(BridgeBatch.id)).where(BridgeBatch.character_id == intents[0].character_id)) or 0
+    if last is None:
+        last = object_session(intents[0]).scalar(select(func.max(BridgeBatch.id)).where(BridgeBatch.character_id == intents[0].character_id)) or 0
     done: list[dict] = []
     for it in intents:
         if got := set((there or {}).get(it.id, ())).intersection(_fields(_as_dict(it), n)):
@@ -570,7 +573,7 @@ def _note_stopped(n: dict | None, intents: list[BridgeIntent], quiet: set[int] =
         fields = [f for f in _fields(d, n) if f in after]
         if (impossible and impossible[-1][0] is d) or not fields:
             continue  # (one that can't happen any more has no end result: it stays until Try again or Undo)
-        it.data = {**it.data, "was": {f: before.get(f, _value(n, f)) for f in fields}, "want": {f: after[f] for f in fields}, "quiet": it.id in quiet, "last": last}
+        it.data = {**it.data, "was": {f: before.get(f, _value(n, f)) for f in fields}, "want": {f: after[f] for f in fields}, "quiet": it.id in quiet, "last": last, "stop": intents[0].id}
         done.append(d)
 
 
@@ -593,45 +596,111 @@ def _clean(it: BridgeIntent) -> None:
     it.data = {k: v for k, v in it.data.items() if k not in STOPPED_KEYS}
 
 
+def _sets(d: dict) -> bool:
+    """A change to a value, not by an amount (a condition on, a spell prepared): D&D Beyond holding it says it's there,
+    whoever wrote it, where a count or Hit Points say only what every change came to."""
+    data, kind = d["data"], d["kind"]
+    return kind in ("set", "prepare", "learn", "remove_item", "temp") or bool(data.get("reset") or data.get("fit")) or data.get("temp") is not None
+
+
+def _credited(db: Session, listed: list[BridgeIntent], n: dict) -> dict[int, set[str]]:
+    """The numbers D&D Beyond has of each change still listed. Several to one number were judged one at a time, so one
+    that never went was ticked off when those before it cancelled out, or when a later change had moved the number, and of
+    two that both went the first was listed as not made (issue 485). So each number credits the changes that stopped
+    together in the order they were made, up to the last whose end result it holds, and what's still listed always comes
+    to exactly what's still to make. Not when it stands where it stood (nothing went), when a later change of askdnd's
+    wrote it (`_written_since`), or when another stop's changes account for it."""
+    out: dict[int, set[str]] = {it.id: set() for it in listed}
+    chains: dict[tuple, list[BridgeIntent]] = {}
+    for it in listed:
+        chains.setdefault((it.data.get("last"), it.data.get("stop")), []).append(it)
+    taken: set[str] = set()
+    for its in chains.values():
+        written = {it.id: _written_since(db, it) for it in its}
+        touched = {it.id: set(it.data["want"]) for it in its}
+        on: dict[str, list[BridgeIntent]] = {}
+        for it in its:
+            for f in it.data["want"]:
+                on.setdefault(f, []).append(it)
+        start = {f: theirs[0].data["was"].get(f) for f, theirs in on.items()}
+
+        def holds(f: str, it: BridgeIntent, elsewhere: frozenset, wrote=written) -> bool:
+            return _value(n, f) == it.data["want"][f] and f not in elsewhere and (_sets(_as_dict(it)) or f not in wrote[it.id])
+        credit: set[str] = set()
+        for f, theirs in on.items():
+            group = _spread(touched, {f})
+            ends = all(holds(g, on[g][-1], taken) for g in group)
+            moved = any(_value(n, g) != start[g] for g in group) or all(_sets(_as_dict(on[g][-1])) for g in group)
+            upto = theirs if ends and moved else []  # (the whole of what stopped is there: made, whatever each came to)
+            for i in range(len(theirs) - 1, -1, -1) if not upto else ():
+                if holds(f, theirs[i], taken) and (_value(n, f) != start[f] or _sets(_as_dict(theirs[i]))):
+                    upto = theirs[:i + 1]
+                    break
+            for it in upto:
+                out[it.id].add(f)
+            if upto:
+                credit.add(f)
+        for it in its:  # (one with nothing to do, such as a heal at full Hit Points)
+            if all(it.data["was"].get(f) == v and holds(f, it, taken) for f, v in it.data["want"].items()):
+                out[it.id] |= set(it.data["want"])
+        taken |= credit
+    return out
+
+
 def _catch_up(db: Session, character: Character, n: dict) -> None:
     pending: set[str] = set()  # fields an earlier change is now being made on: later ones follow it
-    stopped: set[str] = set()  # fields an earlier change still listed is on: what's there says nothing of a later one's part
-    for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "not_yet")
-                         .order_by(BridgeIntent.id).execution_options(populate_existing=True)).all():
+    listed = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "not_yet")
+                        .order_by(BridgeIntent.id).execution_options(populate_existing=True)).all()
+    listed = [it for it in listed if it.data.get("want")]
+    there, credited = _credited(db, listed, n), {}
+    for it in listed:
         if it.state != "not_yet":
             continue  # (dropped by one before it just now: an Undo's part, `gifts.found_off`)
-        want, was, quiet = it.data.get("want"), it.data.get("was"), it.data.get("quiet")
-        if not want:
-            continue
-        if set(want) & pending:
+        want, was, quiet, got = it.data["want"], it.data["was"], it.data.get("quiet"), there[it.id]
+        for f in got:
+            credited[f] = (it.data.get("last"), it.data.get("stop"))
+        if set(want) & pending and got != set(want):
             if quiet:
                 it.state, it.error = "waiting", ""
                 _clean(it)
                 pending |= set(want)
             continue
-        got = {f for f, v in want.items() if _value(n, f) == v != was.get(f) and f not in stopped}
-        # (what a later change of askdnd's wrote says nothing of this one; coins alone in full: they're counted by how much,
-        # so the same 10 gp paid twice looks like one, where a condition set again is simply set)
-        written = _written_since(db, it) if got and (it.kind == "coins" or len(got) < len(want)) else set()
-        got -= written
         if got and len(got) < len(want):  # some of it is there (it stopped before a read showed that): only the rest is left (issue 467)
             want, was = ({f: v for f, v in d.items() if f not in got} for d in (want, was))
             it.data = {**it.data, "want": want, "was": was, "landed": sorted(got.union(it.data.get("landed") or ()))}
-        if all(_value(n, f) == v for f, v in want.items()) and not (it.kind == "coins" and written & set(want)):  # D&D Beyond has it: made there by hand
+        elif got:  # D&D Beyond has it: made there by hand
             if it.kind == "use" and it.data.get("aid") and was == want:
                 it.data = {**it.data, "nothing": True}  # (Aid's end, given up with nothing of Aid's left to take off)
             _went(db, it)
             _clean(it)
             _log(db, character.id, f"{it.label} (made on D&D Beyond)", "seen")
-        elif quiet and (all(_value(n, f) == v for f, v in was.items()) or _raise_landed(db, it)):  # its sheet is back and nothing changed: make it now
+            continue
+        if quiet and (all(_value(n, f) == v for f, v in was.items()) or _raise_landed(db, it)):  # its sheet is back and nothing changed: make it now
             it.state, it.error = "waiting", ""
             _clean(it)
             pending |= set(want)
         elif quiet:  # it needs a person now: listed to make by hand like any other
             it.error = CHANGED_SINCE
             it.data = {**it.data, "quiet": False}
+    _noted_again(db, listed, credited, n)
+
+
+def _noted_again(db: Session, listed: list[BridgeIntent], credited: dict[str, tuple], n: dict) -> None:
+    """Where a number now stands is one stop's doing, so another stop's changes to it count from there: 10 gp paid twice
+    and taken off by hand once was one payment on this read, and both on the next (issue 485)."""
+    chains: dict[tuple, list[BridgeIntent]] = {}
+    for it in listed:
         if it.state == "not_yet":
-            stopped |= set(want)
+            chains.setdefault((it.data.get("last"), it.data.get("stop")), []).append(it)
+    for key, its in chains.items():
+        if any(credited.get(f, key) != key for it in its for f in it.data["want"]):
+            _note_stopped(n, its, quiet={it.id for it in its if it.data.get("quiet")}, last=_newest_done(db, its[0].character_id))
+
+
+def _newest_done(db: Session, character_id: int) -> int:
+    """The newest batch D&D Beyond's numbers can be counted from: none on its way, whose numbers may still come."""
+    going = db.scalar(select(func.min(BridgeBatch.id)).where(BridgeBatch.character_id == character_id, BridgeBatch.state.in_(("ready", "sending"))))
+    return going - 1 if going else db.scalar(select(func.max(BridgeBatch.id)).where(BridgeBatch.character_id == character_id)) or 0
 
 
 def _written_since(db: Session, it: BridgeIntent) -> set[str]:
@@ -1341,7 +1410,9 @@ def _stop(db: Session, b: BridgeBatch, why: str, missing: list[str] | None = Non
     if missing is None:
         made = _apart(b, its, numbers(db.get(Character, b.character_id)), written_only=True)[0]
     else:
-        made = {i for i, fs in _touched(b, its).items() if not fs.intersection(missing)}
+        # (a number only compared, 10 gp paid and 10 gp gained, says nothing itself: it goes by all it's shared with, issue 485)
+        touched, wrote = _touched(b, its), {f for f, v in b.target.items() if v != b.before.get(f)}
+        made = {i for i, fs in touched.items() if not (fs | _spread(touched, fs - wrote)) & set(missing)}
     _part(db, b, why, made)
 
 
