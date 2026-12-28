@@ -166,10 +166,10 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (s && s.state === 'failed') {
         el.className = 'card k-warn'; el.setAttribute('role', 'alert'); if (ic) ic.textContent = '!';
         sub.textContent = (s.failed || []).length ? "Didn't go through" + (s.error ? ': ' + s.error : '') : s.says;
-        const ids = (s.failed || []).map(f => f.id), postEach = (path, then) => () => Promise.all(ids.map(id => fetch(path + id, { method: 'POST', headers: { Accept: 'application/json' } }))).then(then);
+        const ids = (s.failed || []).map(f => f.id), postEach = (path, then) => () => Promise.all(ids.map(id => fetch(path + id, { method: 'POST', headers: { Accept: 'application/json' } }).then(r => (r.ok ? r.json() : {})))).then(then);
         const row = Object.assign(document.createElement('span'), { className: 'card-acts card-follow-acts' });
         [['Try again', postEach('/bridge/retry/', () => { row.remove(); el.className = 'card k-ok following'; if (ic) ic.textContent = '↻'; sub.textContent = 'Trying again'; el._following = true; clearTimeout(el._hide); told(); setTimeout(tick, 1500); })],
-         ['Undo', postEach('/bridge/dismiss/', () => { row.remove(); sub.textContent = 'Undone in askdnd'; told(); settle(4000); })]].forEach(([label, run]) => {
+         ['Undo', postEach('/bridge/dismiss/', all => { row.remove(); sub.textContent = all.every(a => a.undone) ? 'Undone in askdnd' : 'Not undone: it had already gone to D&D Beyond'; told(); settle(4000); })]].forEach(([label, run]) => {
           const b = Object.assign(document.createElement('button'), { type: 'button', className: 'card-act', textContent: label });
           b.addEventListener('click', run);
           row.append(b);
@@ -3455,7 +3455,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         throwEl.classList.add('on', 'others');
         throwEl.dataset.of = li.dataset.id;  // (whose roll is being thrown, by its id)
         throwEl.querySelector('.dt-who').innerHTML = swatch + '<b>' + esc(name) + '</b> · ' + esc(followUp ? 'damage' : what);
-      }, () => { window.askdndThrowing.landed(li.dataset.id); throwCard(name + ' · ' + (followUp ? 'damage' : what), total, nat, nat ? 'Natural ' + nat : ''); }, tune, Date.now() + LIVE_MS));
+      }, () => { window.askdndThrowing.landed(li.dataset.id); throwCard(name + ' · ' + (followUp ? 'damage' : what), total, nat, nat ? 'Natural ' + nat : ''); }, tune, Date.now() + LIVE_MS + SEEN_MS));  // (the last result's moment isn't its own delay)
     }
     const box = tray(), tune = tuning('tray');
     return box.ready.then(() => box.throw(list, dice, async () => {

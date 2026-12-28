@@ -610,12 +610,14 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
                 pending |= set(want)
             continue
         got = {f for f, v in want.items() if _value(n, f) == v != was.get(f) and f not in stopped}
-        if got and len(got) < len(want):
-            got -= _written_since(db, it)
+        # (what a later change of askdnd's wrote says nothing of this one; coins alone in full: they're counted by how much,
+        # so the same 10 gp paid twice looks like one, where a condition set again is simply set)
+        written = _written_since(db, it) if got and (it.kind == "coins" or len(got) < len(want)) else set()
+        got -= written
         if got and len(got) < len(want):  # some of it is there (it stopped before a read showed that): only the rest is left (issue 467)
             want, was = ({f: v for f, v in d.items() if f not in got} for d in (want, was))
             it.data = {**it.data, "want": want, "was": was, "landed": sorted(got.union(it.data.get("landed") or ()))}
-        if all(_value(n, f) == v for f, v in want.items()):  # D&D Beyond has it: made there by hand
+        if all(_value(n, f) == v for f, v in want.items()) and not (it.kind == "coins" and written & set(want)):  # D&D Beyond has it: made there by hand
             if it.kind == "use" and it.data.get("aid") and was == want:
                 it.data = {**it.data, "nothing": True}  # (Aid's end, given up with nothing of Aid's left to take off)
             _went(db, it)
@@ -633,13 +635,13 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
 
 
 def _written_since(db: Session, it: BridgeIntent) -> set[str]:
-    """The numbers askdnd's later changes wrote after this one stopped (`last`, the newest batch then): where one stands
-    now is their doing, so it says nothing of whether this one's part went (10 gp spent after a move of 10 gp failed:
-    issue 472)."""
+    """The numbers askdnd's later changes were sent to write after this one stopped (`last`, the newest batch then): where
+    one stands now may be their doing, so it says nothing of whether this one's part went (10 gp spent after a move of
+    10 gp failed: issue 472). Whatever became of them: a read often comes before the browser says it's done."""
     if it.data.get("last") is None:
         return set()
     return {f for target in db.scalars(select(BridgeBatch.target).where(
-        BridgeBatch.character_id == it.character_id, BridgeBatch.id > it.data["last"], BridgeBatch.state == "done")) for f in target}
+        BridgeBatch.character_id == it.character_id, BridgeBatch.id > it.data["last"])) for f in target}
 
 
 def _raise_landed(db: Session, it: BridgeIntent) -> bool:
@@ -2136,10 +2138,10 @@ def _back_up(db: Session, character: Character, was_at_0: bool, healed: int) -> 
         death_saves.up(db, character, 0, f"{character.name}: back up from 0")
 
 
-def _made(db: Session, character: Character, user: dict) -> JSONResponse:
+def _made(db: Session, character: Character, user: dict, **more) -> JSONResponse:
     """A change made through the bridge's own routes (the panel beside the sheet, a corner card's Try again or Undo): its
     state, the page and its panels told (web.changed), and the extension told to make it now (app.js "bridgeDeliver")."""
-    out = _json(state(db, character, user))
+    out = _json({**state(db, character, user), **more})
     out.headers["HX-Trigger"] = web.changed(character, deliver=True)
     return out
 
@@ -2368,13 +2370,14 @@ def bridge_dismiss(intent_id: int, request: Request, live: int = 0, db: Session 
     it, character, user = _intent_of(db, request, intent_id)
     undone = dismiss(db, intent_id)
     db.commit()
-    return _answer(request, db, character, user, live, f"{it.label}: undone in askdnd" if undone else f"{it.label}: not undone, it had already gone to D&D Beyond")
+    said = f"{it.label}: undone in askdnd" if undone else f"{it.label}: not undone, it had already gone to D&D Beyond"
+    return _answer(request, db, character, user, live, said, undone=undone)
 
 
-def _answer(request: Request, db: Session, character: Character, user: dict, live: int, said: str):
+def _answer(request: Request, db: Session, character: Character, user: dict, live: int, said: str, **more):
     """The bridge page's state, or the Live window again (`live`), with the page told and the extension told to make it."""
     if not live:
-        return _made(db, character, user)
+        return _made(db, character, user, **more)
     from app import live as live_window
 
     resp = live_window.panel(request, db, user, character.id)

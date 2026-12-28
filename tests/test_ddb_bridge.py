@@ -2493,16 +2493,21 @@ def test_most_of_a_purse_gone_in_part_is_remembered(player, db, sheet):
     assert db.get(BridgeBatch, ddb_bridge.outbox(db, cole)["id"]).target == {"coin:sp": 4}
 
 
-def test_a_later_payment_isnt_credited_to_one_that_stopped(player, db, sheet):
-    """The nightly review (issue 472): a move of 10 gp failed, 10 gp was then spent, and the move's gold counted as gone."""
+@pytest.mark.parametrize("read_first", [False, True], ids=["told-first", "read-first"])
+@pytest.mark.parametrize("silver", [1, 0], ids=["in-two-coins", "in-one"])
+def test_a_later_payment_isnt_credited_to_one_that_stopped(player, db, sheet, silver, read_first):
+    """The nightly review (issue 472): a move of 10 gp failed, 10 gp was then spent, and the move's gold counted as gone
+    (all of it, in one coin: ticked off as made, and lost). The new numbers may come before the browser says it's done."""
     cole = char(db, "Cole")
     sheet["currencies"] |= {"gp": 50, "sp": 9}
     characters.store(db, cole, sheet_read(cole, sheet))
-    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -10, "coin:sp": 1}, "said": "changed"}, "Cole changed")
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -10} | ({"coin:sp": silver} if silver else {}), "said": "changed"}, "Cole changed")
     stops_after(db, cole, sheet)
     ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -10}, "said": "spent"}, "Cole spent")
     batch = ddb_bridge.outbox(db, cole)
     make(sheet, batch)
+    if read_first:
+        ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
     ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
     ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
     stopped, spent = intents_of(db, cole)
@@ -2515,6 +2520,8 @@ def test_undo_says_so_when_the_change_had_gone(player, db, sheet):
     it = ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -1}, "said": "paid"}, "Cole paid")
     ddb_bridge.outbox(db, cole)
     assert ddb_bridge.dismiss(db, it) is False
+    db.commit()
+    assert player.post(f"/bridge/dismiss/{it}").json()["undone"] is False  # (the corner card says so)
     ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:sp": -1}, "said": "paid"}, "Cole paid")
     waiting = intents_of(db, cole)[1]
     assert ddb_bridge.dismiss(db, waiting.id) and ddb_bridge.dismiss(db, waiting.id)  # (pressed twice: undone is undone)
