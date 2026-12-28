@@ -253,7 +253,7 @@ def act(db: Session, key: str, did: str, by: str) -> bool:
         if ch is not None and ch.campaign_id:  # (as the bridge's own Retry and Undo do: the extension told to make it now, open pages to show it)
             from app import realtime
 
-            if did == "retry" and ch.ddb_id:
+            if ch.ddb_id:  # (a cancel too: coins of it that did go come back)
                 realtime.announce(db, ch.campaign_id, "deliver", ddb=str(ch.ddb_id))
             realtime.announce(db, ch.campaign_id, "character", id=ch.id)
         return True

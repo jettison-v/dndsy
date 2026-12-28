@@ -56,7 +56,12 @@ def test_spend_from_carried_and_undo(player, db):
     assert r["text"] == "Spent 20 gp" and changes(db) == [("coins", {"deltas": {"coin:gp": -20}, "said": "spent 20 gp"})]
     assert json.loads(r["undo"]["deltas"]) == {"coin:gp": 20}
     back = player.post(r["undoUrl"], data=r["undo"]).json()
-    assert back["text"] == "Undone" and changes(db)[1] == ("coins", {"deltas": {"coin:gp": 20}, "said": "undone"})
+    [paid] = db.scalars(select(BridgeIntent)).all()
+    assert back["text"] == "Undone" and paid.state == "dismissed"  # (never sent: dropped, with nothing to give back)
+    paid.state, paid.data = "live", {k: v for k, v in paid.data.items() if k != "refunded"}
+    db.commit()
+    assert post(player, db, **r["undo"]).json()["text"] == "Undone"  # (made on D&D Beyond: a change of its own gives it back)
+    assert changes(db)[1] == ("coins", {"deltas": {"coin:gp": 20}, "said": "undone"})
 
 
 def test_spending_a_coin_you_havent_got_makes_change(player, db):
