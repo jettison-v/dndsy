@@ -381,6 +381,7 @@ def test_a_result_is_seen_before_the_next_throw_and_typing_never_skips_a_dramati
             if (!on && since && !window.__up) window.__up = performance.now() - since; }).observe(w, { attributes: true }); }""")
     page.keyboard.press("a")
     assert page.locator(".dice-throw.on.drama:not(.landed)").count() == 1, "typing skipped it"
+    page.evaluate("() => { const at = Date.now(); Date.now = () => at; }")  # (how long the first takes to land never drops the second)
     second = roll()
     for sent in (first, second):
         page.wait_for_selector(f'#roll-log > li[data-id="{sent}"]', state="attached")
