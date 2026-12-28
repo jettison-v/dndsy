@@ -218,7 +218,8 @@ def test_a_value_askdnd_cant_explain_is_never_written_over(player, db, sheet):
     sheet["removedHitPoints"] = 30  # someone else changed it right after askdnd wrote
     ddb_bridge.delivered(db, batch["id"], ok=True)
     st = player.get(f"/bridge/state/{cole.id}").json()
-    assert st["changes"][0]["state"] == "not_yet" and "Nothing on the sheet changed" in st["changes"][0]["error"]
+    assert st["changes"][0]["state"] == "not_yet" and "isn't what askdnd wrote" in st["changes"][0]["error"]
+    assert "Nothing on the sheet changed" not in st["changes"][0]["error"]  # (the potion's count did)
     assert ddb_bridge.outbox(db, cole) is None  # and nothing more is sent
 
 
