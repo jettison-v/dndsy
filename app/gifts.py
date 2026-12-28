@@ -169,9 +169,10 @@ def _put_on(db: Session, g: Gift, ch: Character) -> str:
         if g.data.get("gone"):  # (its end found Aid's part already off, by hand: undoing that end adds nothing)
             g.data = {k: v for k, v in g.data.items() if k != "gone"} | {"sent": False}
             return f"Aid on {ch.name} again"
-        g.data = {**g.data, "raise": ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": n}, f"{ch.name}: Aid, Hit Point maximum +{n}")}
+        again = {"again": g.id} if g.state == ENDED else {}  # (an end undone: nothing of it goes if that end finds nothing to take off, `found_off`)
+        g.data = {**g.data, "raise": ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": n, **again}, f"{ch.name}: Aid, Hit Point maximum +{n}")}
         if healed:  # (an end undone: what its end kept off current Hit Points, back)
-            ddb_bridge.add(db, ch, "hp", {"amount": -healed, "undo": True}, f"{ch.name}: Aid back on")
+            ddb_bridge.add(db, ch, "hp", {"amount": -healed, "undo": True, **again}, f"{ch.name}: Aid back on")
         if now["by_hand"]:
             return f"Aid on {ch.name}: its maximum is set by hand on D&D Beyond, so Aid doesn't raise it"
         return f"Aid on {ch.name}: maximum and current Hit Points +{n}"
@@ -226,6 +227,27 @@ def _take_off(db: Session, g: Gift, ch: Character, why: str = "", undo: bool = F
     name = g.data.get("name") or ""
     ddb_bridge.add(db, ch, "set", {"field": f"customitem:{name}", "value": False}, f"{ch.name}: {name} taken back")
     return f"{name} taken back from {ch.name}"
+
+
+def found_off(db: Session, gift_id: int) -> None:
+    """An Aid's end that changed nothing on D&D Beyond (`ddb_bridge._went`): its part was cleared there before, where
+    askdnd hadn't seen it yet, so nothing was healed either (issue 444: Undo then added 5 damage never healed). Its Undo
+    adds nothing; one pressed already is dropped, before any of it goes, whatever was pressed after it (an end after that
+    Undo goes with it: `ddb_bridge._due`)."""
+    g = _locked(db, gift_id)
+    if g is None:
+        return
+    # (what hasn't gone, or was given up or stopped with it)
+    open_ = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == g.character_id, BridgeIntent.state.in_(("waiting", "not_yet")))).all()
+    again = [it for it in open_ if it.data.get("again") == g.id]
+    heals = [it for it in open_ if it.kind == "hp" and it.data.get("aid") == g.id]  # (the end's own: with nothing taken off, nothing to heal)
+    for it in again + heals:
+        it.state = "dismissed"
+    if g.state == ENDED:
+        g.data = {**g.data, "healed": 0, "gone": True, "off": False}
+    elif again and g.state == ON:
+        g.data = {k: v for k, v in g.data.items() if k != "raise"} | {"sent": False}
+    realtime.announce(db, g.campaign_id, "gifts")
 
 
 def _moved(db: Session, g: Gift, state: str, why: str = "") -> None:
@@ -348,6 +370,7 @@ def long_rest(db: Session, ch: Character) -> str:
     """A Long Rest ends each Aid on the character (8 hours pass), and one still waiting for its player stops waiting. What
     to say ("" when none was on)."""
     ended = []
+    ddb_bridge._lock(db, ch.id)  # (the character, then its gifts, as a batch's read-back does: the rest's own changes take it too)
     for g in db.scalars(select(Gift).where(Gift.character_id == ch.id, Gift.kind == AID, Gift.state.in_((WAITING, ON)))
                         .order_by(Gift.id).with_for_update().execution_options(populate_existing=True)):
         on = g.state == ON

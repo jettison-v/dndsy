@@ -6,6 +6,7 @@ import json
 import re
 import time
 
+import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from sqlalchemy import create_engine, text
@@ -255,7 +256,7 @@ def test_back_at_askdnd_the_replay_skips_a_dm_only_roll_and_never_delays_your_ow
 
     def comes(rolled):
         """Its dice are thrown, and gone again. (The dice play in real time and end once they lie still, which a busy
-        machine draws slowly: GitHub, Dec 24, still tumbling after 15 seconds. How long isn't what's tested.)"""
+        machine draws slowly: how long isn't what's tested.)"""
         page.wait_for_function("id => window.__throws.includes(id)", arg=rolled, timeout=15000)
         try:
             page.wait_for_selector(".dice-throw.on", state="hidden", timeout=60000)
@@ -280,6 +281,27 @@ def test_back_at_askdnd_the_replay_skips_a_dm_only_roll_and_never_delays_your_ow
     page.keyboard.press("Escape")  # (even with the card closed again, the press dropped the replay)
     page.wait_for_timeout(1500)
     assert page.evaluate("window.__throws") == []
+
+
+@pytest.mark.parametrize("tray", [False, True], ids=["full-screen", "tray"])
+def test_dice_that_took_long_to_land_still_leave_the_screen(people, server, tray):
+    """GitHub, Dec 27: someone else's dice that lay still later than 6 seconds after they were asked for (a slow computer)
+    never left the screen. Those 6 seconds are for a throw still waiting for its turn, never for one in the air."""
+    player, other = people("player", "other")
+    player.context.add_init_script("localStorage.setItem('askdnd.rollsAnim', 'on');")
+    page = battle(player, server)
+    player.live()
+    page.wait_for_function("!window.askdndRolls.wanted()", timeout=10000)
+    if tray:
+        page.evaluate("""() => document.body.dispatchEvent(new CustomEvent('diceChanged',
+            { detail: { set: 'white', material: 'glass', by_type: true, tray: true } }))""")
+    up = ".dice-tray.up" if tray else ".dice-throw.on.others"
+    page.evaluate("""up => { const real = Date.now; let ahead = 0; Date.now = () => real.call(Date) + ahead;
+        new MutationObserver(() => { if (document.querySelector(up)) ahead = 60000; })
+          .observe(document, { subtree: true, childList: true, attributes: true }); }""", up)
+    other.context.request.post(f"{server['base']}/rolls", form={"kind": "dice", "dmg": "1d20", "to": "table"})
+    page.wait_for_selector(up, timeout=15000)
+    page.wait_for_selector(up, state="hidden" if not tray else "detached", timeout=45000)
 
 
 def test_a_roll_made_while_table_rolls_first_loads_is_there_once_it_has(people, server):

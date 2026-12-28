@@ -1,9 +1,11 @@
 """Inventory in play (app/inventory.py, app/resources.py): equip, attune, counts and coins, through the bridge."""
 
+import copy
+
 import pytest
 from sqlalchemy import select
 
-from app import characters, conditions, ddb_bridge
+from app import characters, conditions, ddb_bridge, ddb_fields
 from app.models import BridgeIntent, Campaign
 from tests.table_setup import char, plain_id
 
@@ -100,8 +102,9 @@ def test_a_used_up_item_is_removed_from_the_d_and_d_beyond_sheet(player, db, she
     assert r.status_code == 200 and "undo" not in r.json(), r.text
     [it] = changes(db, cole)
     assert (it.kind, it.data) == ("remove_item", {"item": row["id"], "name": "Potion of Healing", "used_up": True})
-    [op] = ddb_bridge.outbox(db, cole)["ops"]
+    uses, op = ddb_bridge.outbox(db, cole)["ops"]
     assert (op["method"], op["body"]["id"], op["to"]) == ("DELETE", row["id"], None)
+    assert uses["field"] == f"charges:{row['id']}" and uses["from"] == uses["to"] == 1  # (compared, never written: issue 453)
     assert not offers(player, cole, row)  # (its row stays, marked on its way, until D&D Beyond has it gone)
     assert player.post(url).status_code == 409 and len(changes(db, cole)) == 1  # (pressed twice: once)
 
@@ -207,7 +210,7 @@ def test_a_removal_waits_for_its_sheet_with_the_drink_before_it(player, db, shee
     its = changes(db, cole)
     for it in its:
         it.state = "not_yet"
-    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), its, quiet=True)
+    ddb_bridge._note_stopped(ddb_bridge.numbers(cole), its, quiet={i.id for i in its})
     ddb_bridge._catch_up(db, cole, ddb_bridge.numbers(cole))
     assert {it.state for it in its} == {"waiting"}
 
@@ -226,3 +229,201 @@ def test_only_its_player_removes_an_item_and_only_with_the_sheet_open(player, dm
     monkeypatch.setattr(ddb_bridge, "reachable", lambda *a, **k: False)
     assert "data-use-go" not in player.get(url).text
     assert player.post(url).status_code == 409 and not changes(db, cole)
+
+
+# ------------------------------------------------------------------ the sync batch (Dec 27)
+
+
+def test_a_drink_isnt_undone_once_its_item_is_being_removed(player, db, sheet):
+    """Issue 453: the removal was with the browser already, so Undo said the potion was put back and it was deleted."""
+    cole, row = spent(db, sheet, numberUsed=0)
+    drunk = player.post(f"/characters/{cole.id}/use/{row['id']}").json()
+    for it in changes(db, cole):
+        it.state = "live"
+    row["limitedUse"]["numberUsed"] = 1
+    characters.refresh(db, cole)
+    db.commit()
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    assert ddb_bridge.outbox(db, cole)
+    db.commit()
+    many = len(changes(db, cole))
+    r = player.post(f"/characters/{cole.id}/use/{row['id']}/undo", data=drunk["undo"])
+    assert r.status_code == 409 and "being removed" in r.json()["detail"]
+    db.rollback()  # (a refused press saves nothing)
+    db.expire_all()
+    assert len(changes(db, cole)) == many and changes(db, cole)[-1].state == "sending"
+
+
+def test_a_removal_goes_with_the_items_uses_to_compare(player, db, sheet):
+    """Issue 453: a use put back on D&D Beyond since askdnd's last look: the extension finds it, and the item stays."""
+    cole, row = spent(db, sheet)
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    batch = ddb_bridge.outbox(db, cole)
+    assert next((op["field"], op["from"], op["to"]) for op in batch["ops"]) == (f"charges:{row['id']}", 1, 1)
+    row["limitedUse"]["numberUsed"] = 0
+    ddb_bridge.delivered(db, batch["id"], ok=False, conflicts=[f"charges:{row['id']}"])
+    assert ddb_bridge.outbox(db, cole) is None
+    [gone] = changes(db, cole)
+    assert gone.state == "not_yet" and "isn't used up any more" in gone.error
+
+
+@pytest.mark.parametrize("attempts", [1, 2], ids=["deleted by hand", "landed on the try before"])
+def test_a_removal_whose_item_is_gone_already_is_settled(player, db, sheet, attempts):
+    """The item gone with its uses: only the compared number differs, and the removal is made. (The independent review of
+    the sync batch: deleted by hand on D&D Beyond first, Remove failed for good.)"""
+    cole, row = spent(db, sheet)
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    batch = ddb_bridge.outbox(db, cole)
+    db.get(ddb_bridge.BridgeBatch, batch["id"]).attempts = attempts
+    sheet["inventory"] = [i for i in sheet["inventory"] if i["id"] != row["id"]]
+    ddb_bridge.delivered(db, batch["id"], ok=False, conflicts=[f"charges:{row['id']}"])
+    [gone] = changes(db, cole)
+    assert gone.state == "live"
+
+
+@pytest.mark.parametrize("landed", [False, True], ids=["nothing landed", "the damage landed"])
+def test_a_use_put_back_before_a_later_try_stops_only_the_removal(player, db, sheet, landed):
+    """The removal is never marked made, and damage in the same batch is made once."""
+    cole, row = spent(db, sheet)
+    was = ddb_bridge.numbers(cole)["removed"]
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole took 5")
+    batch = ddb_bridge.outbox(db, cole)
+    db.get(ddb_bridge.BridgeBatch, batch["id"]).attempts = 2
+    row["limitedUse"]["numberUsed"] = 0
+    if landed:
+        sheet["removedHitPoints"] = was + 5
+    ddb_bridge.delivered(db, batch["id"], ok=False, conflicts=[f"charges:{row['id']}"])
+    db.get(ddb_bridge.BridgeBatch, batch["id"]).next_at = 0  # (its next try waits a few seconds)
+    after = ddb_bridge.outbox(db, cole)
+    gone, hurt = changes(db, cole)
+    if landed:
+        assert after is None and (gone.state, hurt.state) == ("not_yet", "live")
+        return
+    assert [(op["field"], op["to"]["removedHitPoints"]) for op in after["ops"]] == [("hp", was + 5)] and hurt.state == "sending"
+    sheet["removedHitPoints"] = was + 5
+    ddb_bridge.delivered(db, after["id"], ok=True)
+    assert ddb_bridge.outbox(db, cole) is None and (gone.state, hurt.state) == ("not_yet", "live")
+
+
+def test_undoing_a_drink_waits_for_a_removal_another_page_is_saving(player, db, sheet, monkeypatch):
+    """The independent review of the sync batch: looked before Remove had saved, the Undo missed it, and both went."""
+    cole, row = spent(db, sheet)
+    lock, first = ddb_bridge._lock, []
+
+    def the_other_page_first(db, character_id):
+        lock(db, character_id)
+        if not first:
+            first.append(BridgeIntent(character_id=cole.id, kind="remove_item", data={"item": row["id"], "name": "Potion of Healing", "used_up": True}, label="removed"))
+            db.add(first[0])
+            db.flush()
+
+    monkeypatch.setattr(ddb_bridge, "_lock", the_other_page_first)
+    ddb_bridge.add(db, cole, "use", {"field": f"charges:{row['id']}", "delta": -1}, "put back")
+    assert first[0].state == "dismissed"
+
+
+def test_remove_pressed_on_two_pages_at_once_makes_one_removal(player, db, sheet, monkeypatch):
+    """Issue 453: both looked before either had saved. The second waits for the character, then looks."""
+    cole, row = spent(db, sheet)
+    lock, first = ddb_bridge._lock, []
+
+    def the_other_page_first(db, character_id):
+        lock(db, character_id)
+        if not first:
+            first.append(ddb_bridge.add(db, cole, "remove_item", {"item": row["id"], "name": "Potion of Healing", "used_up": True}, "removed"))
+
+    monkeypatch.setattr(ddb_bridge, "_lock", the_other_page_first)
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 409
+    assert first and len(changes(db, cole)) == 1
+
+
+@pytest.mark.parametrize("drunk_after", [False, True], ids=["drunk, then given", "given, then drunk"])
+def test_removing_a_stack_waits_for_one_given_to_someone(player, db, sheet, drunk_after):
+    """Issue 445: 2 potions, one given to someone whose sheet is closed and one drunk: Remove went by itself, D&D Beyond
+    still counted the given one, and the removal was refused."""
+    cole, row = spent(db, sheet, quantity=2)
+    row["limitedUse"] = None
+    characters.refresh(db, cole)
+    trah = char(db, "Trah")
+    got = ddb_bridge.add(db, trah, "add_item", {"definition": 1, "entityTypeId": 1, "quantity": 1, "name": "Potion of Healing"}, "Trah got one")
+
+    def gives():
+        ddb_bridge.add(db, cole, "item", {"item": row["id"], "delta": -1, "name": "Potion of Healing", "after": got}, "Cole gave one")
+
+    def drinks():
+        assert player.post(f"/characters/{cole.id}/use/{row['id']}").status_code == 200
+
+    for step in (gives, drinks) if drunk_after else (drinks, gives):
+        step()
+    db.commit()
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    gone = changes(db, cole)[-1]
+    assert gone.kind == "remove_item"
+    first = ddb_bridge.outbox(db, cole)  # (the drink alone: the gift waits for Trah's sheet)
+    assert first and all(op["method"] != "DELETE" for op in first["ops"])
+    for op in first["ops"]:
+        if op["field"] == f"item:{row['id']}":
+            row["quantity"] = op["to"]
+        elif op["field"] == "hp":
+            sheet.update(op["to"])
+    ddb_bridge.delivered(db, first["id"], ok=True)
+    assert ddb_bridge.outbox(db, cole) is None and gone.state == "waiting"  # (never refused)
+    assert ddb_bridge.progress(db, cole, [gone])[gone.id]["state"] == "behind"
+    db.get(BridgeIntent, got).state = "live"
+    db.commit()
+    second = ddb_bridge.outbox(db, cole)
+    row["quantity"] = 0
+    ddb_bridge.delivered(db, second["id"], ok=True)
+    assert [op["method"] for op in ddb_bridge.outbox(db, cole)["ops"]][-1] == "DELETE"
+
+
+def the_sheet(cole, sheet):
+    """The extension's own read of the sheet, as it is now."""
+    got = characters.read(cole.ddb_id, fetch=lambda _id: copy.deepcopy(sheet))
+    got.sheet = True
+    return got
+
+
+def the_extension(db, cole, sheet, batch):
+    """What ddb-page.js `run` does with a batch: nothing with a number at neither value, else each one still to make."""
+    todo, conflicts = [], []
+    for op in batch["ops"]:
+        v = ddb_fields.pick(sheet, op["read"])
+        if v != op["to"]:
+            (todo if v == op["from"] else conflicts).append(op)
+    for op in [] if conflicts else todo:
+        if op["field"] == "hp":
+            sheet.update(op["to"])
+        elif op["field"].startswith("item:"):
+            sheet["inventory"] = [i for i in sheet["inventory"] if f"item:{i['id']}" != op["field"]]
+    ddb_bridge.delivered(db, batch["id"], ok=not conflicts, conflicts=[op["field"] for op in conflicts], fresh=the_sheet(cole, sheet))
+    db.commit()
+
+
+@pytest.mark.parametrize("attempts, landed", [(1, False), (2, False), (2, True)], ids=["first try", "second try", "second try, damage in"])
+@pytest.mark.parametrize("item", ["gone", "put back"])
+def test_a_removal_and_damage_in_one_batch_each_end_as_they_should(player, db, sheet, monkeypatch, item, attempts, landed):
+    """The independent review of the sync batch: judged whole, an item gone already was listed as not removed, or took the
+    damage beside it down with it."""
+    cole, row = spent(db, sheet)
+    was = ddb_bridge.numbers(cole)["removed"]
+    assert player.post(f"/characters/{cole.id}/items/{row['id']}/remove").status_code == 200
+    ddb_bridge.add(db, cole, "hp", {"amount": -5}, "Cole took 5")
+    batch = ddb_bridge.outbox(db, cole)
+    db.get(ddb_bridge.BridgeBatch, batch["id"]).attempts = attempts
+    if landed:
+        sheet["removedHitPoints"] = was + 5
+    if item == "gone":
+        sheet["inventory"] = [i for i in sheet["inventory"] if i["id"] != row["id"]]
+    else:
+        row["limitedUse"]["numberUsed"] = 0
+    monkeypatch.setattr(characters, "read_released", lambda db, character: the_sheet(character, sheet))
+    for _ in range(6):
+        if batch:
+            the_extension(db, cole, sheet, batch)
+            db.get(ddb_bridge.BridgeBatch, batch["id"]).next_at = 0  # (its next try waits a few seconds)
+        batch = ddb_bridge.outbox(db, cole)
+    removed, hurt = changes(db, cole)
+    assert (removed.state, hurt.state) == ("live" if item == "gone" else "not_yet", "live")
+    assert sheet["removedHitPoints"] == was + 5 and any(i["id"] == row["id"] for i in sheet["inventory"]) == (item == "put back")
