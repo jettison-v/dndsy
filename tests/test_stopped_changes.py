@@ -1,6 +1,7 @@
 """Changes that stopped, and what's settled about them later: one that landed though its answer never came, one made by
 hand, one undone, one sent again (the independent review of issue 485's fix). Nothing's judged before the sheet is read,
 and the ones still listed always count from what D&D Beyond has."""
+import copy
 import random
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
@@ -10,7 +11,9 @@ import pytest
 from app import characters, coins, ddb_bridge, gifts, resources
 from app.models import BridgeBatch
 from tests.table_setup import char
-from tests.test_ddb_bridge import intents_of, make, put, sheet_read
+from tests.test_ddb_bridge import intents_of, make, public_read, put, sheet_read
+from tests.test_dm_backup import carry
+from tests.test_dm_backup import table as dm_table
 from tests.test_gifts import aid_waiting, table, with_sheet
 from tests.test_item_use import hurt
 
@@ -231,6 +234,103 @@ def test_a_change_after_one_that_landed_unheard_is_still_made(player, db, sheet,
     for _ in range(4):
         extension(db, cole, sheet)
     assert slot(sheet) == 3 or to_make(player, cole) == ["1st-level slots 3 used (D&D Beyond has 2 used)"]
+
+
+@pytest.mark.parametrize("landed", [False, True])
+@pytest.mark.parametrize("by", ["the DM's browser", "a page left open"])
+def test_an_undo_settles_while_the_dms_browser_stands_in(player, dm, db, dm_table, sheet, landed, by, monkeypatch):
+    """The second independent review: with the player's sheet closed, nothing weighed the failed cast, so its Undo waited
+    for good and a slot D&D Beyond had spent stayed spent. The DM's browser asks for a read; a page's tick will do too."""
+    cole = dm_table
+    monkeypatch.setattr(ddb_bridge, "JUST_WRITTEN", timedelta(0))
+    slot(sheet, 1)
+    characters.refresh(db, cole)
+    db.commit()
+    carry(dm)
+    done = cast(player, cole)
+    batch = dm.post(f"/bridge/outbox/{cole.ddb_id}").json()["batch"]
+    db.expire_all()
+    db.get(BridgeBatch, batch["id"]).attempts = ddb_bridge.MAX_ATTEMPTS
+    db.commit()
+    if landed:
+        make(sheet, batch)
+    dm.post(f"/bridge/delivered/{batch['id']}", json={"ok": False, "error": "D&D Beyond answered 500"})
+    assert player.post(done["undoUrl"], data=done["undo"]).status_code == 200
+    ddb_bridge._carry_read.clear()
+    if by == "a page left open":
+        ddb_bridge._carry_read[cole.id] = ddb_bridge.time.time()  # (the DM's browser read it a moment ago)
+        db.expire_all()
+        characters.refresh(db, cole)
+        db.commit()
+    for _ in range(3):
+        carry(dm)
+        if sent := dm.post(f"/bridge/outbox/{cole.ddb_id}").json()["batch"]:
+            make(sheet, sent)
+            dm.post(f"/bridge/delivered/{sent['id']}", json={"ok": True})
+    assert slot(sheet) == 1 and states(db, cole) == (["live"] * 2 if landed else ["dismissed"] * 2)
+
+
+def test_a_public_read_right_after_a_failure_decides_nothing(player, db, sheet, cole):
+    """D&D Beyond's public copy can trail a write that landed, so what it shows seconds later isn't an answer."""
+    ddb_bridge.add(db, cole, "use", dict(SLOT), "cast")
+    fails(db, ddb_bridge.outbox(db, cole))
+    [it] = intents_of(db, cole)
+    cole.snapshot.sheet_at = None
+    characters.store(db, cole, public_read(sheet))
+    assert not ddb_bridge._unread(db, cole)
+    it.data = {**it.data, "unread": it.data["unread"] - ddb_bridge.JUST_WRITTEN.total_seconds()}
+    db.flush()
+    assert ddb_bridge._unread(db, cole)
+
+
+@pytest.mark.parametrize("then", ["nothing", "undone"])
+def test_trying_again_a_change_that_landed_unheard_doesnt_make_it_twice(player, db, sheet, cole, then):
+    """Tried again before the sheet was read, the slot was spent twice; undone after that, it stayed spent."""
+    done = cast(player, cole)
+    batch = ddb_bridge.outbox(db, cole)
+    db.commit()
+    make(sheet, batch)
+    fails(db, batch)
+    ddb_bridge.retry(db, intents_of(db, cole)[0].id)
+    db.commit()
+    if then == "undone":
+        assert player.post(done["undoUrl"], data=done["undo"]).status_code == 200
+        db.expire_all()
+    all_made(db, cole, sheet)
+    assert slot(sheet) == (2 if then == "nothing" else 1) and set(states(db, cole)) == {"live"}
+
+
+def test_a_payment_that_cant_be_worked_out_is_let_go_once_undone(player, db, sheet, cole):
+    """40 gp paid of 50, 20 of it spent on D&D Beyond first: undone, it stayed open for good."""
+    done = player.post(f"/characters/{cole.id}/coins", data={"to": "spend", "coin": "gp", "amount": "40"}).json()
+    db.expire_all()
+    sheet["currencies"]["gp"] = 30
+    read(db, cole, sheet)
+    closed(db, cole)
+    assert player.post(done["undoUrl"], data=done["undo"]).status_code in (200, 409)
+    cole.sheet_heard_at = datetime.now(UTC)
+    db.commit()
+    player.post(done["undoUrl"], data=done["undo"])
+    all_made(db, cole, sheet)
+    assert sheet["currencies"]["gp"] == 30 and "live" not in states(db, cole) and set(states(db, cole)) == {"dismissed"}
+
+
+def test_an_undo_with_nothing_left_to_give_back_says_so(player, db, sheet, cole):
+    """Its use landed and came back since (a rest): the Undo said it was done, then showed as one that failed."""
+    field = next(f for f in ddb_bridge.fields(ddb_bridge.numbers(cole)) if f.startswith("uses:") and (resources.count(resources._sheet(db, cole), f) or {}).get("max"))
+    url = f"/characters/{cole.id}/count?field={quote(field)}"
+    before = copy.deepcopy(sheet)
+    n = resources.count(resources._sheet(db, cole), field)
+    if n["left"] < n["max"]:
+        pytest.fail("the test sheet should have them all")
+    done = player.post(url, data={"to": "use"}).json()
+    lands(db, cole, sheet, ddb_bridge.outbox(db, cole))
+    sheet.clear()
+    sheet.update(before)
+    read(db, cole, sheet)
+    refused = player.post(done["undoUrl"], data=done["undo"])
+    assert refused.status_code == 409 and "none to give back" in refused.text
+    assert states(db, cole) == ["live"]
 
 
 def extension(db, cole, sheet, how="ok", wrote=0):

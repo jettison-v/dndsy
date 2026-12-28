@@ -826,6 +826,13 @@ def test_an_end_that_took_nothing_off_is_found_however_its_batch_ends(player, db
     assert not [i for i in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cole.id, BridgeIntent.kind == "hp")) if i.state == "not_yet"]
 
 
+def own_read(cole, sheet):
+    """The extension's read of the open sheet."""
+    got = characters.read(cole.ddb_id, fetch=lambda _id: sheet)
+    got.sheet = True
+    return got
+
+
 @pytest.mark.parametrize("undone", [True, False], ids=["undone", "not undone"])
 @pytest.mark.parametrize("sent", [True, False], ids=["sent", "never sent"])
 def test_an_end_that_took_nothing_off_given_up_changes_nothing(player, db, table, sheet, sent, undone):
@@ -846,7 +853,7 @@ def test_an_end_that_took_nothing_off_given_up_changes_nothing(player, db, table
     db.commit()
     ddb_bridge.awake(db)
     db.commit()
-    ddb_bridge.heard(db, cole, saved=False, fresh=characters.read(cole.ddb_id, fetch=lambda _id: sheet))
+    ddb_bridge.heard(db, cole, saved=False, fresh=own_read(cole, sheet))
     cole.sheet_heard_at = datetime.now(UTC)
     db.commit()
     assert coming(db, cole) == (10, 0) and db.get(Gift, g.id).data.get("gone", undone)
@@ -881,7 +888,7 @@ def test_an_end_that_took_nothing_off_heals_nothing_beside_damage(player, db, ta
     ddb_bridge.add(db, cole, "hp", {"amount": -3}, "Cole took 3")
     ddb_bridge.add(db, cole, "use", {"field": "coin:gp", "delta": -1}, "Cole paid 1 gp")
     batch = db.get(BridgeBatch, ddb_bridge.outbox(db, cole)["id"])
-    now = lambda: characters.read(cole.ddb_id, fetch=lambda _id: sheet)
+    now = lambda: own_read(cole, sheet)
     if how.startswith("stopped"):
         ddb_bridge.delivered(db, batch.id, ok=False, error=ddb_bridge.TOO_OLD)
         for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cole.id)).all():

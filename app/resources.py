@@ -84,7 +84,7 @@ def change(request: Request, character_id: int, field: str, to: str = Form("use"
     if not n or to not in ("use", "back"):
         raise HTTPException(404)
     undoing = int(undo) if undo.isdigit() else 0
-    if not undoing and ((to == "use" and n["left"] <= 0) or (to == "back" and n["max"] is not None and n["left"] >= n["max"])):
+    if not (undoing and ddb_bridge.open_change(db, ch, undoing)) and ((to == "use" and n["left"] <= 0) or (to == "back" and n["max"] is not None and n["left"] >= n["max"])):
         raise HTTPException(409, f"{n['name']}: none left." if to == "use" else f"{n['name']}: none to give back.")
     k = int(how_many) if how_many.strip().isdigit() and int(how_many) > 0 else 1
     k = min(k, 999) if undoing else min(k, n["left"]) if to == "use" else min(k, n["max"] - n["left"]) if n["max"] is not None else k
@@ -125,7 +125,7 @@ def inspiration_change(request: Request, character_id: int, to: str = Form(...),
         raise HTTPException(404)
     have = to == "gain"
     undoing = int(undo) if undo.isdigit() else 0
-    if not undoing and bool(_sheet(db, ch).get("inspiration")) == have:
+    if not (undoing and ddb_bridge.open_change(db, ch, undoing)) and bool(_sheet(db, ch).get("inspiration")) == have:
         raise HTTPException(409, f"{ch.name} {'already has' if have else 'no longer has'} Heroic Inspiration.")
     made = ddb_bridge._change(ddb_bridge.numbers(ch), {"kind": "set", "field": "inspiration", "value": have})
     if not made:

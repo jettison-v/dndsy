@@ -1014,7 +1014,9 @@ def test_the_live_pill_says_whether_your_sheet_is_connected_or_has_something_to_
 
 def _gave_up(db, player, cole, monkeypatch, now):
     """Cole took 3 in askdnd, then his sheet closed before it was made: after the wait timer it's listed to make."""
+    now[0] -= 4 * 60  # (it started then, so the reads made now come after)
     monkeypatch.setattr(ddb_bridge.time, "time", lambda: now[0])
+    cole.sheet_heard_at = datetime.fromtimestamp(now[0], UTC)
     ddb_bridge.add(db, cole, "hp", {"amount": -3}, "Cole took 3")
     now[0] += 4 * 60
     st = player.get(f"/bridge/state/{cole.id}").json()
