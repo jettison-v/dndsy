@@ -99,7 +99,7 @@ def test_a_consumed_component_comes_off_d_and_d_beyond_when_the_table_says_so_an
     url = f"/characters/{cole.id}/cast?key={quote('spell:Cure Wounds')}"
 
     def items():
-        return [i.data for i in db.scalars(select(BridgeIntent).order_by(BridgeIntent.id)) if i.kind == "item"]
+        return [i.data for i in db.scalars(select(BridgeIntent).order_by(BridgeIntent.id)) if i.kind == "item" and i.state != "dismissed"]
 
     off = player.post(url, data={"way": "slot:1"}).json()
     assert "used" not in off["undo"] and not items()
@@ -113,7 +113,8 @@ def test_a_consumed_component_comes_off_d_and_d_beyond_when_the_table_says_so_an
     assert on["undo"]["used"] == "item:340867412:2" and "2 Bag of Holding used up" in on["text"]
     assert [(d["item"], d["delta"]) for d in items()] == [(340867412, -2)]
     player.post(on["undoUrl"], data=on["undo"])
-    assert [(d["item"], d["delta"]) for d in items()] == [(340867412, -2), (340867412, 2)]
+    db.expire_all()
+    assert not items()  # (it hadn't gone yet: dropped)
     forged = {**on["undo"], "used": "item:340867412:50"}  # (only what the cast answered)
     assert player.post(on["undoUrl"], data=forged).status_code == 409
 

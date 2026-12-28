@@ -54,7 +54,7 @@ def put(data, field, v):
         row["limitedUse"]["numberUsed"] = v
     elif kind == "coin":
         data["currencies"][arg] = v
-    elif kind in ("bagcoin", "hpbonus"):  # (a container's own coins, and the maximum's bonus, as D&D Beyond keeps them)
+    elif kind in ("bagcoin", "hpbonus", "spelluse"):  # (a container's own coins, and the maximum's bonus, as D&D Beyond keeps them)
         ddb_fields.put(data, field, v)
     elif kind == "add":
         like = next(i for i in data["inventory"] if str(i["definition"]["id"]) == arg)

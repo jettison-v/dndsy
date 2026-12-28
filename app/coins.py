@@ -12,11 +12,10 @@ silver and copper).
 import json
 import re
 
-from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app import ddb_bridge
-from app.models import BridgeIntent, Character
+from app.models import Character
 
 COINS = ("cp", "sp", "ep", "gp", "pp")  # (D&D Beyond's order; people read them largest first, LARGEST)
 LARGEST = ("pp", "gp", "ep", "sp", "cp")
@@ -126,22 +125,8 @@ def undo_of(deltas: dict, payment: int) -> dict:
 
 
 def refund(db: Session, ch: Character, payment: int, drop: bool = False) -> int | None:
-    """Whether an Undo gives a payment's coins back: once, and only coins that were taken (issue 435). The payment's own
-    change remembers it was undone; one D&D Beyond never got is dropped, with nothing to give back (None; what landed of
-    one that went in part, `dismiss` gives back). One still on its way is named, so the refund follows it, and goes only
-    if it does (`_due`); with `drop`, one not sent yet is dropped too."""
-    if not payment:
-        return 0  # (an Undo from before Dec 23, or Dec 27 for the Coins window, doesn't say which payment was its own)
-    ddb_bridge._lock(db, ch.id)  # (two presses at once: the second waits, then is told)
-    it = db.get(BridgeIntent, payment, populate_existing=True)
-    if it is None or it.character_id != ch.id or it.data.get("refunded"):
-        raise HTTPException(409, "That was undone already.")
-    it.data = {**it.data, "refunded": True}
-    if it.state == "not_yet" or (drop and it.state == "waiting"):
-        ddb_bridge.dismiss(db, it.id)
-    if it.state == "dismissed":
-        return None
-    return it.id if it.state in ("waiting", "sending") else 0
+    """Whether an Undo gives a payment's coins back (`ddb_bridge.undone`): once, and only coins that were taken."""
+    return ddb_bridge.undone(db, ch, payment, drop)
 
 
 def checked(sheet: dict, raw: str) -> dict | None:

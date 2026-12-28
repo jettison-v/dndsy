@@ -57,14 +57,16 @@ def _others(db: Session, ch: Character) -> list[str]:
     return [r["name"] for r in live.rows_from(db) if r["id"] != ch.id]
 
 
-def _spend(db: Session, ch: Character, it: dict, how: str, back: bool = False, n: int = 1) -> None:
+def _spend(db: Session, ch: Character, it: dict, how: str, back: bool = False, n: int = 1, change: int = 0) -> int | None:
+    """One used, or `back` again (for the `change` that took it): the change's id."""
     item_id = int(it["key"].split(":", 1)[1])
     label = f"{ch.name}: {it['name']}" + (" put back" if back else " used") + (f" ({n} charges)" if n > 1 else "")
     if how == "charges":  # (a wand's spell can take several: Wand of Fireballs at a higher level)
         most = ddb_sheet.most(ch.snapshot.raw, "charges", item_id)
-        ddb_bridge.add(db, ch, "use", {"field": f"charges:{item_id}", "delta": -n if back else n, "max": most}, label)
+        made = "use", {"field": f"charges:{item_id}", "delta": -n if back else n, "max": most}
     else:
-        ddb_bridge.add(db, ch, "item", {"item": item_id, "delta": 1 if back else -1, "name": it["name"]}, label)
+        made = "item", {"item": item_id, "delta": 1 if back else -1, "name": it["name"]}
+    return ddb_bridge.give_back(db, ch, change, *made, label) if back else ddb_bridge.add(db, ch, *made, label)
 
 
 def _start(db: Session, ch: Character, it: dict, ou: dict) -> None:
@@ -117,8 +119,8 @@ def use(request: Request, character_id: int, item_id: int, to: str = Form(""), b
     n = int((pick or {}).get("charges") or 1) if how == "charges" else 1
     if n > (o["use"]["left"] or 0):
         raise HTTPException(409, f"{it['name']}: {n} charges, and {o['use']['left']} left.")
-    _spend(db, ch, it, how, n=n)
-    undo: dict | None = {"spent": how, **({"n": str(n)} if n > 1 else {})}
+    took = _spend(db, ch, it, how, n=n)
+    undo: dict | None = {"spent": how, "took": took, **({"n": str(n)} if n > 1 else {})}
     verb = {"Drink": "Drank", "Read": "Read", "Use": "Used"}[o["use"]["verb"]]
     text = f"Gave {to} {it['name']}" if to else f"{verb} {it['name']}"
     if pick:  # (a Necklace of Prayer Beads' bead, or a wand's or staff's spell)
@@ -131,7 +133,7 @@ def use(request: Request, character_id: int, item_id: int, to: str = Form(""), b
         w = hit_points.working(db, ch, "heal", [{"amount": row.total, "type": ""}])
         said = hit_points.make(db, ch, user, row, "heal", w)
         text += f": {said}"
-        undo = None if w["up"] else {**undo, "heal": w["hp_after"] - w["hp_before"], "roll": row.id}
+        undo = None if w["up"] else {**undo, "heal": w["hp_after"] - w["hp_before"], "roll": row.id, "healed_by": w.get("change") or 0}
     elif row:
         text += f" ({row.total} on the roll, waiting for {to}'s player to apply it)"
         undo = {**undo, "roll": row.id}  # (Undo takes the healing back too: it stops waiting for them)
@@ -167,16 +169,17 @@ def mark_kind(request: Request, character_id: int, item_id: int, kind: str = For
 
 @router.post("/characters/{character_id:int}/use/{item_id:int}/undo")
 def undo_use(request: Request, character_id: int, item_id: int, spent: str = Form(""), heal: int = Form(0), roll: int = Form(0),
-             cond_name: str = Form("", alias="cond"), n: int = Form(1), db: Session = Depends(get_db)):
-    """The corner card's Undo: the same changes the other way (`n`: the charges a wand's spell took)."""
+             cond_name: str = Form("", alias="cond"), n: int = Form(1), took: int = Form(0), healed_by: int = Form(0), db: Session = Depends(get_db)):
+    """The corner card's Undo: the same changes the other way (`n`: the charges a wand's spell took), each only if the
+    change it reverses went (`took`, `healed_by`: their ids)."""
     ch, _ = _guard(db, request, character_id)
     ddb_bridge.reach(ch)
     it = next((x for x in _sheet(db, ch).get("inventory") or [] if x["key"] == f"item:{item_id}"), None)
     if not it or spent not in ("charges", "item"):
         raise HTTPException(404)
-    _spend(db, ch, it, spent, back=True, n=max(1, min(n, 10)) if spent == "charges" else 1)
+    _spend(db, ch, it, spent, back=True, n=max(1, min(n, 10)) if spent == "charges" else 1, change=took)
     if heal > 0:
-        ddb_bridge.add(db, ch, "hp", {"amount": -heal, "undo": True}, f"{ch.name}: {it['name']} undone")
+        ddb_bridge.give_back(db, ch, healed_by, "hp", {"amount": -heal, "undo": True}, f"{ch.name}: {it['name']} undone")
     if cond_name in cond.KNOWN:
         _end(db, ch, cond_name)
     r = db.get(TableRoll, roll) if roll else None

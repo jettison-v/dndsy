@@ -1576,6 +1576,35 @@ def dismiss(db: Session, intent_id: int) -> bool:
     return it is not None and it.state == "dismissed"
 
 
+def undone(db: Session, ch: Character, change: int, drop: bool = False) -> int | None:
+    """Whether an Undo gives back what this change took: once, and only what was taken (payments, issue 435; a potion, a
+    spell's slot, a feature's points and their healing, issue 486: undone on its way, one that then failed gave back what
+    never went). The change remembers it was undone; one D&D Beyond never got is dropped, with nothing to give back
+    (None; what landed of one that went in part, `dismiss` gives back). One still on its way is named (its id), so what's
+    given back follows it, and goes only if it does (`_due`); with `drop`, one not sent yet is dropped too."""
+    if not change:
+        return 0  # (an Undo from before it said which change was its own)
+    _lock(db, ch.id)  # (two presses at once: the second waits, then is told)
+    it = db.get(BridgeIntent, change, populate_existing=True)
+    if it is None or it.character_id != ch.id or it.data.get("refunded"):
+        raise HTTPException(409, "That was undone already.")
+    it.data = {**it.data, "refunded": True}
+    if it.state == "not_yet" or (drop and it.state == "waiting"):
+        dismiss(db, it.id)
+    if it.state == "dismissed":
+        return None
+    return it.id if it.state in ("waiting", "sending") else 0
+
+
+def give_back(db: Session, ch: Character, change: int, kind: str, data: dict, label: str) -> None:
+    """An Undo's change the other way (`data`), for the one it reverses (`undone`): with it, after it, or not at all."""
+    after = undone(db, ch, change, drop=True)
+    if after is None:
+        _not_used_up(db, ch, kind, data)  # (never gone, or never made: the item has its use, so a Remove waiting on it stops too)
+    else:
+        add(db, ch, kind, {**data, **({"after": after} if after else {})}, label)
+
+
 # ------------------------------------------------------------------ health
 
 

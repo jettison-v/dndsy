@@ -124,8 +124,8 @@ def test_a_free_cast_spends_its_use_on_d_and_d_beyond_and_undo_gives_it_back(pla
     assert w["path"].endswith("/action/limited-use") and w["body"]["uses"] == 1 and field in ddb_fields.tracked(raw)
     assert ddb_fields.name(raw, field) == "Hellish Rebuke's free use"
     player.post(r["undoUrl"], data=r["undo"])
-    sent = [i.data for i in db.scalars(select(BridgeIntent))]
-    assert {"field": field, "delta": -1} in [{k: p.get(k) for k in ("field", "delta")} for p in sent]
+    db.expire_all()
+    assert [i.state for i in db.scalars(select(BridgeIntent))] == ["dismissed"]  # (it hadn't gone yet: dropped)
 
 
 def test_shadow_arts_darkness_spends_a_focus_point_and_undo_gives_it_back(player, db, sheet):
@@ -142,8 +142,8 @@ def test_shadow_arts_darkness_spends_a_focus_point_and_undo_gives_it_back(player
     sent = [i.data for i in db.scalars(select(BridgeIntent))]
     assert {"field": "uses:9414030", "delta": 1} in [{k: p.get(k) for k in ("field", "delta")} for p in sent]
     player.post(r["undoUrl"], data=r["undo"])
-    sent = [i.data for i in db.scalars(select(BridgeIntent))]
-    assert {"field": "uses:9414030", "delta": -1} in [{k: p.get(k) for k in ("field", "delta")} for p in sent]
+    db.expire_all()
+    assert [i.state for i in db.scalars(select(BridgeIntent))] == ["dismissed"]  # (it hadn't gone yet: dropped)
 
 
 def test_a_pool_spends_and_gives_back_several_at_once(player, db, sheet):

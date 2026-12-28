@@ -195,8 +195,8 @@ def cast(request: Request, character_id: int, key: str, way: str = Form(""), fam
     undo = {"key": key}
     said = f"Cast {e['name']}" + (f" as {chosen['name']}" if chosen and chosen["way"] == RITUAL else f" at {chosen['name']}" if chosen and chosen["name"] else "")
     if chosen and chosen["way"] == FREE and e.get("use_id") and ddb_bridge.reachable(ch):  # (the free use spent on D&D Beyond, as its Use button does)
-        ddb_bridge.add(db, ch, "use", {"field": f"spelluse:{e['use_id']}", "delta": 1, "max": (e.get("uses") or {}).get("max")},
-                       f"{ch.name}: {e['name']}, its free use ({e['from']})")
+        undo["took"] = ddb_bridge.add(db, ch, "use", {"field": f"spelluse:{e['use_id']}", "delta": 1, "max": (e.get("uses") or {}).get("max")},
+                                      f"{ch.name}: {e['name']}, its free use ({e['from']})")
         undo["spent"] = f"spelluse:{e['use_id']}"
     elif chosen and chosen["way"] == FREE:
         said += f": mark the use on D&D Beyond ({e['from']})"
@@ -206,17 +206,17 @@ def cast(request: Request, character_id: int, key: str, way: str = Form(""), fam
         said = f"Cast {e['name']} as Wild Companion" + (f", {chosen['name']} slot" if chosen["way"] != WILD else ", a Wild Shape use")
     if chosen and chosen["way"].startswith(f"{SPEND}:"):  # a class feature's resource (Shadow Arts: a Focus Point)
         ddb_bridge.reach(ch)
-        ddb_bridge.add(db, ch, "use", {"field": chosen["way"].removeprefix(f"{SPEND}:"), "delta": chosen["spend"]}, f"{ch.name}: {said.removeprefix('Cast ')}")
+        undo["took"] = ddb_bridge.add(db, ch, "use", {"field": chosen["way"].removeprefix(f"{SPEND}:"), "delta": chosen["spend"]}, f"{ch.name}: {said.removeprefix('Cast ')}")
         undo["spent"] = chosen["way"]
         undo["n"] = str(chosen["spend"])
     elif chosen and chosen["way"] == WILD:
         ddb_bridge.reach(ch)
-        ddb_bridge.add(db, ch, "use", {"field": wild_use(sheet)["field"], "delta": 1}, f"{ch.name}: Wild Shape used (Wild Companion)")
+        undo["took"] = ddb_bridge.add(db, ch, "use", {"field": wild_use(sheet)["field"], "delta": 1}, f"{ch.name}: Wild Shape used (Wild Companion)")
         undo["spent"] = WILD
     elif chosen and chosen["way"] not in (RITUAL, NO_SLOT, FREE):
         way = chosen["way"].removeprefix(f"{WILD}-")
         ddb_bridge.reach(ch)
-        _spend(ch, db, way, 1, f"{ch.name}: {e['name']}, {chosen['name']} slot")
+        undo["took"] = _spend(ch, db, way, 1, f"{ch.name}: {e['name']}, {chosen['name']} slot")
         undo["spent"] = way
     said += _use_up(db, ch, e, undo)
     story_was = dict(ch.creature_story or {})  # (a familiar's or steed's World entry: Undo puts its story back)
@@ -263,29 +263,32 @@ def _use_up(db: Session, ch: Character, e: dict, undo: dict) -> str:
     many = f"{n} {name}" if n > 1 else name
     if not ddb_bridge.reachable(ch):
         return f": take {many} off D&D Beyond"
-    ddb_bridge.add(db, ch, "item", {"item": int(need["item"].split(":", 1)[1]), "delta": -n, "name": name},
-                   f"{ch.name}: {many} used up ({e['name']})")
+    undo["used_by"] = ddb_bridge.add(db, ch, "item", {"item": int(need["item"].split(":", 1)[1]), "delta": -n, "name": name},
+                                     f"{ch.name}: {many} used up ({e['name']})")
     undo["used"] = f"{need['item']}:{n}"
     return f": {many} used up"
 
 
-def _spend(ch: Character, db: Session, way: str, delta: int, label: str) -> None:
+def _spend(ch: Character, db: Session, way: str, delta: int, label: str, change: int = 0) -> int | None:
+    """A slot spent, or given back (for the `change` that spent it): the change's id."""
     kind, level = way.split(":", 1)
-    ddb_bridge.add(db, ch, "use", {"field": way, "delta": delta, "max": ddb_sheet.most(ch.snapshot.raw, kind, level)}, label)
+    data = {"field": way, "delta": delta, "max": ddb_sheet.most(ch.snapshot.raw, kind, level)}
+    return ddb_bridge.add(db, ch, "use", data, label) if delta > 0 else ddb_bridge.give_back(db, ch, change, "use", data, label)
 
 
 @router.post("/characters/{character_id:int}/cast/undo")
 def undo_cast(request: Request, character_id: int, key: str = Form(...), spent: str = Form(""), companions_were: str = Form("", alias="companions"),
               healed: str = Form(""), added: str = Form(""), story: str = Form(""), made: str = Form(""), n: str = Form(""),
-              used: str = Form(""), aid: str = Form(""), sig: str = Form(""), db: Session = Depends(get_db)):
+              used: str = Form(""), aid: str = Form(""), took: str = Form(""), used_by: str = Form(""), sig: str = Form(""), db: Session = Depends(get_db)):
     """The corner card's Undo: the slot back, Concentration as it was, and a familiar where it was. Only what the cast
-    answered, as it was (`sig`)."""
+    answered, as it was (`sig`), and only what D&D Beyond got (`took`, `used_by`: the changes it reverses)."""
     ch, user = _guard(db, request, character_id)
     sent = {"key": key, "spent": spent, "companions": companions_were, "healed": healed, "added": added, "story": story, "made": made, "n": n,
-            "used": used, "aid": aid}
+            "used": used, "aid": aid, "took": took, "used_by": used_by}
     if not web.sealed(sent, f"cast-undo:{ch.id}", sig):
         raise HTTPException(409, "That Undo isn't one askdnd gave: cast again, or change it on the sheet.")
     _, e = _spell(db, ch, key)
+    spend, item_change = (int(x) if x.isdigit() else 0 for x in (took, used_by))
     if companions_were or healed or added:  # (a familiar where it was; a summon or steed as it was; a new form not added)
         companions.uncast(db, ch, companions_were, healed, added)
     if story:  # (the familiar's or steed's story as it was, and the World entry this cast made, gone again)
@@ -299,27 +302,27 @@ def undo_cast(request: Request, character_id: int, key: str = Form(...), spent: 
         sheet = chars.character_summary(ch) or {}
         if (w := wild_use(sheet)):
             ddb_bridge.reach(ch)
-            ddb_bridge.add(db, ch, "use", {"field": w["field"], "delta": -1}, f"{ch.name}: Wild Shape use back ({e['name']} undone)")
+            ddb_bridge.give_back(db, ch, spend, "use", {"field": w["field"], "delta": -1}, f"{ch.name}: Wild Shape use back ({e['name']} undone)")
     elif spent.startswith("spelluse:"):  # its free use back
         ddb_bridge.reach(ch)
-        ddb_bridge.add(db, ch, "use", {"field": spent, "delta": -1}, f"{ch.name}: {e['name']} undone")
+        ddb_bridge.give_back(db, ch, spend, "use", {"field": spent, "delta": -1}, f"{ch.name}: {e['name']} undone")
     elif spent.startswith(f"{SPEND}:uses:"):  # the class feature's resource back (Shadow Arts: the Focus Point)
         ddb_bridge.reach(ch)
-        ddb_bridge.add(db, ch, "use", {"field": spent.removeprefix(f"{SPEND}:"), "delta": -max(1, min(int(n) if n.isdigit() else 1, 9))},
-                       f"{ch.name}: {e['name']} undone")
+        ddb_bridge.give_back(db, ch, spend, "use", {"field": spent.removeprefix(f"{SPEND}:"), "delta": -max(1, min(int(n) if n.isdigit() else 1, 9))},
+                             f"{ch.name}: {e['name']} undone")
     elif spent:
         if spent.split(":", 1)[0] not in ("slot", "pact"):
             raise HTTPException(404)
         ddb_bridge.reach(ch)
-        _spend(ch, db, spent, -1, f"{ch.name}: {e['name']} undone")
+        _spend(ch, db, spent, -1, f"{ch.name}: {e['name']} undone", spend)
     if used:  # (the component the cast used up, back in the inventory)
         item, _, many = used.removeprefix("item:").partition(":")
         if not item.isdigit():
             raise HTTPException(404)
         ddb_bridge.reach(ch)
         name = next((i.get("name") for i in _sheet(db, ch).get("inventory") or [] if i.get("key") == f"item:{item}"), "") or "its component"
-        ddb_bridge.add(db, ch, "item", {"item": int(item), "delta": max(1, min(int(many) if many.isdigit() else 1, 99)), "name": name},
-                       f"{ch.name}: {name} back ({e['name']} undone)")
+        ddb_bridge.give_back(db, ch, item_change, "item", {"item": int(item), "delta": max(1, min(int(many) if many.isdigit() else 1, 99)), "name": name},
+                             f"{ch.name}: {name} back ({e['name']} undone)")
     if aid:  # (Aid's maximum taken back off each one it was on, and no longer waiting for the others)
         gifts.withdraw(db, [int(i) for i in aid.split(",") if i.isdigit()], ch, user)
     if ch.concentration and ch.concentration.get("key") == key:
