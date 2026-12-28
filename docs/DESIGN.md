@@ -161,7 +161,7 @@ window) are where things break. The rules:
   cost, a row's buttons) is whole; narrower, and for the tables with many fixed columns (1000px), it scrolls inside its
   frame. A name that is a link wraps in its cell there; a button never does.
 - **A window is a sheet the screen's full width from 900px down**, a small one (`size="small"`) too: a window's own width
-  is written for 901px and up.
+  is written for 901px and up. The two held in a `<dialog>` (Send a note, the confirm window) stay centered boxes.
 - **Decide what gives way, in order, for anything that shares a row.** Write it next to the component's CSS.
 - **Boxes you type in are at least 16px on a phone or any touch screen** (Nov 8). Safari on an iPhone or iPad zooms the
   whole page in when you tap a smaller one and leaves it zoomed. One rule in app.css sets the floor for every field,

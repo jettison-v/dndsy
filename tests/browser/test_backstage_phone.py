@@ -91,7 +91,7 @@ def test_a_backstage_table_fits_an_ipad_held_upright(people, server, width):
     admin = people("admin")
     admin.page.set_viewport_size({"width": width, "height": 1000})
     seen = 0
-    for path in ("/manage/campaigns", "/manage/accounts", "/manage/documents", "/manage/backups", "/c/main/manage/house-rules"):
+    for path in ("/manage/campaigns", "/manage/accounts", "/manage/documents", "/manage/backups", "/manage/features", "/c/main/manage/house-rules"):
         page = admin.open(path)
         frames = page.evaluate("""() => [...document.querySelectorAll('.table-scroll')].filter(e => e.checkVisibility() && !e.querySelector('.dt-wide'))
             .map(e => [e.closest('[data-table]')?.dataset.table, e.scrollWidth, e.clientWidth])""")

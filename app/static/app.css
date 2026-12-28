@@ -1862,9 +1862,10 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
   body:has(main.manage-page) .dtable .dt-w5 { width: 250px; }
   body:has(main.manage-page) .tbx[data-table="campaigns"] .dt-w4 { width: 130px; }  /* (the DM's name gives way, wrapping, so a campaign's name keeps its words whole beside three buttons) */
   body:has(main.manage-page) .tbx[data-table="calls"] .dt-w4 { width: 160px; }  /* (Usage's time and tokens need no more, so a date in For stays on one line) */
+  body:has(main.manage-page) .tbx[data-table="by-feature"] .dt-w4 { width: 160px; }  /* (Feature use's bars keep room to compare) */
   body:has(main.manage-page) .tbx[data-table="campaigns"] td { white-space: normal; }
   body:has(main.manage-page) :is(.table-scroll > .dtable.dt-wide, .tbx:is([data-table="queue"], [data-table="checks"], [data-table="roadmap"]) .table-scroll > .dtable) { min-width: 1000px; }
-  body:has(main.manage-page) .ls-search.small { width: 16rem; }
+  body:has(main.manage-page) .ls-search.small { width: 17.5rem; }  /* (the longest hint, House rules', whole) */
   body:has(main.manage-page) :is(.ls-toolbar, .otl-tools) > .ls-search:not(.small) { flex-basis: 19rem; }
 }
 /* Backstage › Global › Overview: a card per admin page */
