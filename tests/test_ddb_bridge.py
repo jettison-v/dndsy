@@ -2559,7 +2559,7 @@ def test_an_undo_waiting_on_a_payment_that_went_in_part_gives_back_what_went(pla
     ddb_bridge.delivered(db, batch["id"], ok=False, error="D&D Beyond answered 500")
     assert ddb_bridge.outbox(db, cole) is None  # (nothing's given back on a guess: the sheet is read first)
     ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
-    assert ddb_bridge.outbox(db, cole) is None  # (both dropped, and the gold on its way back)
+    # (both dropped, and the gold on its way back)
     assert db.get(BridgeBatch, ddb_bridge.outbox(db, cole)["id"]).target == {"coin:gp": 20}
 
 

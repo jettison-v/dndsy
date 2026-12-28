@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 import pytest
 
-from app import characters, coins, ddb_bridge, gifts
+from app import characters, coins, ddb_bridge, gifts, resources
 from app.models import BridgeBatch
 from tests.table_setup import char
 from tests.test_ddb_bridge import intents_of, make, put, sheet_read
@@ -99,6 +99,27 @@ def test_an_undo_of_a_change_that_landed_unheard_gives_it_back(player, db, sheet
     assert ddb_bridge.outbox(db, cole) is None  # (the sheet's read first)
     all_made(db, cole, sheet)
     assert slot(sheet) == 1 and states(db, cole) == ["live", "live"]
+
+
+@pytest.mark.parametrize("closes", [False, True])
+def test_an_undone_failure_is_never_counted_nor_made(player, db, sheet, cole, closes):
+    """Undone, a slot that failed showed as one more than there was until the next read; and undone on its way as its
+    sheet closed, it was made and then given back once the sheet opened."""
+    left = lambda: resources.count(resources._sheet(db, cole), "slot:1")["left"]
+    was = left()
+    done = cast(player, cole)
+    batch = ddb_bridge.outbox(db, cole)
+    db.commit()
+    if not closes:
+        fails(db, batch)
+    assert player.post(done["undoUrl"], data=done["undo"]).status_code == 200
+    if closes:
+        closed(db, cole)
+    db.expire_all()
+    state = player.get(f"/bridge/state/{cole.id}").json()
+    assert (left(), state["changes"], state["to_make"]) == (was, [], [])
+    read(db, cole, sheet)
+    assert left() == was and states(db, cole) == ["dismissed", "dismissed"] and ddb_bridge.outbox(db, cole) is None
 
 
 @pytest.mark.parametrize("other", ["a new one", "tried again"])

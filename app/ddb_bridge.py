@@ -695,6 +695,12 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
             it.data = {**it.data, "quiet": False}
         if unread:
             credited |= {f for f in it.data.get("want") or {} if _value(n, f) == start.get(f)}
+    dropped = [it for it in listed if it.data.get("refunded") and it.state in ("not_yet", "waiting")]
+    for it in dropped:  # (undone, and not there: nothing to make, nor to give back but what landed of it)
+        it.state, it.data = "not_yet", {**it.data, "quiet": False}
+        dismiss(db, it.id)
+    if dropped:
+        _due(db, list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting"))))
     _recount(db, character, n, credited)
 
 
@@ -1075,10 +1081,18 @@ def as_shown_all(db: Session, characters: list[Character], summaries: list[dict 
             for ch, s in zip(characters, summaries, strict=True)]
 
 
+def _not_undone(rows: list[BridgeIntent]) -> list[BridgeIntent]:
+    """Open changes less those that failed and were undone since, each with what gives it back: they come to nothing, or
+    to as much, on the next read (`_unsure`), so no page counts either."""
+    undone_ = {it.id for it in rows if it.state == "not_yet" and it.data.get("refunded")}
+    return [it for it in rows if it.id not in undone_ and it.data.get("after") not in undone_] if undone_ else rows
+
+
 def _shown(character: Character, summary: dict, rows: list, batches: list[BridgeBatch] = ()) -> dict:
     """The sheet as shown, from its open changes (`rows`, oldest first) and the batches they went in. Those D&D Beyond
     answered as saved (`written`) are made like the rest, their fields marked only where a change not yet saved touches
     them too."""
+    rows = _not_undone(rows)
     n = numbers(character) if rows else {}
     if not n:
         return summary
@@ -1913,19 +1927,19 @@ def state(db: Session, character: Character, user: dict | None) -> dict:
     asleep = not awake(db)["awake"]  # (time to sleep settles what's waiting first, so the page shows it)
     summary = chars.character_summary(character)
     n = numbers(character)
-    mine = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(OPEN))
-                           .order_by(BridgeIntent.id.desc())))
+    mine = open_ = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(OPEN))
+                                   .order_by(BridgeIntent.id.desc())))
     # A change that only waits for its sheet to be open again shows as waiting: it's made by itself then (_catch_up), so
     # it isn't one to make by hand (that would make it twice)
     ps = progress(db, character, mine)
-    mine = [i for i in mine if ps[i.id]["state"] != "written"]  # (D&D Beyond answered it saved: as made, `_saved`)
+    mine = [i for i in _not_undone(mine) if ps[i.id]["state"] != "written"]  # (D&D Beyond answered it saved: as made, `_saved`)
     changes = [{"id": i.id, "label": i.label, "state": "waiting" if _for_sheet(i) else i.state, "error": i.error,
                 "progress": ps[i.id]["state"], "says": says(ps[i.id])} for i in mine]
+    undone_too = any(i.state == "not_yet" and i.data.get("refunded") for i in open_)
     stuck = [i for i in reversed(mine) if i.state == "not_yet" and not _for_sheet(i)]
     to_make = []
-    if any(i.data.get("refunded") for i in stuck):  # (undone, until the next read says whether it went: not one to make, nor counted)
-        stuck = [i for i in stuck if not i.data.get("refunded")]
-        to_make = plan([_as_dict(i) for i in stuck], n)[1] if stuck and n else []
+    if stuck and n and undone_too:  # (one of them undone, until the next read says whether it went: the others as they are without it)
+        to_make = plan([_as_dict(i) for i in stuck], n)[1]
     elif stuck and n:  # the end state only, one line per number
         final = {}
         for i in stuck:
