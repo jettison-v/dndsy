@@ -354,7 +354,8 @@ def _undo(db: Session, ch, undo, path: str):
 
 def _refund(db: Session, ch, payment: int) -> int | None:
     """Whether a copy's Undo gives its gold back: once, and only gold that was taken (issue 435). The payment's own change
-    remembers it was undone; one D&D Beyond never got is dropped, with nothing to give back (None). One still on its way
+    remembers it was undone; one D&D Beyond never got is dropped, with nothing to give back (None; what
+    landed of one that went in part, `dismiss` gives back). One still on its way
     is named, so the refund follows it, and goes only if it does (`_due`)."""
     if not payment:
         return 0  # (an Undo from before Dec 23 doesn't say which payment was its own)
@@ -364,7 +365,7 @@ def _refund(db: Session, ch, payment: int) -> int | None:
         raise HTTPException(409, "That was undone already.")
     it.data = {**it.data, "refunded": True}
     if it.state == "not_yet":
-        it.state = "dismissed"
+        ddb_bridge.dismiss(db, it.id)  # (coins of it that did go come back)
     if it.state == "dismissed":
         return None
     return it.id if it.state in ("waiting", "sending") else 0

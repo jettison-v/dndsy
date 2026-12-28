@@ -388,6 +388,7 @@ def plan(intents: list[dict], n: dict, every: bool = False, start: dict | None =
     """The end state of these intents built on what D&D Beyond has now (`n`): the final value of each field they touch,
     one line per field to show, any intent that can't happen any more (with why), and what an added item needs. A
     field D&D Beyond already holds at that value is left out, unless `every` (which fields an intent touches at all).
+    What landed of a change that went through in part (its `landed`) isn't made again (issue 467).
     `start`: what a batch on its way leaves, which these are built on (`_planned`)."""
     vals, impossible, touched, extra = dict(start or {}), [], list(start or {}), {}
 
@@ -400,14 +401,15 @@ def plan(intents: list[dict], n: dict, every: bool = False, start: dict | None =
     for it in intents:
         d, kind = it["data"], it["kind"]
         if kind == "drink":
-            f = f"item:{d['item']}"
-            if (get(f) or 0) < 1:
-                no(it, f"No {d['name']} left on D&D Beyond.")
-                continue
-            hp = get("hp")
-            vals[f] = get(f) - 1
-            vals["hp"] = {**hp, "removedHitPoints": max(0, hp["removedHitPoints"] - d["heal"])}
-            touched += ["hp", f]
+            f, hp, landed = f"item:{d['item']}", get("hp"), d.get("landed") or ()
+            if f not in landed:
+                if (get(f) or 0) < 1:
+                    no(it, f"No {d['name']} left on D&D Beyond.")
+                    continue
+                vals[f] = get(f) - 1
+            if "hp" not in landed:
+                vals["hp"] = {**hp, "removedHitPoints": max(0, hp["removedHitPoints"] - d["heal"])}
+            touched += [x for x in ("hp", f) if x not in landed]
         elif kind == "hp":  # + heals, - damage; temporary hit points take damage first (2024 rules)
             hp = get("hp")
             removed, temp = hp["removedHitPoints"], hp["temporaryHitPoints"]
@@ -474,9 +476,10 @@ def plan(intents: list[dict], n: dict, every: bool = False, start: dict | None =
             vals[f] = new
             touched.append(f)
         elif kind == "coins":  # coins spent, gained or moved (app/coins.py): every place's change or none of them
-            news = {f: get(f) + dlt for f, dlt in d["deltas"].items() if get(f) is not None}
+            deltas = {f: dlt for f, dlt in d["deltas"].items() if f not in (d.get("landed") or ())}
+            news = {f: get(f) + dlt for f, dlt in deltas.items() if get(f) is not None}
             short = next((f for f, v in news.items() if v < 0), None)
-            if len(news) < len(d["deltas"]) or short:
+            if len(news) < len(deltas) or short:
                 no(it, f"D&D Beyond has {ddb_fields.show(n['raw'], short, get(short))}: not enough." if short else "That bag isn't on D&D Beyond any more.")
                 continue
             vals.update(news)
@@ -550,15 +553,18 @@ CHANGED_SINCE = "D&D Beyond changed since; check it there, then Try again or Und
 
 def _note_stopped(n: dict | None, intents: list[BridgeIntent], quiet: set[int] = frozenset(), there: dict[int, set[str]] | None = None) -> None:
     """`quiet`: the ones (ids) that wait only for their sheet to be open again. `there`: numbers of a change that landed in
-    part which D&D Beyond has already (a payment's gold, not its silver): only the rest is listed."""
+    part which D&D Beyond has already (a payment's gold, not its silver): the change remembers them (`landed`), so only the
+    rest is listed, made by Try again, and what landed is given back by Undo (issue 467)."""
     if not n:
         return
     done: list[dict] = []
     for it in intents:
+        if got := set((there or {}).get(it.id, ())).intersection(_fields(_as_dict(it), n)):
+            it.data = {**it.data, "landed": sorted(got.union(it.data.get("landed") or ()))}
         d = _as_dict(it)
         before = plan(done, n, every=True)[0] if done else {}
         after, _, impossible, _ = plan(done + [d], n, every=True)
-        fields = [f for f in _fields(d, n) if f in after and f not in (there or {}).get(it.id, ())]
+        fields = [f for f in _fields(d, n) if f in after]
         if (impossible and impossible[-1][0] is d) or not fields:
             continue  # (one that can't happen any more has no end result: it stays until Try again or Undo)
         it.data = {**it.data, "was": {f: before.get(f, _value(n, f)) for f in fields}, "want": {f: after[f] for f in fields}, "quiet": it.id in quiet}
@@ -1455,6 +1461,9 @@ def dismiss(db: Session, intent_id: int) -> None:
     it = db.get(BridgeIntent, intent_id)
     if it and it.state in ("waiting", "not_yet"):
         it.state = "dismissed"
+        if back := {f: -d for f, d in (it.data.get("deltas") or {}).items() if f in (it.data.get("landed") or ())}:
+            # (coins that went before the rest didn't: undone, they come back, or the gold was gone for nothing)
+            add(db, db.get(Character, it.character_id), "coins", {"deltas": back, "said": "coins back"}, f"{it.label}: undone, what went comes back")
 
 
 # ------------------------------------------------------------------ health

@@ -2390,6 +2390,57 @@ def test_a_payment_that_landed_in_part_lists_only_the_rest(player, db, sheet):
     assert paid.state == "not_yet" and paid.data["want"] == {"coin:pp": 4}
 
 
+@pytest.fixture
+def part_paid(player, db, sheet):
+    """Cole paid 1 gp, 1 pp and 1 sp; the gold went and the rest didn't, so it's listed for a person."""
+    cole = char(db, "Cole")
+    sheet["currencies"] |= {"gp": 20, "pp": 5, "sp": 9}
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -1, "coin:pp": -1, "coin:sp": -1}, "said": "paid"}, "Cole paid")
+    stops_after(db, cole, sheet, gp=19)
+    return cole
+
+
+def stops_after(db, cole, sheet, **went):
+    """The change is sent; only `went` reaches D&D Beyond, and its last try fails."""
+    batch = ddb_bridge.outbox(db, cole)
+    sheet["currencies"] |= went
+    characters.store(db, cole, sheet_read(cole, sheet))
+    db.get(BridgeBatch, batch["id"]).attempts = ddb_bridge.MAX_ATTEMPTS
+    ddb_bridge.delivered(db, batch["id"], ok=False, error="D&D Beyond answered 500")
+    db.commit()
+    return batch
+
+
+def test_try_again_makes_only_what_didnt_go_through(player, db, sheet, part_paid):
+    """Issue 467: Try again worked the whole payment out afresh, and the gold that had landed was taken a second time."""
+    [paid] = intents_of(db, part_paid)
+    assert paid.state == "not_yet" and paid.data["want"] == {"coin:pp": 4, "coin:sp": 8}
+    assert player.post(f"/bridge/retry/{paid.id}").status_code == 200
+    assert stops_after(db, part_paid, sheet, pp=4) and paid.data["want"] == {"coin:sp": 8}  # (in part again: both are remembered)
+    player.post(f"/bridge/retry/{paid.id}")
+    batch = ddb_bridge.outbox(db, part_paid)
+    assert db.get(BridgeBatch, batch["id"]).target == {"coin:sp": 8}
+    make(sheet, batch)
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(part_paid, sheet))
+    assert paid.state == "live" and [sheet["currencies"][c] for c in ("gp", "pp", "sp")] == [19, 4, 8]
+
+
+def test_undo_gives_back_only_what_went(player, db, sheet, part_paid):
+    """Issue 467: Undo of a payment that went in part dropped the rest and left the gold gone."""
+    [paid] = intents_of(db, part_paid)
+    assert player.post(f"/bridge/dismiss/{paid.id}").status_code == 200
+    assert paid.state == "dismissed" and db.get(BridgeBatch, ddb_bridge.outbox(db, part_paid)["id"]).target == {"coin:gp": 20}
+
+
+def test_a_potion_drunk_in_part_is_healed_not_drunk_again(player, db, sheet):
+    """Issue 467: its count went down and its healing didn't; one more was taken with it."""
+    n = ddb_bridge.numbers(char(db, "Cole"))
+    item = next(i for i, count in n["items"].items() if count > 0)
+    drink = {"kind": "drink", "data": {"item": item, "name": "Potion", "heal": 3, "landed": [f"item:{item}"]}}
+    assert set(ddb_bridge.plan([drink], n, every=True)[0]) == {"hp"}
+
+
 def test_a_change_only_compared_isnt_made_by_a_read_that_isnt_the_sheets(player, db, sheet, monkeypatch):
     """The third review of the sync batch: askdnd's copy had Heroic Inspiration off already, so the change went along only
     to be compared, and the next public read, as old, marked it made with the sheet still showing it on."""
