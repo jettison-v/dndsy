@@ -2464,6 +2464,18 @@ def test_a_coin_found_gone_later_isnt_taken_again(player, db, sheet, quiet, then
     assert db.get(BridgeBatch, ddb_bridge.outbox(db, cole)["id"]).target == {"coin:pp": 4}
 
 
+def test_two_stopped_changes_that_cancel_out_on_a_coin_are_both_still_to_make(player, db, sheet):
+    """The second review of issue 467: 1 gp paid and 1 gp gained, neither made: the gold looked as if the gain had gone."""
+    cole = char(db, "Cole")
+    sheet["currencies"] |= {"gp": 20, "pp": 5, "sp": 5}
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -1, "coin:pp": -1}, "said": "paid"}, "Cole paid")
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": 1, "coin:sp": 1}, "said": "gained"}, "Cole gained")
+    stops_after(db, cole, sheet)
+    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    assert [(i.state, i.data.get("landed")) for i in intents_of(db, cole)] == [("not_yet", None)] * 2
+
+
 def test_an_undo_waiting_on_a_payment_that_went_in_part_gives_back_what_went(player, db, sheet):
     """The independent review of issue 467: undone while it was being made, the payment then stopped in part, and both
     were dropped with the gold gone. The Coins card's Undo sent the whole amount back whatever had gone."""

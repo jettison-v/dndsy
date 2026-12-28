@@ -591,6 +591,7 @@ def _clean(it: BridgeIntent) -> None:
 
 def _catch_up(db: Session, character: Character, n: dict) -> None:
     pending: set[str] = set()  # fields an earlier change is now being made on: later ones follow it
+    stopped: set[str] = set()  # fields an earlier change still listed is on: what's there says nothing of a later one's part
     for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "not_yet")
                          .order_by(BridgeIntent.id).execution_options(populate_existing=True)).all():
         if it.state != "not_yet":
@@ -604,7 +605,7 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
                 _clean(it)
                 pending |= set(want)
             continue
-        got = {f for f, v in want.items() if _value(n, f) == v != was.get(f)}
+        got = {f for f, v in want.items() if _value(n, f) == v != was.get(f) and f not in stopped}
         if got and len(got) < len(want):  # some of it is there (it stopped before a read showed that): only the rest is left (issue 467)
             want, was = ({f: v for f, v in d.items() if f not in got} for d in (want, was))
             it.data = {**it.data, "want": want, "was": was, "landed": sorted(got.union(it.data.get("landed") or ()))}
@@ -621,6 +622,8 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
         elif quiet:  # it needs a person now: listed to make by hand like any other
             it.error = CHANGED_SINCE
             it.data = {**it.data, "quiet": False}
+        if it.state == "not_yet":
+            stopped |= set(want)
 
 
 def _raise_landed(db: Session, it: BridgeIntent) -> bool:
