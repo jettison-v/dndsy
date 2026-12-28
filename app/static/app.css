@@ -1020,8 +1020,11 @@ a.ent:hover { text-decoration-color: var(--red); color: var(--text-strong); }
 .fsec + .fsec, .fld + .fsec, .peek-body > :not(.fsec) + .fsec { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 12px; }
 .fsec > h3.fsec-title, body:has(main.manage-page) .peek-body .fsec > h3.fsec-title { margin: 0; font-family: var(--sans); font-size: var(--fs-xs); font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: var(--amber); }
 .fsec > .fsec-help { color: var(--muted); font-size: var(--fs-sm); margin: -6px 0 0; }
-/* a short form's window as narrow as its fields need (S3) */
-.peek.modal:not(.large):has([data-window-size="small"]) { width: min(560px, calc(100% - 32px)); }
+/* a short form's window as narrow as its fields need (S3); from 900px down every window is a sheet the screen's full
+   width, a small one too (the weekly phone sweep, Dec 28: it stopped short and left a strip of the page beside it) */
+@media (min-width: 901px) { .peek.modal:not(.large):has([data-window-size="small"]) { width: min(560px, calc(100% - 32px)); } }
+/* a two-line box's hint runs to three lines on a phone, so the box does too (a combo's What it needs) */
+@media (max-width: 640px) { .peek textarea[rows="2"] { min-height: 6em; } }
 ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .peek-backdrop { position: fixed; inset: 0; z-index: 7; background: transparent; }
 @media (max-width: 900px) {
@@ -1849,11 +1852,17 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
    same step, a quarter, and a button or a date fits its column whole. Tablets only: a phone's tables are cards (640px
    down), and this rule's weight would otherwise beat theirs */
 @media (min-width: 641px) and (max-width: 900px) {
+  /* an iPad held upright leaves a table 710-734px: 760px (every .table-scroll's) cut its last column's money or button */
+  body:has(main.manage-page) .table-scroll > .dtable { min-width: 700px; }
+  body:has(main.manage-page) .dtable td > a { white-space: normal; }  /* (a long name wraps in its cell, never cut) */
   body:has(main.manage-page) .dtable .dt-w1 { width: 70px; }
   body:has(main.manage-page) .dtable .dt-w2 { width: 100px; }
   body:has(main.manage-page) .dtable .dt-w3 { width: 150px; }
   body:has(main.manage-page) .dtable .dt-w4 { width: 200px; }
   body:has(main.manage-page) .dtable .dt-w5 { width: 250px; }
+  body:has(main.manage-page) .tbx[data-table="campaigns"] .dt-w4 { width: 130px; }  /* (the DM's name gives way, wrapping, so a campaign's name keeps its words whole beside three buttons) */
+  body:has(main.manage-page) .tbx[data-table="calls"] .dt-w4 { width: 160px; }  /* (Usage's time and tokens need no more, so a date in For stays on one line) */
+  body:has(main.manage-page) .tbx[data-table="campaigns"] td { white-space: normal; }
   body:has(main.manage-page) :is(.table-scroll > .dtable.dt-wide, .tbx:is([data-table="queue"], [data-table="checks"], [data-table="roadmap"]) .table-scroll > .dtable) { min-width: 1000px; }
   body:has(main.manage-page) .ls-search.small { width: 16rem; }
   body:has(main.manage-page) :is(.ls-toolbar, .otl-tools) > .ls-search:not(.small) { flex-basis: 19rem; }
@@ -2794,6 +2803,7 @@ body:has(.peek.open:not(.modal) .peek-foot) .cards { bottom: calc(14px + env(saf
 .note-rows { display: flex; flex-direction: column; }
 .note-item { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; border-radius: var(--r-md); }
 .note-row { padding: 9px 8px; border-top: 1px solid var(--line-soft); }
+@media (max-width: 640px) { .note-row { align-items: baseline; } }  /* (a phone's taller Edit: its word on the title's first line) */
 .note-row:hover, .note-tile:hover, .note-item:focus-visible { background: var(--row-hover); }
 .note-item-main { flex: 1; min-width: 0; }
 .note-item-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }

@@ -3,6 +3,8 @@ Backstage pages on a phone have their own bottom bar in place of the table's (si
 askdnd knows its address, and More), and no Table rolls or Live pill; a laptop and the table's own pages are as they
 were."""
 
+import pytest
+
 SHOWN = "el => !!el && el.checkVisibility()"
 
 
@@ -79,3 +81,34 @@ def test_dm_tools_is_backstage_on_a_phone_and_a_tables_search_fills_its_row(peop
                                ".map(e => e.getBoundingClientRect().width)")
         assert widths and all(w > 375 * 0.8 for w in widths), (path, widths)  # (each its row, not 13rem)
     assert not dm.errors and not admin.errors, (dm.errors, admin.errors)
+
+
+@pytest.mark.parametrize("width", [744, 768])
+def test_a_backstage_table_fits_an_ipad_held_upright(people, server, width):
+    """The weekly phone sweep, Dec 28: every Backstage table asked for 760px in a frame of 710 to 734, so its last column
+    (a cost, a row's buttons) was cut at the edge. The layout check can't say: a table that scrolls in its frame is fine
+    to it. The Roadmap's kind (many fixed columns, 1000px) still scrolls."""
+    admin = people("admin")
+    admin.page.set_viewport_size({"width": width, "height": 1000})
+    seen = 0
+    for path in ("/manage/campaigns", "/manage/accounts", "/manage/documents", "/manage/backups", "/c/main/manage/house-rules"):
+        page = admin.open(path)
+        frames = page.evaluate("""() => [...document.querySelectorAll('.table-scroll')].filter(e => e.checkVisibility() && !e.querySelector('.dt-wide'))
+            .map(e => [e.closest('[data-table]')?.dataset.table, e.scrollWidth, e.clientWidth])""")
+        seen += len(frames)
+        assert not [f for f in frames if f[1] > f[2] + 1], (path, frames)
+    assert seen >= 3, "the pages still have tables"
+    assert not admin.errors, admin.errors
+
+
+@pytest.mark.parametrize("width", [375, 768, 1280])
+def test_a_small_window_is_the_screens_width_until_a_laptop(people, server, width):
+    """The weekly phone sweep, Dec 28: a short form's window kept its laptop width on a phone and a tablet, against the
+    left edge with a strip of the page beside it. A sheet fills the width up to 900px; a laptop's is 560px as before."""
+    admin = people("admin")
+    admin.page.set_viewport_size({"width": width, "height": 812})
+    page = admin.open("/manage/campaigns")
+    page.locator('main [data-modal-url="/manage/campaigns/new"]').click()
+    page.wait_for_selector('.peek.open [data-window-size="small"]')
+    assert page.evaluate("document.querySelector('.peek.open').offsetWidth") == (560 if width > 900 else width)
+    assert not admin.errors, admin.errors
