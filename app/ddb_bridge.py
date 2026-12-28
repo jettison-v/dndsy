@@ -652,16 +652,30 @@ def _credited(db: Session, listed: list[BridgeIntent], n: dict) -> dict[int, set
     return out
 
 
+def _own_since(snap: CharacterSnapshot | None, stopped: float) -> bool:
+    return snap is not None and snap.sheet_at is not None and snap.sheet_at.timestamp() >= stopped
+
+
 def _read_since(character: Character, stopped: float | None) -> bool:
-    """Whether askdnd's copy of the sheet can say if a change that `stopped` then landed: read since, and D&D Beyond's
-    public copy, which can trail a write, a little later than that (`JUST_WRITTEN`)."""
+    """Whether askdnd's copy of the sheet can say if a change that `stopped` then landed: read since, by anyone."""
     snap = character.snapshot
-    if not stopped:
-        return True
-    if snap is None or snap.fetched_at is None:
-        return False
-    own = snap.sheet_at is not None and snap.sheet_at.timestamp() >= stopped
-    return own or snap.fetched_at.timestamp() >= stopped + JUST_WRITTEN.total_seconds()
+    return not stopped or _own_since(snap, stopped) or bool(snap and snap.fetched_at and snap.fetched_at.timestamp() >= stopped)
+
+
+def _may_trail(character: Character, stopped: float | None) -> bool:
+    """That copy is D&D Beyond's public one, which can trail a write by a minute or two (`chars.PUBLIC_TRAILS`): it can
+    show that the change landed, but not yet that it didn't."""
+    snap = character.snapshot
+    return bool(stopped and snap and snap.fetched_at and not _own_since(snap, stopped)
+                and snap.fetched_at.timestamp() < stopped + chars.PUBLIC_TRAILS.total_seconds())
+
+
+def _held_lately(db: Session, it: BridgeIntent, want: dict) -> bool:
+    """A number stood at what this change wanted a moment before it, as askdnd's own writes tell (a use given back, then
+    used again): a copy that may trail shows that moment as well as it would this change."""
+    since = datetime.now(UTC) - 2 * chars.PUBLIC_TRAILS
+    return any(want[f] in (b.before.get(f), v) for b in db.scalars(select(BridgeBatch).where(
+        BridgeBatch.character_id == it.character_id, BridgeBatch.state == "done", BridgeBatch.updated_at > since)) for f, v in b.target.items() if f in want)
 
 
 def _catch_up(db: Session, character: Character, n: dict) -> None:
@@ -687,14 +701,17 @@ def _as_it_stood(it: BridgeIntent) -> None:
 def _weigh(db: Session, character: Character, n: dict, again: list[BridgeIntent], seen: bool = False) -> None:
     """`again`: sent again since, so what isn't there goes on its way as it was. `seen`: the extension just compared the
     numbers on the sheet itself, so every change can be weighed on them."""
-    states = {it.id: it.state for it in again}
+    asked = {it.id: (it.state, it.data) for it in again}
+    states = {i: state for i, (state, _data) in asked.items()}
     for it in again:
         _as_it_stood(it)
-        it.data = {k: v for k, v in it.data.items() if k != "unread"} | {"quiet": True}
+        it.data = {k: v for k, v in it.data.items() if not seen or k != "unread"} | {"quiet": True}
     db.flush()
     _weighed(db, character, n, seen)
     for it in again:
-        if it.state in ("not_yet", "waiting"):
+        if it.state == "not_yet" and it.data.get("unread"):  # (this copy can't say: it's weighed on a later one)
+            it.state, it.data = asked[it.id]
+        elif it.state in ("not_yet", "waiting"):
             was = it.data
             it.state, it.error = states[it.id], ""
             _clean(it)
@@ -714,6 +731,8 @@ def _weighed(db: Session, character: Character, n: dict, seen: bool) -> None:
         it.data = {k: v for k, v in it.data.items() if k != "unread"}
     listed = [it for it in listed if it.data.get("want")]
     there, credited = _credited(db, listed, n), set()  # (the numbers whose changes count from here: `_recount`)
+    if not seen and (trails := {it.id for it in listed if _may_trail(character, it.data.get("unread"))}):
+        listed = [it for it in listed if it.id not in trails or (there[it.id] == set(it.data["want"]) and not _held_lately(db, it, it.data["want"]))]
     start: dict = {}
     for it in reversed(listed):
         start |= it.data["was"]
@@ -1217,12 +1236,18 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
         for i in _intents_of(db, live):
             i.data = {**i.data, "by": by}
         return {"id": live.id, "ops": live.ops, "ddb": character.ddb_id, "attempt": live.attempts}
-    if _unread(db, character) and (n := numbers(character)):
-        _catch_up(db, character, n)
-        db.flush()
-    waiting = _due(db, list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting")
-                                       .order_by(BridgeIntent.id).execution_options(populate_existing=True))))
-    if not waiting:
+    snap = character.snapshot
+    recent = bool(snap and snap.status != "error" and snap.fetched_at and now - snap.fetched_at.timestamp() < COPY_SECONDS)
+    if got is None and _unread(db, character):
+        if not recent:  # (the player may have made it by hand since that copy: weighed on it, it was made a second time)
+            return outbox(db, character, by, chars.read_released(db, character))
+        if n := numbers(character):
+            _catch_up(db, character, n)
+            db.flush()
+    due = lambda: _due(db, list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting")
+                                           .order_by(BridgeIntent.id).execution_options(populate_existing=True))))
+    waiting = due()
+    if not waiting and got is None:
         return None
     kept = True  # (whether the read asked for is askdnd's copy now)
     if got is not None:
@@ -1234,19 +1259,17 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
             character.snapshot.attempted_at, kept = got.at, False  # (asked: the refresh and the unwatched reader count it)
         else:
             kept = chars.store(db, character, got).fetched_at == got.at
-    else:
-        snap = character.snapshot
-        if not (snap and snap.status != "error" and snap.fetched_at and now - snap.fetched_at.timestamp() < COPY_SECONDS):
-            return outbox(db, character, by, chars.read_released(db, character))
+    elif not recent:
+        return outbox(db, character, by, chars.read_released(db, character))
     n = numbers(character)
     if not n:
         return None
     if got is not None and kept:  # (what stopped is weighed on this read before anything's built on it)
         _catch_up(db, character, n)
         db.flush()
-        waiting = _due(db, [i for i in waiting if i.state == "waiting"])
-        if not waiting:
-            return None
+        waiting = due()
+    if not waiting:
+        return None
     dicts = [_as_dict(i) for i in waiting]
     if nothing := _nothing_to_end(dicts, n):  # (that end undone meanwhile: it waits for the end, `gifts.found_off`)
         waiting = [i for i in waiting if i.data.get("again") not in {aid for aid, _ in nothing}]

@@ -242,7 +242,8 @@ def test_an_undo_settles_while_the_dms_browser_stands_in(player, dm, db, dm_tabl
     """The second independent review: with the player's sheet closed, nothing weighed the failed cast, so its Undo waited
     for good and a slot D&D Beyond had spent stayed spent. The DM's browser asks for a read; a page's tick will do too."""
     cole = dm_table
-    monkeypatch.setattr(ddb_bridge, "JUST_WRITTEN", timedelta(0))
+    if not landed:  # (D&D Beyond's public copy says so only once it can't be trailing)
+        monkeypatch.setattr(characters, "PUBLIC_TRAILS", timedelta(0))
     slot(sheet, 1)
     characters.refresh(db, cole)
     db.commit()
@@ -270,17 +271,71 @@ def test_an_undo_settles_while_the_dms_browser_stands_in(player, dm, db, dm_tabl
     assert slot(sheet) == 1 and states(db, cole) == (["live"] * 2 if landed else ["dismissed"] * 2)
 
 
-def test_a_public_read_right_after_a_failure_decides_nothing(player, db, sheet, cole):
-    """D&D Beyond's public copy can trail a write that landed, so what it shows seconds later isn't an answer."""
+@pytest.mark.parametrize("again", [False, True], ids=["left", "tried again"])
+@pytest.mark.parametrize("shows", ["the old number", "the change"])
+def test_a_public_read_soon_after_a_failure_only_says_what_landed(player, db, sheet, cole, shows, again):
+    """The second independent review: D&D Beyond's public copy can trail a write by a minute or two, so a slot still
+    unspent there isn't an answer until then (an Undo was dropped on it, and the slot stayed spent). One spent is."""
     ddb_bridge.add(db, cole, "use", dict(SLOT), "cast")
-    fails(db, ddb_bridge.outbox(db, cole))
+    batch = ddb_bridge.outbox(db, cole)
+    fails(db, batch)
     [it] = intents_of(db, cole)
+    if again:
+        ddb_bridge.retry(db, it.id)
+    if shows == "the change":
+        make(sheet, batch)
     cole.snapshot.sheet_at = None
     characters.store(db, cole, public_read(sheet))
-    assert not ddb_bridge._unread(db, cole)
-    it.data = {**it.data, "unread": it.data["unread"] - ddb_bridge.JUST_WRITTEN.total_seconds()}
+    before = it.data
+    ddb_bridge._catch_up(db, cole, ddb_bridge.numbers(cole))
+    assert it.state == ("live" if shows == "the change" else "waiting" if again else "not_yet")
+    if shows == "the change":
+        return
+    assert it.data == before
+    stopped = dict(before.get("stood") or before)
+    stopped["unread"] -= characters.PUBLIC_TRAILS.total_seconds() + 1
+    it.data = {**before, "stood": stopped} if again else stopped
     db.flush()
-    assert ddb_bridge._unread(db, cole)
+    ddb_bridge._catch_up(db, cole, ddb_bridge.numbers(cole))
+    assert "unread" not in it.data and "stood" not in it.data and it.state == ("waiting" if again else "not_yet")
+
+
+def test_a_public_read_showing_a_number_that_was_there_a_moment_before_says_nothing(player, db, sheet, cole):
+    """A slot used, given back, then used again and refused: a copy from before the give-back shows it used too."""
+    for delta in (1, -1):
+        ddb_bridge.add(db, cole, "use", {**SLOT, "delta": delta}, "a slot")
+        lands(db, cole, sheet, ddb_bridge.outbox(db, cole))
+    old = copy.deepcopy(sheet)
+    put(old, "slot:1", slot(sheet) + 1)
+    ddb_bridge.add(db, cole, "use", dict(SLOT), "again")
+    fails(db, ddb_bridge.outbox(db, cole))
+    cole.snapshot.sheet_at = None
+    characters.store(db, cole, public_read(old))
+    ddb_bridge._catch_up(db, cole, ddb_bridge.numbers(cole))
+    assert intents_of(db, cole)[-1].state == "not_yet" and intents_of(db, cole)[-1].data["unread"]
+
+
+@pytest.mark.parametrize("age", [30, 80])
+def test_a_parked_change_made_by_hand_isnt_made_again(player, db, sheet, cole, age):
+    """The second independent review: a cast waited for a closed sheet while a page's ticks kept reading it; its player
+    marked the slot in D&D Beyond's app, then opened the sheet, and a second slot went: it was weighed on a copy from
+    before that, then planned on a read from after it."""
+    slot(sheet, 1)
+    read(db, cole, sheet)
+    cast(player, cole)
+    db.expire_all()
+    closed(db, cole)
+    characters.store(db, cole, public_read(sheet))
+    slot(sheet, 2)
+    cole.snapshot.fetched_at = datetime.now(UTC) - timedelta(seconds=age)
+    cole.snapshot.sheet_at = None
+    [it] = intents_of(db, cole)
+    it.data = {**it.data, "unread": it.data["unread"] - 600}  # (it was parked well before that tick)
+    cole.sheet_heard_at = datetime.now(UTC)
+    db.commit()
+    for _ in range(3):
+        extension(db, cole, sheet)
+    assert slot(sheet) == 2 and states(db, cole) == ["live"]
 
 
 @pytest.mark.parametrize("then", ["nothing", "undone"])
