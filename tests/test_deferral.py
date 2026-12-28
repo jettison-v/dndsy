@@ -151,6 +151,7 @@ def test_a_question_only_ever_waits_on_the_person_it_was_asked_of(admin, db, the
     if then == "leaves-and-returns":
         admin.post("/manage/table/people", data={"email": jones.email, "role": "player"})
     assert _waits(db, jones, smith, lee) == [0 if then == "leaves" else 1, 0, 0]
+    db.expire_all()  # (the page's own request reads them afresh)
     assert ("data-unseen" in admin.get(f"/c/main/manage/sessions/{s.id}").text) == (then == "leaves")  # (the page says when nobody sees it)
 
 
@@ -159,6 +160,7 @@ def test_a_question_for_someone_with_no_account_never_reaches_who_comes_after(ad
     records the answer, and the page says so; asked again once Sam has an account, it's theirs."""
     s = drafted(db)
     _asks(db, s, "Sam")
+    db.expire_all()  # (the page's own request reads them afresh)
     assert "data-unseen" in admin.get(f"/c/main/manage/sessions/{s.id}").text
     sam = _joins(db, s, "sam@example.com", "Sam Jones")
     _plays(admin, _grumm(db), sam)
@@ -211,6 +213,7 @@ def test_no_email_is_shown_where_a_name_belongs(admin, db):
     row = _asks(db, s, new.email)
     row.asked_of = new.email  # (as one asked by email before was kept)
     db.commit()
+    db.expire_all()  # (the page's own request reads them afresh)
     page = admin.get(f"/c/main/manage/sessions/{s.id}").text
     assert f"Waiting on {label}" in page and "data-unseen" not in page and 'name="on_behalf_of" value=""' in page
 

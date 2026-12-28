@@ -132,6 +132,7 @@ def test_accept_relationship_after_its_entity_and_undo(db):
 def test_review_page_shows_relationship_suggestion(admin, db):
     family(db)
     s = drafted(db, [{"from": "Tomas", "type": "enemy_of", "to": "Tidewardens", "note": ""}])
+    db.expire_all()  # (the page's own request reads them afresh)
     page = admin.get(f"/c/main/manage/sessions/{s.id}").text
     assert "Relationship" in page and "enemy of" in page
 

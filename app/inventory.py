@@ -81,8 +81,10 @@ def move(request: Request, character_id: int, item_id: int, to: str = Form(""), 
     return _set(db, ch, f"container:{item_id}", value, f"{it['name']} {where}")
 
 
-def _used_up(db: Session, request: Request, character_id: int, item_id: int):
+def _used_up(db: Session, request: Request, character_id: int, item_id: int, change: bool = False):
     ch, _ = _guard(db, request, character_id)
+    if change:  # (pressed on two pages at once: the second waits, then is told it's on its way; issue 453)
+        ddb_bridge._lock(db, ch.id)
     _, it = _item(db, ch, item_id)
     if not conditions.used_up(it):
         raise HTTPException(409, f"{it['name']} isn't used up.")
@@ -102,7 +104,7 @@ def remove_window(request: Request, character_id: int, item_id: int, db: Session
 def remove(request: Request, character_id: int, item_id: int, db: Session = Depends(get_db)):
     """A used-up item off the D&D Beyond sheet, and so off askdnd's (issue 440, Brett's yes, Dec 23: never hidden here
     alone, so the two never disagree). Its last use may still be on its way: the removal goes once D&D Beyond has that."""
-    ch, it = _used_up(db, request, character_id, item_id)
+    ch, it = _used_up(db, request, character_id, item_id, change=True)
     ddb_bridge.reach(ch)
     using = ddb_bridge.on_its_way(db, ch, item_id)
     ddb_bridge.add(db, ch, "remove_item", {"item": item_id, "name": it["name"], "used_up": True, **({"after": using} if using else {})},

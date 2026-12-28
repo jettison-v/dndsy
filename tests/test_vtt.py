@@ -77,6 +77,7 @@ def test_test_copies_leave_the_real_characters_alone(two, db):
     access.invalidate()
     assert "+ Add test copies" in admin.get("/c/strahd/manage/table").text
     admin.post("/c/strahd/manage/table/test-copies", data={"character_ids": [cole.id]})
+    db.expire_all()  # (as the database keeps them)
     copy = db.scalar(select(Character).where(Character.copy_of_id == cole.id))
     assert copy is not None and copy.campaign_id == strahd.id and copy.ddb_id == cole.ddb_id
     assert cole.owner_id and copy.owner_id is None  # its player isn't in the test campaign

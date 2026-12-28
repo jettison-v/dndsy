@@ -273,6 +273,7 @@ def test_who_talked_matches_names_and_asks_once_for_the_rest(db, story, dm):
     assert talked["unmatched"] == ["Claude AI"]
     read(db, story)
     told(db, story)
+    db.expire_all()  # (the page's own request reads them afresh)
     page = dm.get(f"/c/main/manage/sessions/{story.id}").text
     assert "Who is this in the recording?" in page and "Claude AI" in page
     dm.post(f"/c/main/manage/sessions/{story.id}/speakers", data={"name": "Claude AI", "user_id": "0"}, headers=HX)
@@ -694,9 +695,9 @@ def test_a_persons_moment_keeps_its_place_through_a_redraft_and_the_table_sees_n
 def test_claudes_own_moment_naming_an_entry_hidden_since_isnt_sent_to_claude(db, story):
     """Nov 16 review (CLAUDE.md › Hidden is as if it didn't exist): a moment Claude drafted, linked to an entry the DM hid
     afterwards, isn't in the current draft Draft the recap again sends."""
-    from app.models import Entity
+    from app.models import Entity, EntityKind
 
-    marrow = Entity(campaign_id=story.campaign_id, kind="npc", name="Captain Marrow", status=Status.PUBLISHED)
+    marrow = Entity(campaign_id=story.campaign_id, kind=EntityKind.NPC, name="Captain Marrow", status=Status.PUBLISHED)
     db.add(marrow)
     db.flush()
     read(db, story)
@@ -714,9 +715,9 @@ def test_claudes_own_moment_naming_an_entry_hidden_since_isnt_sent_to_claude(db,
 
 
 def suggested(db, s):
-    from app.models import Entity, Proposal
+    from app.models import Entity, EntityKind, Proposal
 
-    lil = Entity(campaign_id=s.campaign_id, kind="npc", name="Lillippi Lemon", summary="Tiefling bard.", status=Status.PUBLISHED)
+    lil = Entity(campaign_id=s.campaign_id, kind=EntityKind.NPC, name="Lillippi Lemon", summary="Tiefling bard.", status=Status.PUBLISHED)
     db.add(lil)
     db.flush()
     read(db, s, {**ASKED, "entities": [
