@@ -3300,8 +3300,11 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     }
     return { get ready() { return ready; }, clear: () => box && box.clearDice(),
       throw: (list, dice, before, after, t, until) => (queue = queue.catch(() => {}).then(async () => {
-        const late = () => until && (typeof until === 'function' ? until() : Date.now() > until);  // (a time, or a test: a dramatic throw skipped)
-        if (late()) return; if (before) await before(); await go(list, dice, t); if (after && !late()) await after(); })) };
+        // (until: a test, a dramatic throw skipped; or a time, the latest it may start. Once in the air a throw always ends:
+        // on a slow computer its time passed as it landed, and its dice never left the screen, issue 468)
+        const skipped = () => typeof until === 'function' && until();
+        if (skipped() || (typeof until === 'number' && Date.now() > until)) return;
+        if (before) await before(); await go(list, dice, t); if (after && !skipped()) await after(); })) };
   }
   // The page-wide layer: dim, dice, who rolled (others' rolls), and the result card
   let throwEl = null, throwBox = null, throwTimer = null;
