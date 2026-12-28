@@ -549,7 +549,7 @@ def _line(n: dict, f: str, v) -> str:
 # was made by hand) → ticked off; it gave up only because the sheet went quiet and D&D Beyond still holds `was` → made
 # now, by itself; anything else → it stays, saying D&D Beyond changed since. So nothing waits for a button, and "Make
 # these on D&D Beyond" shows the fixed end results, never asking for the same change twice.
-STOPPED_KEYS = ("was", "want", "quiet")
+STOPPED_KEYS = ("was", "want", "quiet", "last")
 CHANGED_SINCE = "D&D Beyond changed since; check it there, then Try again or Undo in askdnd."
 
 
@@ -557,8 +557,9 @@ def _note_stopped(n: dict | None, intents: list[BridgeIntent], quiet: set[int] =
     """`quiet`: the ones (ids) that wait only for their sheet to be open again. `there`: numbers of a change that landed in
     part which D&D Beyond has already (a payment's gold, not its silver): the change remembers them (`landed`), so only the
     rest is listed, made by Try again, and what landed is given back by Undo (issue 467)."""
-    if not n:
+    if not n or not intents:
         return
+    last = object_session(intents[0]).scalar(select(func.max(BridgeBatch.id)).where(BridgeBatch.character_id == intents[0].character_id)) or 0
     done: list[dict] = []
     for it in intents:
         if got := set((there or {}).get(it.id, ())).intersection(_fields(_as_dict(it), n)):
@@ -569,15 +570,18 @@ def _note_stopped(n: dict | None, intents: list[BridgeIntent], quiet: set[int] =
         fields = [f for f in _fields(d, n) if f in after]
         if (impossible and impossible[-1][0] is d) or not fields:
             continue  # (one that can't happen any more has no end result: it stays until Try again or Undo)
-        it.data = {**it.data, "was": {f: before.get(f, _value(n, f)) for f in fields}, "want": {f: after[f] for f in fields}, "quiet": it.id in quiet}
+        it.data = {**it.data, "was": {f: before.get(f, _value(n, f)) for f in fields}, "want": {f: after[f] for f in fields}, "quiet": it.id in quiet, "last": last}
         done.append(d)
 
 
 def _fields(d: dict, n: dict) -> list[str]:
-    """The numbers a change touches: planned alone, and the one it names (a slot given back, planned without its cast,
-    comes to nothing: given up together, the cast went and its Undo never did)."""
-    own = d["data"].get("field") or (f"item:{d['data']['item']}" if d["kind"] == "item" else None)
-    return sorted({*plan([d], n, every=True)[0], *([own] if own else [])})
+    """The numbers a change touches: planned alone, and the ones it names (a slot given back, planned without its cast,
+    comes to nothing: given up together, the cast went and its Undo never did; coins spent out of a gain just before
+    them aren't there alone, and were marked made unwritten: issue 470). Not those that landed already."""
+    data, kind = d["data"], d["kind"]
+    own = [data["field"]] if data.get("field") else [f"item:{data['item']}"] if kind == "item" else list(data["deltas"]) if kind == "coins" \
+        else [f"hitdice:{cls}" for cls in data["spend"]] if kind == "short_rest" else []
+    return sorted({*plan([d], n, every=True)[0], *own}.difference(data.get("landed") or ()))
 
 
 def _for_sheet(it: BridgeIntent) -> bool:
@@ -606,10 +610,14 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
                 pending |= set(want)
             continue
         got = {f for f, v in want.items() if _value(n, f) == v != was.get(f) and f not in stopped}
+        # (what a later change of askdnd's wrote says nothing of this one; coins alone in full: they're counted by how much,
+        # so the same 10 gp paid twice looks like one, where a condition set again is simply set)
+        written = _written_since(db, it) if got and (it.kind == "coins" or len(got) < len(want)) else set()
+        got -= written
         if got and len(got) < len(want):  # some of it is there (it stopped before a read showed that): only the rest is left (issue 467)
             want, was = ({f: v for f, v in d.items() if f not in got} for d in (want, was))
             it.data = {**it.data, "want": want, "was": was, "landed": sorted(got.union(it.data.get("landed") or ()))}
-        if all(_value(n, f) == v for f, v in want.items()):  # D&D Beyond has it: made there by hand
+        if all(_value(n, f) == v for f, v in want.items()) and not (it.kind == "coins" and written & set(want)):  # D&D Beyond has it: made there by hand
             if it.kind == "use" and it.data.get("aid") and was == want:
                 it.data = {**it.data, "nothing": True}  # (Aid's end, given up with nothing of Aid's left to take off)
             _went(db, it)
@@ -624,6 +632,16 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
             it.data = {**it.data, "quiet": False}
         if it.state == "not_yet":
             stopped |= set(want)
+
+
+def _written_since(db: Session, it: BridgeIntent) -> set[str]:
+    """The numbers askdnd's later changes were sent to write after this one stopped (`last`, the newest batch then): where
+    one stands now may be their doing, so it says nothing of whether this one's part went (10 gp spent after a move of
+    10 gp failed: issue 472). Whatever became of them: a read often comes before the browser says it's done."""
+    if it.data.get("last") is None:
+        return set()
+    return {f for target in db.scalars(select(BridgeBatch.target).where(
+        BridgeBatch.character_id == it.character_id, BridgeBatch.id > it.data["last"])) for f in target}
 
 
 def _raise_landed(db: Session, it: BridgeIntent) -> bool:
@@ -1476,13 +1494,15 @@ def retry(db: Session, intent_id: int) -> None:
         _clean(it)
 
 
-def dismiss(db: Session, intent_id: int) -> None:
+def dismiss(db: Session, intent_id: int) -> bool:
+    """Undo a change that hasn't gone. Whether it's undone: not if it had just gone to the browser, or was made."""
     it = _held(db, intent_id)
     if it and it.state in ("waiting", "not_yet"):
         it.state = "dismissed"
         if back := {f: -d for f, d in (it.data.get("deltas") or {}).items() if f in (it.data.get("landed") or ())}:
             # (coins that went before the rest didn't: undone, they come back, or the gold was gone for nothing)
             add(db, db.get(Character, it.character_id), "coins", {"deltas": back, "said": "coins back"}, f"{it.label}: undone, what went comes back")
+    return it is not None and it.state == "dismissed"
 
 
 # ------------------------------------------------------------------ health
@@ -2118,10 +2138,10 @@ def _back_up(db: Session, character: Character, was_at_0: bool, healed: int) -> 
         death_saves.up(db, character, 0, f"{character.name}: back up from 0")
 
 
-def _made(db: Session, character: Character, user: dict) -> JSONResponse:
+def _made(db: Session, character: Character, user: dict, **more) -> JSONResponse:
     """A change made through the bridge's own routes (the panel beside the sheet, a corner card's Try again or Undo): its
     state, the page and its panels told (web.changed), and the extension told to make it now (app.js "bridgeDeliver")."""
-    out = _json(state(db, character, user))
+    out = _json({**state(db, character, user), **more})
     out.headers["HX-Trigger"] = web.changed(character, deliver=True)
     return out
 
@@ -2348,15 +2368,16 @@ def bridge_retry(intent_id: int, request: Request, live: int = 0, db: Session = 
 def bridge_dismiss(intent_id: int, request: Request, live: int = 0, db: Session = Depends(get_db)):
     """Undo a change that hasn't reached D&D Beyond: askdnd stops showing it as made."""
     it, character, user = _intent_of(db, request, intent_id)
-    dismiss(db, intent_id)
+    undone = dismiss(db, intent_id)
     db.commit()
-    return _answer(request, db, character, user, live, f"{it.label}: undone in askdnd")
+    said = f"{it.label}: undone in askdnd" if undone else f"{it.label}: not undone, it had already gone to D&D Beyond"
+    return _answer(request, db, character, user, live, said, undone=undone)
 
 
-def _answer(request: Request, db: Session, character: Character, user: dict, live: int, said: str):
+def _answer(request: Request, db: Session, character: Character, user: dict, live: int, said: str, **more):
     """The bridge page's state, or the Live window again (`live`), with the page told and the extension told to make it."""
     if not live:
-        return _made(db, character, user)
+        return _made(db, character, user, **more)
     from app import live as live_window
 
     resp = live_window.panel(request, db, user, character.id)

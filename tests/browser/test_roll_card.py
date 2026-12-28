@@ -336,6 +336,37 @@ def test_several_rays_roll_a_to_hit_each(people, server, browser_db):
         _pieces(browser_db, server, was)
 
 
+def test_a_die_added_to_a_dramatic_roll_of_rays_is_the_one_thrown(people, server, browser_db):
+    """The nightly review (issue 475): + a die after a dramatic attack of several rays threw every ray's d20 again, and
+    never showed the added die."""
+    was = _pieces(browser_db, server, ["sync"])
+    try:
+        player = people("player")
+        player.context.add_init_script("localStorage.setItem('askdnd.rollsAnim', 'on')")
+        page = _battle_with(player, server, True)
+        page.locator('[data-panel-url*="/all/action"]').first.click()
+        wisp = page.locator('.peek [data-plan][data-label="Starry Wisp"] >> nth=0')
+        wisp.evaluate("""b => { const p = JSON.parse(b.dataset.plan), e = p.rolls.effects[0];
+            e.each = 'ray'; Object.values(e.at).forEach(a => { if (a) a.count = 2; }); b.dataset.plan = JSON.stringify(p); }""")
+        wisp.click()
+        card = page.locator(".roll-card")
+        card.locator("[data-drama]").click()
+        card.locator("[data-roll-hit]").click()
+        page.wait_for_selector(".dice-throw.on.drama", timeout=20000)
+        for _ in range(2):  # (skipped, then its result cleared: a press on the page; Esc would close the card too)
+            page.evaluate("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")
+        card.locator(".rcard-result:not(.rolling)").wait_for(timeout=20000)
+        page.evaluate("""() => { window.__thrown = []; const box = Object.getPrototypeOf([...window.askdndDice.values()][0]), real = box.roll;
+            box.roll = function (n) { window.__thrown.push(n); return real.call(this, n); }; }""")
+        card.locator('[data-adding=""]').click()
+        card.locator('[data-adder="bonus"] [data-add="+1d4"]').click()
+        page.wait_for_function("window.__thrown.length", timeout=20000)
+        assert [t.split("@")[0] for t in page.evaluate("window.__thrown")] == ["1d4"]
+        assert player.errors == []
+    finally:
+        _pieces(browser_db, server, was)
+
+
 def test_the_card_lets_the_dice_show_through_while_they_are_thrown(people, server, browser_db):
     """Feedback 59 (Nov 9): a die that landed behind the card was hidden; while dice are on screen the card is see-through."""
     was = _pieces(browser_db, server, ["sync"])
