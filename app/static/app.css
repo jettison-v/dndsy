@@ -1854,7 +1854,7 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
 @media (min-width: 641px) and (max-width: 900px) {
   /* an iPad held upright leaves a table 710-734px: 760px (every .table-scroll's) cut its last column's money or button */
   body:has(main.manage-page) .table-scroll > .dtable { min-width: 700px; }
-  body:has(main.manage-page) .dtable td > a { white-space: normal; }  /* (a long name wraps in its cell, never cut) */
+  body:has(main.manage-page) .dtable td > a:not(.btn) { white-space: normal; }  /* (a long name wraps in its cell, never cut; a button keeps its one line) */
   body:has(main.manage-page) .dtable .dt-w1 { width: 70px; }
   body:has(main.manage-page) .dtable .dt-w2 { width: 100px; }
   body:has(main.manage-page) .dtable .dt-w3 { width: 150px; }
