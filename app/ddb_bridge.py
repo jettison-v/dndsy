@@ -678,13 +678,15 @@ def _held_lately(db: Session, it: BridgeIntent, want: dict) -> bool:
         BridgeBatch.character_id == it.character_id, BridgeBatch.state == "done", BridgeBatch.updated_at > since)) for f, v in b.target.items() if f in want)
 
 
-def _catch_up(db: Session, character: Character, n: dict) -> None:
+def _catch_up(db: Session, character: Character, n: dict, parked: bool = True) -> None:
     """What stopped, weighed on askdnd's copy of the sheet as it is now (`_weigh`); one sent again before the sheet was
-    read (`stood`) too, so one that had landed isn't made twice."""
+    read (`stood`) too, so one that had landed isn't made twice. `parked`: those given up while the sheet was closed too."""
     again = [it for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting")
                                      .order_by(BridgeIntent.id).execution_options(populate_existing=True))
              if it.data.get("stood") and _read_since(character, it.data["stood"].get("unread"))]
-    _weigh(db, character, n, again)
+    wait = set() if parked else set(db.scalars(select(BridgeIntent.id).where(
+        BridgeIntent.character_id == character.id, BridgeIntent.state == "not_yet", BridgeIntent.data["quiet"].astext == "true")))
+    _weigh(db, character, n, again, wait=wait)
 
 
 def _unread(db: Session, character: Character) -> bool:
@@ -698,16 +700,17 @@ def _as_it_stood(it: BridgeIntent) -> None:
     it.state, it.data = "not_yet", {k: v for k, v in it.data.items() if k != "stood"} | it.data["stood"]
 
 
-def _weigh(db: Session, character: Character, n: dict, again: list[BridgeIntent], seen: bool = False) -> None:
+def _weigh(db: Session, character: Character, n: dict, again: list[BridgeIntent], seen: bool = False,
+           wait: set[int] | frozenset = frozenset()) -> None:
     """`again`: sent again since, so what isn't there goes on its way as it was. `seen`: the extension just compared the
-    numbers on the sheet itself, so every change can be weighed on them."""
+    numbers on the sheet itself, so every change can be weighed on them. `wait`: these wait for another read."""
     asked = {it.id: (it.state, it.data) for it in again}
     states = {i: state for i, (state, _data) in asked.items()}
     for it in again:
         _as_it_stood(it)
         it.data = {k: v for k, v in it.data.items() if not seen or k != "unread"} | {"quiet": True}
     db.flush()
-    _weighed(db, character, n, seen)
+    _weighed(db, character, n, seen, wait)
     for it in again:
         if it.state == "not_yet" and it.data.get("unread"):  # (this copy can't say: it's weighed on a later one)
             it.state, it.data = asked[it.id]
@@ -718,11 +721,11 @@ def _weigh(db: Session, character: Character, n: dict, again: list[BridgeIntent]
             _left(db, it, was)
 
 
-def _weighed(db: Session, character: Character, n: dict, seen: bool) -> None:
+def _weighed(db: Session, character: Character, n: dict, seen: bool, wait: set[int] | frozenset) -> None:
     pending: set[str] = set()  # fields an earlier change is now being made on: later ones follow it
     listed = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "not_yet")
                         .order_by(BridgeIntent.id).execution_options(populate_existing=True)).all()
-    later = [it for it in listed if not seen and not _read_since(character, it.data.get("unread"))]  # (no read since)
+    later = [it for it in listed if it.id in wait or (not seen and not _read_since(character, it.data.get("unread")))]  # (no read since)
     if later:  # (nor one that shares a number with it: the number may have moved for either)
         near = _spread({it.id: set(it.data.get("want") or ()) for it in listed}, {f for it in later for f in it.data.get("want") or ()})
         listed = [it for it in listed if it not in later and not near & set(it.data.get("want") or ())]
@@ -1241,8 +1244,8 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
     if got is None and _unread(db, character):
         if not recent:  # (the player may have made it by hand since that copy: weighed on it, it was made a second time)
             return outbox(db, character, by, chars.read_released(db, character))
-        if n := numbers(character):
-            _catch_up(db, character, n)
+        if n := numbers(character):  # (a parked one waits for a read of its own: put back on its way here, then planned on a newer read, one made by hand since went twice)
+            _catch_up(db, character, n, parked=False)
             db.flush()
     due = lambda: _due(db, list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting")
                                            .order_by(BridgeIntent.id).execution_options(populate_existing=True))))

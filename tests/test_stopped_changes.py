@@ -333,9 +333,36 @@ def test_a_parked_change_made_by_hand_isnt_made_again(player, db, sheet, cole, a
     it.data = {**it.data, "unread": it.data["unread"] - 600}  # (it was parked well before that tick)
     cole.sheet_heard_at = datetime.now(UTC)
     db.commit()
+    extension(db, cole, sheet)
+    read(db, cole, sheet)  # (the sheet's own read, half a minute after it opens)
+    extension(db, cole, sheet)
+    assert slot(sheet) == 2 and states(db, cole) == ["live"]
+
+
+def test_a_parked_change_made_by_hand_isnt_made_again_beside_ones_that_come_to_nothing(player, db, sheet, cole, monkeypatch):
+    """The last look at the same review: 5 taken and 5 healed beside the cast come to nothing, so askdnd read the sheet
+    again before sending; the cast, weighed on the copy before that, no longer knew where it started."""
+    slot(sheet, 1)
+    sheet["removedHitPoints"] = 20
+    read(db, cole, sheet)
+    cast(player, cole)
+    db.expire_all()
+    for amount in (-5, 5):
+        ddb_bridge.add(db, cole, "hp", {"amount": amount}, "Hit Points")
+    closed(db, cole)
+    characters.store(db, cole, public_read(sheet))
+    slot(sheet, 2)
+    monkeypatch.setattr(characters, "FETCH", lambda _id: copy.deepcopy(sheet))
+    cole.snapshot.sheet_at = None
+    for it in intents_of(db, cole):
+        it.data = {**it.data, "unread": it.data["unread"] - 600}
+    cole.sheet_heard_at = datetime.now(UTC)
+    db.commit()
+    extension(db, cole, sheet)
+    read(db, cole, sheet)
     for _ in range(3):
         extension(db, cole, sheet)
-    assert slot(sheet) == 2 and states(db, cole) == ["live"]
+    assert slot(sheet) == 2 and sheet["removedHitPoints"] == 20 and set(states(db, cole)) == {"live"}
 
 
 @pytest.mark.parametrize("then", ["nothing", "undone"])
