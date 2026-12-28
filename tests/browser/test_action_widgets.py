@@ -36,6 +36,10 @@ def test_a_rows_own_cost_is_spent_as_it_is_rolled_with_undo(people, server, brow
         card.locator("[data-pays]").first.wait_for()
         return card
 
+    def states():
+        with engine.connect() as conn:
+            return [r[0] for r in conn.execute(text("SELECT state FROM bridge_intents WHERE character_id = :c ORDER BY id"), {"c": server["cole"]})]
+
     def to_hit(card):  # (Damage first where the card asks which Unarmed Strike)
         card.locator('[data-choice="damage"], [data-roll-hit]').first.wait_for()
         if card.locator('[data-choice="damage"]').count():
@@ -61,11 +65,11 @@ def test_a_rows_own_cost_is_spent_as_it_is_rolled_with_undo(people, server, brow
         focus = [d for d in spent() if d.get("delta") == 1]
         assert len(focus) == 1 and focus[0]["field"].startswith("uses:")
         undo.click()
-        for _ in range(20):
-            if [d["delta"] for d in spent()][-2:] == [1, -1]:
+        for _ in range(20):  # (not sent yet: dropped, with nothing to give back, issue 486)
+            if states() == ["dismissed"]:
                 break
             page.wait_for_timeout(250)
-        assert [d["delta"] for d in spent()][-2:] == [1, -1]
+        assert states() == ["dismissed"] and [d["delta"] for d in spent()] == [1]
         if card.count():  # (pressing Undo, outside the card, may have closed it)
             card.locator("[data-done], [data-missed]").first.click()
 
