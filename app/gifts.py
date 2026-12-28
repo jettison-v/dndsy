@@ -206,7 +206,7 @@ def _take_off(db: Session, g: Gift, ch: Character, why: str = "", undo: bool = F
         said = f"Aid on {ch.name} ended{f' ({why})' if why else ''}"
         now, floor = _sheet_now(db, ch), int(g.data.get("floor") or 0)
         put = db.get(BridgeIntent, g.data["raise"], populate_existing=True) if g.data.get("raise") else None
-        late = put is not None and ddb_bridge._unsure(put)  # (it goes, or is found made, once its sheet is read again)
+        late = put is not None and ddb_bridge._for_sheet(put)  # (it goes, or is found made, once its sheet is open again)
         g.data = {k: v for k, v in g.data.items() if k not in ("healed", "raise", "gone")} | {"off": False, "sent": False}
         if put is not None and put.state in ("not_yet", "dismissed") and not late:  # (D&D Beyond refused it, or it was undone: never on)
             put.state = "dismissed"

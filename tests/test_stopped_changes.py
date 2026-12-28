@@ -223,7 +223,7 @@ def test_a_change_after_one_that_landed_unheard_is_still_made(player, db, sheet,
     monkeypatch.setattr(ddb_bridge, "RETRY_SECONDS", (0, 0, 0))
     ddb_bridge.add(db, cole, "use", dict(SLOT), "cast 1")
     for _ in range(ddb_bridge.MAX_ATTEMPTS):  # (no answer to any try; the last one landed)
-        db.get(BridgeBatch, ddb_bridge.outbox(db, cole)["id"]).sent_at = 0
+        db.get(BridgeBatch, ddb_bridge.outbox(db, cole)["id"]).sent_at = ddb_bridge.time.time() - ddb_bridge.SENDING_SECONDS
         db.commit()
     slot(sheet, 2)
     assert ddb_bridge.outbox(db, cole) is None
@@ -346,14 +346,14 @@ def extension(db, cole, sheet, how="ok", wrote=0):
     todo = [f for f, v in now.items() if v != b.target[f] and v == b.before[f]]
     changed = [f for f, v in now.items() if v not in (b.target[f], b.before[f])]
     if how == "never":
-        b.sent_at = 0
+        b.sent_at = ddb_bridge.time.time() - ddb_bridge.SENDING_SECONDS
     elif changed:
         ddb_bridge.delivered(db, b.id, ok=False, conflicts=changed, fresh=got)
     else:
         for f in todo[:wrote] if how == "refused" else todo:
             put(sheet, f, b.target[f])
         if how == "lost":
-            b.sent_at = 0
+            b.sent_at = ddb_bridge.time.time() - ddb_bridge.SENDING_SECONDS
         elif how == "refused":
             ddb_bridge.delivered(db, b.id, ok=False, error="D&D Beyond answered 500.")
         else:
