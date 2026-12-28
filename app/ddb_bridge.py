@@ -1430,18 +1430,19 @@ def _part(db: Session, b: BridgeBatch, why: str, made: set[int], again: set[int]
     if len(made) == len(its):
         _settle(db, b)
         return
-    left = []
+    left, n = [], numbers(db.get(Character, b.character_id))
+    there = _in_part(b, {it.id for it in its} - made - again - keep, n)
+    said = why + ("" if made or any(there.values()) else " Nothing on the sheet changed.")
     for it in its:
         if it.id in made:
             _landed(db, b, it)
         elif it.id in again:
             it.state, it.data = "waiting", {**it.data, "replans": it.data.get("replans", 0) + 1}
         elif it.id not in keep:
-            it.state, it.error = "not_yet", (why + " Nothing on the sheet changed.")[:400]
+            it.state, it.error = "not_yet", said[:400]
             left.append(it)
     if left:
-        n = numbers(db.get(Character, b.character_id))
-        _note_stopped(n, left, there=_in_part(b, {it.id for it in left}, n))
+        _note_stopped(n, left, there=there)
         bad = {f for it in left for f in it.data.get("fields", b.target)}
         _check_step(db, b, False, why, [f for f in b.target if f not in bad])
     if keep:

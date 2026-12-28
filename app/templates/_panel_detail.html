@@ -52,13 +52,13 @@
       {% if x.damage %}<dt>Damage</dt><dd>{{ x.damage }}</dd>{% endif %}{% if x.armor_class %}<dt>AC</dt><dd>{{ x.armor_class }}</dd>{% endif %}
       {% if x.properties %}<dt>Properties</dt><dd>{{ x.properties | join(", ") }}</dd>{% endif %}
       <dt>Where</dt><dd>{{ ("Equipped" if x.equipped else "Carried") }}{% if x.in %}, in {{ x.in }}{% endif %}{% if x.quantity > 1 %} · ×{{ x.quantity }}{% endif %}</dd>
-      {% if can_play and x.key.startswith("item:") and unreached %}<dt>In play</dt><dd><p class="unreached">{{ unreached_says(c, "equip, attune, count, give or move it") }}</p></dd>
+      {% if can_play and x.key.startswith("item:") and unreached %}<dt>In play</dt><dd><p class="unreached">{{ unreached_says(c, "equip, attune, count, give, move or remove it" if used_up else "equip, attune, count, give or move it") }}</p></dd>
       {% elif can_play and x.key.startswith("item:") %}{% set iid = x.key.split(":", 1)[1] %}<dt>In play</dt><dd class="row tight">
         <button type="button" class="btn small" hx-post="/characters/{{ c.id }}/items/{{ iid }}/equip" hx-vals='{{ {"on": "" if x.equipped else "1"} | tojson }}' hx-swap="none">{{ "Unequip" if x.equipped else "Equip" }}</button>
         {% if x.attunement %}<button type="button" class="btn small" hx-post="/characters/{{ c.id }}/items/{{ iid }}/attune" hx-vals='{{ {"on": "" if x.attunement == "attuned" else "1"} | tojson }}' hx-swap="none">{{ "End attunement" if x.attunement == "attuned" else "Attune" }}</button>{% endif %}
         {% if x.charges %}<button type="button" class="btn small" data-use-url="/characters/{{ c.id }}/count?field=charges:{{ iid }}">Charges</button>{% elif x.quantity > 1 or x.count == 0 %}<button type="button" class="btn small" data-use-url="/characters/{{ c.id }}/count?field=item:{{ iid }}">Count</button>{% endif %}
         {% if x.count %}<button type="button" class="btn small" data-use-url="/characters/{{ c.id }}/items/{{ iid }}/give">Give</button>{% endif %}
-        {% if used_up %}<button type="button" class="btn small" data-item-remove data-use-url="/characters/{{ c.id }}/items/{{ iid }}/remove">Remove</button>{% endif %}
+        {% if used_up %}<button type="button" class="btn link danger small" data-item-remove data-use-url="/characters/{{ c.id }}/items/{{ iid }}/remove">Remove</button>{% endif %}
         {% set bags = (sheet.inventory or []) | selectattr("bag") | list %}
         {% if bags and not x.bag %}<label class="move-to">Move to <select name="to" hx-post="/characters/{{ c.id }}/items/{{ iid }}/move" hx-trigger="change" hx-swap="none" aria-label="Move {{ x.name }} to">
           <option value="me"{{ " selected" if not x.in }}>Carried</option>{% for b in bags %}<option value="{{ b.key.split(':', 1)[1] }}"{{ " selected" if x.in_id == b.key.split(':', 1)[1] }}>{{ b.name }}</option>{% endfor %}</select></label>{% endif %}

@@ -404,7 +404,7 @@ def card(g: Gift, ch: Character) -> dict:
         n = int(g.data.get("amount") or 0)
         by_hand = bool(((ch.snapshot.raw if ch.snapshot else None) or {}).get("overrideHitPoints"))
         out = {"title": f"{g.from_name or 'Someone'} casts Aid on {ch.name}", "sub": "This sheet's maximum is set by hand on D&D Beyond, so Aid doesn't raise it" if by_hand else f"+{n} maximum and current Hit Points until {_time(g.until)}",
-               "go": f"Apply +{n}"}
+               "go": "Apply" if by_hand else f"Apply +{n}"}
         what = "apply it"
     else:
         out = {"title": f"From {g.from_name or 'the DM'} for {ch.name}: {g.data.get('name')}", "sub": (g.data.get("says") or "") + " · onto the D&D Beyond sheet",
