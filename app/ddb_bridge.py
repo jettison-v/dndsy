@@ -616,7 +616,7 @@ def _credited(db: Session, listed: list[BridgeIntent], n: dict) -> dict[int, set
         chains.setdefault((it.data.get("last"), it.data.get("stop")), []).append(it)
     taken: set[str] = set()
     for its in chains.values():
-        written = {it.id: _written_since(db, it) for it in its}
+        written = {it.id: _written_since(db, it, n) for it in its}
         touched = {it.id: set(it.data["want"]) for it in its}
         on: dict[str, list[BridgeIntent]] = {}
         for it in its:
@@ -673,6 +673,7 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
                 it.data = {**it.data, "nothing": True}  # (Aid's end, given up with nothing of Aid's left to take off)
             _went(db, it)
             _clean(it)
+            it.data = {**it.data, "found": sorted(want)}
             _log(db, character.id, f"{it.label} (made on D&D Beyond)", "seen")
             continue
         if quiet and (all(_value(n, f) == v for f, v in was.items()) or _raise_landed(db, it)):  # its sheet is back and nothing changed: make it now
@@ -703,14 +704,17 @@ def _newest_done(db: Session, character_id: int) -> int:
     return going - 1 if going else db.scalar(select(func.max(BridgeBatch.id)).where(BridgeBatch.character_id == character_id)) or 0
 
 
-def _written_since(db: Session, it: BridgeIntent) -> set[str]:
+def _written_since(db: Session, it: BridgeIntent, n: dict) -> set[str]:
     """The numbers askdnd's later changes were sent to write after this one stopped (`last`, the newest batch then): where
     one stands now may be their doing, so it says nothing of whether this one's part went (10 gp spent after a move of
-    10 gp failed: issue 472). Whatever became of them: a read often comes before the browser says it's done."""
+    10 gp failed: issue 472). Whatever became of them: a read often comes before the browser says it's done. Not one the
+    browser said it wrote nothing of (its `ops` let go, `delivered`), nor one that never finished while the number isn't
+    what it was to write: what moved the number was something else."""
     if it.data.get("last") is None:
         return set()
-    return {f for target in db.scalars(select(BridgeBatch.target).where(
-        BridgeBatch.character_id == it.character_id, BridgeBatch.id > it.data["last"])) for f in target}
+    return {f for state, target in db.execute(select(BridgeBatch.state, BridgeBatch.target).where(
+        BridgeBatch.character_id == it.character_id, BridgeBatch.id > it.data["last"], func.jsonb_array_length(BridgeBatch.ops) > 0))
+        for f, v in target.items() if state == "done" or _value(n, f) == v}
 
 
 def _raise_landed(db: Session, it: BridgeIntent) -> bool:
@@ -1296,11 +1300,17 @@ def delivered(db: Session, batch_id: int, ok: bool, error: str = "", conflicts: 
     character = db.get(Character, b.character_id)
     if conflicts:  # D&D Beyond changed in the moment since askdnd read it, and the extension wrote nothing
         # (read now: the next batch mustn't build on the copy that was out of date)
-        if not _reread(db, b, character, fresh):
+        stopped = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == b.character_id, BridgeIntent.state == "not_yet")).all()
+        if not _reread(db, b, character, fresh, wrote=b.attempts > 1):
             return
         n = _numbers(fresh.raw, fresh.summary) if fresh is not None and fresh.raw is not None else numbers(character)
         its = _intents_of(db, b)
+        if n and b.attempts == 1:
+            _catch_up(db, character, n)
         made, as_was = _apart(b, its, n)  # (an item gone already, or what a try before this one wrote: made)
+        if b.attempts == 1:  # (what moved a number was one that had stopped, landed after all: this one is still to make, issue 485)
+            theirs = {f for it in stopped if it.state == "live" for f in it.data.get("found") or ()}
+            made -= {i for i, fs in _touched(b, its).items() if fs & theirs}
         # On the first try nothing was written by askdnd: the rest is worked out again from the new numbers. Later, what
         # D&D Beyond seems to have nothing of keeps its totals and is tried again: this read can be from before a write
         # that landed, and worked out again on it the damage went twice. A removal whose item's uses changed is new work.
@@ -1383,14 +1393,18 @@ def fresh_read(db: Session, user: dict, character: Character, data, age=None, ar
 MAX_READ_AGE_MS = 60_000
 
 
-def _reread(db: Session, b: BridgeBatch, character: Character, fresh: chars.Read | None = None) -> bool:
+def _reread(db: Session, b: BridgeBatch, character: Character, fresh: chars.Read | None = None, wrote: bool = True) -> bool:
     """Read the sheet with the database let go (or take the extension's `fresh` read), then hold the character again and
-    keep the read. False when the batch was settled meanwhile (a pull or another copy of the app got there first)."""
+    keep the read. False when the batch was settled meanwhile (a pull or another copy of the app got there first). One
+    that `wrote` nothing lets its requests go, so the read is weighed without it (`_written_since`)."""
     got = fresh or chars.read_released(db, character)
     _lock(db, b.character_id)
     db.refresh(b)
     if b.state != "sending":
         return False
+    if not wrote:
+        b.ops = []
+        db.flush()
     chars.store(db, character, got, over_sheet=True)  # (looking for its own write: PUBLIC_TRAILS is for routine reads)
     return True
 

@@ -3,6 +3,7 @@ a fake sheet stands in, and each test changes it the way the extension, a player
 
 import copy
 import json
+import random
 import time
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
@@ -2700,3 +2701,70 @@ def test_a_gain_that_shares_unwritten_gold_with_a_stopped_payment_isnt_made(play
     sheet["currencies"]["sp"] = 9
     ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
     assert [i.state for i in intents_of(db, cole)] == ["not_yet"] * 2
+
+
+@pytest.mark.parametrize("what", ["coins", "damage"])
+@pytest.mark.parametrize("a, b", [(1, 2), (1, 1), (2, 1), (1, -1), (3, -1)])
+@pytest.mark.parametrize("next_one", ["conflicts", "fails"])
+def test_a_change_that_landed_unheard_is_found_as_the_next_one_meets_it(player, db, sheet, what, a, b, next_one):
+    """The review of issue 485: a hit landed with nobody told, and the next one found the number moved (or failed): the
+    first stayed listed, its Try again a second hit; or the next, for as much, was taken for it."""
+    cole, start = several(db, sheet, what, ())
+
+    def ask(d):
+        kind, data = ONE_NUMBER[what][0](d)
+        ddb_bridge.add(db, cole, kind, data, f"Cole {what} {d}")
+    ask(a)
+    make(sheet, stops_after(db, cole, sheet))
+    ask(b)
+    batch = ddb_bridge.outbox(db, cole)
+    if next_one == "fails":
+        db.get(BridgeBatch, batch["id"]).attempts = ddb_bridge.MAX_ATTEMPTS
+        ddb_bridge.delivered(db, batch["id"], ok=False, error="D&D Beyond answered 500")
+    else:
+        ddb_bridge.delivered(db, batch["id"], ok=False, error="changed", fresh=sheet_read(cole, sheet), conflicts=[batch["ops"][0]["field"]])
+    while batch := ddb_bridge.outbox(db, cole):
+        make(sheet, batch)
+        ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    adds_up(db, cole, what, (a, b), start)
+    if next_one == "conflicts":
+        assert [i.state for i in intents_of(db, cole)] == ["live", "live"]
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_any_run_of_changes_each_counts_once(player, db, sheet, seed):
+    """Issue 485, whatever the order: changes to one number that land, fail, land unheard, meet a sheet that moved, or
+    wait for a closed one. What the sheet shows and what's listed always come to every change once."""
+    r = random.Random(seed)
+    what = r.choice(list(ONE_NUMBER))
+    cole, start = several(db, sheet, what, ())
+    asked = []
+    for _ in range(r.randint(2, 6)):
+        for d in (r.choice([1, 1, -1] if what == "slots" else [1, 1, -1, 2, 3, -2]) for _ in range(r.randint(1, 2))):
+            if start + sum(asked) + d in (range(3) if what == "slots" else range(2, 70)):
+                kind, data = ONE_NUMBER[what][0](d)
+                ddb_bridge.add(db, cole, kind, data, f"Cole {what} {d}")
+                asked.append(d)
+        how = r.choice(["made", "read first", "conflict", "failed", "landed unheard", "closed", "closed, landed"])
+        if batch := ddb_bridge.outbox(db, cole):
+            if how in ("made", "read first", "landed unheard", "closed, landed"):
+                make(sheet, batch)
+            if how == "read first":
+                ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+            if how.startswith("closed"):
+                cole.sheet_heard_at = datetime.now(UTC) - timedelta(hours=3)
+                db.flush()
+                ddb_bridge._give_up(db)
+                cole.sheet_heard_at = datetime.now(UTC)
+                db.flush()
+            elif how in ("failed", "landed unheard"):
+                db.get(BridgeBatch, batch["id"]).attempts = ddb_bridge.MAX_ATTEMPTS
+                ddb_bridge.delivered(db, batch["id"], ok=False, error="D&D Beyond answered 500")
+            else:
+                ddb_bridge.delivered(db, batch["id"], ok=how != "conflict", fresh=sheet_read(cole, sheet),
+                                     conflicts=[batch["ops"][0]["field"]] if how == "conflict" else None)
+        for _ in range(r.randint(0, 2)):
+            ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    adds_up(db, cole, what, asked, start)
