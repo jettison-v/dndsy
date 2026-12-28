@@ -494,6 +494,8 @@ def plan(intents: list[dict], n: dict, every: bool = False, start: dict | None =
             touched.append("death")
         elif kind == "short_rest":  # D&D Beyond spends Hit Dice only as part of a Short Rest
             for cls, spend in d["spend"].items():
+                if f"hitdice:{cls}" in (d.get("landed") or ()):
+                    continue
                 f, level = f"hitdice:{cls}", (ddb_fields.pick(n["raw"], ["classes", {"id": cls}]) or {}).get("level") or 0
                 if get(f) is None or get(f) + spend > level:
                     no(it, f"D&D Beyond doesn't have {spend} Hit Dice left for that class.")
@@ -602,6 +604,10 @@ def _catch_up(db: Session, character: Character, n: dict) -> None:
                 _clean(it)
                 pending |= set(want)
             continue
+        got = {f for f, v in want.items() if _value(n, f) == v != was.get(f)}
+        if got and len(got) < len(want):  # some of it is there (it stopped before a read showed that): only the rest is left (issue 467)
+            want, was = ({f: v for f, v in d.items() if f not in got} for d in (want, was))
+            it.data = {**it.data, "want": want, "was": was, "landed": sorted(got.union(it.data.get("landed") or ()))}
         if all(_value(n, f) == v for f, v in want.items()):  # D&D Beyond has it: made there by hand
             if it.kind == "use" and it.data.get("aid") and was == want:
                 it.data = {**it.data, "nothing": True}  # (Aid's end, given up with nothing of Aid's left to take off)
@@ -1112,7 +1118,8 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
             it.state, it.error = "dismissed", "Undone: the change before it was undone." if here else "Undone: the other sheet never got it, so it stays here."
             _log(db, it.character_id, f"{it.label}: undone, since " + ("the change before it was" if here else "the other sheet never got it"), "live")
         elif first is not None and first.data.get("refunded") and first.state == "not_yet" and not first.data.get("quiet"):
-            first.state = it.state = "dismissed"  # (a copy undone whose payment D&D Beyond then refused: no gold went, none comes back)
+            it.state = "dismissed"  # (undone, and D&D Beyond then refused the payment: only coins of it that did go come back)
+            dismiss(db, first.id)
         elif first is None or first.state == "live":
             out.append(it)
     return out
@@ -1450,15 +1457,24 @@ def check(character: Character) -> list[dict]:
     return [{"read": ddb_fields.steps(f), "value": v} for f, v in fields(numbers(character)).items()]
 
 
+def _held(db: Session, intent_id: int) -> BridgeIntent | None:
+    """A change as it is now, its character held: of two presses at once (Undo and Undo, or Try again), the second finds
+    what the first did, so what went is given back once."""
+    if it := db.get(BridgeIntent, intent_id):
+        _lock(db, it.character_id)
+        db.refresh(it, ["state", "data"])
+    return it
+
+
 def retry(db: Session, intent_id: int) -> None:
-    it = db.get(BridgeIntent, intent_id)
+    it = _held(db, intent_id)
     if it and it.state == "not_yet":
         it.state, it.error = "waiting", ""
         _clean(it)
 
 
 def dismiss(db: Session, intent_id: int) -> None:
-    it = db.get(BridgeIntent, intent_id)
+    it = _held(db, intent_id)
     if it and it.state in ("waiting", "not_yet"):
         it.state = "dismissed"
         if back := {f: -d for f, d in (it.data.get("deltas") or {}).items() if f in (it.data.get("landed") or ())}:

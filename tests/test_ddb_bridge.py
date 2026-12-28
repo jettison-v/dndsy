@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy import event, select, text, update
 
-from app import characters, config, ddb, ddb_bridge, ddb_fields, ddb_sheet, gifts, states
+from app import characters, coins, config, ddb, ddb_bridge, ddb_fields, ddb_sheet, gifts, states
 from app.importer import import_bundle
 from app.models import BridgeBatch, BridgeIntent, Campaign, Character
 from tests.menu import tone
@@ -2431,6 +2431,67 @@ def test_undo_gives_back_only_what_went(player, db, sheet, part_paid):
     [paid] = intents_of(db, part_paid)
     assert player.post(f"/bridge/dismiss/{paid.id}").status_code == 200
     assert paid.state == "dismissed" and db.get(BridgeBatch, ddb_bridge.outbox(db, part_paid)["id"]).target == {"coin:gp": 20}
+
+
+def test_undo_pressed_twice_gives_back_once(player, db, sheet, part_paid):
+    [paid] = intents_of(db, part_paid)
+    for _ in range(2):
+        player.post(f"/bridge/dismiss/{paid.id}")
+    player.post(f"/bridge/retry/{paid.id}")  # (Try again pressed on another page: it's undone already)
+    assert [i.state for i in intents_of(db, part_paid)] == ["dismissed", "waiting"]
+
+
+@pytest.mark.parametrize("quiet, then", [(True, "waiting"), (False, "not_yet")], ids=["its sheet had closed", "it had failed"])
+def test_a_coin_found_gone_later_isnt_taken_again(player, db, sheet, quiet, then):
+    """The independent review of issue 467: the gold went as the tab closed, so no read showed it when the payment
+    stopped; the next one did, and Try again took it twice. With nothing else changed, a closed sheet's rest goes by itself."""
+    cole = char(db, "Cole")
+    sheet["currencies"] |= {"gp": 20, "pp": 5}
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -1, "coin:pp": -1}, "said": "paid"}, "Cole paid")
+    batch = ddb_bridge.outbox(db, cole)
+    if not quiet:
+        db.get(BridgeBatch, batch["id"]).attempts = ddb_bridge.MAX_ATTEMPTS
+        ddb_bridge.delivered(db, batch["id"], ok=False, error="The tab closed")
+    sheet["currencies"]["gp"] = 19
+    if quiet:
+        went_quiet_and_opened(db, cole, sheet)
+    else:
+        ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    [paid] = intents_of(db, cole)
+    assert (paid.state, paid.data["landed"]) == (then, ["coin:gp"])
+    ddb_bridge.retry(db, paid.id)
+    assert db.get(BridgeBatch, ddb_bridge.outbox(db, cole)["id"]).target == {"coin:pp": 4}
+
+
+def test_an_undo_waiting_on_a_payment_that_went_in_part_gives_back_what_went(player, db, sheet):
+    """The independent review of issue 467: undone while it was being made, the payment then stopped in part, and both
+    were dropped with the gold gone. The Coins card's Undo sent the whole amount back whatever had gone."""
+    cole = char(db, "Cole")
+    sheet["currencies"] |= {"gp": 20, "pp": 5}
+    characters.store(db, cole, sheet_read(cole, sheet))
+    paid = ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -1, "coin:pp": -1}, "said": "paid"}, "Cole paid")
+    batch = ddb_bridge.outbox(db, cole)
+    db.commit()
+    undo = {**coins.undo_of({"coin:gp": -1, "coin:pp": -1}, paid)}
+    assert player.post(f"/characters/{cole.id}/coins", data=undo).status_code == 200
+    assert player.post(f"/characters/{cole.id}/coins", data=undo).status_code == 409  # (undone already)
+    sheet["currencies"]["gp"] = 19
+    characters.store(db, cole, sheet_read(cole, sheet))
+    db.get(BridgeBatch, batch["id"]).attempts = ddb_bridge.MAX_ATTEMPTS
+    ddb_bridge.delivered(db, batch["id"], ok=False, error="D&D Beyond answered 500")
+    assert ddb_bridge.outbox(db, cole) is None  # (both dropped, and the gold on its way back)
+    assert db.get(BridgeBatch, ddb_bridge.outbox(db, cole)["id"]).target == {"coin:gp": 20}
+
+
+def test_hit_dice_that_went_arent_spent_again(player, db, sheet):
+    """The independent review of issue 467: a Short Rest spends each class's dice in a request of its own."""
+    cole = char(db, "Cole")
+    n = ddb_bridge.numbers(cole)
+    cls = next(f[8:] for f in ddb_bridge.fields(n) if f.startswith("hitdice:"))
+    rest = {"kind": "short_rest", "data": {"spend": {cls: 1, "999": 1}, "landed": ["hitdice:999"]}}
+    target, _, impossible, _ = ddb_bridge.plan([rest], n, every=True)
+    assert set(target) == {f"hitdice:{cls}"} and not impossible
 
 
 def test_a_potion_drunk_in_part_is_healed_not_drunk_again(player, db, sheet):

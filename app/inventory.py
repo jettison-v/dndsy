@@ -142,7 +142,7 @@ def _amount(coin: str, amount: str) -> int:
 
 @router.post("/characters/{character_id:int}/coins")
 def change_coins(request: Request, character_id: int, to: str = Form("spend"), coin: str = Form("gp"), amount: str = Form(""),
-                 place: str = Form(coins.CARRIED), source: str = Form("", alias="from"), into: str = Form(""), deltas: str = Form(""),
+                 place: str = Form(coins.CARRIED), source: str = Form("", alias="from"), into: str = Form(""), deltas: str = Form(""), payment: int = Form(0),
                  db: Session = Depends(get_db)):
     """Spend or gain coins in one place, move them between two, or undo one of those (its corner card's Undo). One
     change for D&D Beyond whatever it takes (app/coins.py): spending a coin the place hasn't got makes change."""
@@ -153,7 +153,11 @@ def change_coins(request: Request, character_id: int, to: str = Form("spend"), c
         back = coins.checked(sheet, deltas)
         if back is None:
             raise HTTPException(409, "That can't be undone here.")
-        return _made(db, ch, back, "Undone", undo=False)
+        after = coins.refund(db, ch, payment, drop=True)
+        if after is None:  # (never made on D&D Beyond: nothing to give back)
+            db.commit()
+            return JSONResponse({"text": "Undone", "deliver": web.deliver_now(ch)})
+        return _made(db, ch, back, "Undone", undo=False, after=after)
     n = _amount(coin, amount)
     if to == "move":
         a, b = coins.place(sheet, source), coins.place(sheet, into)
@@ -178,8 +182,8 @@ def _where(p: dict) -> str:
     return "carried" if p["key"] == coins.CARRIED else p["name"]
 
 
-def _made(db: Session, ch, deltas: dict, said: str, undo: bool = True) -> JSONResponse:
-    coins.make(db, ch, deltas, said[0].lower() + said[1:])
+def _made(db: Session, ch, deltas: dict, said: str, undo: bool = True, after: int | None = None) -> JSONResponse:
+    made = coins.make(db, ch, deltas, said[0].lower() + said[1:], after=after)
     db.commit()
-    return JSONResponse({"text": said, **({"undo": coins.undo_of(deltas), "undoUrl": f"/characters/{ch.id}/coins"} if undo else {}),
+    return JSONResponse({"text": said, **({"undo": coins.undo_of(deltas, made), "undoUrl": f"/characters/{ch.id}/coins"} if undo else {}),
                          "deliver": web.deliver_now(ch)})

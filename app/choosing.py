@@ -30,7 +30,6 @@ from app import wild_shape as ws
 from app.db import get_db
 from app.inventory import _guard
 from app.item_use import _sheet
-from app.models import BridgeIntent
 from app.templating import templates
 
 router = APIRouter()
@@ -341,7 +340,7 @@ def _undo(db: Session, ch, undo, path: str):
         payment = int(sealed.get("payment") or 0)
     except (ValueError, TypeError):
         raise HTTPException(409, "That Undo isn't one askdnd gave.") from None
-    refund = _refund(db, ch, payment) if back else None  # (the payment it follows, 0 for none; None: nothing to give back)
+    refund = coins.refund(db, ch, payment) if back else None  # (the payment it follows, 0 for none; None: nothing to give back)
     made.sort(key=lambda m: m[3])
     said = [_send(db, ch, kind, data, name, on, any(book)) for kind, data, name, on, *book in made]
     if refund is not None:
@@ -350,22 +349,3 @@ def _undo(db: Session, ch, undo, path: str):
         said.append(f"{coins.money(cp)} back")
     db.commit()
     return JSONResponse({"text": _said(ch, said), "deliver": web.deliver_now(ch)})
-
-
-def _refund(db: Session, ch, payment: int) -> int | None:
-    """Whether a copy's Undo gives its gold back: once, and only gold that was taken (issue 435). The payment's own change
-    remembers it was undone; one D&D Beyond never got is dropped, with nothing to give back (None; what
-    landed of one that went in part, `dismiss` gives back). One still on its way
-    is named, so the refund follows it, and goes only if it does (`_due`)."""
-    if not payment:
-        return 0  # (an Undo from before Dec 23 doesn't say which payment was its own)
-    ddb_bridge._lock(db, ch.id)  # (two presses at once: the second waits, then is told)
-    it = db.get(BridgeIntent, payment, populate_existing=True)
-    if it is None or it.character_id != ch.id or it.data.get("refunded"):
-        raise HTTPException(409, "That was undone already.")
-    it.data = {**it.data, "refunded": True}
-    if it.state == "not_yet":
-        ddb_bridge.dismiss(db, it.id)  # (coins of it that did go come back)
-    if it.state == "dismissed":
-        return None
-    return it.id if it.state in ("waiting", "sending") else 0
