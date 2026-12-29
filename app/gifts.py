@@ -349,8 +349,9 @@ def withdraw(db: Session, ids: list[int], caster: Character, user: dict | None =
     """A cast undone: each Aid it gave no longer waiting, and taken back off a sheet this person plays. One another
     player already applied stays on: only its own player changes their sheet (they end it with End Aid)."""
     said = []
-    for cid in db.scalars(select(Gift.character_id).where(Gift.id.in_(ids)).distinct().order_by(Gift.character_id)).all():
-        ddb_bridge._lock(db, cid)  # (each character, then its gift: `_locked`)
+    for ch in db.scalars(select(Character).where(Character.id.in_(select(Gift.character_id).where(Gift.id.in_(ids)))).order_by(Character.id)).all():
+        if picks.can_edit(db, user, ch):  # (only a sheet this may change: two casters undoing at once never wait on each other)
+            ddb_bridge._lock(db, ch.id)  # (the character, then its gift: `_locked`)
     for g in db.scalars(select(Gift).where(Gift.id.in_(ids), Gift.from_character_id == caster.id, Gift.kind == AID,
                                            Gift.state.in_((WAITING, ON))).with_for_update().execution_options(populate_existing=True)):
         if g.state == ON and not picks.can_edit(db, user, g.character):

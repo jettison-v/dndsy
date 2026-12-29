@@ -198,6 +198,38 @@ def test_an_undo_of_what_never_went_leaves_what_they_did_by_hand(player, db, she
     assert slot(sheet) == 2 and states(db, cole) == ["dismissed"]
 
 
+@pytest.mark.parametrize("where", ["the list", "its card"])
+@pytest.mark.parametrize("before", ["refused", "moved"])
+def test_an_undo_after_a_try_that_wrote_nothing_leaves_what_they_did_by_hand(player, db, sheet, cole, before, where):
+    """The same once an earlier try is known to have written nothing: refused and tried again, or its number had moved."""
+    done = cast(player, cole)
+    batch = ddb_bridge.outbox(db, cole)
+    db.commit()
+    if before == "refused":
+        fails(db, batch)
+        read(db, cole, sheet)
+        ddb_bridge.retry(db, intents_of(db, cole)[0].id)
+    else:
+        slot(sheet, 1)
+        ddb_bridge.delivered(db, batch["id"], False, "", [batch["ops"][0]["field"]], fresh=sheet_read(cole, sheet))
+    db.commit()
+    closed(db, cole)
+    ddb_bridge.awake(db)
+    db.commit()
+    db.expire_all()
+    assert states(db, cole) == ["not_yet"]
+    by_hand = slot(sheet) + 1
+    slot(sheet, by_hand)
+    if where == "the list":
+        press(player, db, cole, intents_of(db, cole)[0])
+    else:
+        cole.sheet_heard_at = datetime.now(UTC)
+        db.commit()
+        assert undo(player, done).status_code == 200
+    all_made(db, cole, sheet)
+    assert slot(sheet) == by_hand and states(db, cole) == ["dismissed"]
+
+
 @pytest.mark.parametrize("order", [1, -1], ids=["first to last", "last to first"])
 @pytest.mark.parametrize("kept", [True, False], ids=["kept", "refused"])
 def test_two_undone_from_the_list_come_back_to_where_they_were(player, db, sheet, cole, kept, order):

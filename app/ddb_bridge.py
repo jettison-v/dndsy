@@ -605,6 +605,13 @@ def _clean(it: BridgeIntent) -> None:
     it.data = {k: v for k, v in it.data.items() if k not in STOPPED_KEYS}
 
 
+def _to_send(it: BridgeIntent) -> None:
+    """To be made, and known not to be there: as if it was never sent (`_maybe_there`), whatever its tries before."""
+    it.state, it.error = "waiting", ""
+    _clean(it)
+    it.data = {k: v for k, v in it.data.items() if k != "by"}
+
+
 def _sets(d: dict) -> bool:
     """A change to a value, not by an amount (a condition on, a spell prepared): D&D Beyond holding it says it's there,
     whoever wrote it, where a count or Hit Points say only what every change came to."""
@@ -724,8 +731,8 @@ def _weigh(db: Session, character: Character, n: dict, again: list[BridgeIntent]
             it.state, it.data = asked[it.id]
         elif it.state in ("not_yet", "waiting"):
             was = it.data
-            it.state, it.error = states[it.id], ""
-            _clean(it)
+            _to_send(it)
+            it.state = states[it.id]
             _left(db, it, was)
 
 
@@ -765,8 +772,7 @@ def _weighed(db: Session, character: Character, n: dict, seen: bool, touched: se
             it.data = {**it.data, "landed": sorted(got.union(it.data.get("landed") or ()))}
         if set(want) & pending and got != set(want):
             if quiet:
-                it.state, it.error = "waiting", ""
-                _clean(it)
+                _to_send(it)
                 pending |= set(want)
             continue
         if got and len(got) < len(want):  # some of it is there (it stopped before a read showed that): only the rest is left (issue 467)
@@ -781,8 +787,7 @@ def _weighed(db: Session, character: Character, n: dict, seen: bool, touched: se
             _log(db, character.id, f"{it.label} (made on D&D Beyond)", "seen")
             continue
         if quiet and (all(_value(n, f) == v for f, v in was.items()) or _raise_landed(db, it)):  # its sheet is back and nothing changed: make it now
-            it.state, it.error = "waiting", ""
-            _clean(it)
+            _to_send(it)
             pending |= set(want)
         elif quiet:  # it needs a person now: listed to make by hand like any other
             it.error = CHANGED_SINCE
@@ -1630,7 +1635,8 @@ def _part(db: Session, b: BridgeBatch, why: str, made: set[int], again: set[int]
         if it.id in made:
             _landed(db, b, it)
         elif it.id in again:
-            it.state, it.data = "waiting", {**it.data, "replans": it.data.get("replans", 0) + 1}
+            _to_send(it)
+            it.data = {**it.data, "replans": it.data.get("replans", 0) + 1}
         elif it.id not in keep:
             it.state, it.error = "not_yet", said[:400]
             left.append(it)
@@ -1787,10 +1793,10 @@ def retry(db: Session, intent_id: int) -> None:
     it = _held(db, intent_id)
     if it and it.state == "not_yet" and not it.data.get("refunded"):  # (undone since: Try again was pressed on a page from before)
         was, unsure = it.data, _unsure(it)
-        it.state, it.error = "waiting", ""
-        _clean(it)
+        by = it.data.get("by")
+        _to_send(it)
         if unsure:  # (pressed before the sheet was read: it may be there already, so `delivered` weighs it as it stood)
-            it.data = {**it.data, "stood": {k: was[k] for k in STOPPED_KEYS if k in was and k != "stood"}}
+            it.data = {**it.data, "stood": {k: was[k] for k in STOPPED_KEYS if k in was and k != "stood"}, **({"by": by} if by else {})}
         else:
             _left(db, it, was)
 
@@ -1878,7 +1884,7 @@ def _other_way(db: Session, it: BridgeIntent) -> list[tuple[str, dict]]:
         if hurt := want["hp"]["removedHitPoints"] - was["hp"]["removedHitPoints"]:
             out.append(("hp", {"amount": hurt, "undo": True}))
         gone = was["hp"]["temporaryHitPoints"] - want["hp"]["temporaryHitPoints"]
-        if gone and not any(x.id > it.id and "delta" not in x.data for x in others):  # (nor into Temporary Hit Points taken since)
+        if gone and not any(x.id > it.id and "delta" not in x.data and not x.data.get("refunded") for x in others):  # (nor into Temporary Hit Points taken since)
             out.append(("temp", {"delta": gone}))
     return out
 
