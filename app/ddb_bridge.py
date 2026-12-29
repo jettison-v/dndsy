@@ -452,7 +452,8 @@ def plan(intents: list[dict], n: dict, every: bool = False, start: dict | None =
             vals[f] = {"removedHitPoints": removed, "temporaryHitPoints": temp}
             touched.append(f)
         elif kind == "temp":  # Temporary Hit Points don't add up: the hit points window chose keep or take (app/hit_points.py)
-            vals["hp"] = {**get("hp"), "temporaryHitPoints": max(0, int(d["value"]))}
+            hp = get("hp")  # (`delta`: what a hit or a gain of them did, undone, whatever they came to since)
+            vals["hp"] = {**hp, "temporaryHitPoints": max(0, hp["temporaryHitPoints"] + int(d["delta"]) if "delta" in d else int(d["value"]))}
             touched.append("hp")
         elif kind == "item":
             f = f"item:{d['item']}"
@@ -608,7 +609,7 @@ def _sets(d: dict) -> bool:
     """A change to a value, not by an amount (a condition on, a spell prepared): D&D Beyond holding it says it's there,
     whoever wrote it, where a count or Hit Points say only what every change came to."""
     data, kind = d["data"], d["kind"]
-    return kind in ("set", "prepare", "learn", "remove_item", "temp") or bool(data.get("reset") or data.get("fit")) or data.get("temp") is not None
+    return kind in ("set", "prepare", "learn", "remove_item") or (kind == "temp" and "delta" not in data) or bool(data.get("reset") or data.get("fit")) or data.get("temp") is not None
 
 
 def _credited(db: Session, listed: list[BridgeIntent], n: dict) -> dict[int, set[str]]:
@@ -1768,6 +1769,12 @@ def _unsure(it: BridgeIntent) -> bool:
     return it.state == "not_yet" and bool(it.data.get("unread") or it.data.get("quiet"))
 
 
+def _maybe_there(it: BridgeIntent) -> bool:
+    """Whether what an Undo gives back has to wait for the next read: it may be there (`_unsure`), and it was sent. One
+    given up before it ever went (its sheet closed) isn't: the same change made by hand there meanwhile is theirs."""
+    return _unsure(it) and "by" in it.data  # (`outbox` says who carries it as it goes)
+
+
 def _left(db: Session, it: BridgeIntent, was: dict) -> None:
     """A listed change was undone or sent again: the ones listed beside it count without it (`_recount`)."""
     if was.get("want"):
@@ -1791,7 +1798,7 @@ def retry(db: Session, intent_id: int) -> None:
 def dismiss(db: Session, intent_id: int) -> bool:
     """Undo a change that hasn't gone. Whether it's undone: not if it had just gone to the browser, or was made."""
     it = _held(db, intent_id)
-    if it and it.data.get("refunded") and _unsure(it):
+    if it and it.data.get("refunded") and _maybe_there(it):
         return True  # (undone already: what's given back waits for the next read to say whether it went)
     if it and it.state in ("waiting", "not_yet"):
         it.state = "dismissed"
@@ -1818,11 +1825,11 @@ def undone(db: Session, ch: Character, change: int, drop: bool = False) -> int |
     if it.state == "waiting" and it.data.get("stood"):  # (sent again before the sheet was read: it may be there already)
         _as_it_stood(it)
     it.data = {**it.data, "refunded": True}
-    if not _unsure(it) and (it.state == "not_yet" or (drop and it.state == "waiting")):
+    if not _maybe_there(it) and (it.state == "not_yet" or (drop and it.state == "waiting")):
         dismiss(db, it.id)
     if it.state == "dismissed":
         return None
-    return it.id if it.state in ("waiting", "sending") or _unsure(it) else 0
+    return it.id if it.state in ("waiting", "sending") or _maybe_there(it) else 0
 
 
 def _follows_undone(db: Session, it: BridgeIntent) -> bool:
@@ -1846,26 +1853,33 @@ def give_back(db: Session, ch: Character, change: int, kind: str, data: dict, la
         add(db, ch, kind, {**data, **({"after": after} if after else {})}, label)
 
 
-def _other_way(it: BridgeIntent) -> list[tuple[str, dict]]:
-    """What gives a stopped change back, from what it was to leave on the sheet: a count, an item, coins, Hit Points, or
-    a value set. None for the rest (a rest, a spell prepared, an item added, Aid's parts, which go with its card)."""
+def _other_way(db: Session, it: BridgeIntent) -> list[tuple[str, dict]]:
+    """What gives a stopped change back, from what it was to leave on the sheet: a count, an item, coins or Hit Points, by
+    as much as it moved them, so what's been changed since stays; or a value set, only where no other change set it too
+    (its old value would undo that one). None for the rest, let go as they are: a rest, a spell prepared, an item added or
+    given to someone, a homebrew item taken back (its words aren't here), Aid's end, which its card undoes."""
     d, was, want = it.data, it.data.get("was") or {}, it.data.get("want") or {}
-    if {"aid", "again", "raise", "fit", "extra"} & set(d) or not want:
+    if {"aid", "again", "raise", "fit", "extra", "after"} & set(d) or not want:
         return []
+    others = [x for x in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == it.character_id, BridgeIntent.kind == it.kind if it.kind == "set"
+                                                               else BridgeIntent.kind == "temp", BridgeIntent.id != it.id))
+              if (x.state != "dismissed" and (x.id > it.id or x.state in OPEN)) or (d.get("stop") and x.data.get("stop") == d["stop"])]
     out: list[tuple[str, dict]] = []
     if it.kind == "use":
-        out.append(("use", {"field": d["field"], "delta": -d["delta"], **({"max": d["max"]} if "max" in d else {})}))
+        out.append(("use", {"field": d["field"], "delta": -d["delta"], **({"max": d["max"]} if "max" in d else {}),
+                            **({"floor": was.get("hpbonus") or 0} if d["field"] == "hpbonus" else {})}))  # (Aid's raise: never into a bonus of their own)
     elif it.kind in ("item", "drink"):
         out.append(("item", {"item": d["item"], "delta": -d["delta"] if it.kind == "item" else 1, "name": d["name"]}))
     elif it.kind == "coins":
         out.append(("coins", {"deltas": {f: -n for f, n in d["deltas"].items()}, "said": "coins back"}))
-    elif it.kind == "set" and was.get(d["field"]) is not None:
+    elif it.kind == "set" and was.get(d["field"]) is not None and not d["field"].startswith("customitem:") and not any(x.data.get("field") == d["field"] for x in others):
         out.append(("set", {"field": d["field"], "value": was[d["field"]]}))
     if it.kind in ("hp", "drink", "temp") and "hp" in was and "hp" in want:
         if hurt := want["hp"]["removedHitPoints"] - was["hp"]["removedHitPoints"]:
             out.append(("hp", {"amount": hurt, "undo": True}))
-        if want["hp"]["temporaryHitPoints"] != was["hp"]["temporaryHitPoints"]:
-            out.append(("temp", {"value": was["hp"]["temporaryHitPoints"]}))
+        gone = was["hp"]["temporaryHitPoints"] - want["hp"]["temporaryHitPoints"]
+        if gone and not any(x.id > it.id and "delta" not in x.data for x in others):  # (nor into Temporary Hit Points taken since)
+            out.append(("temp", {"delta": gone}))
     return out
 
 
@@ -1877,7 +1891,7 @@ def let_go(db: Session, intent_id: int) -> bool:
     if it and not it.data.get("refunded") and (_unsure(it) or (it.state == "waiting" and it.data.get("stood"))):
         if it.state == "waiting":
             _as_it_stood(it)
-        if back := _other_way(it):
+        if back := _other_way(db, it) if _maybe_there(it) else []:
             ch = db.get(Character, it.character_id)
             after = undone(db, ch, it.id)
             for kind, data in back:
@@ -2206,7 +2220,7 @@ def bridge_links(request: Request, db: Session = Depends(get_db)):
     game = next((c.ddb_campaign_id for c in mine if c.ddb_campaign_id), None)
     out = []
     for c in mine:
-        its = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == c.id, BridgeIntent.state.in_(OPEN))))
+        its = _not_undone(list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == c.id, BridgeIntent.state.in_(OPEN)))))
         marks = [p["state"] for p in progress(db, c, its).values()]
         failed = marks.count("failed")  # (and one D&D Beyond answered as saved is as made: `_saved`)
         out.append({"name": c.name, "sheet": f"https://www.dndbeyond.com/characters/{c.ddb_id}", "page": f"/characters/{c.id}/battle",

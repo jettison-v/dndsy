@@ -3870,8 +3870,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       } else closeWin();
       turnUsed(w._anchor);
       if (j.roll) {
-        if (animate()) window.askdndThrowing.throwing(j.roll.id);
-        addToLog(j.html, j.roll.id);
+        addToLog(j.html, j.roll.id);  // (no dice are thrown for it, so its number doesn't wait for any)
         if (j.gamelog) window.postMessage({ askdndBridge: 'gamelog', ddbId: j.gamelog.ddbId, messages: j.gamelog.messages }, location.origin);
       }
       toast(j.text, j.undo ? { label: 'Undo', run: () => posted(j.undoUrl, j.undo).then(u => { toast(u.text); itemChanged(u); }).catch(err => toast(err.message, null, 'warn')) } : null);

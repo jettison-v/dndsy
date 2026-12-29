@@ -7,6 +7,7 @@ from urllib.parse import quote
 import pytest
 
 from app import characters, ddb_bridge, gifts, live, resources
+from app.models import BridgeIntent
 from tests.test_ddb_bridge import intents_of, make, sheet_read
 from tests.test_gifts import aid_waiting, table, with_sheet
 from tests.test_stopped_changes import all_made, cast, closed, cole, extension, fails, lands, read, slot, states
@@ -48,6 +49,8 @@ def test_a_failed_change_undone_is_shown_nowhere(player, db, sheet, cole, press)
     assert shown(player, db, cole) == ("done", [])
     with_bridge = next(r for r in live.rows_from(db) if r["id"] == cole.id)
     assert not with_bridge["by_hand"]
+    icon = next(c for c in player.get("/bridge/links").json()["characters"] if c["page"] == f"/characters/{cole.id}/battle")
+    assert (icon["failed"], icon["on_way"]) == (0, 0)  # (the extension's own card)
     all_made(db, cole, sheet)
     assert slot(sheet) == 1 and sheet["currencies"]["gp"] == 50
 
@@ -149,6 +152,90 @@ def test_the_lists_undo_gives_back_what_d_and_d_beyond_kept(player, db, sheet, c
     assert again.status_code == 200
     all_made(db, cole, sheet)
     assert now() == was and not {"waiting", "sending", "not_yet"} & set(states(db, cole))
+
+
+def press(player, db, cole, it):
+    assert player.post(f"/bridge/dismiss/{it.id}").json()["undone"] is True
+    db.expire_all()
+
+
+@pytest.mark.parametrize("own", [None, 10], ids=["no bonus", "their own 10"])
+@pytest.mark.parametrize("ended", [True, False], ids=["ended", "still on"])
+def test_the_lists_undo_of_aids_raise_leaves_their_own_bonus(player, db, table, sheet, own, ended):
+    """Undone after its end, it took 5 off a bonus that was never Aid's (the independent review of #683)."""
+    cole = with_sheet(db, sheet, removedHitPoints=0, bonusHitPoints=own)
+    g = aid_waiting(db, cole)
+    gifts.take(db, g, cole)
+    db.commit()
+    failed(db, cole, sheet, kept=True)
+    if ended:
+        gifts.end(db, g)
+        db.commit()
+    press(player, db, cole, intents_of(db, cole)[0])
+    all_made(db, cole, sheet)
+    assert (sheet.get("bonusHitPoints") or 0) == (own or 0) and "not_yet" not in states(db, cole)
+
+
+@pytest.mark.parametrize("where", ["the list", "its card"])
+def test_an_undo_of_what_never_went_leaves_what_they_did_by_hand(player, db, sheet, cole, where):
+    """Given up with its sheet closed before it was ever sent, then marked by hand: the Undo gave their own slot back."""
+    slot(sheet, 1)
+    characters.store(db, cole, sheet_read(cole, sheet))
+    db.commit()
+    done = cast(player, cole)
+    closed(db, cole)
+    ddb_bridge.awake(db)
+    db.commit()
+    assert states(db, cole) == ["not_yet"]
+    slot(sheet, 2)
+    if where == "the list":
+        press(player, db, cole, intents_of(db, cole)[0])
+    else:
+        cole.sheet_heard_at = datetime.now(UTC)  # (open again, not read yet)
+        db.commit()
+        assert undo(player, done).status_code == 200
+    all_made(db, cole, sheet)
+    assert slot(sheet) == 2 and states(db, cole) == ["dismissed"]
+
+
+@pytest.mark.parametrize("order", [1, -1], ids=["first to last", "last to first"])
+@pytest.mark.parametrize("kept", [True, False], ids=["kept", "refused"])
+def test_two_undone_from_the_list_come_back_to_where_they_were(player, db, sheet, cole, kept, order):
+    """Each gave back the value it found, so undone first to last the second put the first's back."""
+    sheet["inspiration"], sheet["temporaryHitPoints"] = False, 10
+    characters.store(db, cole, sheet_read(cole, sheet))
+    for kind, data in (("set", {"field": "inspiration", "value": True}), ("set", {"field": "inspiration", "value": False}),
+                       ("hp", {"amount": -5}), ("hp", {"amount": -3})):
+        ddb_bridge.add(db, cole, kind, data, "a change")
+    failed(db, cole, sheet, kept)
+    for it in intents_of(db, cole)[:4][::order]:
+        press(player, db, cole, it)
+    all_made(db, cole, sheet)
+    assert (sheet["inspiration"], sheet["temporaryHitPoints"], sheet["removedHitPoints"]) == (False, 10, 12) and "not_yet" not in states(db, cole)
+
+
+@pytest.mark.parametrize("since,left", [(("hp", {"amount": -3}), 7), (("temp", {"value": 12}), 12)], ids=["a hit", "more taken"])
+def test_a_hits_undo_leaves_the_temporary_hit_points_since(player, db, sheet, cole, since, left):
+    sheet["temporaryHitPoints"] = 10
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "hp", {"amount": -5}, "a hit")
+    failed(db, cole, sheet, kept=True)
+    ddb_bridge.add(db, cole, *since, "since")
+    db.commit()
+    press(player, db, cole, intents_of(db, cole)[0])
+    all_made(db, cole, sheet)
+    assert (sheet["temporaryHitPoints"], sheet["removedHitPoints"]) == (left, 12)
+
+
+@pytest.mark.parametrize("kind,data", [("set", {"field": "customitem:The Moon Blade", "value": False}), ("item", {"item": 1, "delta": -1, "name": "Rope", "after": 1})],
+                         ids=["a homebrew item taken back", "some of a stack given away"])
+def test_what_the_list_cant_give_back_right_is_let_go(db, cole, kind, data):
+    """Put back, a homebrew item had lost its words, and an item given away was on both sheets."""
+    it = BridgeIntent(character_id=cole.id, kind=kind, state="not_yet", label="gone", data={
+        **data, "by": "sheet", "unread": 1, "was": {"customitem:The Moon Blade": True, "item:1": 2}, "want": {"customitem:The Moon Blade": False, "item:1": 1}})
+    db.add(it)
+    db.flush()
+    assert ddb_bridge.let_go(db, it.id) and it.state == "dismissed" and len(intents_of(db, cole)) == 1
 
 
 def test_the_sync_pages_cancel_gives_it_back_too(player, db, sheet, cole):
