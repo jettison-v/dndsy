@@ -1368,8 +1368,11 @@ def remove_used(t: Table, seat: str = "player2") -> None:
     connects(t, page)
     cid, start = cid_of(page), record(sheet)
     # (the seat's sheet has none of its own: one there came late from an earlier try, and comes off with this one's)
+    potion = {i["definition"]["id"] for i in start["inventory"] if i["definition"]["name"] == name}
     start["inventory"] = [i for i in start["inventory"] if i["definition"]["name"] != name]
-    take_off(t, seat, sheet, start, name)  # (what part 1 found stays as it was: the inventory isn't compared, issue 482)
+    if take_off(t, seat, sheet, start, name) and (given := (t.found.get(seat) or {}).get("modifiers")):
+        # (what part 1 found stays as it was but for what the leftover gave, gone with it as it should be: issue 482)
+        given["item"] = [m for m in given.get("item") or [] if m.get("componentId") not in potion]
     old = {i["id"] for i in start["inventory"]}
     mine = lambda: [i for i in record(sheet)["inventory"] if i["definition"]["name"] == name and i["id"] not in old]
     try:
