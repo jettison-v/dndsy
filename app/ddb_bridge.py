@@ -678,21 +678,20 @@ def _held_lately(db: Session, it: BridgeIntent, want: dict) -> bool:
         BridgeBatch.character_id == it.character_id, BridgeBatch.state == "done", BridgeBatch.updated_at > since)) for f, v in b.target.items() if f in want)
 
 
-def _catch_up(db: Session, character: Character, n: dict, parked: bool = True) -> None:
+def _catch_up(db: Session, character: Character, n: dict, touched: set[str] | None = None) -> None:
     """What stopped, weighed on askdnd's copy of the sheet as it is now (`_weigh`); one sent again before the sheet was
-    read (`stood`) too, so one that had landed isn't made twice. `parked`: those given up while the sheet was closed too."""
+    read (`stood`) too, so one that had landed isn't made twice. `touched`: the numbers a batch is about to be built on
+    from this copy, so whatever it shows of a stopped change counts, even one that may trail (`_weighed`)."""
     again = [it for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting")
                                      .order_by(BridgeIntent.id).execution_options(populate_existing=True))
              if it.data.get("stood") and _read_since(character, it.data["stood"].get("unread"))]
-    wait = set() if parked else set(db.scalars(select(BridgeIntent.id).where(
-        BridgeIntent.character_id == character.id, BridgeIntent.state == "not_yet", BridgeIntent.data["quiet"].astext == "true")))
-    _weigh(db, character, n, again, wait=wait)
+    _weigh(db, character, n, again, touched=touched)
 
 
-def _unread(db: Session, character: Character) -> bool:
-    """Whether a change waits to be weighed on a read that's come since: a page's tick, say, which only stores it."""
-    return any((stopped := (it.data.get("stood") or it.data).get("unread")) and _read_since(character, stopped) for it in db.scalars(
-        select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(("waiting", "not_yet")))))
+def _unread(db: Session, character: Character) -> list[dict]:
+    """The changes (as they stopped) that wait to be weighed though a read's come since: a page's tick, which only stores it."""
+    return [d for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(("waiting", "not_yet"))))
+            if (d := it.data.get("stood") or it.data).get("unread") and _read_since(character, d["unread"])]
 
 
 def _as_it_stood(it: BridgeIntent) -> None:
@@ -701,16 +700,16 @@ def _as_it_stood(it: BridgeIntent) -> None:
 
 
 def _weigh(db: Session, character: Character, n: dict, again: list[BridgeIntent], seen: bool = False,
-           wait: set[int] | frozenset = frozenset()) -> None:
+           touched: set[str] | None = None) -> None:
     """`again`: sent again since, so what isn't there goes on its way as it was. `seen`: the extension just compared the
-    numbers on the sheet itself, so every change can be weighed on them. `wait`: these wait for another read."""
+    numbers on the sheet itself, so every change can be weighed on them. `touched`: `_catch_up`."""
     asked = {it.id: (it.state, it.data) for it in again}
     states = {i: state for i, (state, _data) in asked.items()}
     for it in again:
         _as_it_stood(it)
         it.data = {k: v for k, v in it.data.items() if not seen or k != "unread"} | {"quiet": True}
     db.flush()
-    _weighed(db, character, n, seen, wait)
+    _weighed(db, character, n, seen, touched)
     for it in again:
         if it.state == "not_yet" and it.data.get("unread"):  # (this copy can't say: it's weighed on a later one)
             it.state, it.data = asked[it.id]
@@ -721,11 +720,11 @@ def _weigh(db: Session, character: Character, n: dict, again: list[BridgeIntent]
             _left(db, it, was)
 
 
-def _weighed(db: Session, character: Character, n: dict, seen: bool, wait: set[int] | frozenset) -> None:
+def _weighed(db: Session, character: Character, n: dict, seen: bool, touched: set[str] | None) -> None:
     pending: set[str] = set()  # fields an earlier change is now being made on: later ones follow it
     listed = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "not_yet")
                         .order_by(BridgeIntent.id).execution_options(populate_existing=True)).all()
-    later = [it for it in listed if it.id in wait or (not seen and not _read_since(character, it.data.get("unread")))]  # (no read since)
+    later = [it for it in listed if not seen and not _read_since(character, it.data.get("unread"))]  # (no read since)
     if later:  # (nor one that shares a number with it: the number may have moved for either)
         near = _spread({it.id: set(it.data.get("want") or ()) for it in listed}, {f for it in later for f in it.data.get("want") or ()})
         listed = [it for it in listed if it not in later and not near & set(it.data.get("want") or ())]
@@ -735,7 +734,14 @@ def _weighed(db: Session, character: Character, n: dict, seen: bool, wait: set[i
     listed = [it for it in listed if it.data.get("want")]
     there, credited = _credited(db, listed, n), set()  # (the numbers whose changes count from here: `_recount`)
     if not seen and (trails := {it.id for it in listed if _may_trail(character, it.data.get("unread"))}):
-        listed = [it for it in listed if it.id not in trails or (there[it.id] == set(it.data["want"]) and not _held_lately(db, it, it.data["want"]))]
+        # A batch built on this copy starts from what it shows, so a part that shows counts from there: left open, it was
+        # taken for never made once the batch had moved the number on, and went twice. One that doesn't show stays open:
+        # the batch starts from before it, and the extension finds the number moved if it landed.
+        # (With the ones given up while the sheet was closed, which go in that batch too.)
+        base = set() if touched is None else _spread({it.id: set(it.data["want"]) for it in listed},
+                                                     touched | {f for it in listed if it.data.get("quiet") for f in it.data["want"]})
+        listed = [it for it in listed if it.id not in trails or (there[it.id] and base & set(it.data["want"]))
+                  or (there[it.id] == set(it.data["want"]) and not _held_lately(db, it, it.data["want"]))]
     start: dict = {}
     for it in reversed(listed):
         start |= it.data["was"]
@@ -1241,15 +1247,15 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
         return {"id": live.id, "ops": live.ops, "ddb": character.ddb_id, "attempt": live.attempts}
     snap = character.snapshot
     recent = bool(snap and snap.status != "error" and snap.fetched_at and now - snap.fetched_at.timestamp() < COPY_SECONDS)
-    if got is None and _unread(db, character):
-        if not recent:  # (the player may have made it by hand since that copy: weighed on it, it was made a second time)
-            return outbox(db, character, by, chars.read_released(db, character))
-        if n := numbers(character):  # (a parked one waits for a read of its own: put back on its way here, then planned on a newer read, one made by hand since went twice)
-            _catch_up(db, character, n, parked=False)
-            db.flush()
     due = lambda: _due(db, list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting")
                                            .order_by(BridgeIntent.id).execution_options(populate_existing=True))))
     waiting = due()
+    touched = lambda n: {f for i in waiting for f in _fields(_as_dict(i), n)} if n else set()
+    if got is None and (unread := _unread(db, character)) and (
+            not recent or touched(numbers(character)) & {f for d in unread for f in d.get("want") or ()}):
+        # weighed on the very read a batch is built on, never on the copy kept: put back on its way on one, then planned
+        # on a newer read, a change its player had made by hand since went twice
+        return outbox(db, character, by, chars.read_released(db, character))
     if not waiting and got is None:
         return None
     kept = True  # (whether the read asked for is askdnd's copy now)
@@ -1267,8 +1273,8 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
     n = numbers(character)
     if not n:
         return None
-    if got is not None and kept:  # (what stopped is weighed on this read before anything's built on it)
-        _catch_up(db, character, n)
+    if got is not None:  # (what stopped is weighed on what the batch is built on: this read, or the copy when it isn't kept)
+        _catch_up(db, character, n, touched(n))
         db.flush()
         waiting = due()
     if not waiting:

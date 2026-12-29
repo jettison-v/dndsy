@@ -260,6 +260,7 @@ def test_an_undo_settles_while_the_dms_browser_stands_in(player, dm, db, dm_tabl
     ddb_bridge._carry_read.clear()
     if by == "a page left open":
         ddb_bridge._carry_read[cole.id] = ddb_bridge.time.time()  # (the DM's browser read it a moment ago)
+        monkeypatch.setattr(ddb_bridge, "COPY_SECONDS", 0)  # (that tick was a minute ago)
         db.expire_all()
         characters.refresh(db, cole)
         db.commit()
@@ -363,6 +364,34 @@ def test_a_parked_change_made_by_hand_isnt_made_again_beside_ones_that_come_to_n
     for _ in range(3):
         extension(db, cole, sheet)
     assert slot(sheet) == 2 and sheet["removedHitPoints"] == 20 and set(states(db, cole)) == {"live"}
+
+
+def test_a_give_back_said_refused_counts_once_the_next_use_is_built_on_it(player, db, sheet, cole, monkeypatch):
+    """A slot used and given back, the give-back said refused though it landed; D&D Beyond's public copy shows it back,
+    which may be from before the use. The next cast was sent from there, the give-back listed as not made, and Try again
+    gave a second slot back."""
+    slot(sheet, 0)
+    read(db, cole, sheet)
+    done = cast(player, cole)
+    db.expire_all()
+    lands(db, cole, sheet, ddb_bridge.outbox(db, cole))
+    assert player.post(done["undoUrl"], data=done["undo"]).status_code == 200
+    db.expire_all()
+    batch = ddb_bridge.outbox(db, cole)
+    make(sheet, batch)
+    fails(db, batch)
+    monkeypatch.setattr(characters, "FETCH", lambda _id: copy.deepcopy(sheet))
+    cole.snapshot.sheet_at = None
+    characters.store(db, cole, public_read(sheet))  # (a page's tick)
+    db.commit()
+    cast(player, cole)
+    db.expire_all()
+    extension(db, cole, sheet)
+    read(db, cole, sheet)
+    for it in intents_of(db, cole):
+        ddb_bridge.retry(db, it.id)
+    all_made(db, cole, sheet)
+    assert slot(sheet) == 1 and set(states(db, cole)) == {"live"}
 
 
 @pytest.mark.parametrize("then", ["nothing", "undone"])
