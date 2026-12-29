@@ -2434,7 +2434,10 @@ def test_undo_gives_back_only_what_went(player, db, sheet, part_paid):
     """Issue 467: Undo of a payment that went in part dropped the rest and left the gold gone."""
     [paid] = intents_of(db, part_paid)
     assert player.post(f"/bridge/dismiss/{paid.id}").status_code == 200
-    assert paid.state == "dismissed" and db.get(BridgeBatch, ddb_bridge.outbox(db, part_paid)["id"]).target == {"coin:gp": 20}
+    assert ddb_bridge.outbox(db, part_paid) is None  # (the sheet's read first: the rest may have gone too, issue 491)
+    ddb_bridge.heard(db, part_paid, saved=True, fresh=sheet_read(part_paid, sheet))
+    batch = ddb_bridge.outbox(db, part_paid)
+    assert paid.state == "dismissed" and db.get(BridgeBatch, batch["id"]).target == {"coin:gp": 20}
 
 
 def test_undo_pressed_twice_gives_back_once(player, db, sheet, part_paid):
@@ -2442,7 +2445,9 @@ def test_undo_pressed_twice_gives_back_once(player, db, sheet, part_paid):
     for _ in range(2):
         player.post(f"/bridge/dismiss/{paid.id}")
     player.post(f"/bridge/retry/{paid.id}")  # (Try again pressed on another page: it's undone already)
-    assert [i.state for i in intents_of(db, part_paid)] == ["dismissed", "waiting"]
+    ddb_bridge.heard(db, part_paid, saved=True, fresh=sheet_read(part_paid, sheet))
+    batch = ddb_bridge.outbox(db, part_paid)
+    assert db.get(BridgeBatch, batch["id"]).target == {"coin:gp": 20} and "not_yet" not in [i.state for i in intents_of(db, part_paid)]
 
 
 @pytest.mark.parametrize("quiet, then", [(True, "waiting"), (False, "not_yet")], ids=["its sheet had closed", "it had failed"])

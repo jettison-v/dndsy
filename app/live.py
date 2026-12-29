@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
-from sqlalchemy import func, literal_column, select
+from sqlalchemy import func, literal_column, or_, select
 from sqlalchemy.orm import Session
 
 from app import access, config, vtt, web
@@ -103,9 +103,10 @@ def rows_from(db: Session) -> list[dict]:
     by_hand: dict[int, int] = {}
     on_way: dict[int, list[dict]] = {}
     if bridge:
-        waits_for_sheet = BridgeIntent.data["quiet"].astext == "true"  # (made by itself once its sheet is open: ddb_bridge._catch_up)
+        by_itself = or_(BridgeIntent.data["quiet"].astext == "true",  # (made once its sheet is open: ddb_bridge._catch_up)
+                        BridgeIntent.data["refunded"].astext == "true")  # (undone since: ddb_bridge._not_undone)
         by_hand = dict(db.execute(select(BridgeIntent.character_id, func.count())
-                                  .where(BridgeIntent.state == "not_yet", func.coalesce(waits_for_sheet, False).is_(False))
+                                  .where(BridgeIntent.state == "not_yet", func.coalesce(by_itself, False).is_(False))
                                   .group_by(BridgeIntent.character_id)).all())
         for cid, data in db.execute(select(BridgeIntent.character_id, BridgeIntent.data)
                                     .where(BridgeIntent.kind == "set", BridgeIntent.state.in_(("waiting", "sending")))
@@ -240,8 +241,8 @@ def changes(db: Session, user: dict, rows: list[dict]) -> dict[int, list[dict]]:
                          .order_by(BridgeIntent.id)):
         mine.setdefault(it.character_id, []).append(it)
     for cid, its in mine.items():
-        ch = db.get(Character, cid)
-        if not can_apply(db, user, ch):
+        ch, its = db.get(Character, cid), ddb_bridge._not_undone(its)
+        if not its or not can_apply(db, user, ch):
             continue
         ps = ddb_bridge.progress(db, ch, its)
         out[cid] = [{"id": it.id, "label": it.label, "error": it.error, "progress": ps[it.id]["state"], "says": ddb_bridge.says(ps[it.id])}

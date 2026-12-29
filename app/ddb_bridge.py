@@ -320,6 +320,9 @@ def _give_up(db: Session) -> None:
             b.state, b.error = "stopped", "Its D&D Beyond sheet went quiet."
         its = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cid, BridgeIntent.state.in_(("waiting", "sending")))
                               .order_by(BridgeIntent.id).execution_options(populate_existing=True)))
+        # (what an Undo gives back waits on with the change it undoes, which only the next read settles: given up by
+        # itself, it was worked out as if that change never went, and never made or never let go: issue 494)
+        its = [it for it in its if not _follows_undone(db, it)]
         for it in its:
             it.state, it.error = "not_yet", CHANGED_SINCE if it.id in unclear else (
                 f"{quiet[cid]}'s D&D Beyond sheet wasn't heard for {_span(wait)}; askdnd makes it as soon as the sheet is open again.")
@@ -937,7 +940,7 @@ def add(db: Session, character: Character, kind: str, data: dict, label: str) ->
 def coming(db: Session, character: Character) -> tuple[dict, dict]:
     """What D&D Beyond has for the character (`numbers`), and the values its changes on their way will leave ({} with
     none): planned, not sent. Read together (`_open_changes`)."""
-    rows = open_changes(db, character)
+    rows = _not_undone(open_changes(db, character))
     n = numbers(character)
     return n, _planned(n, rows, _batches(db, {character.id: rows})) if n else {}
 
@@ -1760,7 +1763,7 @@ def _left(db: Session, it: BridgeIntent, was: dict) -> None:
 
 def retry(db: Session, intent_id: int) -> None:
     it = _held(db, intent_id)
-    if it and it.state == "not_yet":
+    if it and it.state == "not_yet" and not it.data.get("refunded"):  # (undone since: Try again was pressed on a page from before)
         was, unsure = it.data, _unsure(it)
         it.state, it.error = "waiting", ""
         _clean(it)
@@ -1807,6 +1810,12 @@ def undone(db: Session, ch: Character, change: int, drop: bool = False) -> int |
     return it.id if it.state in ("waiting", "sending") or _unsure(it) else 0
 
 
+def _follows_undone(db: Session, it: BridgeIntent) -> bool:
+    """What an Undo gives back, while the change it undoes isn't settled yet: it goes, or is let go, with that one (`_due`)."""
+    first = db.get(BridgeIntent, it.data["after"]) if it.data.get("after") else None
+    return first is not None and bool(first.data.get("refunded")) and first.state in OPEN
+
+
 def open_change(db: Session, ch: Character, change: int) -> bool:
     """Whether this change of theirs isn't settled yet: its Undo goes by what becomes of it, not by the number shown."""
     it = db.get(BridgeIntent, change, populate_existing=True)
@@ -1820,6 +1829,46 @@ def give_back(db: Session, ch: Character, change: int, kind: str, data: dict, la
         _not_used_up(db, ch, kind, data)  # (never gone, or never made: the item has its use, so a Remove waiting on it stops too)
     else:
         add(db, ch, kind, {**data, **({"after": after} if after else {})}, label)
+
+
+def _other_way(it: BridgeIntent) -> list[tuple[str, dict]]:
+    """What gives a stopped change back, from what it was to leave on the sheet: a count, an item, coins, Hit Points, or
+    a value set. None for the rest (a rest, a spell prepared, an item added, Aid's parts, which go with its card)."""
+    d, was, want = it.data, it.data.get("was") or {}, it.data.get("want") or {}
+    if {"aid", "again", "raise", "fit", "extra"} & set(d) or not want:
+        return []
+    out: list[tuple[str, dict]] = []
+    if it.kind == "use":
+        out.append(("use", {"field": d["field"], "delta": -d["delta"], **({"max": d["max"]} if "max" in d else {})}))
+    elif it.kind in ("item", "drink"):
+        out.append(("item", {"item": d["item"], "delta": -d["delta"] if it.kind == "item" else 1, "name": d["name"]}))
+    elif it.kind == "coins":
+        out.append(("coins", {"deltas": {f: -n for f, n in d["deltas"].items()}, "said": "coins back"}))
+    elif it.kind == "set" and was.get(d["field"]) is not None:
+        out.append(("set", {"field": d["field"], "value": was[d["field"]]}))
+    if it.kind in ("hp", "drink", "temp") and "hp" in was and "hp" in want:
+        if hurt := want["hp"]["removedHitPoints"] - was["hp"]["removedHitPoints"]:
+            out.append(("hp", {"amount": hurt, "undo": True}))
+        if want["hp"]["temporaryHitPoints"] != was["hp"]["temporaryHitPoints"]:
+            out.append(("temp", {"value": was["hp"]["temporaryHitPoints"]}))
+    return out
+
+
+def let_go(db: Session, intent_id: int) -> bool:
+    """Undo pressed on a change's own row (the Live window, the bridge page, Sync's Cancel). As `dismiss`, but one that
+    stopped with its sheet not read since may be on D&D Beyond all the same: what gives it back follows it, as the corner
+    card's Undo does, and goes only if it's there (issue 491: the slot stayed spent)."""
+    it = _held(db, intent_id)
+    if it and not it.data.get("refunded") and (_unsure(it) or (it.state == "waiting" and it.data.get("stood"))):
+        if it.state == "waiting":
+            _as_it_stood(it)
+        if back := _other_way(it):
+            ch = db.get(Character, it.character_id)
+            after = undone(db, ch, it.id)
+            for kind, data in back:
+                add(db, ch, kind, {**data, "after": after}, f"{it.label}: undone")
+            return True
+    return dismiss(db, intent_id)
 
 
 # ------------------------------------------------------------------ health
@@ -2002,6 +2051,7 @@ def follow(db: Session, character: Character, upto: int) -> dict:
     this character up to it. Done once none is open; else the furthest behind of them."""
     its = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.id <= upto,
                                                      BridgeIntent.state.in_(OPEN)).order_by(BridgeIntent.id)))
+    its = _not_undone(its)
     if not its:
         return {"state": "done", "says": "On D&D Beyond"}
     ps = progress(db, character, its)
@@ -2688,7 +2738,7 @@ def bridge_retry(intent_id: int, request: Request, live: int = 0, db: Session = 
 def bridge_dismiss(intent_id: int, request: Request, live: int = 0, db: Session = Depends(get_db)):
     """Undo a change that hasn't reached D&D Beyond: askdnd stops showing it as made."""
     it, character, user = _intent_of(db, request, intent_id)
-    undone = dismiss(db, intent_id)
+    undone = let_go(db, intent_id)
     db.commit()
     said = f"{it.label}: undone in askdnd" if undone else f"{it.label}: not undone, it had already gone to D&D Beyond"
     return _answer(request, db, character, user, live, said, undone=undone)

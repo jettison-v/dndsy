@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
 from app import drafts, jobs, sheet_reads, web
@@ -103,6 +103,8 @@ def drafts_step(kind: str) -> str:
 
 def _changes(db: Session, now: datetime) -> list[dict]:
     """Every change still open or not made, and every cancelled one, in their 30 days; then the newest made ones."""
+    from app import ddb_bridge
+
     q = select(BridgeIntent, Character.name).join(Character, Character.id == BridgeIntent.character_id).order_by(BridgeIntent.created_at.desc())
     rows = db.execute(q.where(or_(BridgeIntent.state.in_(("waiting", "sending")),
                                   BridgeIntent.state.in_(("not_yet", "dismissed")) & (BridgeIntent.updated_at > now - FAILED_FOR))).limit(2000)).all()
@@ -115,15 +117,16 @@ def _changes(db: Session, now: datetime) -> list[dict]:
                                                       BridgeBatch.created_at > now - FAILED_FOR)):
             for i in set(b.intents or []) & wanted:
                 tries[i] = tries.get(i, 0) + (b.attempts or 1)
-    out = []
+    out, stands = [], {it.id for it in ddb_bridge._not_undone([it for it, _ in rows])}
     for it, name in rows:
-        late = it.state == "waiting" and now - it.created_at > LATE
+        gone = it.id not in stands  # (undone, and only the next read of the sheet settles it: nobody has to do anything)
+        late = it.state == "waiting" and now - it.created_at > LATE and not gone
         out.append({
             "key": f"c{it.id}", "kind": "change", "at": it.created_at, "who": name, "what": it.label,
             "why": "made through the DM" if (it.data or {}).get("by") == "dm" else "",
-            "state": CHANGE_STATE.get(it.state, it.state), "tries": tries.get(it.id, 0),
+            "state": "cancelled" if gone else CHANGE_STATE.get(it.state, it.state), "tries": tries.get(it.id, 0),
             "took": _took(it.created_at, it.updated_at) if it.state == "live" else "",
-            "trouble": it.state == "not_yet" or late, "late": late, "dir": "→"})
+            "trouble": (it.state == "not_yet" and not gone) or late, "late": late, "dir": "→"})
     return out
 
 
@@ -146,9 +149,11 @@ def needs(db: Session, now: datetime | None = None) -> dict | None:
                        {"kinds": [sheet_reads.KIND, *drafts.STEPS], "since": now - DONE_FOR}) or 0
     played = (select(CampaignCharacter.character_id).join(Campaign, Campaign.id == CampaignCharacter.campaign_id)
               .where(CampaignCharacter.left_on.is_(None), Campaign.is_test.is_(True)))
-    changes = select(func.count()).select_from(BridgeIntent).where(BridgeIntent.character_id.not_in(played))
-    stuck = db.scalar(changes.where(BridgeIntent.state == "not_yet", BridgeIntent.updated_at > now - DONE_FOR)) or 0
-    late = db.scalar(changes.where(BridgeIntent.state == "waiting", BridgeIntent.created_at < now - LATE)) or 0
+    from app import ddb_bridge
+
+    open_ = ddb_bridge._not_undone(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id.not_in(played), BridgeIntent.state.in_(("not_yet", "waiting")))).all())
+    stuck = sum(it.state == "not_yet" and it.updated_at > now - DONE_FOR for it in open_)
+    late = sum(it.state == "waiting" and it.created_at < now - LATE for it in open_)
     parts = ([f"{failed} failed in the last day"] if failed else []) + ([f"{stuck} change{'s' if stuck != 1 else ''} not made yet"] if stuck else []) \
         + ([f"{late} change{'s' if late != 1 else ''} waiting over 10 minutes"] if late else [])
     if not parts:
@@ -214,12 +219,15 @@ def story(db: Session, key: str) -> dict | None:
                                state="done" if b.state == "done" else "failed" if b.state == "stopped" else None, error=b.error or ""))
         for s in (it.data or {}).get("sync") or []:
             steps.append(_step(s.get("at") or it.created_at, f"{'Retried' if s.get('did') == 'retry' else 'Cancelled'} by {s.get('by') or 'someone'}", by=s.get("by")))
-        if it.state == "not_yet":
+        undone = it.state == "not_yet" and bool((it.data or {}).get("refunded"))
+        if undone:
+            steps.append(_step(it.updated_at, "Undone: the next read of the sheet says whether anything has to be given back"))
+        elif it.state == "not_yet":
             steps.append(_step(it.updated_at, "Not made yet: the sheet shows Not yet, and the player decides on D&D Beyond", state="not yet", error=it.error))
         return {"key": key, "title": f"{ch.name if ch else 'A character'} · {it.label}", "kind": "change",
-                "state": CHANGE_STATE.get(it.state, it.state), "error": it.error,
+                "state": "cancelled" if undone else CHANGE_STATE.get(it.state, it.state), "error": "" if undone else it.error,
                 "facts": [("Asked", it.created_at), ("Last change", it.updated_at)],
-                "steps": steps[::-1], "retry": it.state == "not_yet", "cancel": it.state in ("waiting", "not_yet"),
+                "steps": steps[::-1], "retry": it.state == "not_yet" and not undone, "cancel": it.state in ("waiting", "not_yet") and not undone,
                 "link": f"/characters/{it.character_id}"}
     return None
 
@@ -245,11 +253,11 @@ def act(db: Session, key: str, did: str, by: str) -> bool:
         return jobs.retry(db, int(num), by) if did == "retry" else jobs.cancel(db, int(num), by)
     if kind == "c":
         it = db.get(BridgeIntent, int(num))
-        if it is None or (did == "retry" and it.state != "not_yet") or (did == "cancel" and it.state not in ("waiting", "not_yet")):
+        if it is None or (it.state == "not_yet" and (it.data or {}).get("refunded")) or (did == "retry" and it.state != "not_yet") or (did == "cancel" and it.state not in ("waiting", "not_yet")):
             return False
         if did == "retry":
             ddb_bridge.retry(db, it.id)
-        elif not ddb_bridge.dismiss(db, it.id):
+        elif not ddb_bridge.let_go(db, it.id):
             return False  # (it had just gone to the browser)
         _mark(it, did, by)
         ch = db.get(Character, it.character_id)
