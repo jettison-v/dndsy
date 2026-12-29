@@ -3097,12 +3097,19 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   function markLanding() {
     document.querySelectorAll('#roll-log .roll-item[data-id]').forEach(li => li.classList.toggle('landing', LANDING.has(li.dataset.id)));
   }
-  function throwing(id) {
-    LANDING.add(String(id)); markLanding();
-    setTimeout(() => landed(id), 9000);  // (whatever happens to the throw, the number shows)
+  // Whatever happens to the throw, its number shows: 9 seconds after its own turn starts, or 14 from the roll with its
+  // turn never come. One clock a roll, started over when it's thrown again: a clock from the roll itself ran out behind
+  // other people's rolls, or on its second throw, and the number showed before its dice landed (issue 465)
+  const AIR_CLOCK = 9000, WAIT_CLOCK = 14000, clocks = new Map(), inAir = new Set();
+  function clock(id, ms) { clearTimeout(clocks.get(id)); clocks.set(id, setTimeout(() => landed(id), ms)); }
+  function throwing(id) { id = String(id); LANDING.add(id); inAir.delete(id); markLanding(); clock(id, WAIT_CLOCK); }
+  function started(id) { id = String(id); if (LANDING.has(id)) { inAir.add(id); clock(id, AIR_CLOCK); } }
+  function landed(id) {
+    id = String(id);
+    clearTimeout(clocks.get(id)); clocks.delete(id); inAir.delete(id);
+    if (LANDING.delete(id)) markLanding();
   }
-  function landed(id) { if (LANDING.delete(String(id))) markLanding(); }
-  window.askdndThrowing = { throwing, landed, markLanding };
+  window.askdndThrowing = { throwing, started, landed, markLanding, waits: id => LANDING.has(String(id)) && !inAir.has(String(id)) };
   // A window whose words couldn't be fetched (Cast, Use, a rest): says so, with Try again
   function useFailed(w, text, retry) {
     if (!w.isConnected) return;
@@ -3364,6 +3371,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const up = async () => {
       await cardSeen;
       if (gone()) return;  // (another dramatic roll took its place meanwhile)
+      window.askdndThrowing.started(e.id);
       clearTimeout(throwTimer);
       throwTune(t);
       throwEl.classList.remove('landed', 'others');
@@ -3399,6 +3407,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const box = thrower(), t = tuning('mine');
     return box.ready.then(() => box.throw(list, diceOf(document.body), async () => {
       await cardSeen;
+      window.askdndThrowing.started(e.id);
       clearTimeout(throwTimer);
       throwTune(t);
       throwEl.classList.remove('landed', 'others', 'drama');
@@ -3442,12 +3451,13 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const swatch = '<i class="sw-' + esc(dice.set || 'white') + '"></i>';
     if (li.dataset.dramatic === '1') {  // (dramatic: the middle of every screen, the dice tray too)
       thrower();
-      return throwDrama({ ...t, label: what.replace(/ (to hit|damage|healing)$/, ''), total: +total, nat }, followUp ? 'damage' : null, dice, name);
+      return throwDrama({ ...t, id: li.dataset.id, label: what.replace(/ (to hit|damage|healing)$/, ''), total: +total, nat }, followUp ? 'damage' : null, dice, name);
     }
     if (!diceOf(document.body).tray || document.querySelector('.table-page')) {
       const box = thrower(), tune = tuning('vtt');
       return box.ready.then(() => box.throw(list, dice, async () => {
         await cardSeen;
+        window.askdndThrowing.started(li.dataset.id);
         clearTimeout(throwTimer);
         throwTune(tune);
         throwEl.classList.remove('landed', 'drama');
@@ -3459,6 +3469,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     }
     const box = tray(), tune = tuning('tray');
     return box.ready.then(() => box.throw(list, dice, async () => {
+      window.askdndThrowing.started(li.dataset.id);
       trayEl.querySelector('.dtr-foot').innerHTML = swatch + '<span class="dtr-what"><b>' + esc(name) + '</b> · ' + esc(followUp ? 'damage' : what) + '</span><b class="dtr-total">…</b>';
       trayEl.style.setProperty('--dtr-slide', tune.slide + 's');
       trayEl.classList.add('up');
@@ -4196,33 +4207,43 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     li.querySelector('.roll-what').textContent = t.label + (t.kind === 'attack' ? ' to hit' : t.kind === 'damage' ? ' damage' : '');
     li.querySelector('.roll-total').textContent = t.total;
     if (t.damage) li.querySelector('.roll-dmg-line > b').textContent = t.damage.total;
-    window.askdndThrowing.throwing(t.id);
-    throwOthers(li).catch(() => {}).finally(() => window.askdndThrowing.landed(t.id));
+    throwRow(li).catch(() => {});
   }
   // Rolls made while this tab was out of sight don't all replay on your return (Brett, 2026-10-30: back from the VTT, five
   // or six in a row): the newest is thrown once, and one card says how many there were while Table rolls is closed (Mark's
   // note, Brett's yes Dec 23, issue 424). Back in askdnd's window from another one, the same: its dice were thrown as it
   // was made, but perhaps behind Zoom or the VTT (a browser can't tell), so the newest is thrown once more.
   // Never ahead of a roll of your own: your first press back in askdnd drops it.
-  const away = { on: false, rolls: 0, out: false, last: null };
+  // One still waiting its turn as you come back has that throw to come; its turn too late, it's thrown then (issue 465).
+  const away = { on: false, rolls: 0, out: false, last: null, waits: null };
+  function throwRow(li) {
+    const id = li.dataset.id;
+    window.askdndThrowing.throwing(id);
+    return throwOthers(li).finally(() => {
+      const never = window.askdndThrowing.waits(id), again = away.waits === id;
+      window.askdndThrowing.landed(id);
+      if (again) away.waits = null;
+      if (again && never) { away.last = id; replay(true); }  // (behind whatever result is still up)
+    });
+  }
   const throwable = li => { if (li.classList.contains('hidden-roll')) return false; try { return !!diceToThrow(li).list.length; } catch { return false; } };
-  document.addEventListener('click', e => { if (e.target.closest('[data-roll], .roll-win')) away.last = null; }, true);
-  function replay() {
+  document.addEventListener('click', e => { if (e.target.closest('[data-roll], .roll-win')) away.last = away.waits = null; }, true);
+  function replay(queued) {
     const li = away.last && log && log.querySelector('.roll-item[data-id="' + away.last + '"]');
     away.last = null;
+    if (li && window.askdndThrowing.waits(li.dataset.id)) { away.waits = li.dataset.id; return; }
     // (never one whose dice are in the air now, in the tray too, or still loading: it would play twice; issue 455)
-    if (!li || !animate() || window.askdndLanding.has(li.dataset.id) || (throwEl && throwEl.classList.contains('on')) || document.querySelector('.roll-win')) return;
-    window.askdndThrowing.throwing(li.dataset.id);
-    throwOthers(li).catch(() => {}).finally(() => window.askdndThrowing.landed(li.dataset.id));
+    if (!li || !animate() || window.askdndLanding.has(li.dataset.id) || (!queued && throwEl && throwEl.classList.contains('on')) || document.querySelector('.roll-win')) return;
+    throwRow(li).catch(() => {});
   }
   addEventListener('blur', () => {
     if (document.activeElement && document.activeElement.tagName === 'IFRAME') return;  // (into a frame of this page: still here)
-    away.out = true; away.last = null;
+    away.out = true; away.last = away.waits = null;
   });
   addEventListener('focus', () => {
     if (!away.out) return;
     away.out = false;
-    if (!away.on) setTimeout(replay, 600);  // (the press that brought you back lands first; a tab that was out of sight: below)
+    if (!away.on) setTimeout(() => replay(), 600);  // (the press that brought you back lands first; a tab that was out of sight: below)
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { away.on = true; return; }
@@ -4272,7 +4293,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         if (thrownEarly.delete(li.dataset.seq)) { /* its dice started from the live message */ }
         else if (away.on) away.rolls++;  // (they happened without you: no dice, no card)
         else if (applied) { /* applied to someone: it moves up, no dice (Brett's test, Nov 16) */ }
-        else if (animate() && !li.classList.contains('hidden-roll')) { window.askdndThrowing.throwing(li.dataset.id); throwOthers(li).catch(() => notice(li)).finally(() => window.askdndThrowing.landed(li.dataset.id)); }  // thrown dice (Brett, 2026-10-23)
+        else if (animate() && !li.classList.contains('hidden-roll')) throwRow(li).catch(() => notice(li));  // thrown dice (Brett, 2026-10-23)
         else notice(li);
         li.classList.remove('fresh'); void li.offsetWidth; li.classList.add('fresh');
       }
