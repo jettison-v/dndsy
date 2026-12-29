@@ -652,6 +652,10 @@ def _credited(db: Session, listed: list[BridgeIntent], n: dict) -> dict[int, set
             if (up is None or up.state not in OPEN) and all(it.data["was"].get(f) == v and holds(f, it, taken) for f, v in it.data["want"].items()):
                 out[it.id] |= set(it.data["want"])
         taken |= credit
+    for it in listed:  # (Aid's end isn't made before its raise is: ticked off, the raise tried again later stayed on, issue 492)
+        up = db.get(BridgeIntent, it.data["raise"]) if it.data.get("raise") and it.kind == "use" else None
+        if out[it.id] and up is not None and up.state in OPEN and not out.get(up.id):
+            out[it.id] = set()
     return out
 
 
@@ -1355,12 +1359,21 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
     """The waiting changes that may go now. One made `after` another (giving: the giver's copy goes only once D&D Beyond
     has the receiver's, Nov 3: a Rope left one sheet and didn't reach the other for 3 minutes) waits until that one is
     made; if that one is undone, so is this, and the item stays where it was."""
-    out = []
-    for it in waiting:
+    out, held = [], False
+    for it in sorted(waiting, key=lambda it: it.id):
         up = db.get(BridgeIntent, it.data["raise"], populate_existing=True) if it.data.get("raise") else None
         if up is not None and (up.state == "dismissed" or (up.state == "not_yet" and not _unsure(up))):
             up.state = it.state = "dismissed"  # (Aid ended before D&D Beyond refused its raise: nothing to take off, nor to try again)
+            if it.kind == "hp":
+                from app import gifts  # (it builds on this module)
+
+                gifts.not_healed(db, *_ending(it.data))
             continue
+        if it.state == "dismissed":
+            continue
+        held = held or (up is not None and _unsure(up))
+        if held and (it.data.get("field") == "hpbonus" or it.data.get("again")):
+            continue  # (Aid put on again waits behind the end before it: gone first, it was taken for that one's raise, issue 492)
         if (up is not None and _unsure(up)) or _counts_before(db, it):
             continue  # (its raise waits for the next read of the sheet: gone first, the end took nothing off and Aid stayed on, issue 443)
         first = db.get(BridgeIntent, it.data["after"], populate_existing=True) if it.data.get("after") else None

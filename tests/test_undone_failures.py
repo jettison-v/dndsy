@@ -1,13 +1,15 @@
 """An Undo of a change that failed, or whose number moved since: shown nowhere as still to make, never stuck behind a
-closed sheet, and giving back what D&D Beyond kept, whichever Undo was pressed (issues 491, 493, 494, 495)."""
+closed sheet, and giving back what D&D Beyond kept, whichever Undo was pressed (issues 491 to 495)."""
+import random
 from datetime import UTC, datetime
 from urllib.parse import quote
 
 import pytest
 
-from app import characters, ddb_bridge, live, resources
+from app import characters, ddb_bridge, gifts, live, resources
 from tests.test_ddb_bridge import intents_of, make, sheet_read
-from tests.test_stopped_changes import all_made, cast, closed, cole, fails, lands, read, slot, states
+from tests.test_gifts import aid_waiting, table, with_sheet
+from tests.test_stopped_changes import all_made, cast, closed, cole, extension, fails, lands, read, slot, states
 
 
 def pay(player, cole, amount=10):
@@ -159,3 +161,63 @@ def test_the_lists_undo_after_the_read_only_lets_it_go(player, db, sheet, cole):
     read(db, cole, sheet)
     player.post(f"/bridge/dismiss/{intents_of(db, cole)[0].id}")
     assert states(db, cole) == ["dismissed"]
+
+
+# (evenings that went wrong, each in its own way, before Aid's end waited for its raise: issue 492; 0 to 2900 were run)
+AID_EVENINGS = (27, 39, 60, 72, 107, 315, 326, 365, 369, 377, 386, 414, 424, 461, 469, 1380)
+
+
+@pytest.mark.parametrize("seed", AID_EVENINGS)
+def test_whatever_happens_aid_leaves_the_sheet_right(db, table, sheet, seed, monkeypatch):
+    """Aid taken, ended and undone in any order while D&D Beyond refuses, half lands or never answers: once everything's
+    sent, the maximum has it only while it's on, and nobody has damage or healing they never took."""
+    monkeypatch.setattr(ddb_bridge, "RETRY_SECONDS", (0, 0, 0))
+    rnd = random.Random(seed)
+    own = rnd.choice([None, None, 10])
+    hurt = rnd.choice([0, 10])
+    cole = with_sheet(db, sheet, removedHitPoints=hurt, bonusHitPoints=own)
+    g = aid_waiting(db, cole)
+    log = []
+    stopped = lambda: [i for i in intents_of(db, cole) if i.state == "not_yet" and not i.data.get("refunded")]
+    for _ in range(rnd.randint(4, 10)):
+        do = rnd.choice(["aid", "aid", "aid", "send", "send", "send", "read", "close", "again"])
+        if do == "aid":
+            cole.sheet_heard_at = datetime.now(UTC)
+            db.commit()
+            if g.state == gifts.WAITING:
+                do = "take"
+                gifts.take(db, g, cole)
+            elif g.state == gifts.ON:
+                do = rnd.choice(["end", "untake"])
+                gifts.end(db, g, "", gifts.ENDED if do == "end" else gifts.WAITING)
+            elif g.state == gifts.ENDED:
+                do = "unend"
+                gifts.take(db, g, cole)
+            db.commit()
+        elif do == "send":
+            how, wrote = rnd.choice(["ok", "refused", "refused", "lost", "never"]), rnd.randint(0, 2)
+            do = f"send {how} {wrote}"
+            for _ in range(1 if how == "ok" else ddb_bridge.MAX_ATTEMPTS):
+                extension(db, cole, sheet, how, wrote)
+        elif do == "close":
+            closed(db, cole)
+        elif do == "read":
+            read(db, cole, sheet)
+        elif do == "again" and stopped():
+            ddb_bridge.retry(db, rnd.choice(stopped()).id)
+            db.commit()
+        db.expire_all()
+        log.append((do, sheet.get("bonusHitPoints"), sheet["removedHitPoints"], [(i.kind, i.state) for i in intents_of(db, cole)]))
+    for _ in range(8):
+        read(db, cole, sheet)
+        while extension(db, cole, sheet):
+            pass
+        read(db, cole, sheet)
+        for it in stopped():
+            ddb_bridge.retry(db, it.id)
+        db.commit()
+    db.expire_all()
+    want = (own or 0) + (5 if g.state == gifts.ON else 0)
+    assert (sheet.get("bonusHitPoints") or 0) == want, "\n".join(map(str, [own, g.state, g.data] + log))
+    assert sheet["removedHitPoints"] in ({hurt} if g.state != gifts.ENDED else {hurt, max(0, hurt - 5)}), "\n".join(map(str, [hurt, sheet["removedHitPoints"], g.state, g.data] + log))
+    assert set(states(db, cole)) <= {"live", "dismissed"}, "\n".join(map(str, log))
