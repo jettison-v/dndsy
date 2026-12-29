@@ -283,6 +283,60 @@ def test_back_at_askdnd_the_replay_skips_a_dm_only_roll_and_never_delays_your_ow
     assert page.evaluate("window.__throws") == []
 
 
+def test_a_rolls_number_waits_for_its_own_throw(people):
+    """Behind other people's rolls, or thrown a second time, a roll's number showed before its dice landed: its 9
+    seconds ran from the roll, not from its throw (issue 465)."""
+    page = people("player").open("/c/main/party")
+    page.clock.install()
+    clock = lambda did, wait: page.evaluate("did => window.askdndThrowing[did]('7')", did) or page.clock.run_for(wait)
+    waits = lambda: page.evaluate("window.askdndLanding.has('7')")
+    clock("throwing", 10000)  # (waiting its turn)
+    assert waits()
+    clock("started", 8000)
+    assert waits()
+    clock("landed", 0)
+    assert not waits()
+    clock("throwing", 0)  # (thrown again: the first throw's clock has nothing to do with it)
+    clock("started", 8000)
+    assert waits()
+    page.clock.run_for(2000)  # (and it always shows in the end)
+    assert not waits()
+    clock("throwing", 15000)
+    assert not waits()
+
+
+@pytest.mark.parametrize("tray", [False, True], ids=["full-screen", "tray"])
+def test_a_newest_roll_whose_turn_came_too_late_is_thrown_when_youre_back(people, server, tray):
+    """Back in askdnd while the newest roll still waited behind another's dice, it was skipped as in the air; its turn
+    then came too late, so it was never thrown (issue 465)."""
+    player, other = people("player", "other")
+    player.context.add_init_script("localStorage.setItem('askdnd.rollsAnim', 'on');"
+                                   f"document.addEventListener('DOMContentLoaded', () => {{ const d = JSON.parse(document.body.dataset.dice || '{{}}'); d.tray = {str(tray).lower()}; document.body.dataset.dice = JSON.stringify(d); }});")
+    page = battle(player, server)
+    page.wait_for_function("!window.askdndRolls.wanted()", timeout=10000)
+
+    def roll():
+        rolled = str(other.context.request.post(f"{server['base']}/rolls", form={"kind": "dice", "dmg": "1d20", "to": "table"}).json()["roll"]["id"])
+        page.wait_for_selector(f'#roll-log > li[data-id="{rolled}"]', state="attached")
+        return rolled
+
+    page.evaluate("""() => { window.__started = []; const real = window.askdndThrowing.started;
+        window.askdndThrowing.started = id => { window.__started.push(String(id)); real(id); }; }""")
+    first = roll()
+    page.wait_for_function("id => window.__started.includes(id)", arg=first, timeout=15000)
+    page.evaluate("""() => { const real = Date.now; let late = 0; Date.now = () => real() + late; window.__late = () => { late = 60000; };
+        window.dispatchEvent(new Event('blur')); }""")
+    waiting = roll()
+    assert page.evaluate("id => window.askdndThrowing.waits(id)", waiting)
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_timeout(900)  # (the replay's own moment: it finds the roll still waiting)
+    assert waiting not in page.evaluate("window.__started")
+    page.evaluate("id => { window.askdndThrowing.landed(id); window.__late(); }", waiting)  # (its number showed meanwhile, as after 14 seconds)
+    page.wait_for_function("id => window.__started.includes(id)", arg=waiting, timeout=60000)
+    page.wait_for_function("id => !window.askdndLanding.has(id)", arg=waiting, timeout=60000)
+    assert page.evaluate("window.__started").count(waiting) == 1
+
+
 @pytest.mark.parametrize("tray", [False, True], ids=["full-screen", "tray"])
 def test_dice_that_took_long_to_land_still_leave_the_screen(people, server, tray):
     """GitHub, Dec 27: someone else's dice that lay still later than 6 seconds after they were asked for (a slow computer)

@@ -84,10 +84,11 @@ def change(request: Request, character_id: int, field: str, to: str = Form("use"
     if not n or to not in ("use", "back"):
         raise HTTPException(404)
     undoing = int(undo) if undo.isdigit() else 0
-    if not (undoing and ddb_bridge.open_change(db, ch, undoing)) and ((to == "use" and n["left"] <= 0) or (to == "back" and n["max"] is not None and n["left"] >= n["max"])):
+    unsettled = bool(undoing) and ddb_bridge.open_change(db, ch, undoing)
+    if not unsettled and ((to == "use" and n["left"] <= 0) or (to == "back" and n["max"] is not None and n["left"] >= n["max"])):
         raise HTTPException(409, f"{n['name']}: none left." if to == "use" else f"{n['name']}: none to give back.")
     k = int(how_many) if how_many.strip().isdigit() and int(how_many) > 0 else 1
-    k = min(k, 999) if undoing else min(k, n["left"]) if to == "use" else min(k, n["max"] - n["left"]) if n["max"] is not None else k
+    k = min(k, 999) if unsettled else min(k, n["left"]) if to == "use" else min(k, n["max"] - n["left"]) if n["max"] is not None else k
     delta = k if to == "use" else -k
     numbers = ddb_bridge.numbers(ch)
     if field.startswith("item:"):  # (an item's count goes down as it's used, where the others count what's used)

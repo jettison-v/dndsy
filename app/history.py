@@ -241,6 +241,8 @@ def can_restore(db: Session, rev: Revision, known: dict | None = None) -> bool:
     if rev.field == "deleted":
         return rev.table in BRING_BACK and target(db, rev, known) is None
     obj = target(db, rev, known)
+    if isinstance(obj, Character) and rev.field == "owner_id" and rev.old and db.get(User, rev.old) is None:
+        return False  # (who played it then has no account any more)
     return obj is not None and rev.field in TRACKED.get(type(obj), ())
 
 
@@ -288,7 +290,8 @@ def restore(db: Session, rev: Revision) -> str:
         obj = target(db, rev)
         if obj is None:
             raise ValueError("That no longer exists.")
-        setattr(obj, rev.field, _value(type(obj), rev.field, rev.old))
+        if not _put_back(db, obj, rev):
+            raise ValueError("That person no longer has an account.")
         if isinstance(obj, StoryEvent):
             obj.by_hand, obj.superseded = True, False  # (a person's choice: a redraft leaves it)
         db.flush()
@@ -296,21 +299,43 @@ def restore(db: Session, rev: Revision) -> str:
     return f"Restored {FIELD_LABELS.get(rev.field, rev.field).lower()} of {rev.label}"
 
 
+def _put_back(db: Session, obj, rev: Revision) -> bool:
+    """The old value on its row. Who plays a character goes back with its written name as it stands, but not one written
+    since, for whoever played it meanwhile (issue 461). False when that person has no account any more."""
+    if isinstance(obj, Character) and rev.field == "owner_id":
+        user = db.get(User, rev.old) if rev.old else None
+        if rev.old and user is None:
+            return False
+        obj.owner, obj.owner_id = user, rev.old  # (the id too, before the look below saves it: this change is recorded as well)
+        if db.scalar(select(Revision.id).where(Revision.table == rev.table, Revision.row_id == obj.id, Revision.field == "player_name", Revision.id > rev.id).limit(1)):
+            obj.player_name = ""
+    setattr(obj, rev.field, _value(type(obj), rev.field, rev.old))
+    return True
+
+
 def undo_import(db: Session, batch: str) -> tuple[int, int]:
     """Put back everything one import changed, newest first. A field changed again
     since the import is left alone. Returns (restored, skipped)."""
     done = skipped = 0
+    named = lambda r: (r.table, r.field) == ("characters", "player_name")
     revs = list(db.scalars(select(Revision).where(Revision.batch == batch).order_by(Revision.id.desc())))
+    revs.sort(key=named)  # (who plays a character first: its written name goes back with them, or not at all)
+    back: dict[int, bool] = {}  # {character id: whether who played it before is back}, for those the import gave to someone
     with source("undo-import", batch=None):
         for rev in revs:
             if rev.field == "deleted":
                 continue
             obj = target(db, rev)
-            if obj is None or _json(getattr(obj, rev.field)) != rev.new:
+            same = obj is not None and _json(getattr(obj, rev.field)) == rev.new
+            if named(rev) and rev.row_id in back:
+                same = back[rev.row_id]
+            if not same or not _put_back(db, obj, rev):
                 skipped += 1
-                continue
-            setattr(obj, rev.field, _value(type(obj), rev.field, rev.old))
-            done += 1
+                same = False
+            else:
+                done += 1
+            if (rev.table, rev.field) == ("characters", "owner_id"):
+                back[rev.row_id] = same
         db.flush()
     return done, skipped
 

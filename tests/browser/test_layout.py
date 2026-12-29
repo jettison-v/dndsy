@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
 
+from app.models import Entity, EntityKind, ExtractionRun
 from tests.browser.conftest import Person
 
 CHECK = (Path(__file__).parent / "layout_check.js").read_text()
@@ -66,6 +68,15 @@ def told_session(browser_db):
         conn.execute(text("INSERT INTO corrections (campaign_id, session_id, kind, before, after, note, standing_instruction, asked_of, asked_by) "
                           "VALUES (:c, :s, 'ask', 'Who rang the bell first?', '', 'You were in the tower', false, 'Bartholomew', 'Brett')"),
                      {"c": ids["campaign"], "s": sid})  # (a question only reviewers see: its note, issue 450)
+        # (issue 490: House rules' search cut its own hint, and Usage a long name beside empty room)
+        conn.execute(text("INSERT INTO house_rules (campaign_id, target_kind, target_key, field, value, reason, created_at, updated_at) "
+                          "VALUES (:c, 'spell', 'Magic Missile', 'once', '1', 'One roll for every dart', now(), now())"), {"c": ids["campaign"]})
+    with Session(engine) as db:
+        place = Entity(campaign_id=ids["campaign"], kind=EntityKind.PLACE, name="The Lamplighters' Hall beneath the Drowned Bell of Saltmere Reach")
+        db.add(place)
+        db.flush()
+        db.add(ExtractionRun(entity_id=place.id, source="entity", status="done", input_tokens=120000, output_tokens=9000, cost_usd=1.25))
+        db.commit()
     engine.dispose()
     return f"/c/main/sessions/{sid}"
 

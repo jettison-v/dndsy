@@ -697,3 +697,105 @@ def test_a_part_over_its_time_stops_under_a_run_of_its_own_and_keeps_the_seats_h
     assert t.results[-1][1].startswith("stopped: over ") and t.results[-1][1].endswith("1 runs not tried (next-run)")
     line = {"checks": t.checks}
     assert rt.missed_runs(line) == {"slow-run", "stopped"} and rt.second_tries(line) == set()
+
+
+# What the runs leave on the seats (the weekly review: issues 482 to 484)
+
+def sheet_with(potions: int = 3, spent: int = 0, equipped: bool = True, gold: int = 5) -> dict:
+    rows = [{"id": 1, "definition": {"name": "Staff of Healing"}, "quantity": 1, "equipped": equipped, "isAttuned": True, "limitedUse": {"numberUsed": spent}}]
+    return {"currencies": {"gp": gold}, "inventory": rows + [{"id": 2, "definition": {"name": "Potion of Healing"}, "quantity": potions, "equipped": False}] * bool(potions)}
+
+
+@pytest.mark.parametrize("was,now,ok", [
+    ({}, {}, True), ({}, {"equipped": False}, False), ({}, {"spent": 1}, False), ({}, {"potions": 2}, False), ({}, {"gold": 4}, False),
+    ({"potions": 1}, {}, True), ({"potions": 0}, {}, True), ({"potions": 0}, {"potions": 1}, False), ({"spent": 2}, {}, True),
+], ids=["the same", "unequipped", "a charge short", "a potion short", "gold short", "topped up by a run", "stocked by a run", "one left on another's sheet", "a charge back by a Long Rest"])
+def test_an_item_a_run_left_changed_is_reported(monkeypatch, was, now, ok):
+    page = Page(Window(ready=1))
+    t = table(page)
+    t.sheet = lambda seat: page
+    monkeypatch.setattr(rt, "record", lambda sheet: sheet_with(**now))
+    monkeypatch.setattr(rt.Table, "back", lambda self, what, check, seconds=20: self.note(check(), what))
+    rt.as_found(t, {"player2": sheet_with(**was)})
+    assert [r[0] for r in t.results] == [ok]
+
+
+class Masteries:
+    """Big C (twin) on stand-in pages: what askdnd shows (`shown`) and D&D Beyond's record (`held`), which can trail it."""
+
+    def __init__(self, monkeypatch, late: tuple = ()):
+        self.names = {1: "Longsword", 2: "Dagger", 3: "Spear"}
+        self.shown, self.held, self.late, self.presses = [1, 2], [1, 2], list(late), 0
+        self.url, self.keyboard, self.slot = "/characters/7/battle", self, None  # (no slot picked: the first)
+        t = rt.Table(None)
+        t.sheet = t.battle_of = lambda *a, **kw: self
+        t.expect = lambda what, check, seconds=20: (t.note(bool(check()), what), t.results[-1][0])[1]
+        self.t = t
+        monkeypatch.setattr(rt, "connects", lambda *a: None)
+        monkeypatch.setattr(rt, "go", lambda *a: None)
+        monkeypatch.setattr(rt, "undo", self.undo)
+        monkeypatch.setattr(rt, "record", lambda s: {"choices": {"feat": [{"componentId": rt.WEAPON_MASTERY_FEAT, "optionValue": w} for w in self.held]}})
+
+    def made(self):
+        self.presses += 1
+        if self.presses not in self.late:
+            self.held = list(self.shown)
+
+    def undo(self, page):
+        self.shown = [1, 2]
+        self.made()
+        return True
+
+    def goto(self, *a, **kw):
+        pass
+
+    def press(self, key):
+        pass
+
+    def locator(self, selector, has_text=None):
+        page, by = self, {v: k for k, v in self.names.items()}
+        offered = lambda: [w for w in page.names if w not in page.shown]
+
+        class Found:
+            first = property(lambda self: self)
+
+            def count(self):
+                return len(offered()) if "option" in selector else int(has_text is None or by[has_text] in page.shown)
+
+            def get_attribute(self, name):
+                return str(offered()[0])
+
+            def inner_text(self):
+                return page.names[int(selector.split('value="')[1].split('"')[0])] + " · Sap"
+
+            def select_option(self, to):
+                page.to = int(to)
+
+            def click(self, **kw):
+                if "slots" in selector:
+                    page.slot = by[has_text]
+                elif "data-use-go" in selector:
+                    page.shown = [page.to if w == (page.slot or page.shown[0]) else w for w in page.shown]
+                    page.slot = None
+                    page.made()
+        return Found()
+
+
+def test_a_mastery_change_shown_late_is_put_back_by_the_next_try(monkeypatch):
+    """The first try stopped without the weapon it replaced, and the next took the changed sheet for the twin's own."""
+    m = Masteries(monkeypatch, late=(1,))
+    rt.mastery(m.t)
+    assert m.t.left and [r[0] for r in m.t.results][-1] is False
+    m.held = list(m.shown)  # (it shows after all, over a minute later)
+    rt.mastery(m.t)
+    assert m.held == [1, 2] and not m.t.left
+
+
+def test_a_mastery_undo_shown_late_isnt_put_back_a_second_time(monkeypatch):
+    """askdnd has the weapon back already: the run looked for one it no longer shows, and missed twice."""
+    m = Masteries(monkeypatch, late=(2,))
+    rt.mastery(m.t)
+    assert m.presses == 2 and m.shown == [1, 2] and m.t.left  # (waited for, never pressed again)
+    m.held = [1, 2]
+    rt.mastery(m.t)
+    assert m.held == [1, 2] and not m.t.left and m.presses == 4

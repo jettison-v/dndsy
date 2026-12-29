@@ -172,7 +172,7 @@ def _put_on(db: Session, g: Gift, ch: Character) -> str:
         again = {"again": g.id} if g.state == ENDED else {}  # (an end undone: nothing of it goes if that end finds nothing to take off, `found_off`)
         g.data = {**g.data, "raise": ddb_bridge.add(db, ch, "use", {"field": "hpbonus", "delta": n, **again}, f"{ch.name}: Aid, Hit Point maximum +{n}")}
         if healed:  # (an end undone: what its end kept off current Hit Points, back)
-            ddb_bridge.add(db, ch, "hp", {"amount": -healed, "undo": True, **again}, f"{ch.name}: Aid back on")
+            ddb_bridge.add(db, ch, "hp", {"amount": -healed, "undo": True, **again, "ended": int(g.data.get("ends") or 0)}, f"{ch.name}: Aid back on")
         if now["by_hand"]:
             return f"Aid on {ch.name}: its maximum is set by hand on D&D Beyond, so Aid doesn't raise it"
         return f"Aid on {ch.name}: maximum and current Hit Points +{n}"
@@ -206,7 +206,7 @@ def _take_off(db: Session, g: Gift, ch: Character, why: str = "", undo: bool = F
         said = f"Aid on {ch.name} ended{f' ({why})' if why else ''}"
         now, floor = _sheet_now(db, ch), int(g.data.get("floor") or 0)
         put = db.get(BridgeIntent, g.data["raise"], populate_existing=True) if g.data.get("raise") else None
-        late = put is not None and ddb_bridge._for_sheet(put)  # (it goes, or is found made, once its sheet is open again)
+        late = put is not None and ddb_bridge._unsure(put)  # (it goes, or is found made, once its sheet is open again)
         g.data = {k: v for k, v in g.data.items() if k not in ("healed", "raise", "gone")} | {"off": False, "sent": False}
         if put is not None and put.state in ("not_yet", "dismissed") and not late:  # (D&D Beyond refused it, or it was undone: never on)
             put.state = "dismissed"
@@ -269,6 +269,20 @@ def take(db: Session, g: Gift, ch: Character) -> str:
     said = _put_on(db, g, ch)
     _moved(db, g, ON)
     return said
+
+
+def not_healed(db: Session, gift_id: int, end: int | None) -> None:
+    """An Aid's end let go with the raise D&D Beyond refused (`ddb_bridge._due`): it kept no Hit Points, so its Undo has no
+    damage to put back, pressed already or still to come (issue 492: 5 damage nobody took)."""
+    g = _locked(db, gift_id)
+    if g is None:
+        return
+    for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == g.character_id, BridgeIntent.kind == "hp",
+                                                    BridgeIntent.state.in_(("waiting", "not_yet")))):
+        if it.data.get("again") == g.id and it.data.get("ended") == end:
+            it.state = "dismissed"
+    if g.data.get("healed") and int(g.data.get("ends") or 0) == end:
+        g.data = {**g.data, "healed": 0}
 
 
 def end(db: Session, g: Gift, why: str = "", state: str = ENDED) -> str:
@@ -335,6 +349,9 @@ def withdraw(db: Session, ids: list[int], caster: Character, user: dict | None =
     """A cast undone: each Aid it gave no longer waiting, and taken back off a sheet this person plays. One another
     player already applied stays on: only its own player changes their sheet (they end it with End Aid)."""
     said = []
+    for ch in db.scalars(select(Character).where(Character.id.in_(select(Gift.character_id).where(Gift.id.in_(ids)))).order_by(Character.id)).all():
+        if picks.can_edit(db, user, ch):  # (only a sheet this may change: two casters undoing at once never wait on each other)
+            ddb_bridge._lock(db, ch.id)  # (the character, then its gift: `_locked`)
     for g in db.scalars(select(Gift).where(Gift.id.in_(ids), Gift.from_character_id == caster.id, Gift.kind == AID,
                                            Gift.state.in_((WAITING, ON))).with_for_update().execution_options(populate_existing=True)):
         if g.state == ON and not picks.can_edit(db, user, g.character):
@@ -345,7 +362,11 @@ def withdraw(db: Session, ids: list[int], caster: Character, user: dict | None =
 
 
 def _locked(db: Session, gift_id: int) -> Gift | None:
-    """A gift read afresh and locked until this transaction ends (the review of #641: two at once never both move it)."""
+    """A gift read afresh and locked until this transaction ends (the review of #641: two at once never both move it).
+    Its character first, as the bridge holds it when it settles an Aid's end (`found_off`, `not_healed`): taken the other
+    way round, an Undo pressed as the sheet asked for its changes could stop both."""
+    if cid := db.scalar(select(Gift.character_id).where(Gift.id == gift_id)):
+        ddb_bridge._lock(db, cid)
     return db.get(Gift, gift_id, with_for_update=True, populate_existing=True)
 
 

@@ -1855,7 +1855,7 @@ h1 > .dt-id:first-child { margin-right: var(--sp-2); vertical-align: middle; }  
   body:has(main.manage-page) .dtable .dt-w4 { width: 200px; }
   body:has(main.manage-page) .dtable .dt-w5 { width: 250px; }
   body:has(main.manage-page) :is(.table-scroll > .dtable.dt-wide, .tbx:is([data-table="queue"], [data-table="checks"], [data-table="roadmap"]) .table-scroll > .dtable) { min-width: 1000px; }
-  body:has(main.manage-page) .ls-search.small { width: 16rem; }
+  body:has(main.manage-page) .ls-search.small { width: max(16rem, calc(var(--hint, 0) * .41rem + 3.4rem)); }
   body:has(main.manage-page) :is(.ls-toolbar, .otl-tools) > .ls-search:not(.small) { flex-basis: 19rem; }
 }
 /* Backstage › Global › Overview: a card per admin page */
@@ -2650,7 +2650,7 @@ body:has(.peek.open:not(.modal) .peek-foot) .cards { bottom: calc(14px + env(saf
    each table, whatever the screen width (container queries, 2026-10-26) */
 .ls-search { display: flex; align-items: center; gap: var(--sp-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); height: var(--control-h); padding: 0 var(--sp-3); color: var(--muted); }
 .ls-search:focus-within { border-color: var(--blue); }
-.ls-search.small { width: 13rem; max-width: 100%; }  /* (one height, every control's: narrower in a table's title row and over a timeline) */
+.ls-search.small { width: max(13rem, calc(var(--hint, 0) * .41rem + 3.4rem)); max-width: 100%; }  /* (one height, every control's: narrower in a table's title row and over a timeline) */
 .ls-search input { flex: 1; min-width: 0; min-height: 0; padding: 0; background: none; border: 0; color: var(--text); font: inherit; font-size: var(--fs-sm); outline: none; }
 .ls-searching { margin: 0; padding: 6px 10px; border-radius: var(--r-md); background: var(--amber-soft); color: var(--text); font-size: var(--fs-sm); }
 .ls-is-searching .ls-filters { opacity: .45; pointer-events: none; }
