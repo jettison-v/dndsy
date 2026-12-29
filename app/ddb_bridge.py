@@ -205,13 +205,14 @@ def _fight_on(db: Session) -> bool:
 
 def awake(db: Session) -> dict:
     """{"awake": bool, "until", "why"}: awake while someone used askdnd or a sheet in the last idle timer, while a fight
-    runs, or while a change is still waiting (until its sheet has gone quiet for the wait timer)."""
+    runs, or while a change is still waiting (until its sheet has gone quiet for the wait timer; what an Undo gives
+    back can wait far longer, for the next read of a closed sheet, so it keeps nothing awake)."""
     _, w = _wake_row(db)
     tm = timers(db)
     now, last = time.time(), w.get("last", 0)
     _give_up(db)
     _unheard(db)
-    open_changes = db.scalar(select(BridgeIntent.id).where(BridgeIntent.state.in_(("waiting", "sending"))).limit(1))
+    open_changes = any(not _follows_undone(db, it) for it in db.scalars(select(BridgeIntent).where(BridgeIntent.state.in_(("waiting", "sending")))))
     if now - last <= tm["idle"] or open_changes or _fight_on(db):
         return {"awake": True, "until": last + tm["idle"]}
     return {"awake": False, "why": f"Asleep: no fight, and no one has opened askdnd or a D&D Beyond sheet for {_span(tm['idle'])}."}
@@ -1978,7 +1979,7 @@ def health(db: Session) -> dict:
     rc = rc or {"ok": True, "error": "", "at": None, "t": 0}
     rt = _health["round_trip"]
     extension = time.time() - _health["extension_at"] < EXTENSION_FRESH_SECONDS
-    rows = db.execute(select(BridgeIntent.state, BridgeIntent.data).where(BridgeIntent.state.in_(OPEN))).all()
+    rows = [(it.state, it.data) for it in _not_undone(db.scalars(select(BridgeIntent).where(BridgeIntent.state.in_(OPEN))).all())]
     stuck = sum(1 for s, d in rows if s == "not_yet" and not d.get("quiet"))
     waiting = sum(1 for s, d in rows if (s != "not_yet" or d.get("quiet")) and not d.get("check"))  # (waiting for its sheet counts as waiting)
     # Its state and its words without the name: the bridge's own page says them under its own name, other places with

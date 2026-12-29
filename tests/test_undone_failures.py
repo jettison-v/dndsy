@@ -82,6 +82,20 @@ def test_an_undo_waits_out_a_closed_sheet(player, db, sheet, cole, press, kept, 
     assert set(states(db, cole)) == ({"live"} if kept else {"dismissed"})
 
 
+def test_an_undo_waiting_on_a_closed_sheet_keeps_nothing_awake(player, db, sheet, cole, monkeypatch):
+    """It can wait all night for the sheet: askdnd would have gone on reading D&D Beyond for it."""
+    done = cast(player, cole)
+    failed(db, cole, sheet, kept=True)
+    assert undo(player, done).status_code == 200
+    closed(db, cole)
+    assert not any(w in ddb_bridge.health(db)["text"] for w in ("didn't go through", "on the way")) and not [r for r in live.rows_from(db) if r.get("by_hand")]
+    monkeypatch.setattr(ddb_bridge, "_wake_row", lambda db: (None, {"last": 0}))
+    assert not ddb_bridge.awake(db)["awake"]
+    monkeypatch.undo()
+    all_made(db, cole, sheet)
+    assert slot(sheet) == 1
+
+
 @pytest.mark.parametrize("came_back,left_used", [(6, 0), (0, 0), (10, 0)])
 def test_a_counters_undo_gives_back_what_fits(player, db, sheet, cole, came_back, left_used):
     """10 used and landed, some back on D&D Beyond since: the Undo asked for all 10, and got none (issue 495)."""
