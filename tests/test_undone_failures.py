@@ -163,6 +163,8 @@ def test_the_sync_pages_cancel_gives_it_back_too(player, db, sheet, cole):
     db.commit()
     assert not row()["trouble"] and row()["state"] == "cancelled" and sync_page.needs(db) is None
     assert not sync_page.act(db, key, "retry", "a person")  # (undone: nothing left to press)
+    back = f"c{max(i.id for i in intents_of(db, cole))}"  # (what gives it back, waiting for the next read: as settled)
+    assert back != key and not sync_page.story(db, back)["cancel"] and not sync_page.act(db, back, "cancel", "a person")
     all_made(db, cole, sheet)
     assert slot(sheet) == 1
 
@@ -179,6 +181,22 @@ def test_the_lists_undo_after_the_read_only_lets_it_go(player, db, sheet, cole):
 
 # (evenings that went wrong, each in its own way, before Aid's end waited for its raise: issue 492; 0 to 2900 were run)
 AID_EVENINGS = (27, 39, 60, 72, 107, 315, 326, 365, 369, 377, 386, 414, 424, 461, 469, 1380)
+
+
+def test_nothing_of_a_second_aid_goes_before_the_first_ones_end(db, table, sheet):
+    """A second Aid put on and ended while the first one's end waits: its Hit Points went alone, ahead of its raise."""
+    cole = with_sheet(db, sheet, removedHitPoints=10, bonusHitPoints=None)
+    for refused in (True, False):
+        g = aid_waiting(db, cole)
+        gifts.take(db, g, cole)
+        db.commit()
+        if refused:
+            failed(db, cole, sheet)
+        gifts.end(db, g)
+        db.commit()
+    assert ddb_bridge.outbox(db, cole) is None
+    all_made(db, cole, sheet)
+    assert not sheet.get("bonusHitPoints") and sheet["removedHitPoints"] == 5 and set(states(db, cole)) == {"live", "dismissed"}
 
 
 @pytest.mark.parametrize("seed", AID_EVENINGS)

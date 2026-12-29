@@ -219,7 +219,7 @@ def story(db: Session, key: str) -> dict | None:
                                state="done" if b.state == "done" else "failed" if b.state == "stopped" else None, error=b.error or ""))
         for s in (it.data or {}).get("sync") or []:
             steps.append(_step(s.get("at") or it.created_at, f"{'Retried' if s.get('did') == 'retry' else 'Cancelled'} by {s.get('by') or 'someone'}", by=s.get("by")))
-        undone = it.state == "not_yet" and bool((it.data or {}).get("refunded"))
+        undone = _undone(db, it)
         if undone:
             steps.append(_step(it.updated_at, "Undone: the next read of the sheet says whether anything has to be given back"))
         elif it.state == "not_yet":
@@ -230,6 +230,15 @@ def story(db: Session, key: str) -> dict | None:
                 "steps": steps[::-1], "retry": it.state == "not_yet" and not undone, "cancel": it.state in ("waiting", "not_yet") and not undone,
                 "link": f"/characters/{it.character_id}"}
     return None
+
+
+def _undone(db: Session, it: BridgeIntent) -> bool:
+    """A failed change undone since, or what gives it back: the next read of the sheet settles both, so nobody retries or
+    cancels either (cancelled, what D&D Beyond kept was never given back)."""
+    from app import ddb_bridge
+
+    first = db.get(BridgeIntent, it.data["after"]) if (it.data or {}).get("after") else it
+    return it.state in ddb_bridge.OPEN and first is not None and not ddb_bridge._not_undone([first])
 
 
 def _step(at, words: str, state: str | None = None, by: str | None = None, error: str = "") -> dict:
@@ -253,7 +262,7 @@ def act(db: Session, key: str, did: str, by: str) -> bool:
         return jobs.retry(db, int(num), by) if did == "retry" else jobs.cancel(db, int(num), by)
     if kind == "c":
         it = db.get(BridgeIntent, int(num))
-        if it is None or (it.state == "not_yet" and (it.data or {}).get("refunded")) or (did == "retry" and it.state != "not_yet") or (did == "cancel" and it.state not in ("waiting", "not_yet")):
+        if it is None or _undone(db, it) or (did == "retry" and it.state != "not_yet") or (did == "cancel" and it.state not in ("waiting", "not_yet")):
             return False
         if did == "retry":
             ddb_bridge.retry(db, it.id)

@@ -3100,16 +3100,16 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // Whatever happens to the throw, its number shows: 9 seconds after its own turn starts, or 14 from the roll with its
   // turn never come. One clock a roll, started over when it's thrown again: a clock from the roll itself ran out behind
   // other people's rolls, or on its second throw, and the number showed before its dice landed (issue 465)
-  const AIR_CLOCK = 9000, WAIT_CLOCK = 14000, clocks = new Map(), inAir = new Set();
+  const AIR_CLOCK = 9000, WAIT_CLOCK = 14000, clocks = new Map(), inAir = new Set(), flew = new Set();  // (flew: its dice left the hand, whatever its clock did)
   function clock(id, ms) { clearTimeout(clocks.get(id)); clocks.set(id, setTimeout(() => landed(id), ms)); }
-  function throwing(id) { id = String(id); LANDING.add(id); inAir.delete(id); markLanding(); clock(id, WAIT_CLOCK); }
-  function started(id) { id = String(id); if (LANDING.has(id)) { inAir.add(id); clock(id, AIR_CLOCK); } }
+  function throwing(id) { id = String(id); LANDING.add(id); inAir.delete(id); flew.delete(id); markLanding(); clock(id, WAIT_CLOCK); }
+  function started(id) { id = String(id); flew.add(id); if (LANDING.has(id)) { inAir.add(id); clock(id, AIR_CLOCK); } }
   function landed(id) {
     id = String(id);
     clearTimeout(clocks.get(id)); clocks.delete(id); inAir.delete(id);
     if (LANDING.delete(id)) markLanding();
   }
-  window.askdndThrowing = { throwing, started, landed, markLanding, waits: id => LANDING.has(String(id)) && !inAir.has(String(id)) };
+  window.askdndThrowing = { throwing, started, landed, markLanding, waits: id => LANDING.has(String(id)) && !inAir.has(String(id)), flew: id => flew.has(String(id)) };
   // A window whose words couldn't be fetched (Cast, Use, a rest): says so, with Try again
   function useFailed(w, text, retry) {
     if (!w.isConnected) return;
@@ -4220,7 +4220,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const id = li.dataset.id;
     window.askdndThrowing.throwing(id);
     return throwOthers(li).finally(() => {
-      const never = window.askdndThrowing.waits(id), again = away.waits === id;
+      const never = !window.askdndThrowing.flew(id), again = away.waits === id;
       window.askdndThrowing.landed(id);
       if (again) away.waits = null;
       if (again && never) { away.last = id; replay(true); }  // (behind whatever result is still up)

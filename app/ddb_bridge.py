@@ -1373,8 +1373,9 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
         if it.state == "dismissed":
             continue
         held = held or (up is not None and _unsure(up))
-        if held and (it.data.get("field") == "hpbonus" or it.data.get("again")):
-            continue  # (Aid put on again waits behind the end before it: gone first, it was taken for that one's raise, issue 492)
+        if held and (it.data.get("field") == "hpbonus" or {"again", "aid", "fit"} & set(it.data)):
+            continue  # (Aid put on again waits behind the end before it: gone first, it was taken for that one's raise, issue
+            # 492; and so does what that Aid's own end does to Hit Points, which goes with its end or not at all)
         if (up is not None and _unsure(up)) or _counts_before(db, it):
             continue  # (its raise waits for the next read of the sheet: gone first, the end took nothing off and Aid stayed on, issue 443)
         first = db.get(BridgeIntent, it.data["after"], populate_existing=True) if it.data.get("after") else None

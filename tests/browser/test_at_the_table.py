@@ -331,7 +331,7 @@ def test_a_newest_roll_whose_turn_came_too_late_is_thrown_when_youre_back(people
     page.evaluate("window.dispatchEvent(new Event('focus'))")
     page.wait_for_timeout(900)  # (the replay's own moment: it finds the roll still waiting)
     assert waiting not in page.evaluate("window.__started")
-    page.evaluate("window.__late()")
+    page.evaluate("id => { window.askdndThrowing.landed(id); window.__late(); }", waiting)  # (its number showed meanwhile, as after 14 seconds)
     page.wait_for_function("id => window.__started.includes(id)", arg=waiting, timeout=60000)
     page.wait_for_function("id => !window.askdndLanding.has(id)", arg=waiting, timeout=60000)
     assert page.evaluate("window.__started").count(waiting) == 1
