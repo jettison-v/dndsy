@@ -306,7 +306,7 @@ def _put_back(db: Session, obj, rev: Revision) -> bool:
         user = db.get(User, rev.old) if rev.old else None
         if rev.old and user is None:
             return False
-        obj.owner = user
+        obj.owner, obj.owner_id = user, rev.old  # (the id too, before the look below saves it: this change is recorded as well)
         if db.scalar(select(Revision.id).where(Revision.table == rev.table, Revision.row_id == obj.id, Revision.field == "player_name", Revision.id > rev.id).limit(1)):
             obj.player_name = ""
     setattr(obj, rev.field, _value(type(obj), rev.field, rev.old))

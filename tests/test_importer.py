@@ -134,6 +134,9 @@ def test_an_imports_undo_keeps_the_name_of_a_player_with_no_account(db):
     import_bundle(db, played("dm@example.com"))
     history.restore(db, owner)  # (the one line put back, the same)
     assert (ch.owner_id, ch.player) == (None, "Jo")
+    for how in ("undo-import", "restore"):  # (and each is in Version history itself, to be put back in turn)
+        rev = db.scalar(select(Revision).where(Revision.field == "owner_id", Revision.source == how))
+        assert rev is not None and (rev.old, rev.new) == (owner.new, None)
 
 
 @pytest.mark.parametrize("since", ["someone else plays it", "a name written for the new player", "the old player's account is gone"])
