@@ -92,8 +92,8 @@ def test_use_spends_it_on_d_and_d_beyond_and_undo_gives_it_back(player, db, shee
     assert [(d["field"], d["delta"]) for d in sent] == [(r["undo"]["field"], 1)]
     assert player.post(r["undoUrl"], data={**r["undo"], "n": "9"}).status_code == 409  # (only what it answered)
     player.post(r["undoUrl"], data=r["undo"])
-    sent = [i.data for i in db.scalars(select(BridgeIntent).order_by(BridgeIntent.id)) if i.kind == "use"]
-    assert [d["delta"] for d in sent] == [1, -1]
+    db.expire_all()
+    assert [i.state for i in db.scalars(select(BridgeIntent)) if i.kind == "use"] == ["dismissed"]  # (it hadn't gone yet: dropped)
     assert player.get(f"/characters/{cole.id}/feature?key={quote('action:Flurry of Blows')}").status_code == 404  # (it rolls)
 
 
@@ -125,8 +125,8 @@ def test_lay_on_hands_heals_yourself_at_once_and_another_through_table_rolls(pla
     assert ("use", 7) in [(k, d.get("delta")) for k, d in made] and ("hp", 7) in [(k, d.get("amount")) for k, d in made]
     assert r["undo"]["healed"] == "7"
     player.post(r["undoUrl"], data=r["undo"])
-    made = [(i.kind, i.data) for i in db.scalars(select(BridgeIntent).order_by(BridgeIntent.id))]
-    assert ("use", -7) in [(k, d.get("delta")) for k, d in made] and ("hp", -7) in [(k, d.get("amount")) for k, d in made]
+    db.expire_all()
+    assert {i.state for i in db.scalars(select(BridgeIntent))} == {"dismissed"}  # (neither had gone yet: both dropped)
 
     other = next((c for c in db.scalars(select(Character)) if c.id != cole.id and c.campaign_id == cole.campaign_id
                   and c.ddb_id and c.copy_of_id is None), None)

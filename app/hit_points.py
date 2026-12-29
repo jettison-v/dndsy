@@ -381,7 +381,7 @@ def make(db: Session, ch: Character, user: dict, r: TableRoll | None, mode: str,
             death_saves.tell(db, ch, "down", "down to 0 Hit Points" + (", Unconscious" if w["unconscious"] else ""))
     elif mode == "heal" and w["amount"]:
         text = f"{ch.name} healed {w['hp_after'] - w['hp_before']}"
-        ddb_bridge.add(db, ch, "hp", {"amount": w["amount"]}, text)
+        w["change"] = ddb_bridge.add(db, ch, "hp", {"amount": w["amount"]}, text)  # (an Undo names it)
         if w["up"]:
             death_saves.up(db, ch, 0, text)
             text += ": back up from 0"

@@ -67,7 +67,8 @@ def test_undo_gives_the_slot_back(player, db, sheet):
     e = spell(characters.character_summary(cole), level=1)
     r = player.post(url(cole, e), data={"way": "slot:1"}).json()
     assert player.post(r["undoUrl"], data=r["undo"]).status_code == 200
-    assert sorted(i.data["delta"] for i in db.scalars(select(BridgeIntent))) == [-1, 1]
+    db.expire_all()
+    assert [i.state for i in db.scalars(select(BridgeIntent))] == ["dismissed"]  # (it hadn't gone yet: dropped)
 
 
 def test_a_slot_that_isnt_left_is_refused(player, db, sheet):

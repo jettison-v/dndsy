@@ -103,12 +103,12 @@ def window(request: Request, character_id: int, key: str, db: Session = Depends(
         "n": max(1, min(left, first["needs"] if first and first["needs"] else 1)) if s["pool"] else 1})  # (all it needs; 1 when nobody's hurt)
 
 
-def _spend(db: Session, ch: Character, field: str, n: int, label: str) -> None:
-    """The count, through Use one's change (`n` back when negative)."""
+def _spend(db: Session, ch: Character, field: str, n: int, label: str, change: int = 0) -> int | None:
+    """The count, through Use one's change (`n` back when negative, for the `change` that spent it): the change's id."""
     made = ddb_bridge._change(ddb_bridge.numbers(ch), {"kind": "use", "field": field, "delta": n})
     if not made:
         raise HTTPException(409, "That isn't a change askdnd can make on D&D Beyond.")
-    ddb_bridge.add(db, ch, *made, label)
+    return ddb_bridge.add(db, ch, *made, label) if n > 0 else ddb_bridge.give_back(db, ch, change, *made, label)
 
 
 @router.post("/characters/{character_id:int}/feature")
@@ -141,8 +141,8 @@ def use(request: Request, character_id: int, key: str, way: str = Form("use"), h
     tgt = db.get(Character, who["id"]) if who else None
     if tgt and w.get("ends") and who["own"] and not any(x.get("name") == w["ends"] for x in cond.shown(tgt.conditions, (_sheet(db, tgt)).get("conditions"), True)):
         raise HTTPException(409, f"{tgt.name} isn't {w['ends']}.")
-    _spend(db, ch, pay["field"], n, f"{ch.name}: {name}, {n} {'used' if not s['pool'] else 'from the pool'}")
-    undo = {"key": key, "field": pay["field"], "n": str(n)}
+    took = _spend(db, ch, pay["field"], n, f"{ch.name}: {name}, {n} {'used' if not s['pool'] else 'from the pool'}")
+    undo = {"key": key, "field": pay["field"], "n": str(n), "took": str(took)}
     text = f"{ch.name}: {name}, {pay['label']}" if w["key"] == "use" else f"{ch.name}: {w['name']}" + (f", {n}" if s["pool"] and not w.get("spend") else "")
     if tgt and w.get("heal"):
         if who["own"]:
@@ -150,7 +150,7 @@ def use(request: Request, character_id: int, key: str, way: str = Form("use"), h
             work = hit_points.working(db, tgt, "heal", [{"amount": n, "type": ""}])
             text = f"{name}: {hit_points.make(db, tgt, user, None, 'heal', work)}"
             if not work["up"]:  # (back up from 0 is the DM's to take back: Undo leaves it)
-                undo |= {"healed": str(work["hp_after"] - work["hp_before"]), "target": str(tgt.id)}
+                undo |= {"healed": str(work["hp_after"] - work["hp_before"]), "target": str(tgt.id), "healed_by": str(work.get("change") or "")}
         else:
             from app import picks, table_rolls
 
@@ -172,12 +172,13 @@ def use(request: Request, character_id: int, key: str, way: str = Form("use"), h
 
 @router.post("/characters/{character_id:int}/feature/undo")
 def undo_use(request: Request, character_id: int, key: str = Form(...), field: str = Form(...), n: str = Form("1"),
-             healed: str = Form(""), target: str = Form(""), roll: str = Form(""), ended: str = Form(""), sig: str = Form(""),
-             db: Session = Depends(get_db)):
+             healed: str = Form(""), target: str = Form(""), roll: str = Form(""), ended: str = Form(""), took: str = Form(""), healed_by: str = Form(""),
+             sig: str = Form(""), db: Session = Depends(get_db)):
     """The corner card's Undo: the points back, and the healing or the condition as it was. Only what the use answered
-    (`sig`)."""
+    (`sig`), and only what D&D Beyond got (`took`, `healed_by`: the changes it reverses)."""
     ch, user = _guard(db, request, character_id)
-    sent = {"key": key, "field": field, "n": n, "healed": healed, "target": target, "roll": roll, "ended": ended}
+    sent = {"key": key, "field": field, "n": n, "healed": healed, "target": target, "roll": roll, "ended": ended,
+            "took": took, "healed_by": healed_by}
     if not web.sealed(sent, f"feature-undo:{ch.id}", sig):
         raise HTTPException(409, "That Undo isn't one askdnd gave: change it on the sheet.")
     ddb_bridge.reach(ch)
@@ -187,11 +188,13 @@ def undo_use(request: Request, character_id: int, key: str = Form(...), field: s
     given = db.get(TableRoll, int(roll)) if roll.isdigit() else None
     if given and hit_points.applied(db, given):  # (the healing is someone's now: the points stay spent)
         raise HTTPException(409, f"{name}: that healing was already applied; the DM can change it.")
-    _spend(db, ch, field, -int(n), f"{ch.name}: {name} undone")
     tgt = db.get(Character, int(target)) if target.isdigit() else None
+    for cid in sorted({ch.id, tgt.id if tgt else ch.id}):  # (both, always in one order: two people undoing across each other never wait on each other)
+        ddb_bridge._lock(db, cid)
+    _spend(db, ch, field, -int(n), f"{ch.name}: {name} undone", int(took) if took.isdigit() else 0)
     if tgt and healed.isdigit() and int(healed) > 0 and hit_points.can_apply(db, user, tgt):
         ddb_bridge.reach(tgt)
-        ddb_bridge.add(db, tgt, "hp", {"amount": -int(healed), "undo": True}, f"{tgt.name}: {name} undone")
+        ddb_bridge.give_back(db, tgt, int(healed_by) if healed_by.isdigit() else 0, "hp", {"amount": -int(healed), "undo": True}, f"{tgt.name}: {name} undone")
     if tgt and ended in cond.KNOWN and hit_points.can_apply(db, user, tgt):
         tgt.conditions = cond.add(tgt.conditions, ended, name, "")
         if ended in cond.ON_DDB:

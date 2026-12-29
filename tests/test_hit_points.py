@@ -225,7 +225,7 @@ def test_inspiration_is_spent_and_given_through_the_bridge_with_a_question_first
     have = "Spend it" in window
     assert player.post(f"/characters/{cole.id}/inspiration", data={"to": "gain" if have else "spend"}).status_code == 409  # already so
     done = player.post(f"/characters/{cole.id}/inspiration", data={"to": "spend" if have else "gain"})
-    assert done.status_code == 200 and done.json()["undo"] == {"to": "gain" if have else "spend"}
+    assert done.status_code == 200 and done.json()["undo"]["to"] == ("gain" if have else "spend")
     intent = db.scalars(select(BridgeIntent)).all()[-1]
     assert intent.kind == "set" and intent.data["field"] == "inspiration" and intent.data["value"] is (not have)
     set_role(db, "dm@example.com")

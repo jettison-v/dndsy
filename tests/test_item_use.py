@@ -74,7 +74,8 @@ def intents(db, cole):
 
 
 def made(db, cole):
-    rows = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cole.id).order_by(BridgeIntent.id))
+    db.expire_all()
+    rows = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == cole.id, BridgeIntent.state != "dismissed").order_by(BridgeIntent.id))
     return ddb_bridge.plan([{"kind": it.kind, "data": it.data} for it in rows], ddb_bridge.numbers(cole))[0]
 
 

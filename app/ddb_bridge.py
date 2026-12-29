@@ -70,6 +70,7 @@ import math
 import secrets
 import time
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -302,10 +303,11 @@ def _give_up(db: Session) -> None:
     # (one another request has in hand is left to it: its answer may be coming in right now)
     mine = db.scalars(select(Character.id).where(Character.id.in_(quiet)).order_by(Character.id).with_for_update(key_share=True, skip_locked=True)).all()
     for cid in mine:
-        n, unclear, there = numbers(db.get(Character, cid)), set(), {}
+        n, unclear, there, tried = numbers(db.get(Character, cid)), set(), {}, now - wait
         for b in db.scalars(select(BridgeBatch).where(BridgeBatch.character_id == cid, BridgeBatch.state.in_(("sending", "ready")))
                             .execution_options(populate_existing=True)).all():
             its = _intents_of(db, b)
+            tried = min(now, max(tried, (b.sent_at or 0) + SENDING_SECONDS))
             made, as_was = _apart(b, its, n, written_only=True)
             if len(made) == len(its):
                 _settle(db, b)  # (it landed, by a read since: given up, it was worked out again on the new numbers and made twice)
@@ -322,6 +324,8 @@ def _give_up(db: Session) -> None:
             it.state, it.error = "not_yet", CHANGED_SINCE if it.id in unclear else (
                 f"{quiet[cid]}'s D&D Beyond sheet wasn't heard for {_span(wait)}; askdnd makes it as soon as the sheet is open again.")
         _note_stopped(n, its, quiet={it.id for it in its} - unclear, there=there)
+        for it in its:
+            it.data = {**it.data, "unread": tried}  # (the last moment one could still have landed)
 
 
 def active(db: Session) -> None:
@@ -413,7 +417,7 @@ def plan(intents: list[dict], n: dict, every: bool = False, start: dict | None =
         elif kind == "hp":  # + heals, - damage; temporary hit points take damage first (2024 rules)
             hp = get("hp")
             removed, temp = hp["removedHitPoints"], hp["temporaryHitPoints"]
-            if d.get("aid") and any(x["kind"] == "use" and x["data"].get("aid") == d["aid"]
+            if d.get("aid") and any(x["kind"] == "use" and _ending(x["data"]) == _ending(d)
                                     and (get("hpbonus") or 0) + x["data"]["delta"] < x["data"]["floor"] for x in intents):
                 pass  # (Aid's end, going with a maximum that has nothing of Aid's to take off: nothing to keep, so nothing healed)
             elif d.get("fit"):  # (Aid undone: never more damage than the maximum it leaves)
@@ -549,17 +553,20 @@ def _line(n: dict, f: str, v) -> str:
 # was made by hand) → ticked off; it gave up only because the sheet went quiet and D&D Beyond still holds `was` → made
 # now, by itself; anything else → it stays, saying D&D Beyond changed since. So nothing waits for a button, and "Make
 # these on D&D Beyond" shows the fixed end results, never asking for the same change twice.
-STOPPED_KEYS = ("was", "want", "quiet", "last")
+STOPPED_KEYS = ("was", "want", "quiet", "last", "stop", "unread", "stood")
 CHANGED_SINCE = "D&D Beyond changed since; check it there, then Try again or Undo in askdnd."
 
 
-def _note_stopped(n: dict | None, intents: list[BridgeIntent], quiet: set[int] = frozenset(), there: dict[int, set[str]] | None = None) -> None:
+def _note_stopped(n: dict | None, intents: list[BridgeIntent], quiet: set[int] = frozenset(), there: dict[int, set[str]] | None = None,
+                  last: int | None = None) -> None:
     """`quiet`: the ones (ids) that wait only for their sheet to be open again. `there`: numbers of a change that landed in
     part which D&D Beyond has already (a payment's gold, not its silver): the change remembers them (`landed`), so only the
-    rest is listed, made by Try again, and what landed is given back by Undo (issue 467)."""
+    rest is listed, made by Try again, and what landed is given back by Undo (issue 467). Those noted together (`stop`)
+    are one chain, each end result built on the one before (`_credited`). `last`: noted again, the newest batch at first."""
     if not n or not intents:
         return
-    last = object_session(intents[0]).scalar(select(func.max(BridgeBatch.id)).where(BridgeBatch.character_id == intents[0].character_id)) or 0
+    if last is None:
+        last = object_session(intents[0]).scalar(select(func.max(BridgeBatch.id)).where(BridgeBatch.character_id == intents[0].character_id)) or 0
     done: list[dict] = []
     for it in intents:
         if got := set((there or {}).get(it.id, ())).intersection(_fields(_as_dict(it), n)):
@@ -570,7 +577,7 @@ def _note_stopped(n: dict | None, intents: list[BridgeIntent], quiet: set[int] =
         fields = [f for f in _fields(d, n) if f in after]
         if (impossible and impossible[-1][0] is d) or not fields:
             continue  # (one that can't happen any more has no end result: it stays until Try again or Undo)
-        it.data = {**it.data, "was": {f: before.get(f, _value(n, f)) for f in fields}, "want": {f: after[f] for f in fields}, "quiet": it.id in quiet, "last": last}
+        it.data = {**it.data, "was": {f: before.get(f, _value(n, f)) for f in fields}, "want": {f: after[f] for f in fields}, "quiet": it.id in quiet, "last": last, "stop": intents[0].id}
         done.append(d)
 
 
@@ -593,55 +600,248 @@ def _clean(it: BridgeIntent) -> None:
     it.data = {k: v for k, v in it.data.items() if k not in STOPPED_KEYS}
 
 
-def _catch_up(db: Session, character: Character, n: dict) -> None:
+def _sets(d: dict) -> bool:
+    """A change to a value, not by an amount (a condition on, a spell prepared): D&D Beyond holding it says it's there,
+    whoever wrote it, where a count or Hit Points say only what every change came to."""
+    data, kind = d["data"], d["kind"]
+    return kind in ("set", "prepare", "learn", "remove_item", "temp") or bool(data.get("reset") or data.get("fit")) or data.get("temp") is not None
+
+
+def _credited(db: Session, listed: list[BridgeIntent], n: dict) -> dict[int, set[str]]:
+    """The numbers D&D Beyond has of each change still listed. Several to one number were judged one at a time, so one
+    that never went was ticked off when those before it cancelled out, or when a later change had moved the number, and of
+    two that both went the first was listed as not made (issue 485). So each number credits the changes that stopped
+    together in the order they were made, up to the last whose end result it holds, and what's still listed always comes
+    to exactly what's still to make. Not when it stands where it stood (nothing went), when a later change of askdnd's
+    wrote it (`_written_since`), or when another stop's changes account for it."""
+    out: dict[int, set[str]] = {it.id: set() for it in listed}
+    chains: dict[tuple, list[BridgeIntent]] = {}
+    for it in listed:
+        chains.setdefault((it.data.get("last"), it.data.get("stop")), []).append(it)
+    taken: set[str] = set()
+    for its in chains.values():
+        written = {it.id: _written_since(db, it, n) for it in its}
+        touched = {it.id: set(it.data["want"]) for it in its}
+        on: dict[str, list[BridgeIntent]] = {}
+        for it in its:
+            for f in it.data["want"]:
+                on.setdefault(f, []).append(it)
+        start = {f: theirs[0].data["was"].get(f) for f, theirs in on.items()}
+
+        def holds(f: str, it: BridgeIntent, elsewhere: frozenset, wrote=written) -> bool:
+            return _value(n, f) == it.data["want"][f] and f not in elsewhere and (_sets(_as_dict(it)) or f not in wrote[it.id])
+        credit: set[str] = set()
+        for f, theirs in on.items():
+            group = _spread(touched, {f})
+            ends = all(holds(g, on[g][-1], taken) for g in group)
+            moved = any(_value(n, g) != start[g] for g in group) or all(_sets(_as_dict(on[g][-1])) for g in group)
+            upto = theirs if ends and moved else []  # (the whole of what stopped is there: made, whatever each came to)
+            for i in range(len(theirs) - 1, -1, -1) if not upto else ():
+                if holds(f, theirs[i], taken) and (_value(n, f) != start[f] or _sets(_as_dict(theirs[i]))):
+                    upto = theirs[:i + 1]
+                    break
+            for it in upto:
+                out[it.id].add(f)
+            if upto:
+                credit.add(f)
+        for it in its:  # (one with nothing to do, such as a heal at full Hit Points; not Aid's end, while its raise may yet go)
+            up = db.get(BridgeIntent, it.data["raise"]) if it.data.get("raise") else None
+            if (up is None or up.state not in OPEN) and all(it.data["was"].get(f) == v and holds(f, it, taken) for f, v in it.data["want"].items()):
+                out[it.id] |= set(it.data["want"])
+        taken |= credit
+    return out
+
+
+def _own_since(snap: CharacterSnapshot | None, stopped: float) -> bool:
+    return snap is not None and snap.sheet_at is not None and snap.sheet_at.timestamp() >= stopped
+
+
+def _read_since(character: Character, stopped: float | None) -> bool:
+    """Whether askdnd's copy of the sheet can say if a change that `stopped` then landed: read since, by anyone."""
+    snap = character.snapshot
+    return not stopped or _own_since(snap, stopped) or bool(snap and snap.fetched_at and snap.fetched_at.timestamp() >= stopped)
+
+
+def _may_trail(character: Character, stopped: float | None) -> bool:
+    """That copy is D&D Beyond's public one, which can trail a write by a minute or two (`chars.PUBLIC_TRAILS`): it can
+    show that the change landed, but not yet that it didn't."""
+    snap = character.snapshot
+    return bool(stopped and snap and snap.fetched_at and not _own_since(snap, stopped)
+                and snap.fetched_at.timestamp() < stopped + chars.PUBLIC_TRAILS.total_seconds())
+
+
+def _held_lately(db: Session, it: BridgeIntent, want: dict) -> bool:
+    """A number stood at what this change wanted a moment before it, as askdnd's own writes tell (a use given back, then
+    used again): a copy that may trail shows that moment as well as it would this change."""
+    since = datetime.now(UTC) - 2 * chars.PUBLIC_TRAILS
+    return any(want[f] in (b.before.get(f), v) for b in db.scalars(select(BridgeBatch).where(
+        BridgeBatch.character_id == it.character_id, BridgeBatch.state == "done", BridgeBatch.updated_at > since)) for f, v in b.target.items() if f in want)
+
+
+def _catch_up(db: Session, character: Character, n: dict, touched: set[str] | None = None) -> None:
+    """What stopped, weighed on askdnd's copy of the sheet as it is now (`_weigh`); one sent again before the sheet was
+    read (`stood`) too, so one that had landed isn't made twice. `touched`: the numbers a batch is about to be built on
+    from this copy, so whatever it shows of a stopped change counts, even one that may trail (`_weighed`)."""
+    again = [it for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting")
+                                     .order_by(BridgeIntent.id).execution_options(populate_existing=True))
+             if it.data.get("stood") and _read_since(character, it.data["stood"].get("unread"))]
+    _weigh(db, character, n, again, touched=touched)
+
+
+def _unread(db: Session, character: Character) -> list[dict]:
+    """The changes (as they stopped) that wait to be weighed though a read's come since: a page's tick, which only stores it."""
+    return [d for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(("waiting", "not_yet"))))
+            if (d := it.data.get("stood") or it.data).get("unread") and _read_since(character, d["unread"])]
+
+
+def _as_it_stood(it: BridgeIntent) -> None:
+    """A change sent again before its sheet was read, back as it stopped."""
+    it.state, it.data = "not_yet", {k: v for k, v in it.data.items() if k != "stood"} | it.data["stood"]
+
+
+def _weigh(db: Session, character: Character, n: dict, again: list[BridgeIntent], seen: bool = False,
+           touched: set[str] | None = None) -> None:
+    """`again`: sent again since, so what isn't there goes on its way as it was. `seen`: the extension just compared the
+    numbers on the sheet itself, so every change can be weighed on them. `touched`: `_catch_up`."""
+    asked = {it.id: (it.state, it.data) for it in again}
+    states = {i: state for i, (state, _data) in asked.items()}
+    for it in again:
+        _as_it_stood(it)
+        it.data = {k: v for k, v in it.data.items() if not seen or k != "unread"} | {"quiet": True}
+    db.flush()
+    _weighed(db, character, n, seen, touched)
+    for it in again:
+        if it.state == "not_yet" and it.data.get("unread"):  # (this copy can't say: it's weighed on a later one)
+            it.state, it.data = asked[it.id]
+        elif it.state in ("not_yet", "waiting"):
+            was = it.data
+            it.state, it.error = states[it.id], ""
+            _clean(it)
+            _left(db, it, was)
+
+
+def _weighed(db: Session, character: Character, n: dict, seen: bool, touched: set[str] | None) -> None:
     pending: set[str] = set()  # fields an earlier change is now being made on: later ones follow it
-    stopped: set[str] = set()  # fields an earlier change still listed is on: what's there says nothing of a later one's part
-    for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "not_yet")
-                         .order_by(BridgeIntent.id).execution_options(populate_existing=True)).all():
+    listed = db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "not_yet")
+                        .order_by(BridgeIntent.id).execution_options(populate_existing=True)).all()
+    later = [it for it in listed if not seen and not _read_since(character, it.data.get("unread"))]  # (no read since)
+    if later:  # (nor one that shares a number with it: the number may have moved for either)
+        near = _spread({it.id: set(it.data.get("want") or ()) for it in listed}, {f for it in later for f in it.data.get("want") or ()})
+        listed = [it for it in listed if it not in later and not near & set(it.data.get("want") or ())]
+    nowhere = [it for it in listed if not it.data.get("want")]  # (one that can't be worked out: it never went)
+    for it in nowhere:
+        it.data = {k: v for k, v in it.data.items() if k != "unread"}
+    listed = [it for it in listed if it.data.get("want")]
+    there, credited = _credited(db, listed, n), set()  # (the numbers whose changes count from here: `_recount`)
+    if not seen and (trails := {it.id for it in listed if _may_trail(character, it.data.get("unread"))}):
+        # A batch built on this copy starts from what it shows, so a part that shows counts from there: left open, it was
+        # taken for never made once the batch had moved the number on, and went twice. One that doesn't show stays open:
+        # the batch starts from before it, and the extension finds the number moved if it landed.
+        # (With the ones given up while the sheet was closed, which go in that batch too.)
+        base = set() if touched is None else _spread({it.id: set(it.data["want"]) for it in listed},
+                                                     touched | {f for it in listed if it.data.get("quiet") for f in it.data["want"]})
+        listed = [it for it in listed if it.id not in trails or (there[it.id] and base & set(it.data["want"]))
+                  or (there[it.id] == set(it.data["want"]) and not _held_lately(db, it, it.data["want"]))]
+    start: dict = {}
+    for it in reversed(listed):
+        start |= it.data["was"]
+    for it in listed:
         if it.state != "not_yet":
             continue  # (dropped by one before it just now: an Undo's part, `gifts.found_off`)
-        want, was, quiet = it.data.get("want"), it.data.get("was"), it.data.get("quiet")
-        if not want:
-            continue
-        if set(want) & pending:
+        want, was, quiet, got = it.data["want"], it.data["was"], it.data.get("quiet"), there[it.id]
+        credited |= got
+        if unread := it.data.get("unread"):  # (this read is the one it waited for)
+            it.data = {k: v for k, v in it.data.items() if k != "unread"}
+        if got and len(got) < len(want):
+            it.data = {**it.data, "landed": sorted(got.union(it.data.get("landed") or ()))}
+        if set(want) & pending and got != set(want):
             if quiet:
                 it.state, it.error = "waiting", ""
                 _clean(it)
                 pending |= set(want)
             continue
-        got = {f for f, v in want.items() if _value(n, f) == v != was.get(f) and f not in stopped}
-        # (what a later change of askdnd's wrote says nothing of this one; coins alone in full: they're counted by how much,
-        # so the same 10 gp paid twice looks like one, where a condition set again is simply set)
-        written = _written_since(db, it) if got and (it.kind == "coins" or len(got) < len(want)) else set()
-        got -= written
         if got and len(got) < len(want):  # some of it is there (it stopped before a read showed that): only the rest is left (issue 467)
             want, was = ({f: v for f, v in d.items() if f not in got} for d in (want, was))
-            it.data = {**it.data, "want": want, "was": was, "landed": sorted(got.union(it.data.get("landed") or ()))}
-        if all(_value(n, f) == v for f, v in want.items()) and not (it.kind == "coins" and written & set(want)):  # D&D Beyond has it: made there by hand
+            it.data = {**it.data, "want": want, "was": was}
+        elif got:  # D&D Beyond has it: made there by hand
             if it.kind == "use" and it.data.get("aid") and was == want:
                 it.data = {**it.data, "nothing": True}  # (Aid's end, given up with nothing of Aid's left to take off)
             _went(db, it)
             _clean(it)
+            it.data = {**it.data, "found": sorted(want)}
             _log(db, character.id, f"{it.label} (made on D&D Beyond)", "seen")
-        elif quiet and (all(_value(n, f) == v for f, v in was.items()) or _raise_landed(db, it)):  # its sheet is back and nothing changed: make it now
+            continue
+        if quiet and (all(_value(n, f) == v for f, v in was.items()) or _raise_landed(db, it)):  # its sheet is back and nothing changed: make it now
             it.state, it.error = "waiting", ""
             _clean(it)
             pending |= set(want)
         elif quiet:  # it needs a person now: listed to make by hand like any other
             it.error = CHANGED_SINCE
             it.data = {**it.data, "quiet": False}
-        if it.state == "not_yet":
-            stopped |= set(want)
+        if unread:
+            credited |= {f for f in it.data.get("want") or {} if _value(n, f) == start.get(f)}
+    dropped = [it for it in listed + nowhere if it.data.get("refunded") and it.state in ("not_yet", "waiting")]
+    for it in dropped:  # (undone, and not there: nothing to make, nor to give back but what landed of it)
+        it.state, it.data = "not_yet", {**it.data, "quiet": False}
+        dismiss(db, it.id)
+    if dropped:
+        _due(db, list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting"))))
+    _recount(db, character, n, credited)
 
 
-def _written_since(db: Session, it: BridgeIntent) -> set[str]:
+def _recount(db: Session, character: Character, n: dict | None, fields: set[str], gone: SimpleNamespace | None = None,
+             before: dict | None = None) -> None:
+    """The changes still listed on these numbers (and all they share a number with) count from what D&D Beyond has now,
+    one after the other: another one landed, was found there, or was undone or sent again (`gone`, as it was). Left as
+    they were, one made by hand just as the panel said was never ticked off, or the panel's number counted a change
+    undone since (the independent review of issue 485). One the sheet hasn't been read for since it stopped (`unread`)
+    may have landed, so it counts from where it did, less the one that's gone; unless a batch just written says it hadn't:
+    the extension compares each number first, so the sheet held `before` until then."""
+    if not n or not fields:
+        return
+    listed = [it for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "not_yet")
+                                      .order_by(BridgeIntent.id)).all() if it.data.get("want")]
+    near = _spread({it.id: set(it.data["want"]) for it in listed}, set(fields))
+    chains: dict[tuple | None, list[BridgeIntent]] = {}
+    for it in listed:
+        if near & set(it.data["want"]):
+            unread = it.data.get("unread") or it.data.get("quiet")
+            chains.setdefault((it.data.get("last"), it.data.get("stop")) if unread else None, []).append(it)
+    counted, newest = chains.pop(None, []), _newest_done(db, character.id)
+    for key, its in chains.items():
+        left = gone is not None and (gone.data.get("last"), gone.data.get("stop")) == key
+        start: dict = {}
+        for x in sorted([*its, *([gone] if left else [])], key=lambda x: x.id, reverse=True):
+            start |= x.data["was"]
+        quiet = {x.id for x in its if x.data.get("quiet")}
+        if before is not None and all(before.get(f, f) == v for f, v in start.items()):  # (none of them had landed)
+            for x in its:
+                if x.id not in quiet:
+                    x.data = {k: v for k, v in x.data.items() if k != "unread"}
+                    counted.append(x)
+            _note_stopped(n, [x for x in its if x.id in quiet], quiet=quiet, last=newest)
+        elif left and all(_value(n, f) == v for f, v in start.items()):
+            _note_stopped(n, its, quiet=quiet, last=its[0].data.get("last"))
+    _note_stopped(n, sorted(counted, key=lambda x: x.id), last=newest)
+
+
+def _newest_done(db: Session, character_id: int) -> int:
+    """The newest batch D&D Beyond's numbers can be counted from: none on its way, whose numbers may still come."""
+    going = db.scalar(select(func.min(BridgeBatch.id)).where(BridgeBatch.character_id == character_id, BridgeBatch.state.in_(("ready", "sending"))))
+    return going - 1 if going else db.scalar(select(func.max(BridgeBatch.id)).where(BridgeBatch.character_id == character_id)) or 0
+
+
+def _written_since(db: Session, it: BridgeIntent, n: dict) -> set[str]:
     """The numbers askdnd's later changes were sent to write after this one stopped (`last`, the newest batch then): where
     one stands now may be their doing, so it says nothing of whether this one's part went (10 gp spent after a move of
-    10 gp failed: issue 472). Whatever became of them: a read often comes before the browser says it's done."""
+    10 gp failed: issue 472). Whatever became of them: a read often comes before the browser says it's done. Not one the
+    browser said it wrote nothing of (its `ops` let go, `delivered`), nor one that never finished while the number isn't
+    what it was to write: what moved the number was something else."""
     if it.data.get("last") is None:
         return set()
-    return {f for target in db.scalars(select(BridgeBatch.target).where(
-        BridgeBatch.character_id == it.character_id, BridgeBatch.id > it.data["last"])) for f in target}
+    return {f for state, target in db.execute(select(BridgeBatch.state, BridgeBatch.target).where(
+        BridgeBatch.character_id == it.character_id, BridgeBatch.id > it.data["last"], func.jsonb_array_length(BridgeBatch.ops) > 0))
+        for f, v in target.items() if state == "done" or _value(n, f) == v}
 
 
 def _raise_landed(db: Session, it: BridgeIntent) -> bool:
@@ -966,10 +1166,18 @@ def as_shown_all(db: Session, characters: list[Character], summaries: list[dict 
             for ch, s in zip(characters, summaries, strict=True)]
 
 
+def _not_undone(rows: list[BridgeIntent]) -> list[BridgeIntent]:
+    """Open changes less those that failed and were undone since, each with what gives it back: they come to nothing, or
+    to as much, on the next read (`_unsure`), so no page counts either."""
+    undone_ = {it.id for it in rows if it.state == "not_yet" and it.data.get("refunded")}
+    return [it for it in rows if it.id not in undone_ and it.data.get("after") not in undone_] if undone_ else rows
+
+
 def _shown(character: Character, summary: dict, rows: list, batches: list[BridgeBatch] = ()) -> dict:
     """The sheet as shown, from its open changes (`rows`, oldest first) and the batches they went in. Those D&D Beyond
     answered as saved (`written`) are made like the rest, their fields marked only where a change not yet saved touches
     them too."""
+    rows = _not_undone(rows)
     n = numbers(character) if rows else {}
     if not n:
         return summary
@@ -1037,9 +1245,18 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
         for i in _intents_of(db, live):
             i.data = {**i.data, "by": by}
         return {"id": live.id, "ops": live.ops, "ddb": character.ddb_id, "attempt": live.attempts}
-    waiting = _due(db, list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting")
-                                       .order_by(BridgeIntent.id).execution_options(populate_existing=True))))
-    if not waiting:
+    snap = character.snapshot
+    recent = bool(snap and snap.status != "error" and snap.fetched_at and now - snap.fetched_at.timestamp() < COPY_SECONDS)
+    due = lambda: _due(db, list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting")
+                                           .order_by(BridgeIntent.id).execution_options(populate_existing=True))))
+    waiting = due()
+    touched = lambda n: {f for i in waiting for f in _fields(_as_dict(i), n)} if n else set()
+    if got is None and (unread := _unread(db, character)) and (
+            not recent or touched(numbers(character)) & {f for d in unread for f in d.get("want") or ()}):
+        # weighed on the very read a batch is built on, never on the copy kept: put back on its way on one, then planned
+        # on a newer read, a change its player had made by hand since went twice
+        return outbox(db, character, by, chars.read_released(db, character))
+    if not waiting and got is None:
         return None
     kept = True  # (whether the read asked for is askdnd's copy now)
     if got is not None:
@@ -1051,16 +1268,20 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
             character.snapshot.attempted_at, kept = got.at, False  # (asked: the refresh and the unwatched reader count it)
         else:
             kept = chars.store(db, character, got).fetched_at == got.at
-    else:
-        snap = character.snapshot
-        if not (snap and snap.status != "error" and snap.fetched_at and now - snap.fetched_at.timestamp() < COPY_SECONDS):
-            return outbox(db, character, by, chars.read_released(db, character))
+    elif not recent:
+        return outbox(db, character, by, chars.read_released(db, character))
     n = numbers(character)
     if not n:
         return None
+    if got is not None:  # (what stopped is weighed on what the batch is built on: this read, or the copy when it isn't kept)
+        _catch_up(db, character, n, touched(n))
+        db.flush()
+        waiting = due()
+    if not waiting:
+        return None
     dicts = [_as_dict(i) for i in waiting]
     if nothing := _nothing_to_end(dicts, n):  # (that end undone meanwhile: it waits for the end, `gifts.found_off`)
-        waiting = [i for i in waiting if i.data.get("again") not in nothing]
+        waiting = [i for i in waiting if i.data.get("again") not in {aid for aid, _ in nothing}]
         dicts = [_as_dict(i) for i in waiting]
     target, _lines, impossible, extra = plan(dicts, n)
     left_out = set(plan(dicts, n, every=True)[0]) - set(target)  # the copy has these already, so nothing checks them
@@ -1074,7 +1295,7 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
     keep = [i for i in waiting if i.state == "waiting"]
     for i in keep:
         if i.kind == "use" and i.data.get("aid"):
-            i.data = {**i.data, "nothing": i.data["aid"] in nothing}
+            i.data = {**i.data, "nothing": _ending(i.data) in nothing}
     if keep and not kept:
         whole = plan([_as_dict(i) for i in keep], n, every=True)[0]
         target |= {f: whole[f] for f in sorted(left_out & set(whole)) if _comparable(character, f, whole[f], n, extra)}
@@ -1094,21 +1315,27 @@ def outbox(db: Session, character: Character, by: str = "sheet", got: chars.Read
                         next_at=0, check=keep[0].data.get("check", ""), names={f: ddb_fields.name(n["raw"], f) for f in uses | target})
     db.add(batch)
     for i in keep:  # (each intent's own fields: a batch stopped part way settles the ones D&D Beyond has)
-        idle = i.kind == "hp" and i.data.get("aid") in nothing  # (the heal of an Aid's end with nothing to take off: it goes with that end)
+        idle = i.kind == "hp" and _ending(i.data) in nothing  # (the heal of an Aid's end with nothing to take off: it goes with that end)
         i.state, i.data = "sending", {**i.data, "fields": [] if idle else _fields(_as_dict(i), n), "by": by}
     db.flush()
     return {"id": batch.id, "ops": batch.ops, "ddb": character.ddb_id, "attempt": batch.attempts}
 
 
-def _nothing_to_end(dicts: list[dict], n: dict) -> set[int]:
-    """The Aids (gift ids) whose end changes nothing as it's sent: their part is off D&D Beyond already (`plan`'s floor)."""
+def _ending(d: dict) -> tuple:
+    """Which end of which Aid a change belongs to (a gift, and its first end, second…): ended, undone and ended again, one
+    end's healing was taken for the other's, and dropped with it (issue 487)."""
+    return d.get("aid"), d.get("end")
+
+
+def _nothing_to_end(dicts: list[dict], n: dict) -> set[tuple]:
+    """The ends of an Aid (`_ending`) that change nothing as they're sent: its part is off D&D Beyond already (`plan`'s floor)."""
     off = set()
     for k, d in enumerate(dicts):
         x = d["data"]
         if d["kind"] == "use" and x.get("aid") and "floor" in x:
             now = plan(dicts[:k], n)[0].get(x["field"], _value(n, x["field"])) or 0
             if now + x["delta"] < x["floor"]:
-                off.add(x["aid"])
+                off.add(_ending(x))
     return off
 
 
@@ -1118,7 +1345,7 @@ def _went(db: Session, it: BridgeIntent) -> None:
     if it.data.get("nothing"):  # (Aid's end, found off already: its Undo mustn't give back what it never took, issue 444)
         from app import gifts  # (it builds on this module)
 
-        gifts.found_off(db, it.data["aid"])
+        gifts.found_off(db, *_ending(it.data))
 
 
 def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
@@ -1128,17 +1355,17 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
     out = []
     for it in waiting:
         up = db.get(BridgeIntent, it.data["raise"], populate_existing=True) if it.data.get("raise") else None
-        if up is not None and (up.state == "dismissed" or (up.state == "not_yet" and not up.data.get("quiet"))):
+        if up is not None and (up.state == "dismissed" or (up.state == "not_yet" and not _unsure(up))):
             up.state = it.state = "dismissed"  # (Aid ended before D&D Beyond refused its raise: nothing to take off, nor to try again)
             continue
-        if (up is not None and _for_sheet(up)) or _counts_before(db, it):
+        if (up is not None and _unsure(up)) or _counts_before(db, it):
             continue  # (its raise waits for the next read of the sheet: gone first, the end took nothing off and Aid stayed on, issue 443)
         first = db.get(BridgeIntent, it.data["after"], populate_existing=True) if it.data.get("after") else None
         if first is not None and first.state == "dismissed":
             here = first.character_id == it.character_id  # (on the same sheet: Remove after the item's last use, a copy's refund)
             it.state, it.error = "dismissed", "Undone: the change before it was undone." if here else "Undone: the other sheet never got it, so it stays here."
             _log(db, it.character_id, f"{it.label}: undone, since " + ("the change before it was" if here else "the other sheet never got it"), "live")
-        elif first is not None and first.data.get("refunded") and first.state == "not_yet" and not first.data.get("quiet"):
+        elif first is not None and first.data.get("refunded") and first.state == "not_yet" and not _unsure(first):
             it.state = "dismissed"  # (undone, and D&D Beyond then refused the payment: only coins of it that did go come back)
             dismiss(db, first.id)
         elif first is None or first.state == "live":
@@ -1192,6 +1419,8 @@ def _settle(db: Session, b: BridgeBatch) -> None:
     b.state = "done"
     for it in _intents_of(db, b):
         _landed(db, b, it)
+    character = db.get(Character, b.character_id)
+    _recount(db, character, numbers(character), {f for f, v in b.target.items() if v != b.before.get(f)}, before=b.before)
     _check_step(db, b, True)
 
 
@@ -1221,11 +1450,25 @@ def delivered(db: Session, batch_id: int, ok: bool, error: str = "", conflicts: 
     character = db.get(Character, b.character_id)
     if conflicts:  # D&D Beyond changed in the moment since askdnd read it, and the extension wrote nothing
         # (read now: the next batch mustn't build on the copy that was out of date)
-        if not _reread(db, b, character, fresh):
+        stopped = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == b.character_id, BridgeIntent.state == "not_yet")))
+        if not _reread(db, b, character, fresh, wrote=b.attempts > 1):
             return
         n = _numbers(fresh.raw, fresh.summary) if fresh is not None and fresh.raw is not None else numbers(character)
         its = _intents_of(db, b)
+        if n and b.attempts == 1:
+            sent_again = [it for it in its if it.data.get("stood")]
+            _weigh(db, character, n, sent_again, seen=True)
+            stopped += sent_again
+            its = [it for it in its if it.state == "sending"]
+            b.intents = [it.id for it in its]
+            db.flush()
+            if not its:  # (all of it was there already)
+                b.state = "replanned"
+                return
         made, as_was = _apart(b, its, n)  # (an item gone already, or what a try before this one wrote: made)
+        if b.attempts == 1:  # (what moved a number was one that had stopped, landed after all: this one is still to make, issue 485)
+            theirs = {f for it in stopped if it.state == "live" for f in it.data.get("found") or ()}
+            made -= {i for i, fs in _touched(b, its).items() if fs & theirs}
         # On the first try nothing was written by askdnd: the rest is worked out again from the new numbers. Later, what
         # D&D Beyond seems to have nothing of keeps its totals and is tried again: this read can be from before a write
         # that landed, and worked out again on it the damage went twice. A removal whose item's uses changed is new work.
@@ -1308,14 +1551,18 @@ def fresh_read(db: Session, user: dict, character: Character, data, age=None, ar
 MAX_READ_AGE_MS = 60_000
 
 
-def _reread(db: Session, b: BridgeBatch, character: Character, fresh: chars.Read | None = None) -> bool:
+def _reread(db: Session, b: BridgeBatch, character: Character, fresh: chars.Read | None = None, wrote: bool = True) -> bool:
     """Read the sheet with the database let go (or take the extension's `fresh` read), then hold the character again and
-    keep the read. False when the batch was settled meanwhile (a pull or another copy of the app got there first)."""
+    keep the read. False when the batch was settled meanwhile (a pull or another copy of the app got there first). One
+    that `wrote` nothing lets its requests go, so the read is weighed without it (`_written_since`)."""
     got = fresh or chars.read_released(db, character)
     _lock(db, b.character_id)
     db.refresh(b)
     if b.state != "sending":
         return False
+    if not wrote:
+        b.ops = []
+        db.flush()
     chars.store(db, character, got, over_sheet=True)  # (looking for its own write: PUBLIC_TRAILS is for routine reads)
     return True
 
@@ -1341,32 +1588,43 @@ def _stop(db: Session, b: BridgeBatch, why: str, missing: list[str] | None = Non
     if missing is None:
         made = _apart(b, its, numbers(db.get(Character, b.character_id)), written_only=True)[0]
     else:
-        made = {i for i, fs in _touched(b, its).items() if not fs.intersection(missing)}
-    _part(db, b, why, made)
+        # (a number only compared, 10 gp paid and 10 gp gained, says nothing itself: it goes by all it's shared with, issue 485)
+        touched, wrote = _touched(b, its), {f for f, v in b.target.items() if v != b.before.get(f)}
+        made = {i for i, fs in touched.items() if not (fs | _spread(touched, fs - wrote)) & set(missing)}
+    _part(db, b, why, made, unread=missing is None)
 
 
-def _part(db: Session, b: BridgeBatch, why: str, made: set[int], again: set[int] = frozenset(), keep: set[int] = frozenset()) -> None:
+def _part(db: Session, b: BridgeBatch, why: str, made: set[int], again: set[int] = frozenset(), keep: set[int] = frozenset(),
+          unread: bool = False) -> None:
     """A batch taken apart, change by change (ids): the `made` ones are; the ones to try `again` wait to be worked out from
     D&D Beyond's numbers as they are now; the ones to `keep` stay in it, with the totals they had, for its next try; and
-    the rest stop, listed to make by hand with why."""
+    the rest stop, listed to make by hand with why. `unread`: the sheet hasn't been read since, so nobody knows yet what
+    of them is there."""
     its = _intents_of(db, b)
     if len(made) == len(its):
         _settle(db, b)
         return
-    left = []
+    left, n = [], numbers(db.get(Character, b.character_id))
+    there = _in_part(b, {it.id for it in its} - made - again - keep, n)
+    said = why + ("" if unread or made or any(there.values()) else " Nothing on the sheet changed.")
     for it in its:
         if it.id in made:
             _landed(db, b, it)
         elif it.id in again:
             it.state, it.data = "waiting", {**it.data, "replans": it.data.get("replans", 0) + 1}
         elif it.id not in keep:
-            it.state, it.error = "not_yet", (why + " Nothing on the sheet changed.")[:400]
+            it.state, it.error = "not_yet", said[:400]
             left.append(it)
     if left:
-        n = numbers(db.get(Character, b.character_id))
-        _note_stopped(n, left, there=_in_part(b, {it.id for it in left}, n))
+        _note_stopped(n, left, there=there)
+        for it in left if unread else ():
+            it.data = {**it.data, "unread": time.time()}
         bad = {f for it in left for f in it.data.get("fields", b.target)}
         _check_step(db, b, False, why, [f for f in b.target if f not in bad])
+    if made:
+        db.flush()
+        n = numbers(db.get(Character, b.character_id))
+        _recount(db, db.get(Character, b.character_id), n, {f for f, v in b.target.items() if v != b.before.get(f) and n and _value(n, f) == v}, before=b.before)
     if keep:
         theirs = {f for fs in _touched(b, [it for it in its if it.id in keep]).values() for f in fs}
         theirs |= {f"charges:{it.data['item']}" for it in its if it.id in keep and it.kind == "remove_item"}  # (only compared)
@@ -1487,22 +1745,81 @@ def _held(db: Session, intent_id: int) -> BridgeIntent | None:
     return it
 
 
+def _unsure(it: BridgeIntent) -> bool:
+    """Whether a change that stopped may be on D&D Beyond all the same: its sheet hasn't been read since."""
+    return it.state == "not_yet" and bool(it.data.get("unread") or it.data.get("quiet"))
+
+
+def _left(db: Session, it: BridgeIntent, was: dict) -> None:
+    """A listed change was undone or sent again: the ones listed beside it count without it (`_recount`)."""
+    if was.get("want"):
+        character = db.get(Character, it.character_id)
+        db.flush()
+        _recount(db, character, numbers(character), set(was["want"]), SimpleNamespace(id=it.id, data=was))
+
+
 def retry(db: Session, intent_id: int) -> None:
     it = _held(db, intent_id)
     if it and it.state == "not_yet":
+        was, unsure = it.data, _unsure(it)
         it.state, it.error = "waiting", ""
         _clean(it)
+        if unsure:  # (pressed before the sheet was read: it may be there already, so `delivered` weighs it as it stood)
+            it.data = {**it.data, "stood": {k: was[k] for k in STOPPED_KEYS if k in was and k != "stood"}}
+        else:
+            _left(db, it, was)
 
 
 def dismiss(db: Session, intent_id: int) -> bool:
     """Undo a change that hasn't gone. Whether it's undone: not if it had just gone to the browser, or was made."""
     it = _held(db, intent_id)
+    if it and it.data.get("refunded") and _unsure(it):
+        return True  # (undone already: what's given back waits for the next read to say whether it went)
     if it and it.state in ("waiting", "not_yet"):
         it.state = "dismissed"
+        _left(db, it, it.data)
         if back := {f: -d for f, d in (it.data.get("deltas") or {}).items() if f in (it.data.get("landed") or ())}:
             # (coins that went before the rest didn't: undone, they come back, or the gold was gone for nothing)
             add(db, db.get(Character, it.character_id), "coins", {"deltas": back, "said": "coins back"}, f"{it.label}: undone, what went comes back")
     return it is not None and it.state == "dismissed"
+
+
+def undone(db: Session, ch: Character, change: int, drop: bool = False) -> int | None:
+    """Whether an Undo gives back what this change took: once, and only what was taken (payments, issue 435; a potion, a
+    spell's slot, a feature's points and their healing, issue 486: undone on its way, one that then failed gave back what
+    never went). The change remembers it was undone; one D&D Beyond never got is dropped, with nothing to give back
+    (None; what landed of one that went in part, `dismiss` gives back). One still on its way, or that failed with the
+    sheet not read since (`_unsure`: it may be there all the same), is named (its id), so what's given back follows it, and
+    goes only if it does (`_due`); with `drop`, one not sent yet is dropped too."""
+    if not change:
+        return 0  # (an Undo from before it said which change was its own)
+    _lock(db, ch.id)  # (two presses at once: the second waits, then is told)
+    it = db.get(BridgeIntent, change, populate_existing=True)
+    if it is None or it.character_id != ch.id or it.data.get("refunded"):
+        raise HTTPException(409, "That was undone already.")
+    if it.state == "waiting" and it.data.get("stood"):  # (sent again before the sheet was read: it may be there already)
+        _as_it_stood(it)
+    it.data = {**it.data, "refunded": True}
+    if not _unsure(it) and (it.state == "not_yet" or (drop and it.state == "waiting")):
+        dismiss(db, it.id)
+    if it.state == "dismissed":
+        return None
+    return it.id if it.state in ("waiting", "sending") or _unsure(it) else 0
+
+
+def open_change(db: Session, ch: Character, change: int) -> bool:
+    """Whether this change of theirs isn't settled yet: its Undo goes by what becomes of it, not by the number shown."""
+    it = db.get(BridgeIntent, change, populate_existing=True)
+    return it is not None and it.character_id == ch.id and it.state in OPEN
+
+
+def give_back(db: Session, ch: Character, change: int, kind: str, data: dict, label: str) -> None:
+    """An Undo's change the other way (`data`), for the one it reverses (`undone`): with it, after it, or not at all."""
+    after = undone(db, ch, change, drop=True)
+    if after is None:
+        _not_used_up(db, ch, kind, data)  # (never gone, or never made: the item has its use, so a Remove waiting on it stops too)
+    else:
+        add(db, ch, kind, {**data, **({"after": after} if after else {})}, label)
 
 
 # ------------------------------------------------------------------ health
@@ -1703,17 +2020,20 @@ def state(db: Session, character: Character, user: dict | None) -> dict:
     asleep = not awake(db)["awake"]  # (time to sleep settles what's waiting first, so the page shows it)
     summary = chars.character_summary(character)
     n = numbers(character)
-    mine = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(OPEN))
-                           .order_by(BridgeIntent.id.desc())))
+    mine = open_ = list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state.in_(OPEN))
+                                   .order_by(BridgeIntent.id.desc())))
     # A change that only waits for its sheet to be open again shows as waiting: it's made by itself then (_catch_up), so
     # it isn't one to make by hand (that would make it twice)
     ps = progress(db, character, mine)
-    mine = [i for i in mine if ps[i.id]["state"] != "written"]  # (D&D Beyond answered it saved: as made, `_saved`)
+    mine = [i for i in _not_undone(mine) if ps[i.id]["state"] != "written"]  # (D&D Beyond answered it saved: as made, `_saved`)
     changes = [{"id": i.id, "label": i.label, "state": "waiting" if _for_sheet(i) else i.state, "error": i.error,
                 "progress": ps[i.id]["state"], "says": says(ps[i.id])} for i in mine]
+    undone_too = any(i.state == "not_yet" and i.data.get("refunded") for i in open_)
     stuck = [i for i in reversed(mine) if i.state == "not_yet" and not _for_sheet(i)]
     to_make = []
-    if stuck and n:  # the end state only, one line per number
+    if stuck and n and undone_too:  # (one of them undone, until the next read says whether it went: the others as they are without it)
+        to_make = plan([_as_dict(i) for i in stuck], n)[1]
+    elif stuck and n:  # the end state only, one line per number
         final = {}
         for i in stuck:
             final.update(i.data.get("want") or {})
@@ -1960,10 +2280,10 @@ def bridge_carry(request: Request, body=web.JsonBody, db: Session = Depends(get_
             if own_sheet(ch) or not carried(ch, campaign):
                 continue
             if db.scalar(select(BridgeIntent.id).where(BridgeIntent.character_id == ch.id, BridgeIntent.state == "not_yet",
-                                                       BridgeIntent.data["quiet"].astext == "true").limit(1)) \
+                                                       or_(BridgeIntent.data["quiet"].astext == "true", BridgeIntent.data["unread"].astext.is_not(None))).limit(1)) \
                     and time.time() - _carry_read.get(ch.id, 0) >= CARRY_READ:
                 _carry_read[ch.id] = time.time()
-                heard(db, ch, saved=False)  # (one that gave up while no one could reach the sheet is made now: _catch_up)
+                heard(db, ch, saved=False)  # (one that gave up while no one could reach the sheet is made now, and one that failed is weighed: _catch_up)
             if db.scalar(select(BridgeIntent.id).where(BridgeIntent.character_id == ch.id,
                                                        BridgeIntent.state.in_(("waiting", "sending"))).limit(1)):
                 sheets.append(ch.ddb_id)

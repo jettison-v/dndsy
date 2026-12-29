@@ -3,6 +3,7 @@ a fake sheet stands in, and each test changes it the way the extension, a player
 
 import copy
 import json
+import random
 import time
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
@@ -54,7 +55,7 @@ def put(data, field, v):
         row["limitedUse"]["numberUsed"] = v
     elif kind == "coin":
         data["currencies"][arg] = v
-    elif kind in ("bagcoin", "hpbonus"):  # (a container's own coins, and the maximum's bonus, as D&D Beyond keeps them)
+    elif kind in ("bagcoin", "hpbonus", "spelluse"):  # (a container's own coins, and the maximum's bonus, as D&D Beyond keeps them)
         ddb_fields.put(data, field, v)
     elif kind == "add":
         like = next(i for i in data["inventory"] if str(i["definition"]["id"]) == arg)
@@ -218,7 +219,8 @@ def test_a_value_askdnd_cant_explain_is_never_written_over(player, db, sheet):
     sheet["removedHitPoints"] = 30  # someone else changed it right after askdnd wrote
     ddb_bridge.delivered(db, batch["id"], ok=True)
     st = player.get(f"/bridge/state/{cole.id}").json()
-    assert st["changes"][0]["state"] == "not_yet" and "Nothing on the sheet changed" in st["changes"][0]["error"]
+    assert st["changes"][0]["state"] == "not_yet" and "isn't what askdnd wrote" in st["changes"][0]["error"]
+    assert "Nothing on the sheet changed" not in st["changes"][0]["error"]  # (the potion's count did)
     assert ddb_bridge.outbox(db, cole) is None  # and nothing more is sent
 
 
@@ -1012,7 +1014,9 @@ def test_the_live_pill_says_whether_your_sheet_is_connected_or_has_something_to_
 
 def _gave_up(db, player, cole, monkeypatch, now):
     """Cole took 3 in askdnd, then his sheet closed before it was made: after the wait timer it's listed to make."""
+    now[0] -= 4 * 60  # (it started then, so the reads made now come after)
     monkeypatch.setattr(ddb_bridge.time, "time", lambda: now[0])
+    cole.sheet_heard_at = datetime.fromtimestamp(now[0], UTC)
     ddb_bridge.add(db, cole, "hp", {"amount": -3}, "Cole took 3")
     now[0] += 4 * 60
     st = player.get(f"/bridge/state/{cole.id}").json()
@@ -2555,7 +2559,9 @@ def test_an_undo_waiting_on_a_payment_that_went_in_part_gives_back_what_went(pla
     characters.store(db, cole, sheet_read(cole, sheet))
     db.get(BridgeBatch, batch["id"]).attempts = ddb_bridge.MAX_ATTEMPTS
     ddb_bridge.delivered(db, batch["id"], ok=False, error="D&D Beyond answered 500")
-    assert ddb_bridge.outbox(db, cole) is None  # (both dropped, and the gold on its way back)
+    assert ddb_bridge.outbox(db, cole) is None  # (nothing's given back on a guess: the sheet is read first)
+    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    # (both dropped, and the gold on its way back)
     assert db.get(BridgeBatch, ddb_bridge.outbox(db, cole)["id"]).target == {"coin:gp": 20}
 
 
@@ -2590,3 +2596,179 @@ def test_a_change_only_compared_isnt_made_by_a_read_that_isnt_the_sheets(player,
     assert [i.state for i in intents_of(db, cole)] == ["sending"]
     ddb_bridge.heard(db, cole, saved=False, fresh=sheet_read(cole, sheet))
     assert [i.state for i in intents_of(db, cole)] == ["live"]
+
+
+# ------------------------------------------------------------------ several changes to one number (issue 485)
+
+ONE_NUMBER = {  # a change by `d`, what the sheet shows of it, and the sheet as it starts
+    "coins": (lambda d: ("coins", {"deltas": {"coin:gp": d}, "said": "changed"}), lambda n: ddb_bridge.fields(n)["coin:gp"]),
+    "damage": (lambda d: ("hp", {"amount": -d}), lambda n: n["removed"]),
+    "slots": (lambda d: ("use", {"field": "slot:1", "delta": 1 if d > 0 else -1}), lambda n: ddb_bridge.fields(n)["slot:1"]),
+}
+WORTH = {"coins": lambda d: d, "damage": lambda d: d, "slots": lambda d: 1 if d > 0 else -1}
+
+
+def several(db, sheet, what, by):
+    """Cole with room to go up and down in each number, and these changes to one of them asked for: (Cole, start)."""
+    cole = char(db, "Cole")
+    sheet["currencies"] |= {"gp": 50}
+    sheet["removedHitPoints"], sheet["temporaryHitPoints"] = 12, 0
+    next(s for s in sheet["spellSlots"] if s["level"] == 1)["used"] = 1
+    characters.store(db, cole, sheet_read(cole, sheet))
+    make_it, shows = ONE_NUMBER[what]
+    for d in by:
+        kind, data = make_it(d)
+        ddb_bridge.add(db, cole, kind, data, f"Cole {what} {d}")
+    return cole, shows(ddb_bridge.numbers(cole))
+
+
+def adds_up(db, cole, what, by, start):
+    """What the sheet shows and what's still listed come to every change once: none lost, none made twice."""
+    left = sum(WORTH[what](d) for d, it in zip(by, intents_of(db, cole), strict=True) if it.state != "live")
+    assert ONE_NUMBER[what][1](ddb_bridge.numbers(cole)) + left == start + sum(WORTH[what](d) for d in by)
+
+
+BY = {"same-twice": (5, 5), "two": (5, 3), "cancel": (5, -5), "back-and-again": (5, -5, 3), "three": (4, 4, 4)}
+
+
+@pytest.mark.parametrize("what", list(ONE_NUMBER))
+@pytest.mark.parametrize("by", list(BY.values()), ids=list(BY))
+@pytest.mark.parametrize("landed", [False, True], ids=["none-landed", "landed-unheard"])
+def test_changes_to_one_number_that_stop_together_each_count_once(player, db, sheet, what, by, landed):
+    """The weekly review (issue 485): judged one at a time, a change that never went was ticked off as made because the
+    ones before it cancelled out, and of two that both went unheard the first was listed as not made."""
+    if what == "slots" and len(by) == 3 and min(by) > 0:
+        by = by[:2]  # (a slot more than Cole has)
+    cole, start = several(db, sheet, what, by)
+    batch = ddb_bridge.outbox(db, cole)
+    if batch:
+        db.get(BridgeBatch, batch["id"]).attempts = ddb_bridge.MAX_ATTEMPTS
+        ddb_bridge.delivered(db, batch["id"], ok=False, error="D&D Beyond answered 500")
+        if landed:
+            make(sheet, batch)
+    for _ in range(2):  # (a second read says no more than the first)
+        ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+        adds_up(db, cole, what, by, start)
+    if batch and landed and sum(by):  # (ones that cancel out leave the sheet as it was: nothing to tell by)
+        assert {i.state for i in intents_of(db, cole)} == {"live"}
+
+
+@pytest.mark.parametrize("what", list(ONE_NUMBER))
+@pytest.mark.parametrize("stopped", [1, 2])
+@pytest.mark.parametrize("read_first", [False, True], ids=["told-first", "read-first"])
+def test_a_later_change_that_lands_isnt_credited_to_the_ones_that_stopped(player, db, sheet, what, stopped, read_first):
+    """The weekly review (issue 485): a cast's slot never went, the next cast's did, and both were ticked off with one
+    slot used. The same with damage, and with two payments that stopped before one that went."""
+    cole, start = several(db, sheet, what, ())
+    kind, data = ONE_NUMBER[what][0](1)
+    for _ in range(stopped):
+        ddb_bridge.add(db, cole, kind, dict(data), "Cole, stopped")
+        stops_after(db, cole, sheet)
+    ddb_bridge.add(db, cole, kind, dict(data), "Cole, made")
+    batch = ddb_bridge.outbox(db, cole)
+    make(sheet, batch)
+    if read_first:
+        ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    for _ in range(2):
+        ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    assert [i.state for i in intents_of(db, cole)] == ["not_yet"] * stopped + ["live"]
+    adds_up(db, cole, what, (1,) * (stopped + 1), start)
+
+
+def test_two_stops_of_the_same_payment_made_by_hand_once_tick_off_one(player, db, sheet):
+    """Issue 485: 10 gp paid twice, stopped each time, then taken off by hand once: one payment is still to make, on
+    the next read too."""
+    cole, start = several(db, sheet, "coins", ())
+    for _ in range(2):
+        ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -10}, "said": "paid"}, "Cole paid")
+        stops_after(db, cole, sheet)
+    sheet["currencies"]["gp"] = 40
+    for _ in range(3):
+        ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    assert sorted(i.state for i in intents_of(db, cole)) == ["live", "not_yet"]
+    sheet["currencies"]["gp"] = 30
+    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    assert [i.state for i in intents_of(db, cole)] == ["live", "live"]
+
+
+def test_a_gain_that_shares_unwritten_gold_with_a_stopped_payment_isnt_made(player, db, sheet):
+    """The weekly review (issue 485): 10 gp paid for 1 sp beside 10 gp gained: only the silver changes, it came back
+    wrong, and the gain counted as made; Try again on the payment then took 10 gp too many."""
+    cole, _ = several(db, sheet, "coins", ())
+    sheet["currencies"] |= {"sp": 5}
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -10, "coin:sp": 1}, "said": "paid"}, "Cole paid")
+    ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": 10}, "said": "gained"}, "Cole gained")
+    batch = ddb_bridge.outbox(db, cole)
+    assert db.get(BridgeBatch, batch["id"]).target == {"coin:gp": 50, "coin:sp": 6}  # (the gold only to compare)
+    sheet["currencies"]["sp"] = 9
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    assert [i.state for i in intents_of(db, cole)] == ["not_yet"] * 2
+
+
+@pytest.mark.parametrize("what", ["coins", "damage"])
+@pytest.mark.parametrize("a, b", [(1, 2), (1, 1), (2, 1), (1, -1), (3, -1)])
+@pytest.mark.parametrize("next_one", ["conflicts", "fails"])
+def test_a_change_that_landed_unheard_is_found_as_the_next_one_meets_it(player, db, sheet, what, a, b, next_one):
+    """The review of issue 485: a hit landed with nobody told, and the next one found the number moved (or failed): the
+    first stayed listed, its Try again a second hit; or the next, for as much, was taken for it."""
+    cole, start = several(db, sheet, what, ())
+
+    def ask(d):
+        kind, data = ONE_NUMBER[what][0](d)
+        ddb_bridge.add(db, cole, kind, data, f"Cole {what} {d}")
+    ask(a)
+    make(sheet, stops_after(db, cole, sheet))
+    ask(b)
+    batch = ddb_bridge.outbox(db, cole)
+    if next_one == "fails":
+        db.get(BridgeBatch, batch["id"]).attempts = ddb_bridge.MAX_ATTEMPTS
+        ddb_bridge.delivered(db, batch["id"], ok=False, error="D&D Beyond answered 500")
+    else:
+        ddb_bridge.delivered(db, batch["id"], ok=False, error="changed", fresh=sheet_read(cole, sheet), conflicts=[batch["ops"][0]["field"]])
+    while batch := ddb_bridge.outbox(db, cole):
+        make(sheet, batch)
+        ddb_bridge.delivered(db, batch["id"], ok=True, fresh=sheet_read(cole, sheet))
+    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    adds_up(db, cole, what, (a, b), start)
+    if next_one == "conflicts":
+        assert [i.state for i in intents_of(db, cole)] == ["live", "live"]
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_any_run_of_changes_each_counts_once(player, db, sheet, seed):
+    """Issue 485, whatever the order: changes to one number that land, fail, land unheard, meet a sheet that moved, or
+    wait for a closed one. What the sheet shows and what's listed always come to every change once."""
+    r = random.Random(seed)
+    what = r.choice(list(ONE_NUMBER))
+    cole, start = several(db, sheet, what, ())
+    asked = []
+    for _ in range(r.randint(2, 6)):
+        for d in (r.choice([1, 1, -1] if what == "slots" else [1, 1, -1, 2, 3, -2]) for _ in range(r.randint(1, 2))):
+            if start + sum(asked) + d in (range(3) if what == "slots" else range(2, 70)):
+                kind, data = ONE_NUMBER[what][0](d)
+                ddb_bridge.add(db, cole, kind, data, f"Cole {what} {d}")
+                asked.append(d)
+        how = r.choice(["made", "read first", "conflict", "failed", "landed unheard", "closed", "closed, landed"])
+        if batch := ddb_bridge.outbox(db, cole):
+            if how in ("made", "read first", "landed unheard", "closed, landed"):
+                make(sheet, batch)
+            if how == "read first":
+                ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+            if how.startswith("closed"):
+                cole.sheet_heard_at = datetime.now(UTC) - timedelta(hours=3)
+                db.flush()
+                ddb_bridge._give_up(db)
+                cole.sheet_heard_at = datetime.now(UTC)
+                db.flush()
+            elif how in ("failed", "landed unheard"):
+                db.get(BridgeBatch, batch["id"]).attempts = ddb_bridge.MAX_ATTEMPTS
+                ddb_bridge.delivered(db, batch["id"], ok=False, error="D&D Beyond answered 500")
+            else:
+                ddb_bridge.delivered(db, batch["id"], ok=how != "conflict", fresh=sheet_read(cole, sheet),
+                                     conflicts=[batch["ops"][0]["field"]] if how == "conflict" else None)
+        for _ in range(r.randint(0, 2)):
+            ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    ddb_bridge.heard(db, cole, saved=True, fresh=sheet_read(cole, sheet))
+    adds_up(db, cole, what, asked, start)
