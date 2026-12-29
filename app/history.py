@@ -288,7 +288,8 @@ def restore(db: Session, rev: Revision) -> str:
         obj = target(db, rev)
         if obj is None:
             raise ValueError("That no longer exists.")
-        setattr(obj, rev.field, _value(type(obj), rev.field, rev.old))
+        if not _put_back(db, obj, rev):
+            raise ValueError("That person no longer has an account.")
         if isinstance(obj, StoryEvent):
             obj.by_hand, obj.superseded = True, False  # (a person's choice: a redraft leaves it)
         db.flush()
@@ -296,20 +297,41 @@ def restore(db: Session, rev: Revision) -> str:
     return f"Restored {FIELD_LABELS.get(rev.field, rev.field).lower()} of {rev.label}"
 
 
+def _put_back(db: Session, obj, rev: Revision) -> bool:
+    """The old value on its row; who plays a character through `characters.played_by`, so the name of whoever played it
+    since isn't left behind (issue 461). False when that person has no account any more."""
+    if isinstance(obj, Character) and rev.field == "owner_id":
+        from app import characters
+
+        user = db.get(User, rev.old) if rev.old else None
+        if rev.old and user is None:
+            return False
+        characters.played_by(obj, user)
+    else:
+        setattr(obj, rev.field, _value(type(obj), rev.field, rev.old))
+    return True
+
+
 def undo_import(db: Session, batch: str) -> tuple[int, int]:
     """Put back everything one import changed, newest first. A field changed again
     since the import is left alone. Returns (restored, skipped)."""
     done = skipped = 0
     revs = list(db.scalars(select(Revision).where(Revision.batch == batch).order_by(Revision.id.desc())))
+    named = lambda r: (r.table, r.field) == ("characters", "player_name")
+    revs.sort(key=lambda r: not named(r))  # (a player's written name before who plays it, which clears one of the import's own)
+    names: dict[int, str] = {}  # {character id: its written name, put back}
     with source("undo-import", batch=None):
         for rev in revs:
             if rev.field == "deleted":
                 continue
             obj = target(db, rev)
-            if obj is None or _json(getattr(obj, rev.field)) != rev.new:
+            if obj is None or _json(getattr(obj, rev.field)) != rev.new or not _put_back(db, obj, rev):
                 skipped += 1
                 continue
-            setattr(obj, rev.field, _value(type(obj), rev.field, rev.old))
+            if named(rev):
+                names[obj.id] = obj.player_name
+            elif isinstance(obj, Character) and obj.id in names:
+                obj.player_name = names[obj.id]
             done += 1
         db.flush()
     return done, skipped

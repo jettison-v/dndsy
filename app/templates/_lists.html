@@ -65,9 +65,10 @@
 
 {# The one search box (Workshop's design system, Dec 1: one box, one 16px magnifier, everywhere a list or table is searched;
    table_box's and the timeline's too). It looks through everything and pauses the filters, and says so (`paused`: off
-   where there are no filters to pause). `small`: narrower, in a table's title row and over a timeline. #}
+   where there are no filters to pause). `small`: narrower, in a table's title row and over a timeline,
+   and as wide as its own words need (`--hint`, how many letters). #}
 {% macro search_box(placeholder, label="", paused=True, small=False) -%}
-<div class="ls-search{{ ' small' if small }}">
+<div class="ls-search{{ ' small' if small }}"{% if small %} style="--hint: {{ placeholder | length }}"{% endif %}>
   <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
   <input type="search" placeholder="{{ placeholder }}" aria-label="{{ label or placeholder }}" data-ls-search>
 </div>

@@ -208,8 +208,6 @@ def _import_bundle(db: Session, bundle: dict, keep_text: bool = False) -> Counte
                 characters.join(db, ch, entity)
                 counts["characters created"] += 1
             details = item["character"]
-            if details.get("player_name"):
-                ch.player_name = details["player_name"]
             if details.get("ddb_id"):
                 ch.ddb_id = str(details["ddb_id"])
             owner_email = (details.get("owner_email") or "").strip().lower()
@@ -217,7 +215,9 @@ def _import_bundle(db: Session, bundle: dict, keep_text: bool = False) -> Counte
                 owner = users.get(owner_email) or db.scalar(select(User).where(User.email == owner_email))
                 if owner is None:
                     raise BundleError(f"{item['name']}: owner {owner_email} is not a member")
-                ch.owner_id = owner.id
+                characters.played_by(ch, owner)
+            if details.get("player_name"):  # (after its owner: a name left from who played it before goes with them)
+                ch.player_name = details["player_name"]
 
     if bundle.get("relationships"):
         db.flush()

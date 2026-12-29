@@ -93,7 +93,7 @@ class Table:
         self.opened: set[tuple[str, int]] = set()  # the other sheets (a twin) this run opened: tidied after it (`attempt`)
         self.until = float("inf")  # when the run's try must stop (`attempt`, RUN_BUDGET)
         self.offer_misses = 0  # `offered` misses in a row in this try
-        self.left: dict[int, tuple[int, str]] = {}  # a twin's own mastery still to put back, and the weapon in its place (`mastery`)
+        self.left: dict[int, tuple[list[int], str]] = {}  # a twin's own masteries still to put back, and the weapon in one's place (`mastery`)
         self.tried_once: list[str] = []  # the runs that missed with no second try (`run_part`)
 
     def in_time(self) -> None:
@@ -749,36 +749,45 @@ def mastery(t: Table, seat: str = "player4") -> None:
         to = to or weapons.first.get_attribute("value")
         name = page.locator(f'[data-mastery-weapon]:visible option[value="{to}"]').first.inner_text().split(" · ")[0].strip()
         page.locator("[data-mastery-weapon]:visible").first.select_option(to)
+        t.left.setdefault(ddb, (own, name))  # (before the press: a change D&D Beyond shows late is put back too; issue 484)
         page.locator('[data-use-go][data-to="change"]:visible').first.click(timeout=8000)
         return name
 
     # (each mastery by its weapon: D&D Beyond gives a choice a new id, and its modifiers new ids, each time it's set)
     held = lambda d: sorted(c.get("optionValue") or 0 for c in (d.get("choices") or {}).get("feat") or [] if c.get("componentId") == WEAPON_MASTERY_FEAT)
 
+    as_it_was = lambda: held(record(sheet)) == t.left[ddb][0]
+
     def put_back() -> None:
-        page.goto(page.url, wait_until="domcontentloaded")
-        weapon, instead_of = t.left[ddb]
-        before = held(record(sheet))
-        change(str(weapon), instead_of=instead_of)
-        if t.back("the twin has its own mastery back", lambda: (now := held(record(sheet))) != before and weapon in now, SLOW):
-            del t.left[ddb]
+        """The twin's own masteries back, whatever is there now: nothing to do when they are, and only waited for when
+        askdnd has them back already (Undo made, D&D Beyond late to show it)."""
+        if not all(as_it_was() for _ in range(STEADY)):
+            page.goto(page.url, wait_until="domcontentloaded")
+            mine, instead_of = t.left[ddb]
+            gone = [w for w in mine if w not in held(record(sheet))]
+            go(page, page.locator("[data-change-mastery]:visible").first)
+            there = page.locator("[data-mastery-slots]:visible label", has_text=instead_of).count()
+            page.keyboard.press("Escape")
+            if gone and there:
+                page.goto(page.url, wait_until="domcontentloaded")
+                change(str(gone[0]), instead_of=instead_of)
+            if not t.back("the twin has its own mastery back", as_it_was, SLOW):
+                return
+        del t.left[ddb]
+    own = held(start)
     if ddb in t.left:  # (the try before this one couldn't: this one starts from the twin as it was)
         put_back()
-        start = record(sheet)
+        if ddb in t.left:
+            return
         page.goto(page.url, wait_until="domcontentloaded")
-    new = change()
-    was: list[int] = []
-
-    def changed_on_ddb() -> bool:
-        was[:] = set(held(start)) - set(held(record(sheet)))  # (the weapon it had, from the same read that shows it gone)
-        return bool(was)
-    if not t.expect("the mastery changes on D&D Beyond", changed_on_ddb, SLOW):
-        return
-    t.left[ddb] = (was[0], new)
+        own = held(record(sheet))
+    change()
+    if not t.expect("the mastery changes on D&D Beyond", lambda: held(record(sheet)) != own, SLOW):
+        return  # (still to put back: the next try starts with it)
     pressed = undo(page)
     if not pressed:  # (a miss: the card's Undo is what this run is for; the twin still gets its mastery back below)
         t.expect("the corner card offers Undo", lambda: False, 0)
-    if pressed and t.back("Undo puts the weapon back on D&D Beyond", lambda: held(record(sheet)) == held(start), SLOW):
+    if pressed and t.back("Undo puts the weapon back on D&D Beyond", as_it_was, SLOW):
         del t.left[ddb]
     else:
         put_back()  # (the twin keeps its own mastery whatever happened: issue 355)
@@ -1121,7 +1130,7 @@ def inventory(t: Table, seat: str = "player2") -> None:
         press(page, cid, staff, off if was else on)
         t.expect(f"{on}: D&D Beyond follows", lambda: item(record(sheet), staff)[field] != was, SLOW)
         press(page, cid, staff, on if was else off)
-        t.expect(f"{on}: and back", lambda: item(record(sheet), staff)[field] == was, SLOW)
+        t.back(f"{on}: and back", lambda: item(record(sheet), staff)[field] == was, SLOW)
     item_panel(page, cid, staff)
     used = lambda d: (item(d, staff).get("limitedUse") or {}).get("numberUsed") or 0
     go(page, page.locator('.peek.open [data-use-url*="field=charges"]').first)
@@ -1135,7 +1144,7 @@ def inventory(t: Table, seat: str = "player2") -> None:
 
     if offered(t, page, charges, BACK, "askdnd's window offers the charge back"):
         page.locator(f"{BACK}:visible").first.click(timeout=8000)
-    t.expect("and given back", lambda: used(record(sheet)) == used(start), SLOW)
+    t.back("and given back", lambda: used(record(sheet)) == used(start), SLOW)
     page.wait_for_timeout(1500)
     page.keyboard.press("Escape")
     bolts = have["Crossbow Bolts"]["id"]
@@ -1144,7 +1153,7 @@ def inventory(t: Table, seat: str = "player2") -> None:
         item_panel(page, cid, bolts)
         go(page, page.locator('.peek.open [data-use-url*="field=item"]').first)
         page.locator(f'[data-use-go][data-to="{to}"]').first.click()
-        t.expect(f"Crossbow Bolts: {what}", lambda: many(record(sheet)) == many(start) + n, SLOW)
+        (t.expect if n else t.back)(f"Crossbow Bolts: {what}", lambda: many(record(sheet)) == many(start) + n, SLOW)
         page.wait_for_timeout(1500)
         page.keyboard.press("Escape")
     count = lambda d: item(d, potion)["quantity"]
@@ -1158,8 +1167,8 @@ def inventory(t: Table, seat: str = "player2") -> None:
     page.wait_for_timeout(1500)
     page.keyboard.press("Escape")
     if undo(page):
-        t.expect("Undo puts the potion back on D&D Beyond", lambda: count(record(sheet)) == count(start), SLOW)
-        t.expect("and the healing", lambda: record(sheet)["removedHitPoints"] == hurt, SLOW)
+        t.back("Undo puts the potion back on D&D Beyond", lambda: count(record(sheet)) == count(start), SLOW)
+        t.back("and the healing", lambda: record(sheet)["removedHitPoints"] == hurt, SLOW)
     else:
         stock(sheet)
     page.wait_for_timeout(1500)
@@ -1275,7 +1284,7 @@ def prepare(t: Table, seat: str = "player2") -> None:
     t.expect(f"D&D Beyond has {add} prepared and {drop} not", lambda: (lambda p: add in p and drop not in p)(prepared(record(sheet))), SLOW)
     page.wait_for_timeout(1500)
     prepare_these(page, cid, [add, drop])
-    t.expect("and both back as they were", lambda: prepared(record(sheet)) == start, SLOW)
+    t.back("and both back as they were", lambda: prepared(record(sheet)) == start, SLOW)
 
 
 def how_many(data: dict, name: str) -> int:
@@ -1319,8 +1328,8 @@ def give(t: Table, seat: str = "player2", other: str = "player3") -> None:
     page.wait_for_timeout(1500)
     new = max(i["id"] for i in record(theirs)["inventory"] if i["definition"]["name"] == name)
     give_one(them, cid_of(them), new, name_of(page))
-    t.expect("given back: the giver has as many as before", lambda: how_many(record(sheet), name) == mine0, SLOW)
-    t.expect("and the other as many as before", lambda: how_many(record(theirs), name) == theirs0, SLOW)
+    t.back("given back: the giver has as many as before", lambda: how_many(record(sheet), name) == mine0, SLOW)
+    t.back("and the other as many as before", lambda: how_many(record(theirs), name) == theirs0, SLOW)
     rows = [i for i in record(sheet)["inventory"] if i["definition"]["name"] == name]
     extra = [i["id"] for i in rows if i["id"] != potion]
     if extra:  # (the giver's fresh row folded back into the first)
@@ -1360,8 +1369,7 @@ def remove_used(t: Table, seat: str = "player2") -> None:
     cid, start = cid_of(page), record(sheet)
     # (the seat's sheet has none of its own: one there came late from an earlier try, and comes off with this one's)
     start["inventory"] = [i for i in start["inventory"] if i["definition"]["name"] != name]
-    if take_off(t, seat, sheet, start, name) and seat in t.found:
-        t.found[seat] = record(sheet)  # (without it is as it should be: not a change to put back)
+    take_off(t, seat, sheet, start, name)  # (what part 1 found stays as it was: the inventory isn't compared, issue 482)
     old = {i["id"] for i in start["inventory"]}
     mine = lambda: [i for i in record(sheet)["inventory"] if i["definition"]["name"] == name and i["id"] not in old]
     try:
@@ -2423,12 +2431,28 @@ WAITING: set[str] = set()
 KEPT = ("dateModified", "providedFrom", "readonlyUrl", "definition", "inventory", "campaign", "decorations")
 
 
+def stocked(data: dict) -> dict:
+    """The items the runs use, as they stand on a sheet: how many, how many charges spent, equipped and attuned."""
+    rows = {name: [i for i in data.get("inventory") or [] if i["definition"]["name"] == name] for name in (*STOCK, "Crossbow Bolts")}
+    return {name: {"quantity": sum(i["quantity"] for i in its), "used": sum((i.get("limitedUse") or {}).get("numberUsed") or 0 for i in its),
+                   "equipped": any(i.get("equipped") for i in its), "attuned": any(i.get("isAttuned") for i in its)} for name, its in rows.items() if its}
+
+
 def as_found(t: Table, before: dict) -> None:
-    """Each test sheet is back as part 1 found it: what a run changes, it puts back (a miss here is a run that didn't)."""
+    """Each test sheet is back as part 1 found it: what a run changes, it puts back (a miss here is a run that didn't).
+    The inventory is left out (D&D Beyond rebuilds its rows), but the items the runs use are compared (issue 483)."""
+    def items(was: dict, now: dict) -> list:
+        """What's different, but for what's as it should be: an item a run stocked, and a charge a Long Rest gave back."""
+        filled = lambda k: k in STOCK and now.get(k, {}).get("quantity") == STOCK[k][2]
+        fine = {k: v | {"used": min(v["used"], now.get(k, v)["used"])} | ({"quantity": max(v["quantity"], STOCK[k][2])} if filled(k) else {}) for k, v in was.items()}
+        return changes(fine, {k: v for k, v in now.items() if k in was or not filled(k)}, ".items")
+
     for seat, was in before.items():
         sheet = t.sheet(seat)
-        left = lambda: steady(changes({k: v for k, v in was.items() if k not in KEPT}, {k: v for k, v in record(sheet).items() if k not in KEPT}))
-        if not t.expect(f"{seat}'s sheet is back as found", lambda: not left(), 20):  # (D&D Beyond can serve an older copy for a moment)
+        def left(sheet=sheet, was=was) -> list:
+            now = record(sheet)
+            return steady(changes({k: v for k, v in was.items() if k not in KEPT}, {k: v for k, v in now.items() if k not in KEPT})) + items(stocked(was), stocked(now))
+        if not t.back(f"{seat}'s sheet is back as found", lambda: not left(), 30):  # (D&D Beyond can serve an older copy for a moment)
             print("  still changed:", show(left()), flush=True)
 
 

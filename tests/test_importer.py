@@ -1,8 +1,9 @@
 import pytest
 from sqlalchemy import func, select
 
+from app import characters, history
 from app.importer import BundleError, import_bundle
-from app.models import Character, Entity, EntityAlias, EntityRelation, GameSession, GlossaryTerm, User
+from app.models import Character, Entity, EntityAlias, EntityRelation, GameSession, GlossaryTerm, Revision, User
 
 BUNDLE = {
     "campaign": {"slug": "test-campaign", "name": "Test Campaign"},
@@ -96,3 +97,34 @@ def test_import_relationships(db):
         import_bundle(db, dict(BUNDLE, relationships=[{"from": "Nobody", "type": "ally_of", "to": "LL"}]))
     with pytest.raises(BundleError, match="unknown relationship type"):
         import_bundle(db, dict(BUNDLE, relationships=[{"from": "LL", "type": "likes", "to": "Sarkas"}]))
+
+
+def played(owner: str, name: str = "") -> dict:
+    """The bundle again, with who plays No Name (and the name the table writes for them)."""
+    pc = {"kind": "pc", "name": "No Name", "character": {"owner_email": owner} | ({"player_name": name} if name else {})}
+    return {"campaign": BUNDLE["campaign"], "entities": [pc]}
+
+
+@pytest.mark.parametrize("name", ["", "Kit"], ids=["no name", "a new name"])
+def test_a_new_player_doesnt_keep_the_last_ones_name(db, name):
+    """Claude and the sheet read the written name first: left behind, it said the old player still plays it (issue 461).
+    The import's undo brings back both."""
+    import_bundle(db, BUNDLE)
+    import_bundle(db, played("owner@example.com", "Jo"))
+    ch = db.scalar(select(Character))
+    batch = history.new_batch()
+    import_bundle(db, played("dm@example.com", name), batch=batch)
+    assert (ch.owner.email, ch.player) == ("dm@example.com", name or "DM")
+    done, skipped = history.undo_import(db, batch)
+    assert (ch.owner.email, ch.player, skipped) == ("owner@example.com", "Jo", 0) and done == 2
+
+
+def test_played_by_put_back_doesnt_keep_the_last_ones_name(db):
+    import_bundle(db, BUNDLE)
+    ch = db.scalar(select(Character))
+    characters.played_by(ch, db.scalar(select(User).where(User.email == "dm@example.com")))
+    db.flush()
+    ch.player_name = "Kit"
+    db.flush()
+    history.restore(db, db.scalar(select(Revision).where(Revision.field == "owner_id", Revision.source == "edit")))
+    assert (ch.owner.email, ch.player) == ("owner@example.com", "Owner")
