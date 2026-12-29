@@ -241,6 +241,8 @@ def can_restore(db: Session, rev: Revision, known: dict | None = None) -> bool:
     if rev.field == "deleted":
         return rev.table in BRING_BACK and target(db, rev, known) is None
     obj = target(db, rev, known)
+    if isinstance(obj, Character) and rev.field == "owner_id" and rev.old and db.get(User, rev.old) is None:
+        return False  # (who played it then has no account any more)
     return obj is not None and rev.field in TRACKED.get(type(obj), ())
 
 

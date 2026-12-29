@@ -119,6 +119,19 @@ def test_a_new_player_doesnt_keep_the_last_ones_name(db, name):
     assert (ch.owner.email, ch.player, skipped) == ("owner@example.com", "Jo", 0) and done == 2
 
 
+def test_played_by_isnt_put_back_to_someone_with_no_account(db):
+    import_bundle(db, BUNDLE)
+    ch = db.scalar(select(Character))
+    first = ch.owner
+    characters.played_by(ch, db.scalar(select(User).where(User.email == "dm@example.com")))
+    db.flush()
+    rev = db.scalar(select(Revision).where(Revision.field == "owner_id", Revision.source == "edit"))
+    assert history.can_restore(db, rev)
+    db.delete(first)
+    db.flush()
+    assert not history.can_restore(db, rev)
+
+
 def test_played_by_put_back_doesnt_keep_the_last_ones_name(db):
     import_bundle(db, BUNDLE)
     ch = db.scalar(select(Character))
