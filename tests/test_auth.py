@@ -1,5 +1,10 @@
+import time
+from urllib.parse import parse_qs, urlparse
+
 import pytest
 from fastapi.testclient import TestClient
+from joserfc import jwt
+from joserfc.jwk import RSAKey
 
 from app import auth, config
 from app.config import is_allowed, parse_allowlist
@@ -200,3 +205,57 @@ def test_after_signing_in_askdnd_goes_only_to_its_own_pages():
     assert back_to("/login?next=/x") == "/" and back_to("") == "/" and back_to("/c/main/campaign?tab=map") == "/c/main/campaign?tab=map"
     # (code review, Nov 5: a browser drops tabs and newlines, so "/\t/evil" would open //evil)
     assert back_to("/\t/evil.example") == "/" and back_to("/\n/evil.example") == "/" and back_to("/x\r") == "/"
+
+
+# What Google publishes about its sign-in (accounts.google.com/.well-known/openid-configuration), as far as it's used
+GOOGLE = {"issuer": "https://accounts.google.com", "authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth",
+          "token_endpoint": "https://oauth2.googleapis.com/token", "jwks_uri": "https://www.googleapis.com/oauth2/v3/certs",
+          "id_token_signing_alg_values_supported": ["RS256"], "authorization_response_iss_parameter_supported": True}
+
+
+def google_signs_in(client, monkeypatch, **claims):
+    """The whole sign-in with a stand-in for Google: the button's address, then Google's return with a token it signed.
+    Only what goes over the internet is replaced, so the sign-in library checks the token as it does for real."""
+    key = RSAKey.generate_key(2048, {"kid": "g1", "use": "sig", "alg": "RS256"}, private=True)
+    google = auth.oauth.google
+    monkeypatch.setattr(config, "GOOGLE_CONFIGURED", True)
+    monkeypatch.setattr(google, "client_id", "askdnd-client")
+
+    async def metadata():
+        google.server_metadata.update(GOOGLE)
+        return google.server_metadata
+
+    async def keys(force=False):
+        return {"keys": [key.as_dict(private=False)]}
+
+    monkeypatch.setattr(google, "server_metadata", {})
+    monkeypatch.setattr(google, "load_server_metadata", metadata)
+    monkeypatch.setattr(google, "fetch_jwk_set", keys)
+    asked = parse_qs(urlparse(client.get("/auth/google?next=/party", follow_redirects=False).headers["location"]).query)
+    now = int(time.time())
+    signed = jwt.encode({"alg": "RS256", "kid": "g1"}, {
+        "iss": GOOGLE["issuer"], "aud": "askdnd-client", "azp": "askdnd-client", "sub": "1", "nonce": asked["nonce"][0], "iat": now, "exp": now + 3600,
+        "email": "player@example.com", "email_verified": True, "name": "Player", **claims}, key)
+
+    async def token(**kw):
+        assert kw["code"] == "from-google"
+        return {"access_token": "t", "token_type": "Bearer", "expires_in": 3599, "id_token": signed}
+
+    monkeypatch.setattr(google, "fetch_access_token", token)
+    query = {"state": asked["state"][0], "code": "from-google", "iss": GOOGLE["issuer"], "scope": "email profile openid", "authuser": "0", "prompt": "none"}
+    return client.get("/auth/callback", params=query, follow_redirects=False)
+
+
+def test_googles_own_signed_token_signs_in(client, monkeypatch):
+    """A standing rule (CLAUDE.md, Stack: Google sign-in limited to an allowlist): every other test swaps the library's
+    answer for a ready one, so an update of the library could stop everyone signing in with the tests green (Dec 27)."""
+    assert google_signs_in(client, monkeypatch).headers["location"] == "/party"
+    assert client.get("/party", follow_redirects=False).status_code == 200
+
+
+@pytest.mark.parametrize("claims", [{"aud": "another-app"}, {"nonce": "another-visit"}, {"iss": "https://evil.example"}, {"exp": 1}, {"email": "stranger@example.com"}, {"email_verified": False}],
+                         ids=["another app's", "another visit's", "not Google's", "expired", "not on the list", "email not verified"])
+def test_a_token_that_isnt_for_this_sign_in_signs_nobody_in(client, monkeypatch, claims):
+    """A standing rule (CLAUDE.md, Stack: Google sign-in limited to an allowlist). Authlib before 1.10 took another app's."""
+    assert google_signs_in(client, monkeypatch, **claims).headers["location"].startswith("/login?error=")
+    assert client.get("/party", follow_redirects=False).status_code == 303
