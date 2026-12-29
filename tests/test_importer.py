@@ -119,6 +119,44 @@ def test_a_new_player_doesnt_keep_the_last_ones_name(db, name):
     assert (ch.owner.email, ch.player, skipped) == ("owner@example.com", "Jo", 0) and done == 2
 
 
+def test_an_imports_undo_keeps_the_name_of_a_player_with_no_account(db):
+    """Written before they had one: the import's account goes, the name stays (the independent review of #683)."""
+    import_bundle(db, BUNDLE)
+    ch = db.scalar(select(Character))
+    characters.played_by(ch, None)
+    ch.player_name = "Jo"
+    db.flush()
+    batch = history.new_batch()
+    import_bundle(db, played("dm@example.com"), batch=batch)
+    assert (ch.owner.email, ch.player) == ("dm@example.com", "Jo")
+    owner = db.scalar(select(Revision).where(Revision.batch == batch, Revision.field == "owner_id"))
+    assert history.undo_import(db, batch) == (1, 0) and (ch.owner_id, ch.player) == (None, "Jo")
+    import_bundle(db, played("dm@example.com"))
+    history.restore(db, owner)  # (the one line put back, the same)
+    assert (ch.owner_id, ch.player) == (None, "Jo")
+
+
+@pytest.mark.parametrize("since", ["someone else plays it", "a name written for the new player", "the old player's account is gone"])
+def test_an_imports_undo_brings_back_a_player_and_their_name_or_neither(db, since):
+    import_bundle(db, BUNDLE)
+    import_bundle(db, played("owner@example.com", "Jo"))
+    ch = db.scalar(select(Character))
+    first, zed = ch.owner, User(email="zed@example.com", name="Zed")
+    db.add(zed)
+    batch = history.new_batch()
+    import_bundle(db, played("dm@example.com"), batch=batch)
+    if since == "someone else plays it":
+        characters.played_by(ch, zed)
+    elif since == "a name written for the new player":
+        ch.player_name = "Kit"
+    else:
+        db.delete(first)
+    db.flush()
+    history.undo_import(db, batch)
+    assert (ch.owner.email, ch.player) == {"someone else plays it": ("zed@example.com", "Zed"), "a name written for the new player": ("owner@example.com", "Jo"),
+                                           "the old player's account is gone": ("dm@example.com", "DM")}[since]
+
+
 def test_played_by_isnt_put_back_to_someone_with_no_account(db):
     import_bundle(db, BUNDLE)
     ch = db.scalar(select(Character))

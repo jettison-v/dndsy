@@ -246,6 +246,49 @@ def test_two_undone_from_the_list_come_back_to_where_they_were(player, db, sheet
     assert (sheet["inspiration"], sheet["temporaryHitPoints"], sheet["removedHitPoints"]) == (False, 10, 12) and "not_yet" not in states(db, cole)
 
 
+def test_a_hit_undone_after_a_later_gain_was_brings_back_what_it_took(player, db, sheet, cole):
+    """A gain undone already kept the hit from giving its Temporary Hit Points back (the second look at #683)."""
+    sheet["temporaryHitPoints"] = 4
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "hp", {"amount": -6}, "a hit")
+    failed(db, cole, sheet, kept=True)
+    ddb_bridge.add(db, cole, "temp", {"value": 8}, "a gain")
+    failed(db, cole, sheet, kept=True)
+    for it in intents_of(db, cole)[1::-1]:
+        press(player, db, cole, it)
+    all_made(db, cole, sheet)
+    assert (sheet["temporaryHitPoints"], sheet["removedHitPoints"]) == (4, 12)
+
+
+def test_one_that_landed_sent_again_as_the_sheet_closes_isnt_made_twice(player, db, sheet, cole):
+    """Given up then, it was worked out again from the old copy; with the heal beside it undone, the hit went twice."""
+    sheet["temporaryHitPoints"] = 100
+    characters.store(db, cole, sheet_read(cole, sheet))
+    for amount in (3, -4):
+        ddb_bridge.add(db, cole, "hp", {"amount": amount}, "a change")
+    failed(db, cole, sheet, kept=True)
+    heal, hit = intents_of(db, cole)
+    ddb_bridge.retry(db, hit.id)
+    db.commit()
+    closed(db, cole)
+    ddb_bridge.awake(db)
+    db.commit()
+    press(player, db, cole, heal)
+    all_made(db, cole, sheet)
+    assert (sheet["temporaryHitPoints"], sheet["removedHitPoints"]) == (96, 12) and "not_yet" not in states(db, cole)
+
+
+def test_a_change_that_went_in_part_still_counts_as_sent(db, cole):
+    """Its item gone and its healing still to make, then given up with the sheet closed: the Undo gives the item back."""
+    now = {"kind": "drink", "state": "waiting", "label": "a potion"}
+    part, none = (BridgeIntent(character_id=cole.id, **now, data={"item": 1, "by": "sheet", "unread": 1, **d}) for d in ({"landed": ["item:1"]}, {}))
+    for it in (part, none):
+        ddb_bridge._to_send(it)
+        it.data = {**it.data, "unread": 1}  # (given up: nobody has read the sheet since)
+        it.state = "not_yet"
+    assert ddb_bridge._maybe_there(part) and not ddb_bridge._maybe_there(none)
+
+
 @pytest.mark.parametrize("since,left", [(("hp", {"amount": -3}), 7), (("temp", {"value": 12}), 12)], ids=["a hit", "more taken"])
 def test_a_hits_undo_leaves_the_temporary_hit_points_since(player, db, sheet, cole, since, left):
     sheet["temporaryHitPoints"] = 10

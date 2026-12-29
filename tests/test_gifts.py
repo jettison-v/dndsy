@@ -104,8 +104,11 @@ def test_undoing_the_cast_leaves_aid_another_player_applied(player, db, table, m
     other = sign_in(monkeypatch, db, "other@example.com")
     other.post(other.get("/heals/waiting").json()["gifts"][0]["url"])
     player = sign_in(monkeypatch, db, "player@example.com")
+    held, lock = [], ddb_bridge._lock
+    monkeypatch.setattr(ddb_bridge, "_lock", lambda db, cid: held.append(cid) or lock(db, cid))
     r = player.post(j["undoUrl"], data=j["undo"])
     assert r.status_code == 200
+    assert cole.id in held and trah.id not in held  # (two casters undoing at once never wait on each other's sheets)
     assert [d["delta"] for _, d in intents(db, trah) if d.get("field") == "hpbonus"] == [5]
     assert db.scalar(select(Gift).where(Gift.character_id == trah.id)).state == gifts.ON
 

@@ -300,17 +300,16 @@ def restore(db: Session, rev: Revision) -> str:
 
 
 def _put_back(db: Session, obj, rev: Revision) -> bool:
-    """The old value on its row; who plays a character through `characters.played_by`, so the name of whoever played it
-    since isn't left behind (issue 461). False when that person has no account any more."""
+    """The old value on its row. Who plays a character goes back with its written name as it stands, but not one written
+    since, for whoever played it meanwhile (issue 461). False when that person has no account any more."""
     if isinstance(obj, Character) and rev.field == "owner_id":
-        from app import characters
-
         user = db.get(User, rev.old) if rev.old else None
         if rev.old and user is None:
             return False
-        characters.played_by(obj, user)
-    else:
-        setattr(obj, rev.field, _value(type(obj), rev.field, rev.old))
+        obj.owner = user
+        if db.scalar(select(Revision.id).where(Revision.table == rev.table, Revision.row_id == obj.id, Revision.field == "player_name", Revision.id > rev.id).limit(1)):
+            obj.player_name = ""
+    setattr(obj, rev.field, _value(type(obj), rev.field, rev.old))
     return True
 
 
@@ -318,23 +317,25 @@ def undo_import(db: Session, batch: str) -> tuple[int, int]:
     """Put back everything one import changed, newest first. A field changed again
     since the import is left alone. Returns (restored, skipped)."""
     done = skipped = 0
-    revs = list(db.scalars(select(Revision).where(Revision.batch == batch).order_by(Revision.id.desc())))
     named = lambda r: (r.table, r.field) == ("characters", "player_name")
-    revs.sort(key=lambda r: not named(r))  # (a player's written name before who plays it, which clears one of the import's own)
-    names: dict[int, str] = {}  # {character id: its written name, put back}
+    revs = list(db.scalars(select(Revision).where(Revision.batch == batch).order_by(Revision.id.desc())))
+    revs.sort(key=named)  # (who plays a character first: its written name goes back with them, or not at all)
+    back: dict[int, bool] = {}  # {character id: whether who played it before is back}, for those the import gave to someone
     with source("undo-import", batch=None):
         for rev in revs:
             if rev.field == "deleted":
                 continue
             obj = target(db, rev)
-            if obj is None or _json(getattr(obj, rev.field)) != rev.new or not _put_back(db, obj, rev):
+            same = obj is not None and _json(getattr(obj, rev.field)) == rev.new
+            if named(rev) and rev.row_id in back:
+                same = back[rev.row_id]
+            if not same or not _put_back(db, obj, rev):
                 skipped += 1
-                continue
-            if named(rev):
-                names[obj.id] = obj.player_name
-            elif isinstance(obj, Character) and obj.id in names:
-                obj.player_name = names[obj.id]
-            done += 1
+                same = False
+            else:
+                done += 1
+            if (rev.table, rev.field) == ("characters", "owner_id"):
+                back[rev.row_id] = same
         db.flush()
     return done, skipped
 

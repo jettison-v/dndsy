@@ -324,9 +324,15 @@ def _give_up(db: Session) -> None:
         # (what an Undo gives back waits on with the change it undoes, which only the next read settles: given up by
         # itself, it was worked out as if that change never went, and never made or never let go: issue 494)
         its = [it for it in its if not _follows_undone(db, it)]
+        # (sent again before the sheet was read, and not gone since: back as it stopped, what it may have left there with
+        # it. Worked out again from askdnd's old copy, one that had landed was made twice)
+        stood = {it.id for it in its if it.state == "waiting" and it.data.get("stood")}
         for it in its:
             it.state, it.error = "not_yet", CHANGED_SINCE if it.id in unclear else (
                 f"{quiet[cid]}'s D&D Beyond sheet wasn't heard for {_span(wait)}; askdnd makes it as soon as the sheet is open again.")
+            if it.id in stood:
+                it.data = {k: v for k, v in it.data.items() if k != "stood"} | it.data["stood"] | {"quiet": True}
+        its = [it for it in its if it.id not in stood]
         _note_stopped(n, its, quiet={it.id for it in its} - unclear, there=there)
         for it in its:
             it.data = {**it.data, "unread": tried}  # (the last moment one could still have landed)
@@ -606,10 +612,11 @@ def _clean(it: BridgeIntent) -> None:
 
 
 def _to_send(it: BridgeIntent) -> None:
-    """To be made, and known not to be there: as if it was never sent (`_maybe_there`), whatever its tries before."""
+    """To be made, and known not to be there: as if it was never sent (`_maybe_there`), whatever its tries before; one
+    that went in part was."""
     it.state, it.error = "waiting", ""
     _clean(it)
-    it.data = {k: v for k, v in it.data.items() if k != "by"}
+    it.data = {k: v for k, v in it.data.items() if k != "by" or it.data.get("landed")}
 
 
 def _sets(d: dict) -> bool:
@@ -1635,7 +1642,9 @@ def _part(db: Session, b: BridgeBatch, why: str, made: set[int], again: set[int]
         if it.id in made:
             _landed(db, b, it)
         elif it.id in again:
-            _to_send(it)
+            if b.attempts == 1:  # (a later try: an earlier one may have been written, this read being from before it)
+                _to_send(it)
+            it.state = "waiting"
             it.data = {**it.data, "replans": it.data.get("replans", 0) + 1}
         elif it.id not in keep:
             it.state, it.error = "not_yet", said[:400]
