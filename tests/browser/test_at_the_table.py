@@ -288,7 +288,11 @@ def test_a_rolls_number_waits_for_its_own_throw(people):
     seconds ran from the roll, not from its throw (issue 465)."""
     page = people("player").open("/c/main/party")
     page.clock.install()
-    clock = lambda did, wait: page.evaluate("did => window.askdndThrowing[did]('7')", did) or page.clock.run_for(wait)
+
+    def clock(did, wait):
+        page.evaluate("did => window.askdndThrowing[did]('7')", did)
+        page.clock.run_for(wait)
+
     waits = lambda: page.evaluate("window.askdndLanding.has('7')")
     clock("throwing", 10000)  # (waiting its turn)
     assert waits()
