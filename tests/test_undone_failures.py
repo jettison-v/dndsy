@@ -529,6 +529,29 @@ def test_a_creatures_hit_undone_gives_back_the_temporary_hit_points_it_took(play
     assert ddb_bridge._value(numbers_on(cole, sheet), "creature:71") == {"removedHitPoints": 0, "temporaryHitPoints": then or left}
 
 
+def test_a_page_keeps_the_newer_value_while_the_older_ones_undo_waits(player, db, sheet, cole):
+    """3, a 6 that landed unheard, a 1 on its way: the 6 undone, every page showed 3 until D&D Beyond had the 1 (the code
+    review of #686)."""
+    sheet["conditions"] = [{"id": 4, "level": 3}]
+    characters.store(db, cole, sheet_read(cole, sheet))
+    six = ddb_bridge.add(db, cole, "set", {"field": "exhaustion", "value": 6}, "6")
+    failed(db, cole, sheet, True)
+    ddb_bridge.add(db, cole, "set", {"field": "exhaustion", "value": 1}, "1")
+    db.commit()
+    def level():
+        db.expire_all()
+        party = next(r for r in live.rows_from(db) if r["id"] == cole.id)["conditions"]
+        return [c["level"] for c in ddb_bridge.as_shown(db, cole, characters.character_summary(cole))["conditions"]], [c for c in party if "xhaustion" in c]
+    before = level()
+    assert before[0] == [1]
+    assert player.post(f"/bridge/dismiss/{six}").json()["undone"]
+    assert level() == before
+    read(db, cole, sheet)
+    assert level() == before
+    extension(db, cole, sheet)
+    assert level() == before and set(states(db, cole)) == {"live", "dismissed"}
+
+
 def test_a_creatures_temporary_hit_points_undone_after_a_hit_stay_as_the_hit_left_them(player, db, sheet, cole):
     """3, then 6, then a hit for 4, all landed unheard: the 6 undone doesn't set 3 again over the 2 the hit left."""
     sheet["creatures"] = [{"id": 71, "removedHitPoints": 0, "temporaryHitPoints": 3, "isActive": True, "groupId": 2, "definition": {"id": 5}}]

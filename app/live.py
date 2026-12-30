@@ -108,10 +108,10 @@ def rows_from(db: Session) -> list[dict]:
         by_hand = dict(db.execute(select(BridgeIntent.character_id, func.count())
                                   .where(BridgeIntent.state == "not_yet", func.coalesce(by_itself, False).is_(False))
                                   .group_by(BridgeIntent.character_id)).all())
-        for cid, data in db.execute(select(BridgeIntent.character_id, BridgeIntent.data)
-                                    .where(BridgeIntent.kind == "set", BridgeIntent.state.in_(("waiting", "sending")))
-                                    .order_by(BridgeIntent.id)):
-            on_way.setdefault(cid, []).append(data)
+        for it in ddb_bridge._not_undone(list(db.scalars(select(BridgeIntent).where(BridgeIntent.kind == "set", BridgeIntent.state.in_(ddb_bridge.OPEN))
+                                                         .order_by(BridgeIntent.id)))):
+            if it.state != "not_yet":
+                on_way.setdefault(it.character_id, []).append(it.data)
     reach, lately = datetime.now(UTC) - REACH, datetime.now(UTC) - DROPPED
     q = (select(Character.id, Character.name, User.email, Character.ddb_id, Character.copy_of_id, Character.sheet_heard_at, Character.sheet_seen_at,
                 CharacterSnapshot.fetched_at, CharacterSnapshot.status, CharacterSnapshot.error, _version(),

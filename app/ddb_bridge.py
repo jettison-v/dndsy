@@ -1226,9 +1226,11 @@ def as_shown_all(db: Session, characters: list[Character], summaries: list[dict 
 
 def _not_undone(rows: list[BridgeIntent]) -> list[BridgeIntent]:
     """Open changes less those that failed and were undone since, each with what gives it back: they come to nothing, or
-    to as much, on the next read (`_unsure`), so no page counts either."""
+    to as much, on the next read (`_unsure`), so no page counts either. Nor what would give a value back while a later
+    one still stands (`unless`): it's held for that one (`_due`), and a page showed the old value over the newer."""
     undone_ = {it.id for it in rows if it.state == "not_yet" and it.data.get("refunded")}
-    return [it for it in rows if it.id not in undone_ and it.data.get("after") not in undone_] if undone_ else rows
+    stand = {it.id for it in rows if not it.data.get("refunded")}
+    return [it for it in rows if it.id not in undone_ and it.data.get("after") not in undone_ and not stand.intersection(it.data.get("unless") or ())]
 
 
 def _shown(character: Character, summary: dict, rows: list, batches: list[BridgeBatch] = ()) -> dict:
@@ -1400,6 +1402,10 @@ def _nothing_to_end(dicts: list[dict], n: dict) -> set[tuple]:
 def _went(db: Session, it: BridgeIntent) -> None:
     """D&D Beyond has this change."""
     it.state = "live"
+    if not it.data.get("refunded"):  # (it stands: what would give back a value set before it is dropped, `_other_way`)
+        for x in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == it.character_id, BridgeIntent.state.in_(("waiting", "not_yet")),
+                                                       BridgeIntent.data["unless"].contains([it.id]))):
+            x.state = "dismissed"
     if it.data.get("nothing"):  # (Aid's end, found off already: its Undo mustn't give back what it never took, issue 444)
         from app import gifts  # (it builds on this module)
 
