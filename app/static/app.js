@@ -2961,7 +2961,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     function go(o) {  // one roll, its journey (sendRoll), then the card draws what came back
       if (st.busy) return Promise.resolve();
       st.busy = true;
-      return sendRoll({ ...spec, ctx, ...o, via: 'card' }).then(e => { st.busy = false; return (animate() ? throwMine(e, o.follow).catch(() => stage(e, o.follow)) : Promise.resolve()).then(() => { landed(e.id); return e; }); })
+      return sendRoll({ ...spec, ctx, ...o, via: 'card' }).then(e => { st.busy = false; return (animate() ? throwMine(e, o.follow).catch(() => stage(e, o.follow)) : Promise.resolve()).then(() => { landed(e.id, e.nth); return e; }); })
         .catch(err => { st.busy = false; toast((err.said ? err.message : "Couldn't reach askdnd") + ': not rolled.', null, 'warn'); throw err; });
     }
     // How its numbers add up, sent with the roll and kept with it (Show the Math, app/roll_math.py `clean`): the plan's
@@ -3101,15 +3101,20 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // turn never come. One clock a roll, started over when it's thrown again: a clock from the roll itself ran out behind
   // other people's rolls, or on its second throw, and the number showed before its dice landed (issue 465)
   const AIR_CLOCK = 9000, WAIT_CLOCK = 14000, clocks = new Map(), inAir = new Set(), flew = new Set();  // (flew: its dice left the hand, whatever its clock did)
+  // An attack and its damage are one roll, thrown one after the other: only its newest throw says how it stands, or the
+  // attack landing showed the damage before its dice, and coming back threw it twice (issue 497). `n`: which throw
+  let throws = 0;
+  const nthThrow = new Map(), older = (id, n) => !!n && nthThrow.get(String(id)) !== n;
   function clock(id, ms) { clearTimeout(clocks.get(id)); clocks.set(id, setTimeout(() => landed(id), ms)); }
-  function throwing(id) { id = String(id); LANDING.add(id); inAir.delete(id); flew.delete(id); markLanding(); clock(id, WAIT_CLOCK); }
-  function started(id) { id = String(id); flew.add(id); if (LANDING.has(id)) { inAir.add(id); clock(id, AIR_CLOCK); } }
-  function landed(id) {
+  function throwing(id) { id = String(id); LANDING.add(id); inAir.delete(id); flew.delete(id); nthThrow.set(id, ++throws); markLanding(); clock(id, WAIT_CLOCK); return throws; }
+  function started(id, n) { id = String(id); if (older(id, n)) return; flew.add(id); if (LANDING.has(id)) { inAir.add(id); clock(id, AIR_CLOCK); } }
+  function landed(id, n) {
     id = String(id);
+    if (older(id, n)) return;
     clearTimeout(clocks.get(id)); clocks.delete(id); inAir.delete(id);
     if (LANDING.delete(id)) markLanding();
   }
-  window.askdndThrowing = { throwing, started, landed, markLanding, waits: id => LANDING.has(String(id)) && !inAir.has(String(id)), flew: id => flew.has(String(id)) };
+  window.askdndThrowing = { throwing, started, landed, older, markLanding, waits: id => LANDING.has(String(id)) && !inAir.has(String(id)), flew: id => flew.has(String(id)) };
   // A window whose words couldn't be fetched (Cast, Use, a rest): says so, with Try again
   function useFailed(w, text, retry) {
     if (!w.isConnected) return;
@@ -3371,7 +3376,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const up = async () => {
       await cardSeen;
       if (gone()) return;  // (another dramatic roll took its place meanwhile)
-      window.askdndThrowing.started(e.id);
+      window.askdndThrowing.started(e.id, e.nth);
       clearTimeout(throwTimer);
       throwTune(t);
       throwEl.classList.remove('landed', 'others');
@@ -3407,7 +3412,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const box = thrower(), t = tuning('mine');
     return box.ready.then(() => box.throw(list, diceOf(document.body), async () => {
       await cardSeen;
-      window.askdndThrowing.started(e.id);
+      window.askdndThrowing.started(e.id, e.nth);
       clearTimeout(throwTimer);
       throwTune(t);
       throwEl.classList.remove('landed', 'others', 'drama');
@@ -3440,7 +3445,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const followUp = +li.dataset.seq !== +li.dataset.id && t.damage;
     return { t, followUp, list: throwList({ ...t, kind: t.kind }, followUp ? 'damage' : null) };
   }
-  function throwOthers(li) {
+  function throwOthers(li, nth) {
     let got; try { got = diceToThrow(li); } catch (err) { return Promise.reject(err); }
     const { t, followUp, list } = got;
     if (!list.length) return Promise.reject(new Error('nothing to throw'));
@@ -3451,13 +3456,13 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const swatch = '<i class="sw-' + esc(dice.set || 'white') + '"></i>';
     if (li.dataset.dramatic === '1') {  // (dramatic: the middle of every screen, the dice tray too)
       thrower();
-      return throwDrama({ ...t, id: li.dataset.id, label: what.replace(/ (to hit|damage|healing)$/, ''), total: +total, nat }, followUp ? 'damage' : null, dice, name);
+      return throwDrama({ ...t, id: li.dataset.id, nth, label: what.replace(/ (to hit|damage|healing)$/, ''), total: +total, nat }, followUp ? 'damage' : null, dice, name);
     }
     if (!diceOf(document.body).tray || document.querySelector('.table-page')) {
       const box = thrower(), tune = tuning('vtt');
       return box.ready.then(() => box.throw(list, dice, async () => {
         await cardSeen;
-        window.askdndThrowing.started(li.dataset.id);
+        window.askdndThrowing.started(li.dataset.id, nth);
         clearTimeout(throwTimer);
         throwTune(tune);
         throwEl.classList.remove('landed', 'drama');
@@ -3465,17 +3470,17 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
         throwEl.classList.add('on', 'others');
         throwEl.dataset.of = li.dataset.id;  // (whose roll is being thrown, by its id)
         throwEl.querySelector('.dt-who').innerHTML = swatch + '<b>' + esc(name) + '</b> · ' + esc(followUp ? 'damage' : what);
-      }, () => { window.askdndThrowing.landed(li.dataset.id); throwCard(name + ' · ' + (followUp ? 'damage' : what), total, nat, nat ? 'Natural ' + nat : ''); }, tune, Date.now() + LIVE_MS + SEEN_MS));  // (the last result's moment isn't its own delay)
+      }, () => { window.askdndThrowing.landed(li.dataset.id, nth); throwCard(name + ' · ' + (followUp ? 'damage' : what), total, nat, nat ? 'Natural ' + nat : ''); }, tune, Date.now() + LIVE_MS + SEEN_MS));  // (the last result's moment isn't its own delay)
     }
     const box = tray(), tune = tuning('tray');
     return box.ready.then(() => box.throw(list, dice, async () => {
-      window.askdndThrowing.started(li.dataset.id);
+      window.askdndThrowing.started(li.dataset.id, nth);
       trayEl.querySelector('.dtr-foot').innerHTML = swatch + '<span class="dtr-what"><b>' + esc(name) + '</b> · ' + esc(followUp ? 'damage' : what) + '</span><b class="dtr-total">…</b>';
       trayEl.style.setProperty('--dtr-slide', tune.slide + 's');
       trayEl.classList.add('up');
       await sleep(tune.slide);
     }, async () => {
-      window.askdndThrowing.landed(li.dataset.id);
+      window.askdndThrowing.landed(li.dataset.id, nth);
       const tot = trayEl.querySelector('.dtr-total');
       tot.textContent = total; tot.classList.toggle('nat20', nat === 20); tot.classList.toggle('nat1', nat === 1);
       await sleep(tune.stay);
@@ -3677,7 +3682,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       .then(r => r.json().catch(() => ({})).then(j => { if (!r.ok) throw Object.assign(new Error(j.error || "askdnd couldn't roll that"), { said: true }); return j; }))
       .then(j => {
         if (pending) pending.remove();
-        if (animate()) window.askdndThrowing.throwing(j.roll.id);
+        if (animate() && go.follow !== 'save') j.roll.nth = window.askdndThrowing.throwing(j.roll.id);  // (a save added to a hit throws no dice: issue 496)
         addToLog(j.html, j.roll.id);
         endHidden(go);
         deathMarked(j.death);
@@ -4217,8 +4222,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   const away = { on: false, rolls: 0, out: false, last: null, waits: null };
   function throwRow(li) {
     const id = li.dataset.id;
-    window.askdndThrowing.throwing(id);
-    return throwOthers(li).finally(() => {
+    const nth = window.askdndThrowing.throwing(id);
+    return throwOthers(li, nth).finally(() => {
+      if (window.askdndThrowing.older(id, nth)) return;  // (its damage is waiting to be thrown: that says the rest)
       const never = !window.askdndThrowing.flew(id), again = away.waits === id;
       window.askdndThrowing.landed(id);
       if (again) away.waits = null;

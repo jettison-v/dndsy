@@ -829,7 +829,8 @@ def _follow_up(request, db, campaign_id, me_id, dm, parent_id, action, label, ex
     db.add(row)
     db.flush()
     death = death_mark(db, root) if action != "damage" else None
-    realtime.announce(db, campaign_id, "rolls", **_live(db, root))
+    # (a save has no dice of its own: sent with the whole roll, everyone else saw the damage thrown again, issue 496)
+    realtime.announce(db, campaign_id, "rolls", **({"changed": root.id} if action == "save" else _live(db, root)))
     db.commit()
     db.refresh(root)
     return _reply(request, db, root, me_id, dm, new=row, death=death)

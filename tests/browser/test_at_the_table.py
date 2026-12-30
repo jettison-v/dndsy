@@ -337,6 +337,108 @@ def test_a_newest_roll_whose_turn_came_too_late_is_thrown_when_youre_back(people
     assert page.evaluate("window.__started").count(waiting) == 1
 
 
+def test_an_attacks_landing_says_nothing_of_its_damage_still_to_come(people):
+    """An attack and its damage are one roll: the attack landing showed the damage before its dice were thrown (issue 497)."""
+    page = people("player").open("/c/main/party")
+    did = lambda what, nth: page.evaluate("([did, nth]) => window.askdndThrowing[did]('7', nth)", [what, nth])
+    waits = lambda: page.evaluate("[window.askdndLanding.has('7'), window.askdndThrowing.waits('7'), window.askdndThrowing.flew('7')]")
+    attack = page.evaluate("window.askdndThrowing.throwing('7')")
+    did("started", attack)
+    assert waits() == [True, False, True]
+    damage = page.evaluate("window.askdndThrowing.throwing('7')")
+    did("landed", attack)
+    assert waits() == [True, True, False]  # (still to be thrown: coming back mustn't throw it as well)
+    did("started", damage)
+    did("landed", damage)
+    assert waits() == [False, False, True]
+
+
+@pytest.mark.parametrize("late", [False, True], ids=["in time", "the damage too late"])
+def test_back_at_askdnd_an_attack_and_its_damage_are_each_thrown_once(people, server, late):
+    """Coming back while an attack was in the air with its damage waiting threw the damage twice; and coming back while
+    both waited behind another roll, with the damage's own turn too late, never threw it (issue 497)."""
+    player, other = people("player", "other")
+    player.context.add_init_script("localStorage.setItem('askdnd.rollsAnim', 'on');")
+    page = battle(player, server)
+    page.wait_for_function("!window.askdndRolls.wanted()", timeout=10000)
+    page.evaluate("""() => { window.__started = []; const real = window.askdndThrowing.started;
+        window.askdndThrowing.started = (id, nth) => { window.__started.push(String(id)); real(id, nth); };
+        const now = Date.now; let on = 0; Date.now = () => now() + on; window.__late = () => { on = 60000; }; }""")
+
+    def roll(**form):
+        got = other.context.request.post(f"{server['base']}/rolls", form={"to": "table", **form}).json()
+        assert "roll" in got, got
+        return str(got["roll"]["id"]), got["roll"]
+
+    def started(rolled, times=1):
+        page.wait_for_function("([id, n]) => window.__started.filter(x => x === id).length >= n", arg=[rolled, times], timeout=60000)
+
+    def back():
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        page.wait_for_timeout(900)  # (the replay's own moment)
+
+    if late:
+        started(roll(kind="dice", dmg="1d20")[0])
+    for _ in range(9):
+        attack, got = roll(kind="attack", character=server["trah"], label="Club", mod="+30", dmg="1d8+3")
+        if got["nat"] != 1:  # (a natural 1 has no damage)
+            break
+    if not late:
+        started(attack)
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    roll(parent=attack, action="damage")
+    page.wait_for_selector(f'#roll-log > li[data-id="{attack}"] .roll-dmg-line', state="attached")
+    page.wait_for_function("id => window.askdndThrowing.waits(id)", arg=attack)
+    back()
+    if late:
+        started(attack)
+        page.evaluate("window.__late()")
+    started(attack, 2)
+    page.wait_for_function("id => !window.askdndLanding.has(id) && !document.querySelector('.dice-throw.on')", arg=attack, timeout=60000)
+    page.wait_for_timeout(1500)
+    page.wait_for_function("!document.querySelector('.dice-throw.on')", timeout=60000)
+    assert page.evaluate("window.__started").count(attack) == 2, page.evaluate("window.__started")
+
+
+def test_a_save_added_to_a_hit_leaves_the_numbers_shown(people, server):
+    """Stunning Strike's save has no dice: after the damage landed, the roller's own numbers hid again until the clock ran
+    out, 14 seconds (issue 496)."""
+    player = people("player")
+    player.context.add_init_script("localStorage.setItem('askdnd.rollsAnim', 'on');")
+    page = battle(player, server)
+    unarmed, card = '[data-plan][data-label="Unarmed Strike"]:visible >> nth=0', page.locator(WINDOW)
+    saves = []
+
+    def save_kept(route):
+        """The server's answer for a save, which only a character with such a feature gets (tests/test_table_rolls.py)."""
+        if 'name="action"\r\n\r\nsave' not in (route.request.post_data or "") and "action=save" not in (route.request.post_data or ""):
+            return route.continue_()
+        saves.append(1)
+        return route.fulfill(json=last[0])
+    last = [None]
+    page.on("response", lambda r: last.__setitem__(0, r.json()) if r.url.endswith("/rolls") and r.request.method == "POST" and not saves else None)
+    page.route("**/rolls", save_kept)
+    page.locator(unarmed).evaluate("""b => { const p = JSON.parse(b.dataset.plan);
+        p.riders = [{name: 'Stunning Strike', when: 'hit', says: 'Con save', on: 'feature', act: {kind: 'save', save: 'Con', dc: 14}}]; b.dataset.plan = JSON.stringify(p); }""")
+    for _ in range(6):  # (a natural 1 has no damage: roll again)
+        page.locator(unarmed).click()
+        if card.locator('[data-choice="damage"]').count():
+            card.locator('[data-choice="damage"]').click()
+        card.locator("[data-roll-hit]").click()
+        card.locator("[data-roll-dmg], [data-missed], [data-done]").first.wait_for(timeout=15000)
+        if card.locator("[data-ride]").count():
+            break
+        page.keyboard.press("Escape")
+    card.locator("[data-ride]").first.click()
+    card.locator("[data-roll-dmg]").click()
+    for _ in range(100):
+        if saves:
+            break
+        page.wait_for_timeout(200)
+    page.wait_for_timeout(500)
+    assert saves and page.evaluate("[...window.askdndLanding]") == []
+
+
 @pytest.mark.parametrize("tray", [False, True], ids=["full-screen", "tray"])
 def test_dice_that_took_long_to_land_still_leave_the_screen(people, server, tray):
     """GitHub, Dec 27: someone else's dice that lay still later than 6 seconds after they were asked for (a slow computer)
