@@ -499,6 +499,23 @@ def test_a_death_saves_mark_undone_comes_off(player, db, sheet, cole, had, kept)
     assert (sheet["deathSaves"]["failCount"], sheet["deathSaves"]["successCount"]) == (had, 1)
 
 
+@pytest.mark.parametrize("kept", [True, False], ids=["kept", "refused"])
+@pytest.mark.parametrize("change,before,after", [
+    ({"amount": -5}, (0, 3), (2, 0)), ({"amount": 4}, (6, 0), (2, 0)), ({"temp": 7}, (0, 3), (0, 7)),
+], ids=["a hit through its Temporary Hit Points", "healed", "Temporary Hit Points set"])
+def test_a_creatures_hit_points_undone_go_back(player, db, sheet, cole, change, before, after, kept):
+    """It said undone, and the creature's Hit Points stayed as they were on D&D Beyond (issue 502)."""
+    sheet["creatures"] = [{"id": 71, "removedHitPoints": before[0], "temporaryHitPoints": before[1], "isActive": True, "groupId": 2, "definition": {"id": 5}}]
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "creature_hp", {"creature": 71, "name": "Owl", "max": 9, **change}, "the Owl")
+    failed(db, cole, sheet, kept)
+    has = lambda: (sheet["creatures"][0]["removedHitPoints"], sheet["creatures"][0]["temporaryHitPoints"])
+    assert has() == (after if kept else before)
+    press(player, db, cole, intents_of(db, cole)[0])
+    all_made(db, cole, sheet)
+    assert has() == before and "not_yet" not in states(db, cole)
+
+
 def test_a_counters_undo_before_the_read_gives_back_what_fits(player, db, sheet, cole):
     """All of it used and landed unheard, one back by hand on D&D Beyond, and Undo pressed before askdnd read that: all
     of it was asked for, there was no room, and none came back (issue 502)."""

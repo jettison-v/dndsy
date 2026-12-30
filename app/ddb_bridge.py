@@ -784,10 +784,10 @@ def _weighed(db: Session, character: Character, n: dict, seen: bool, touched: se
     # (one on its way again counts too: what its first try left is why the others' numbers stand where they do)
     going = [it for it in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "sending")
                                      .order_by(BridgeIntent.id)) if it.data.get("stood") and (seen or _read_since(character, it.data["stood"].get("unread")))]
-    (there, stopped), credited = _credited(db, sorted([*listed, *going], key=lambda it: it.id), n), set()
+    (there, stopped), credited = _credited(db, sorted([*listed, *going], key=lambda it: it.id), n), set()  # (credited: the numbers whose changes count from here, `_recount`)
     for it in going:
         if (was_made := stopped.get(it.id)) and there[it.id] == set(was_made["want"]):
-            it.data = {**it.data, "stood": {**it.data["stood"], "made": True}}  # (its first try landed: `_part`)  # (the numbers whose changes count from here: `_recount`)
+            it.data = {**it.data, "stood": {**it.data["stood"], "made": True}}  # (its first try landed: `_part`)
     if not seen and (trails := {it.id for it in listed if _may_trail(character, it.data.get("unread"))}):
         # A batch built on this copy starts from what it shows, so a part that shows counts from there: left open, it was
         # taken for never made once the batch had moved the number on, and went twice. One that doesn't show stays open:
