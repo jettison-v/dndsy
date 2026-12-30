@@ -923,3 +923,79 @@ def test_an_undo_held_as_the_sheet_closes_is_never_a_failure_with_nothing_to_pre
     count = next(r for r in live.rows_from(db) if r["id"] == cole.id)["by_hand"]
     listed = [i for i in intents_of(db, cole) if i.state == "not_yet"]
     assert count == len(ddb_bridge._not_undone(listed)) == len(listed)
+
+
+def shown_level(db, cole):
+    db.expire_all()
+    return [c["level"] for c in ddb_bridge.as_shown(db, cole, characters.character_summary(cole))["conditions"]]
+
+
+@pytest.mark.parametrize("which", ["another change", "the undo itself"])
+def test_try_again_doesnt_bring_the_undone_value_back_on_pages(player, db, sheet, cole, which):
+    """3, a 6 that landed unheard and was undone, read: pages say 3, and Try again on something else, or on that Undo once
+    refused, showed 6 till the next send (the recheck of #686)."""
+    put(sheet, "exhaustion", 3)
+    read(db, cole, sheet)
+    again = ddb_bridge.add(db, cole, "coins", {"deltas": {"coin:gp": -10}, "said": "x"}, "x")
+    failed(db, cole, sheet, False)
+    read(db, cole, sheet)
+    six = ddb_bridge.add(db, cole, "set", {"field": "exhaustion", "value": 6}, "6")
+    failed(db, cole, sheet, True)
+    assert player.post(f"/bridge/dismiss/{six}").json()["undone"]
+    read(db, cole, sheet)
+    if which == "the undo itself":
+        failed(db, cole, sheet, False)
+        read(db, cole, sheet)
+        again = next(i.id for i in intents_of(db, cole) if "back" in i.data)
+    else:
+        assert shown_level(db, cole) == [3]
+    assert player.post(f"/bridge/retry/{again}").status_code == 200
+    assert shown_level(db, cole) == [3]
+    all_made(db, cole, sheet)
+    assert ddb_bridge._value(numbers_on(cole, sheet), "exhaustion") == 3
+
+
+@pytest.mark.parametrize("whose,by_hand", [("exhaustion", 5), ("own", 10), ("creature", 10)])
+def test_a_number_changed_by_hand_while_closed_stays_over_a_held_undo(player, db, sheet, cole, whose, by_hand):
+    """A 6 that landed is undone while a 1 waits; read, then closed for hours, and the number changed on D&D Beyond: theirs
+    stays, and both are listed for a person (the recheck of #686)."""
+    temps_from(db, sheet, cole, whose, 3)
+    put(sheet, "exhaustion", 3)
+    read(db, cole, sheet)
+    to = lambda v: ddb_bridge.add(db, cole, "set", {"field": "exhaustion", "value": v}, str(v)) if whose == "exhaustion" else change_temps(db, cole, whose, v)
+    six = to(6)
+    failed(db, cole, sheet, True)
+    assert player.post(f"/bridge/dismiss/{six}").json()["undone"]
+    to(1)
+    read(db, cole, sheet)
+    closed(db, cole)
+    if whose == "exhaustion":
+        put(sheet, "exhaustion", by_hand)
+    elif whose == "own":
+        sheet["temporaryHitPoints"] = by_hand
+    else:
+        sheet["creatures"][0]["temporaryHitPoints"] = by_hand
+    all_made(db, cole, sheet)
+    assert (ddb_bridge._value(numbers_on(cole, sheet), "exhaustion") if whose == "exhaustion" else temps_on(cole, sheet, whose)[0]) == by_hand
+    listed = [i for i in intents_of(db, cole) if i.state == "not_yet"]
+    assert len(listed) == 2 == len(ddb_bridge._not_undone(listed))
+
+
+def test_a_card_undo_doesnt_hide_an_earlier_ones(player, db, sheet, cole):
+    """Inspiration spent, landed unheard; given, which found the sheet moved; spent again, refused; the third undone from
+    its card, then the second from its row: only the first spend stands (the recheck of #686)."""
+    put(sheet, "inspiration", True)
+    read(db, cole, sheet)
+    to = lambda on: ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": on}, "x")
+    to(False)
+    failed(db, cole, sheet, True)
+    given = to(True)
+    batch = ddb_bridge.outbox(db, cole)
+    ddb_bridge.delivered(db, batch["id"], ok=False, conflicts=["inspiration"], fresh=sheet_read(cole, sheet))
+    db.commit()
+    spent = to(False)
+    failed(db, cole, sheet, False)
+    assert player.post(f"/characters/{cole.id}/inspiration", data={"to": "gain", "undo": str(spent)}).status_code == 200
+    assert player.post(f"/bridge/dismiss/{given}").json()["undone"]
+    all_made(db, cole, sheet)
+    assert sheet["inspiration"] is False

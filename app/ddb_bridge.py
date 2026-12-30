@@ -325,7 +325,7 @@ def _give_up(db: Session) -> None:
                               .order_by(BridgeIntent.id).execution_options(populate_existing=True)))
         # (what an Undo gives back waits on with the change it undoes, which only the next read settles: given up by
         # itself, it was worked out as if that change never went, and never made or never let go: issue 494)
-        its = [it for it in its if not _follows_undone(db, it) and ("back" not in it.data or it.data.get("settled"))]
+        its = [it for it in its if not _follows_undone(db, it)]
         # (sent again before the sheet was read, and not gone since: back as it stopped, what it may have left there with
         # it. Worked out again from askdnd's old copy, one that had landed was made twice)
         stood = {it.id for it in its if it.state == "waiting" and it.data.get("stood")}
@@ -1234,9 +1234,11 @@ def as_shown_all(db: Session, characters: list[Character], summaries: list[dict 
 def _not_undone(rows: list[BridgeIntent]) -> list[BridgeIntent]:
     """Open changes less those that failed and were undone since, each with what gives it back: they come to nothing, or
     to as much, on the next read (`_unsure`), so no page counts either. Nor an Undo whose number isn't worked out yet
-    (`_worked_out`): it's held for a later value, and a page showed the old one over the newer."""
+    (`_worked_out`): it's held for a later value, and a page showed the old one over the newer. One that needs a person
+    (the number was changed on D&D Beyond while its sheet was closed) is listed."""
     undone_ = {it.id for it in rows if it.state == "not_yet" and it.data.get("refunded")}
-    return [it for it in rows if it.id not in undone_ and it.data.get("after") not in undone_ and ("back" not in it.data or it.data.get("settled"))]
+    return [it for it in rows if it.id not in undone_ and it.data.get("after") not in undone_
+            and ("back" not in it.data or it.data.get("settled") or (it.state == "not_yet" and not it.data.get("quiet")))]
 
 
 def _shown(character: Character, summary: dict, rows: list, batches: list[BridgeBatch] = ()) -> dict:
@@ -1511,6 +1513,9 @@ def _worked_out(db: Session, it: BridgeIntent, first: BridgeIntent | None) -> bo
     card = {x.data.get("after") for x in rows}  # (undone by its card: what gave it back is one of these, and counts by itself)
     given = {x.id for x in rows if x.data.get("refunded") and x.id not in card and ((way := ways.get(x.id)) is None or way.data.get("settled") == "none"
                                                                or (way.data.get("settled") and way.state != "dismissed"))}
+    # (a value undone by its card counts for nothing, nor does what gave it back: a value too, it stood over an earlier one's Undo)
+    ids = {x.id for x in rows}
+    given |= {i for x in rows if x.kind == "set" and x.data.get("after") in ids for i in (x.id, x.data["after"])}
     now, then = left(given), left(given | {first.id})
     if now == then:
         it.state, it.data = "dismissed", {**it.data, "settled": "none"}
@@ -1939,7 +1944,8 @@ def retry(db: Session, intent_id: int) -> None:
             it.data = {**it.data, "stood": {k: was[k] for k in STOPPED_KEYS if k in was}, **({"by": by} if by else {})}
         else:
             _left(db, it, was)
-        _unsettle(_waiting(db, db.get(Character, it.character_id)))  # (an earlier one's Undo waits for this again)
+        _unsettle([x for x in _waiting(db, db.get(Character, it.character_id)) if x is not it and "back" in x.data and _on(it, x.data["number"])])  # (an
+        # earlier one's Undo waits for this again; not every Undo, or pages showed the undone values till the next send)
 
 
 def dismiss(db: Session, intent_id: int) -> bool:
