@@ -544,7 +544,13 @@ def test_riders_on_a_hit_change_the_damage_and_ask_for_a_save(table, db, monkeyp
     assert d["total"] == 8 and d["twice"] == {"dice": [2], "total": 5}
     assert "force" in json.dumps(d).lower() and "Rolled twice, the higher kept" in table["player"].get("/rolls").text
     assert post(table["player"], parent=attack["id"], action="save", label="Stunning Strike: Wis save").status_code == 409  # (not its save)
-    r = post(table["player"], parent=attack["id"], action="save", label="Stunning Strike: Con save", dc="40").json()["roll"]
+    heard = []
+    from app import realtime
+
+    with monkeypatch.context() as m:  # (said as a change to the roll: sent whole, every other screen threw its damage again, issue 496)
+        m.setattr(realtime, "announce", lambda db, cid, kind, **kw: heard.append((kind, kw)))
+        r = post(table["player"], parent=attack["id"], action="save", label="Stunning Strike: Con save", dc="40").json()["roll"]
+    assert heard == [("rolls", {"changed": attack["id"]})]
     assert r["saves"] == [{"label": "Stunning Strike: Con save", "dc": 14}]  # (askdnd's DC, not the page's)
     assert post(table["player"], parent=attack["id"], action="save", label="Stunning Strike: Con save").status_code == 409  # once
     assert post(table["other"], parent=attack["id"], action="save", label="Stunning Strike: Con save").status_code == 403

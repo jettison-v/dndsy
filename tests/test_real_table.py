@@ -720,6 +720,18 @@ def test_an_item_a_run_left_changed_is_reported(monkeypatch, was, now, ok):
     assert [r[0] for r in t.results] == [ok]
 
 
+@pytest.mark.parametrize("seat,ok", [("player2", True), ("player3", False)])
+def test_only_the_stocked_seat_may_end_with_the_runs_stock(monkeypatch, seat, ok):
+    """A potion Give left on another seat, 2 becoming the stock's 3, read as back as found (issue 499)."""
+    page = Page(Window(ready=1))
+    t = table(page)
+    t.sheet = lambda seat: page
+    monkeypatch.setattr(rt, "record", lambda sheet: sheet_with())
+    monkeypatch.setattr(rt.Table, "back", lambda self, what, check, seconds=20: self.note(check(), what))
+    rt.as_found(t, {seat: sheet_with(potions=2)})
+    assert [r[0] for r in t.results] == [ok]
+
+
 class Masteries:
     """Big C (twin) on stand-in pages: what askdnd shows (`shown`) and D&D Beyond's record (`held`), which can trail it."""
 
