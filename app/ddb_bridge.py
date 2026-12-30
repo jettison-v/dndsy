@@ -325,7 +325,7 @@ def _give_up(db: Session) -> None:
                               .order_by(BridgeIntent.id).execution_options(populate_existing=True)))
         # (what an Undo gives back waits on with the change it undoes, which only the next read settles: given up by
         # itself, it was worked out as if that change never went, and never made or never let go: issue 494)
-        its = [it for it in its if not _follows_undone(db, it)]
+        its = [it for it in its if not _follows_undone(db, it) and ("back" not in it.data or it.data.get("settled"))]
         # (sent again before the sheet was read, and not gone since: back as it stopped, what it may have left there with
         # it. Worked out again from askdnd's old copy, one that had landed was made twice)
         stood = {it.id for it in its if it.state == "waiting" and it.data.get("stood")}
@@ -769,6 +769,13 @@ def _weigh(db: Session, character: Character, n: dict, again: list[BridgeIntent]
             _to_send(it)
             it.state = states[it.id]
             _left(db, it, was)
+    its = _waiting(db, character)
+    if any("back" in it.data for it in its):  # (an Undo held for this read is worked out: pages show it)
+        _due(db, its)
+
+
+def _waiting(db: Session, character: Character) -> list[BridgeIntent]:
+    return list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting").order_by(BridgeIntent.id)))
 
 
 def _weighed(db: Session, character: Character, n: dict, seen: bool, touched: set[str] | None) -> None:
@@ -842,12 +849,9 @@ def _weighed(db: Session, character: Character, n: dict, seen: bool, touched: se
     for it in dropped:  # (undone, and not there: nothing to make, nor to give back but what landed of it)
         it.state, it.data = "not_yet", {**it.data, "quiet": False}
         dismiss(db, it.id)
-    waiting = lambda: list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting")))
     if dropped:
-        _due(db, [it for it in waiting() if "back" not in it.data])
+        _due(db, [it for it in _waiting(db, character) if "back" not in it.data])
     _recount(db, character, n, credited)
-    if any("back" in it.data for it in waiting()):  # (an Undo held for this read is worked out, from where the rest count now: pages show it)
-        _due(db, waiting())
 
 
 def _recount(db: Session, character: Character, n: dict | None, fields: set[str], gone: SimpleNamespace | None = None,
@@ -1414,6 +1418,7 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
     """The waiting changes that may go now. One made `after` another (giving: the giver's copy goes only once D&D Beyond
     has the receiver's, Nov 3: a Rope left one sheet and didn't reach the other for 3 minutes) waits until that one is
     made; if that one is undone, so is this, and the item stays where it was."""
+    _unsettle(waiting)
     out, held = [], False
     for it in sorted(waiting, key=lambda it: it.id):
         up = db.get(BridgeIntent, it.data["raise"], populate_existing=True) if it.data.get("raise") else None
@@ -1445,6 +1450,14 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
     return out
 
 
+def _unsettle(waiting: list[BridgeIntent]) -> None:
+    """What an Undo gives back is worked out afresh, all of them together, until it goes (`_worked_out`): kept from an
+    earlier look, it overwrote a later value sent again since (the independent review of #686)."""
+    for it in waiting:
+        if it.data.get("settled") and not {"by", "stood"} & set(it.data):
+            it.data = {k: v for k, v in it.data.items() if k != "settled"}
+
+
 def _on(it: BridgeIntent, number: str) -> bool:
     """Whether a change is one to this number: a value set, a creature's Temporary Hit Points, or the character's own ("hp")."""
     return it.data.get("field") == number if it.kind == "set" else f"creature:{it.data.get('creature')}" == number if it.kind == "creature_hp" \
@@ -1463,20 +1476,26 @@ def _worked_out(db: Session, it: BridgeIntent, first: BridgeIntent | None) -> bo
     rows = [x for x in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == it.character_id, BridgeIntent.kind.in_(
         ("hp", "drink", "temp") if number == "hp" else (it.kind,))).order_by(BridgeIntent.id).execution_options(populate_existing=True)) if _on(x, number)]
     ways = {x.data["back"]: x for x in rows if "back" in x.data}
-    rows = [x for x in rows if "back" not in x.data and x.state != "dismissed"]
-    if any(_unsure(x) or (x.state in ("waiting", "sending") and (_sets(_as_dict(x)) or x.data.get("refunded"))) for x in rows):
+    # (`fit`, an Aid's Undo at 0 Hit Points, moves neither: left out, or it held an Undo up)
+    rows = [x for x in rows if "back" not in x.data and x.state != "dismissed" and not x.data.get("fit")]
+
+    def value(x: BridgeIntent):
+        """What it sets the number to; None for a change by an amount."""
+        return x.data.get("temp" if x.kind == "creature_hp" else "value")
+    if any(_unsure(x) or (x.state in ("waiting", "sending") and (value(x) is not None or x.data.get("refunded"))) for x in rows):
         return False
     # (a value set again to what D&D Beyond holds is there too, though not ticked off till the next read)
-    rows = [x for x in rows if x.state == "live" or (_sets(_as_dict(x)) and x.data.get("want") and x.data["want"] == x.data.get("was"))]
+    rows = [x for x in rows if x.state == "live" or (value(x) is not None and x.data.get("want") and x.data["want"] == x.data.get("was"))]
 
     def moved(x: BridgeIntent, end: str):
         v = (x.data.get("moved") or {}).get(end, {}).get(number)
         return v[part] or 0 if part and v else v
     if moved(first, "was") is None:
         return True  # (settled some other way: as it was when Undo was pressed)
-    k = rows.index(first)
-    start, base = k, moved(first, "was")
-    while start and moved(rows[start - 1], "was") is not None and moved(rows[start - 1], "want") == base:  # (the ones it was built on)
+    start, base = rows.index(first), moved(first, "was")
+    # (the ones it was built on: not one undone, and given back, before this was made; the number was the same again by chance)
+    before = lambda x: (way := ways.get(x.id)) is not None and way.state == "live" and way.id < first.id
+    while start and not before(rows[start - 1]) and moved(rows[start - 1], "was") is not None and moved(rows[start - 1], "want") == base:
         start, base = start - 1, moved(rows[start - 1], "was")
 
     def left(without: set[int]):
@@ -1484,12 +1503,13 @@ def _worked_out(db: Session, it: BridgeIntent, first: BridgeIntent | None) -> bo
         for x in rows[start:]:
             if x.id in without:
                 continue
-            if _sets(_as_dict(x)):
-                v = x.data["value"] if x.kind in ("set", "temp") else int(x.data["temp"])
+            if value(x) is not None:
+                v = value(x) if x.kind == "set" else int(value(x))
             else:
                 v += int(x.data["delta"]) if x.kind == "temp" else (moved(x, "want") or 0) - (moved(x, "was") or 0)
         return max(0, v) if part else v
-    given = {x.id for x in rows if x.data.get("refunded") and ((way := ways.get(x.id)) is None or way.data.get("settled") == "none"
+    card = {x.data.get("after") for x in rows}  # (undone by its card: what gave it back is one of these, and counts by itself)
+    given = {x.id for x in rows if x.data.get("refunded") and x.id not in card and ((way := ways.get(x.id)) is None or way.data.get("settled") == "none"
                                                                or (way.data.get("settled") and way.state != "dismissed"))}
     now, then = left(given), left(given | {first.id})
     if now == then:
@@ -1919,6 +1939,7 @@ def retry(db: Session, intent_id: int) -> None:
             it.data = {**it.data, "stood": {k: was[k] for k in STOPPED_KEYS if k in was}, **({"by": by} if by else {})}
         else:
             _left(db, it, was)
+        _unsettle(_waiting(db, db.get(Character, it.character_id)))  # (an earlier one's Undo waits for this again)
 
 
 def dismiss(db: Session, intent_id: int) -> bool:

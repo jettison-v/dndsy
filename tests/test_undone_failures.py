@@ -827,3 +827,99 @@ def test_whatever_is_tried_again_unread_is_made_once(player, db, sheet, cole, se
     gp = 500 + sum(k[1]["deltas"]["coin:gp"] for k in asked.values() if k[0] == "coins")
     hp = 5 - sum(k[1]["amount"] for k in asked.values() if k[0] == "hp")
     assert (sheet["currencies"]["gp"], sheet["removedHitPoints"], slot(sheet)) == (gp, hp, sum(k[0] == "use" for k in asked.values())), "\n".join(map(str, [asked] + log))
+
+
+@pytest.mark.parametrize("shut", [False, True], ids=["open", "closed"])
+@pytest.mark.parametrize("again", ["before the undo", "after the undo", "after the read"])
+@pytest.mark.parametrize("whose", ["exhaustion", "creature", "own"])
+def test_a_later_value_sent_again_stands_over_an_undo(player, db, sheet, cole, whose, again, shut):
+    """3, a 6 that landed unheard, a 1 refused; the 6 undone, and Try again on the 1: the Undo went after it, with 3 (the
+    second independent review of #686)."""
+    temps_from(db, sheet, cole, whose, 3)
+    put(sheet, "exhaustion", 3)
+    read(db, cole, sheet)
+    to = lambda v: ddb_bridge.add(db, cole, "set", {"field": "exhaustion", "value": v}, str(v)) if whose == "exhaustion" else change_temps(db, cole, whose, v)
+    six = to(6)
+    failed(db, cole, sheet, True)
+    one = to(1)
+    failed(db, cole, sheet, False)
+    if again == "before the undo":
+        ddb_bridge.retry(db, one)
+    assert player.post(f"/bridge/dismiss/{six}").json()["undone"]
+    if again == "after the undo":
+        db.expire_all()
+        ddb_bridge.retry(db, one)
+    if shut:
+        closed(db, cole)
+        ddb_bridge.awake(db)
+    read(db, cole, sheet)
+    if again == "after the read":
+        db.expire_all()
+        ddb_bridge.retry(db, one)
+    all_made(db, cole, sheet)
+    if shut and again != "after the read":  # (D&D Beyond's number wasn't the one it stopped at: listed, for a person to say)
+        assert states(db, cole).count("not_yet") == 1
+        ddb_bridge.retry(db, one)
+        all_made(db, cole, sheet)
+    assert "not_yet" not in states(db, cole)
+    assert (ddb_bridge._value(numbers_on(cole, sheet), "exhaustion") if whose == "exhaustion" else temps_on(cole, sheet, whose)[0]) == 1
+
+
+@pytest.mark.parametrize("number,on,then,off", [("inspiration", True, False, False), ("exhaustion", 6, 1, 3), ("condition:11", True, False, False)])
+def test_an_undo_from_days_ago_is_no_part_of_todays(player, db, sheet, cole, number, on, then, off):
+    """On, landed unheard and undone; days later on again by hand on D&D Beyond, turned off in askdnd, landed unheard and
+    undone: it goes back to on, not to what the first began from (the second independent review of #686)."""
+    put(sheet, number, off)
+    read(db, cole, sheet)
+    has = lambda: ddb_bridge._value(numbers_on(cole, sheet), number)
+    for start, to in ((off, on), (on, then)):
+        put(sheet, number, start)
+        read(db, cole, sheet)
+        change = ddb_bridge.add(db, cole, "set", {"field": number, "value": to}, "x")
+        failed(db, cole, sheet, True)
+        assert player.post(f"/bridge/dismiss/{change}").json()["undone"]
+        all_made(db, cole, sheet)
+        assert has() == start
+
+
+def test_aids_undo_at_0_hit_points_doesnt_stop_the_sync(player, db, sheet, table):
+    """A hit that Temporary Hit Points took landed unheard and undone, and Aid undone at 0 Hit Points: working the hit's
+    Undo out failed on Aid's, and nothing more of that character's went (the second independent review of #686)."""
+    cole = with_sheet(db, sheet, removedHitPoints=0, bonusHitPoints=None)
+    most = numbers_on(cole, sheet)["max"]
+    g = aid_waiting(db, cole)
+    gifts.take(db, g, cole)
+    db.commit()
+    all_made(db, cole, sheet)
+    sheet["temporaryHitPoints"], sheet["removedHitPoints"] = 5, most + 2
+    read(db, cole, sheet)
+    hit = ddb_bridge.add(db, cole, "hp", {"amount": -3}, "hit")
+    failed(db, cole, sheet, True)
+    assert player.post(f"/bridge/dismiss/{hit}").json()["undone"]
+    gifts.end(db, g, "", gifts.WAITING)
+    assert any(x.data.get("fit") for x in intents_of(db, cole))
+    ddb_bridge.add(db, cole, "set", {"field": "inspiration", "value": True}, "inspiration")
+    db.commit()
+    all_made(db, cole, sheet)
+    assert sheet["temporaryHitPoints"] == 5 and sheet["inspiration"] and "waiting" not in states(db, cole)
+
+
+def test_an_undo_held_as_the_sheet_closes_is_never_a_failure_with_nothing_to_press(player, db, sheet, cole):
+    """A 6 that landed is undone while a 1 waits; read, then closed for hours, and the number changed by hand meanwhile: the
+    Live count said 1 didn't go through, and listed nothing (the second independent review of #686)."""
+    put(sheet, "exhaustion", 3)
+    read(db, cole, sheet)
+    six = ddb_bridge.add(db, cole, "set", {"field": "exhaustion", "value": 6}, "6")
+    failed(db, cole, sheet, True)
+    assert player.post(f"/bridge/dismiss/{six}").json()["undone"]
+    one = ddb_bridge.add(db, cole, "set", {"field": "exhaustion", "value": 1}, "1")
+    read(db, cole, sheet)
+    closed(db, cole)
+    put(sheet, "exhaustion", 5)
+    all_made(db, cole, sheet)
+    player.post(f"/bridge/dismiss/{one}")
+    all_made(db, cole, sheet)
+    db.expire_all()
+    count = next(r for r in live.rows_from(db) if r["id"] == cole.id)["by_hand"]
+    listed = [i for i in intents_of(db, cole) if i.state == "not_yet"]
+    assert count == len(ddb_bridge._not_undone(listed)) == len(listed)
