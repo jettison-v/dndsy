@@ -1,5 +1,5 @@
 """An Undo of a change that failed, or whose number moved since: shown nowhere as still to make, never stuck behind a
-closed sheet, and giving back what D&D Beyond kept, whichever Undo was pressed (issues 491 to 495)."""
+closed sheet, and giving back what D&D Beyond kept, whichever Undo was pressed (issues 491 to 495, 500 to 502)."""
 import random
 from datetime import UTC, datetime
 from urllib.parse import quote
@@ -8,9 +8,15 @@ import pytest
 
 from app import characters, ddb_bridge, gifts, live, resources
 from app.models import BridgeIntent
-from tests.test_ddb_bridge import intents_of, make, sheet_read
+from tests.test_ddb_bridge import intents_of, make, put, sheet_read
 from tests.test_gifts import aid_waiting, table, with_sheet
 from tests.test_stopped_changes import all_made, cast, closed, cole, extension, fails, lands, read, slot, states
+
+
+def numbers_on(cole, sheet):
+    """What D&D Beyond holds now, whatever askdnd's copy says."""
+    got = sheet_read(cole, sheet)
+    return ddb_bridge._numbers(got.raw, got.summary)
 
 
 def pay(player, cole, amount=10):
@@ -415,3 +421,167 @@ def test_whatever_happens_aid_leaves_the_sheet_right(db, table, sheet, seed, mon
     assert (sheet.get("bonusHitPoints") or 0) == want, "\n".join(map(str, [own, g.state, g.data] + log))
     assert sheet["removedHitPoints"] in ({hurt} if g.state != gifts.ENDED else {hurt, max(0, hurt - 5)}), "\n".join(map(str, [hurt, sheet["removedHitPoints"], g.state, g.data] + log))
     assert set(states(db, cole)) <= {"live", "dismissed"}, "\n".join(map(str, log))
+
+
+def test_one_that_landed_tried_again_in_vain_isnt_made_twice(player, db, sheet, cole, monkeypatch):
+    """Two casts failed but both were there; one's second try, on a sheet not read since, failed too. Worked out again
+    from askdnd's old copy, neither was found there, and both were cast twice (issue 501)."""
+    monkeypatch.setattr(ddb_bridge, "RETRY_SECONDS", (0, 0, 0))
+    slot(sheet, 0)
+    characters.store(db, cole, sheet_read(cole, sheet))
+    for _ in range(2):
+        ddb_bridge.add(db, cole, "use", {"field": "slot:1", "delta": 1}, "a cast")
+    failed(db, cole, sheet, kept=True)
+    ddb_bridge.retry(db, intents_of(db, cole)[1].id)
+    db.commit()
+    for _ in range(ddb_bridge.MAX_ATTEMPTS):
+        extension(db, cole, sheet, "never")
+    all_made(db, cole, sheet)
+    all_made(db, cole, sheet)  # (the first ends the try nobody answered)
+    assert slot(sheet) == 2 and states(db, cole) == ["live", "live"]
+
+
+@pytest.mark.parametrize("read_first", [False, True], ids=["before the read", "after it"])
+@pytest.mark.parametrize("kept", [True, False], ids=["kept", "refused"])
+@pytest.mark.parametrize("row", [0, 1], ids=["the potion", "its healing"])
+def test_the_cards_undo_goes_on_after_one_piece_was_undone_from_the_list(player, db, sheet, cole, row, kept, read_first):
+    """A potion's count and its healing failed; one undone in the Live window, the card's Undo was refused whole, and the
+    other stayed (issue 500). Pressed twice, the card is still told it was undone."""
+    from tests.test_item_use import hurt
+    from tests.test_item_use import row as item_row
+
+    _, pid = hurt(db, sheet)
+    characters.store(db, cole, sheet_read(cole, sheet))
+    db.commit()
+    done = player.post(f"/characters/{cole.id}/use/{pid}").json()
+    failed(db, cole, sheet, kept)
+    its = intents_of(db, cole)
+    assert len(its) == 2
+    press(player, db, cole, its[row])
+    if read_first:
+        all_made(db, cole, sheet)
+    assert undo(player, done).status_code == 200
+    assert undo(player, done).status_code == 409
+    all_made(db, cole, sheet)
+    assert (sheet["removedHitPoints"], item_row(sheet, pid)["quantity"]) == (20, 2) and "not_yet" not in states(db, cole)
+
+
+@pytest.mark.parametrize("kept", [True, False], ids=["kept", "refused"])
+@pytest.mark.parametrize("undone", [1, 2], ids=["the newest", "both"])
+def test_the_newest_of_two_values_undone_goes_back_to_the_one_before(player, db, sheet, cole, undone, kept):
+    """Exhaustion 1, then 2: the newest undone first gave nothing back, as another change had set the number too (issue 502)."""
+    sheet["conditions"] = []
+    characters.store(db, cole, sheet_read(cole, sheet))
+    for level in (1, 2):
+        ddb_bridge.add(db, cole, "set", {"field": "exhaustion", "value": level}, f"Exhaustion {level}")
+    failed(db, cole, sheet, kept)
+    for it in intents_of(db, cole)[:2][::-1][:undone]:
+        press(player, db, cole, it)
+    all_made(db, cole, sheet)
+    for it in intents_of(db, cole):
+        if it.state == "not_yet":
+            ddb_bridge.retry(db, it.id)
+    all_made(db, cole, sheet)
+    now = numbers_on(cole, sheet)
+    assert ddb_bridge._value(now, "exhaustion") == 2 - undone
+
+
+@pytest.mark.parametrize("kept", [True, False], ids=["kept", "refused"])
+@pytest.mark.parametrize("had", [0, 2])
+def test_a_death_saves_mark_undone_comes_off(player, db, sheet, cole, had, kept):
+    """It said undone, and the mark stayed on D&D Beyond (issue 502)."""
+    sheet["deathSaves"].update(failCount=had, successCount=1)
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ddb_bridge.add(db, cole, "death", {"fail": 2}, "two failures")
+    failed(db, cole, sheet, kept)
+    press(player, db, cole, intents_of(db, cole)[0])
+    all_made(db, cole, sheet)
+    assert (sheet["deathSaves"]["failCount"], sheet["deathSaves"]["successCount"]) == (had, 1)
+
+
+def test_a_counters_undo_before_the_read_gives_back_what_fits(player, db, sheet, cole):
+    """All of it used and landed unheard, one back by hand on D&D Beyond, and Undo pressed before askdnd read that: all
+    of it was asked for, there was no room, and none came back (issue 502)."""
+    field = next(f for f in ddb_bridge.fields(ddb_bridge.numbers(cole))
+                 if f.startswith("uses:") and ((resources.count(resources._sheet(db, cole), f) or {}).get("max") or 0) >= 2)
+    n = resources.count(resources._sheet(db, cole), field)
+    done = player.post(f"/characters/{cole.id}/count?field={quote(field)}", data={"to": "use", "n": str(n["left"])}).json()
+    failed(db, cole, sheet, kept=True)
+    now = numbers_on(cole, sheet)
+    assert undo(player, done).status_code == 200
+    read(db, cole, sheet)
+    put(sheet, field, ddb_bridge._value(now, field) - 1)
+    all_made(db, cole, sheet)
+    db.expire_all()
+    assert resources.count(resources._sheet(db, cole), field)["left"] == n["max"] and "not_yet" not in states(db, cole)
+
+
+TAKES = [("coins", {"deltas": {"coin:gp": -d}, "said": str(d)}) for d in (10, 7, 25)] + [("hp", {"amount": -4}), ("hp", {"amount": -9}), ("use", {"field": "slot:1", "delta": 1})]
+
+
+@pytest.mark.parametrize("seed", [*range(6), 131, 196, 376, 507, 546, 1000, 1123])
+def test_whatever_is_tried_again_unread_is_made_once(player, db, sheet, cole, seed, monkeypatch):
+    """Tried again, once or many times, before D&D Beyond is read, with others beside it: each change is there once and an
+    undone one not at all (issue 501; the last seven went wrong before it)."""
+    monkeypatch.setattr(ddb_bridge, "RETRY_SECONDS", (0, 0, 0))
+    rnd = random.Random(seed)
+    sheet["temporaryHitPoints"], sheet["removedHitPoints"] = 0, 5
+    slot(sheet, 0)
+    sheet["currencies"]["gp"] = 500
+    characters.store(db, cole, sheet_read(cole, sheet))
+    db.commit()
+    asked, log = {}, []
+    mine = lambda: [i for i in intents_of(db, cole) if i.id in asked]
+    kinds = rnd.sample(TAKES[:3], 3) if rnd.random() < .6 else TAKES
+    def ask():
+        k = rnd.choice(kinds)
+        if k[0] == "use" and sum(x[0] == "use" for x in asked.values()) > 1:
+            return
+        cole.sheet_heard_at = datetime.now(UTC)
+        asked[ddb_bridge.add(db, cole, *k, k[0])] = k
+        db.commit()
+    def fail():
+        how, wrote = rnd.choice(["refused", "lost", "never", "lost", "never"]), rnd.choice([0, 1, 2, 2])
+        for _ in range(ddb_bridge.MAX_ATTEMPTS):
+            extension(db, cole, sheet, how, wrote)
+        return f"{how} {wrote}"
+    for _ in range(rnd.randint(1, 3)):
+        ask()
+    log.append(("start", fail(), sheet["currencies"], sheet["removedHitPoints"], slot(sheet)))
+    for _ in range(rnd.randint(2, 7)):
+        do = rnd.choice(["again", "again", "again", "fail", "fail", "ask", "close", "read", "undo"])
+        open_ = [i for i in mine() if i.state in ("not_yet", "waiting") and not i.data.get("refunded")]
+        if do == "ask":
+            ask()
+        elif do == "fail":
+            do = fail()
+        elif do == "close":
+            closed(db, cole)
+            ddb_bridge.awake(db)
+            db.commit()
+            cole.sheet_heard_at = datetime.now(UTC)
+            db.commit()
+        elif do == "read":
+            read(db, cole, sheet)
+        elif do == "undo" and open_:
+            i = rnd.choice(open_)
+            if player.post(f"/bridge/dismiss/{i.id}").json()["undone"]:
+                asked.pop(i.id)
+        elif do == "again" and [i for i in open_ if i.state == "not_yet"]:
+            ddb_bridge.retry(db, rnd.choice([i for i in open_ if i.state == "not_yet"]).id)
+            db.commit()
+        db.expire_all()
+        log.append((do, sheet["currencies"]["gp"], sheet["removedHitPoints"], slot(sheet), [(i.id, i.kind, i.state) for i in intents_of(db, cole)]))
+    for _ in range(8):
+        read(db, cole, sheet)
+        while extension(db, cole, sheet):
+            pass
+        read(db, cole, sheet)
+        for it in intents_of(db, cole):
+            if it.state == "not_yet" and not it.data.get("refunded"):
+                ddb_bridge.retry(db, it.id)
+        db.commit()
+    db.expire_all()
+    gp = 500 + sum(k[1]["deltas"]["coin:gp"] for k in asked.values() if k[0] == "coins")
+    hp = 5 - sum(k[1]["amount"] for k in asked.values() if k[0] == "hp")
+    assert (sheet["currencies"]["gp"], sheet["removedHitPoints"], slot(sheet)) == (gp, hp, sum(k[0] == "use" for k in asked.values())), "\n".join(map(str, [asked] + log))
