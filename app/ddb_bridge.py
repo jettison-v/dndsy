@@ -786,7 +786,8 @@ def _weighed(db: Session, character: Character, n: dict, seen: bool, touched: se
                                      .order_by(BridgeIntent.id)) if it.data.get("stood") and (seen or _read_since(character, it.data["stood"].get("unread")))]
     (there, stopped), credited = _credited(db, sorted([*listed, *going], key=lambda it: it.id), n), set()  # (credited: the numbers whose changes count from here, `_recount`)
     for it in going:
-        if (was_made := stopped.get(it.id)) and there[it.id] == set(was_made["want"]):
+        late = not seen and _may_trail(character, it.data["stood"].get("unread"))  # (a copy from before a use given back shows the same number)
+        if (was_made := stopped.get(it.id)) and there[it.id] == set(was_made["want"]) and not (late and _held_lately(db, it, was_made["want"])):
             it.data = {**it.data, "stood": {**it.data["stood"], "made": True}}  # (its first try landed: `_part`)
     if not seen and (trails := {it.id for it in listed if _may_trail(character, it.data.get("unread"))}):
         # A batch built on this copy starts from what it shows, so a part that shows counts from there: left open, it was
@@ -1913,8 +1914,10 @@ def open_change(db: Session, ch: Character, change: int) -> bool:
 
 
 def give_back(db: Session, ch: Character, change: int, kind: str, data: dict, label: str) -> None:
-    """An Undo's change the other way (`data`), for the one it reverses (`undone`): with it, after it, or not at all."""
+    """An Undo's change the other way (`data`), for the one it reverses (`undone`): with it, after it, or not at all. A
+    count goes back by what fits when it's sent (`undo`: some of it may be back by hand by then, issue 502)."""
     after = undone(db, ch, change, drop=True)
+    data = {**data, "undo": True} if kind == "use" else data
     if after is None:
         _not_used_up(db, ch, kind, data)  # (never gone, or never made: the item has its use, so a Remove waiting on it stops too)
     else:

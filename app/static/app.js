@@ -4295,7 +4295,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (+li.dataset.seq > before && !li.dataset.mine) {
         const applied = +(li.dataset.thrown || li.dataset.seq) <= before;
         if ((away.on || away.out) && !applied && throwable(li)) away.last = li.dataset.id;  // (the newest you may have missed: `replay`)
-        if (thrownEarly.delete(li.dataset.seq)) { /* its dice started from the live message */ }
+        if (thrownEarly.delete(li.dataset.thrown || li.dataset.seq)) { /* its dice started from the live message */ }
         else if (away.on) away.rolls++;  // (they happened without you: no dice, no card)
         else if (applied) { /* applied to someone: it moves up, no dice (Brett's test, Nov 16) */ }
         else if (animate() && !li.classList.contains('hidden-roll')) throwRow(li).catch(() => notice(li));  // thrown dice (Brett, 2026-10-23)

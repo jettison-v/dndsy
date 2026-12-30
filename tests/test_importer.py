@@ -232,3 +232,18 @@ def test_an_account_taken_away_again_leaves_a_corrected_name_but_not_the_account
     db.flush()
     history.restore(db, changes(db, "owner_id")[-1])
     assert (ch.owner_id, ch.player_name) == (None, left)
+
+
+def test_played_by_put_back_clears_the_next_players_name_though_it_was_itself_put_back(db):
+    """Kit was put back for the next player, not for the one who's back now (the independent review of #685)."""
+    import_bundle(db, BUNDLE)
+    import_bundle(db, played("owner@example.com", "Jo"))
+    ch = db.scalar(select(Character))
+    characters.played_by(ch, db.scalar(select(User).where(User.email == "dm@example.com")))
+    for name in ("Kit", "Kat"):
+        db.flush()
+        ch.player_name = name
+    db.flush()
+    history.restore(db, next(r for r in changes(db, "player_name") if r.old == "Kit"))
+    history.restore(db, changes(db, "owner_id")[-1])
+    assert (ch.owner.email, ch.player_name) == ("owner@example.com", "")

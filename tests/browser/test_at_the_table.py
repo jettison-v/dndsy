@@ -404,6 +404,28 @@ def test_back_at_askdnd_an_attack_and_its_damage_are_each_thrown_once(people, se
     assert page.evaluate("window.__started").count(attack) == 2, page.evaluate("window.__started")
 
 
+def test_a_roll_whose_row_comes_with_something_added_since_is_thrown_once(people, server):
+    """On a slow connection the row for a roll came once a save had been added: newer than the dice already thrown, it
+    was thrown again (the independent review of #685)."""
+    player, other = people("player", "other")
+    player.context.add_init_script("localStorage.setItem('askdnd.rollsAnim', 'on');")
+    page = battle(player, server)
+    page.wait_for_function("!window.askdndRolls.wanted()", timeout=10000)
+    page.evaluate("""() => { window.__started = []; const real = window.askdndThrowing.started;
+        window.askdndThrowing.started = (id, nth) => { window.__started.push(String(id)); real(id, nth); }; }""")
+
+    def newer(route):
+        got = route.fetch()
+        route.fulfill(response=got, body=re.sub(r'data-seq="(\d+)"', lambda m: f'data-seq="{int(m[1]) + 1}"', got.text()))
+    page.route("**/rolls?since=*", newer)
+    rolled = str(other.context.request.post(f"{server['base']}/rolls", form={"kind": "dice", "dmg": "1d20", "to": "table"}).json()["roll"]["id"])
+    page.wait_for_selector(f'#roll-log > li[data-id="{rolled}"]', state="attached")
+    page.wait_for_function("id => window.__started.includes(id) && !window.askdndLanding.has(id)", arg=rolled, timeout=60000)
+    page.wait_for_timeout(1500)
+    page.wait_for_function("!document.querySelector('.dice-throw.on')", timeout=60000)
+    assert page.evaluate("window.__started").count(rolled) == 1
+
+
 def test_a_save_added_to_a_hit_leaves_the_numbers_shown(people, server):
     """Stunning Strike's save has no dice: after the damage landed, the roller's own numbers hid again until the clock ran
     out, 14 seconds (issue 496)."""

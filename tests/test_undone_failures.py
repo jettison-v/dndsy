@@ -1,14 +1,16 @@
 """An Undo of a change that failed, or whose number moved since: shown nowhere as still to make, never stuck behind a
 closed sheet, and giving back what D&D Beyond kept, whichever Undo was pressed (issues 491 to 495, 500 to 502)."""
+import copy
 import random
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
 import pytest
+from sqlalchemy import update
 
-from app import characters, ddb_bridge, gifts, live, resources
-from app.models import BridgeIntent
-from tests.test_ddb_bridge import intents_of, make, put, sheet_read
+from app import characters, ddb_bridge, feature_use, gifts, live, resources
+from app.models import BridgeBatch, BridgeIntent
+from tests.test_ddb_bridge import intents_of, make, public_read, put, sheet_read
 from tests.test_gifts import aid_waiting, table, with_sheet
 from tests.test_stopped_changes import all_made, cast, closed, cole, extension, fails, lands, read, slot, states
 
@@ -514,6 +516,61 @@ def test_a_creatures_hit_points_undone_go_back(player, db, sheet, cole, change, 
     press(player, db, cole, intents_of(db, cole)[0])
     all_made(db, cole, sheet)
     assert has() == before and "not_yet" not in states(db, cole)
+
+
+def test_a_number_from_an_old_copy_isnt_taken_for_the_first_try(player, db, sheet, cole, monkeypatch):
+    """A slot given back, then two used, the first of them refused and tried again with the second: D&D Beyond's public
+    copy from before the slot was given back shows the first one's number, and it was marked made (the independent
+    review of #685)."""
+    monkeypatch.setattr(ddb_bridge, "RETRY_SECONDS", (0, 0, 0))
+    slot(sheet, 2)
+    cole.snapshot.sheet_at = None
+    characters.store(db, cole, public_read(sheet))
+    db.commit()
+    before = copy.deepcopy(sheet)
+    use = lambda delta, label: ddb_bridge.add(db, cole, "use", {"field": "slot:1", "delta": delta, "max": 4}, label)
+    use(-1, "given back")
+    batch = ddb_bridge.outbox(db, cole)
+    make(sheet, batch)
+    ddb_bridge.delivered(db, batch["id"], ok=True, fresh=public_read(sheet))
+    db.commit()
+    db.execute(update(BridgeBatch).values(updated_at=datetime.now(UTC) - timedelta(seconds=40)))
+    db.commit()
+    first = use(1, "the first")
+    for _ in range(ddb_bridge.MAX_ATTEMPTS):
+        extension(db, cole, sheet, "refused", 0)
+    ddb_bridge.retry(db, first)
+    use(1, "the second")
+    db.commit()
+    batch = ddb_bridge.outbox(db, cole)
+    db.commit()
+    ddb_bridge.heard(db, cole, saved=False, fresh=public_read(before))
+    db.commit()
+    ddb_bridge.delivered(db, batch["id"], ok=False, error="D&D Beyond answered 500.")
+    db.commit()
+    for _ in range(ddb_bridge.MAX_ATTEMPTS):
+        extension(db, cole, sheet, "refused", 0)
+    for _ in range(4):
+        all_made(db, cole, sheet)
+        for it in intents_of(db, cole):
+            if it.state == "not_yet":
+                ddb_bridge.retry(db, it.id)
+    assert slot(sheet) == 3 and set(states(db, cole)) == {"live"}
+
+
+def test_a_features_undo_before_the_read_gives_back_what_fits(player, db, sheet, cole):
+    """As a counter's: the Use window's own Undo asked for all of it, there was no room, and none came back."""
+    field = next(f for f in ddb_bridge.fields(ddb_bridge.numbers(cole))
+                 if f.startswith("uses:") and ((resources.count(resources._sheet(db, cole), f) or {}).get("max") or 0) >= 2)
+    put(sheet, field, 0)
+    characters.store(db, cole, sheet_read(cole, sheet))
+    spent = feature_use._spend(db, cole, field, 2, "used 2")
+    failed(db, cole, sheet, kept=True)
+    feature_use._spend(db, cole, field, -2, "undone", spent)
+    read(db, cole, sheet)
+    put(sheet, field, 1)  # (one back by hand)
+    all_made(db, cole, sheet)
+    assert ddb_bridge._value(numbers_on(cole, sheet), field) == 0 and "not_yet" not in states(db, cole)
 
 
 def test_a_counters_undo_before_the_read_gives_back_what_fits(player, db, sheet, cole):

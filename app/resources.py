@@ -98,7 +98,6 @@ def change(request: Request, character_id: int, field: str, to: str = Form("use"
     if not made:
         raise HTTPException(409, "That isn't a change askdnd can make on D&D Beyond.")
     if undoing:
-        made[1]["undo"] = True  # (as it's sent, what fits by then: the sheet may not have been read since)
         ddb_bridge.give_back(db, ch, undoing, *made, f"{ch.name}: {n['name']} undone")
         db.commit()
         n = count(_sheet(db, ch), field) or n

@@ -302,8 +302,8 @@ def restore(db: Session, rev: Revision) -> str:
 def _put_back(db: Session, obj, rev: Revision) -> bool:
     """The old value on its row. Who plays a character goes back with its written name as it stands, but not one written
     since, for whoever played it meanwhile (issue 461). One written since stays when it's nobody's leftover (issue 498):
-    the same person plays it already, the name was itself put back, or the character had a name and no account before,
-    and it was only corrected. False when that person has no account any more."""
+    the same person plays it already, it's the name the character had when they did (put back first), or the character
+    had a name and no account before, and it was only corrected. False when that person has no account any more."""
     if isinstance(obj, Character) and rev.field == "owner_id":
         user = db.get(User, rev.old) if rev.old else None
         if rev.old and user is None:
@@ -311,9 +311,11 @@ def _put_back(db: Session, obj, rev: Revision) -> bool:
         if obj.owner_id == rev.old:
             return True
         obj.owner, obj.owner_id = user, rev.old  # (the id too, before the look below saves it: this change is recorded as well)
-        since = db.scalars(select(Revision).where(Revision.table == rev.table, Revision.row_id == obj.id, Revision.field == "player_name", Revision.id > rev.id).order_by(Revision.id)).all()
+        names = db.scalars(select(Revision).where(Revision.table == rev.table, Revision.row_id == obj.id, Revision.field == "player_name", Revision.id >= rev.id - 1).order_by(Revision.id)).all()
+        since = [r for r in names if r.id > rev.id]
+        theirs = {r.old for r in names if r.id < rev.id} | {r.old for r in since[:1]}  # (cleared in the same save, recorded just before; or as it stood)
         corrected = rev.old is None and all(r.old for r in since)
-        if since and since[-1].source != "restore" and not corrected:
+        if since and not corrected and (obj.player_name or "") not in theirs:
             obj.player_name = ""
     setattr(obj, rev.field, _value(type(obj), rev.field, rev.old))
     return True
