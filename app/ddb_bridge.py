@@ -450,8 +450,8 @@ def plan(intents: list[dict], n: dict, every: bool = False, start: dict | None =
             removed, temp = hp["removedHitPoints"], hp["temporaryHitPoints"]
             if d.get("temp") is not None:  # (its Temporary Hit Points set, as the hit points window does)
                 temp = max(0, int(d["temp"]))
-            elif d.get("soaked"):  # (what a hit took of them, undone, whatever they came to since)
-                temp += int(d["soaked"])
+            elif "temps" in d:  # (what a hit or a gain of them did, undone, whatever they came to since: `_worked_out`)
+                temp = max(0, temp + int(d["temps"]))
             elif d["amount"] >= 0:
                 removed = max(0, removed - d["amount"])
             else:
@@ -827,7 +827,7 @@ def _weighed(db: Session, character: Character, n: dict, seen: bool, touched: se
                 it.data = {**it.data, "nothing": True}  # (Aid's end, given up with nothing of Aid's left to take off)
             _went(db, it)
             _clean(it)
-            it.data = {**it.data, "found": sorted(want)}
+            it.data = {**it.data, "found": sorted(want), "moved": {"was": was, "want": want}}  # (for an Undo's own number: `_worked_out`)
             _log(db, character.id, f"{it.label} (made on D&D Beyond)", "seen")
             continue
         if quiet and (all(_value(n, f) == v for f, v in was.items()) or _raise_landed(db, it)):  # its sheet is back and nothing changed: make it now
@@ -842,9 +842,12 @@ def _weighed(db: Session, character: Character, n: dict, seen: bool, touched: se
     for it in dropped:  # (undone, and not there: nothing to make, nor to give back but what landed of it)
         it.state, it.data = "not_yet", {**it.data, "quiet": False}
         dismiss(db, it.id)
+    waiting = lambda: list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting")))
     if dropped:
-        _due(db, list(db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == character.id, BridgeIntent.state == "waiting"))))
+        _due(db, [it for it in waiting() if "back" not in it.data])
     _recount(db, character, n, credited)
+    if any("back" in it.data for it in waiting()):  # (an Undo held for this read is worked out, from where the rest count now: pages show it)
+        _due(db, waiting())
 
 
 def _recount(db: Session, character: Character, n: dict | None, fields: set[str], gone: SimpleNamespace | None = None,
@@ -1226,11 +1229,10 @@ def as_shown_all(db: Session, characters: list[Character], summaries: list[dict 
 
 def _not_undone(rows: list[BridgeIntent]) -> list[BridgeIntent]:
     """Open changes less those that failed and were undone since, each with what gives it back: they come to nothing, or
-    to as much, on the next read (`_unsure`), so no page counts either. Nor what would give a value back while a later
-    one still stands (`unless`): it's held for that one (`_due`), and a page showed the old value over the newer."""
+    to as much, on the next read (`_unsure`), so no page counts either. Nor an Undo whose number isn't worked out yet
+    (`_worked_out`): it's held for a later value, and a page showed the old one over the newer."""
     undone_ = {it.id for it in rows if it.state == "not_yet" and it.data.get("refunded")}
-    stand = {it.id for it in rows if not it.data.get("refunded")}
-    return [it for it in rows if it.id not in undone_ and it.data.get("after") not in undone_ and not stand.intersection(it.data.get("unless") or ())]
+    return [it for it in rows if it.id not in undone_ and it.data.get("after") not in undone_ and ("back" not in it.data or it.data.get("settled"))]
 
 
 def _shown(character: Character, summary: dict, rows: list, batches: list[BridgeBatch] = ()) -> dict:
@@ -1402,10 +1404,6 @@ def _nothing_to_end(dicts: list[dict], n: dict) -> set[tuple]:
 def _went(db: Session, it: BridgeIntent) -> None:
     """D&D Beyond has this change."""
     it.state = "live"
-    if not it.data.get("refunded"):  # (it stands: what would give back a value set before it is dropped, `_other_way`)
-        for x in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == it.character_id, BridgeIntent.state.in_(("waiting", "not_yet")),
-                                                       BridgeIntent.data["unless"].contains([it.id]))):
-            x.state = "dismissed"
     if it.data.get("nothing"):  # (Aid's end, found off already: its Undo mustn't give back what it never took, issue 444)
         from app import gifts  # (it builds on this module)
 
@@ -1428,13 +1426,6 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
             continue
         if it.state == "dismissed":
             continue
-        over = [db.get(BridgeIntent, x, populate_existing=True) for x in it.data.get("unless") or ()]
-        over = [x for x in over if x is not None and not x.data.get("refunded")]
-        if any(x.state == "live" for x in over):
-            it.state = "dismissed"  # (a value set after the one undone is there: it stands)
-            continue
-        if any(x.state in ("waiting", "sending") or _unsure(x) for x in over):
-            continue  # (not known yet whether it's there)
         held = held or (up is not None and _unsure(up))
         if held and (it.data.get("field") == "hpbonus" or {"again", "aid", "fit"} & set(it.data)):
             continue  # (Aid put on again waits behind the end before it: gone first, it was taken for that one's raise, issue
@@ -1449,9 +1440,63 @@ def _due(db: Session, waiting: list[BridgeIntent]) -> list[BridgeIntent]:
         elif first is not None and first.data.get("refunded") and first.state == "not_yet" and not _unsure(first):
             it.state = "dismissed"  # (undone, and D&D Beyond then refused the payment: only coins of it that did go come back)
             dismiss(db, first.id)
-        elif first is None or first.state == "live":
+        elif (first is None or first.state == "live") and _worked_out(db, it, first):
             out.append(it)
     return out
+
+
+def _on(it: BridgeIntent, number: str) -> bool:
+    """Whether a change is one to this number: a value set, a creature's Temporary Hit Points, or the character's own ("hp")."""
+    return it.data.get("field") == number if it.kind == "set" else f"creature:{it.data.get('creature')}" == number if it.kind == "creature_hp" \
+        else number == "hp" and it.kind in ("hp", "drink", "temp")
+
+
+def _worked_out(db: Session, it: BridgeIntent, first: BridgeIntent | None) -> bool:
+    """An Undo that gives a number back (`back`, `_other_way`), as it's about to go: its number is the changes D&D Beyond
+    got, played again without the ones undone, whatever order they were undone in (issue 504). A value set stands over
+    whatever was before it; a hit takes what it took. Temporary Hit Points move by the difference, so a hit since keeps its
+    part. False while a value set, or one undone too, isn't known to be there or not; and when there's nothing to give back:
+    a later value stands."""
+    if "back" not in it.data or it.data.get("settled") or first is None:
+        return True
+    number, part = it.data["number"], None if it.kind == "set" else "temporaryHitPoints"
+    rows = [x for x in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == it.character_id, BridgeIntent.kind.in_(
+        ("hp", "drink", "temp") if number == "hp" else (it.kind,))).order_by(BridgeIntent.id).execution_options(populate_existing=True)) if _on(x, number)]
+    ways = {x.data["back"]: x for x in rows if "back" in x.data}
+    rows = [x for x in rows if "back" not in x.data and x.state != "dismissed"]
+    if any(_unsure(x) or (x.state in ("waiting", "sending") and (_sets(_as_dict(x)) or x.data.get("refunded"))) for x in rows):
+        return False
+    # (a value set again to what D&D Beyond holds is there too, though not ticked off till the next read)
+    rows = [x for x in rows if x.state == "live" or (_sets(_as_dict(x)) and x.data.get("want") and x.data["want"] == x.data.get("was"))]
+
+    def moved(x: BridgeIntent, end: str):
+        v = (x.data.get("moved") or {}).get(end, {}).get(number)
+        return v[part] or 0 if part and v else v
+    if moved(first, "was") is None:
+        return True  # (settled some other way: as it was when Undo was pressed)
+    k = rows.index(first)
+    start, base = k, moved(first, "was")
+    while start and moved(rows[start - 1], "was") is not None and moved(rows[start - 1], "want") == base:  # (the ones it was built on)
+        start, base = start - 1, moved(rows[start - 1], "was")
+
+    def left(without: set[int]):
+        v = base
+        for x in rows[start:]:
+            if x.id in without:
+                continue
+            if _sets(_as_dict(x)):
+                v = x.data["value"] if x.kind in ("set", "temp") else int(x.data["temp"])
+            else:
+                v += int(x.data["delta"]) if x.kind == "temp" else (moved(x, "want") or 0) - (moved(x, "was") or 0)
+        return max(0, v) if part else v
+    given = {x.id for x in rows if x.data.get("refunded") and ((way := ways.get(x.id)) is None or way.data.get("settled") == "none"
+                                                               or (way.data.get("settled") and way.state != "dismissed"))}
+    now, then = left(given), left(given | {first.id})
+    if now == then:
+        it.state, it.data = "dismissed", {**it.data, "settled": "none"}
+        return False
+    it.data = {**it.data, "settled": "sent", **({"value": then} if it.kind == "set" else {"temps" if it.kind == "creature_hp" else "delta": then - now})}
+    return True
 
 
 @event.listens_for(Session, "before_flush")
@@ -1941,29 +1986,13 @@ def give_back(db: Session, ch: Character, change: int, kind: str, data: dict, la
 
 def _other_way(db: Session, it: BridgeIntent) -> list[tuple[str, dict]]:
     """What gives a stopped change back, from what it was to leave on the sheet: a count, an item, coins, Hit Points (a
-    creature's too) or death saves, by as much as it moved them, so what's been changed since stays; or a value set, as
-    it was before the ones undone already (`first`), and only where none that still stands set it after: `unless` names
-    those, for `_due` to look at once the sheet is read (undone oldest first, the older one stayed on: issue 504). None for
-    the rest, let go as they are: a rest, a spell prepared, an item added or given to someone, a homebrew item taken back
-    (its words aren't here), Aid's end, which its card undoes."""
+    creature's too) or death saves, by as much as it moved them, so what's been changed since stays; or a value set, or
+    Temporary Hit Points, whose number is worked out once every change to it is known to be there or not (`back`,
+    `_worked_out`). None for the rest, let go as they are: a rest, a spell prepared, an item added or given to someone, a
+    homebrew item taken back (its words aren't here), Aid's end, which its card undoes."""
     d, was, want = it.data, it.data.get("was") or {}, it.data.get("want") or {}
     if {"aid", "again", "raise", "fit", "extra", "after"} & set(d) or not want:
         return []
-    others = [x for x in db.scalars(select(BridgeIntent).where(BridgeIntent.character_id == it.character_id, BridgeIntent.kind == it.kind if it.kind in ("set", "creature_hp")
-                                                               else BridgeIntent.kind == "temp", BridgeIntent.id != it.id))
-              if (x.state != "dismissed" and (x.id > it.id or x.state in OPEN)) or (d.get("stop") and x.data.get("stop") == d["stop"])]
-    def stands(x: BridgeIntent) -> bool:
-        return x.state != "dismissed" and not x.data.get("refunded") and not _follows_undone(db, x)
-    def unless(same: list[BridgeIntent]) -> dict:
-        after = [x.id for x in same if x.id > it.id and stands(x)]
-        return {"unless": after} if after else {}
-    def first(same: list[BridgeIntent], f: str, v, part: str | None = None):
-        """The value before this one, or before the ones just under it that are undone too."""
-        of = lambda got: got[part] if part and got else got
-        for x in sorted((x for x in same if x.id < it.id and x.data.get("refunded") and x.data.get("want")), key=lambda x: -x.id):
-            if of(x.data["want"].get(f)) == of(v):
-                v = x.data["was"].get(f, v)
-        return of(v)
     out: list[tuple[str, dict]] = []
     if it.kind == "use":
         out.append(("use", {"field": d["field"], "delta": -d["delta"], "undo": True, **({"max": d["max"]} if "max" in d else {}),
@@ -1973,9 +2002,7 @@ def _other_way(db: Session, it: BridgeIntent) -> list[tuple[str, dict]]:
     elif it.kind == "coins":
         out.append(("coins", {"deltas": {f: -n for f, n in d["deltas"].items()}, "said": "coins back"}))
     elif it.kind == "set" and was.get(d["field"]) is not None and not d["field"].startswith("customitem:"):
-        same = [x for x in others if x.data.get("field") == d["field"]]
-        if not any(x.id < it.id and x.state == "dismissed" for x in same):
-            out.append(("set", {"field": d["field"], "value": first(same, d["field"], was[d["field"]]), **unless(same)}))
+        out.append(("set", {"field": d["field"], "value": was[d["field"]], "back": it.id, "number": d["field"]}))
     elif it.kind == "death" and "death" in was and "death" in want:
         fail, success = (was["death"][k] - want["death"][k] for k in ("failCount", "successCount"))
         out.append(("death", {"fail": fail, "success": success}))
@@ -1983,18 +2010,13 @@ def _other_way(db: Session, it: BridgeIntent) -> list[tuple[str, dict]]:
         about = {k: d[k] for k in ("creature", "name", "max") if k in d}
         if hurt := want[f]["removedHitPoints"] - was[f]["removedHitPoints"]:
             out.append(("creature_hp", {**about, "amount": hurt, "undo": True}))
-        same = [x for x in others if x.data.get("creature") == d["creature"]]  # (a hit since too: it may have taken some of them)
-        gone = was[f]["temporaryHitPoints"] - want[f]["temporaryHitPoints"]
-        if gone > 0 and d.get("temp") is None:  # (a hit's, by as much as it took: a hit since keeps its own part)
-            out.append(("creature_hp", {**about, "amount": 0, "soaked": gone, **unless([x for x in same if x.data.get("temp") is not None])}))
-        elif gone:
-            out.append(("creature_hp", {**about, "temp": first(same, f, was[f], "temporaryHitPoints"), **unless(same)}))
+        if gone := was[f]["temporaryHitPoints"] - want[f]["temporaryHitPoints"]:
+            out.append(("creature_hp", {**about, "amount": 0, "temps": gone, "back": it.id, "number": f}))
     if it.kind in ("hp", "drink", "temp") and "hp" in was and "hp" in want:
         if hurt := want["hp"]["removedHitPoints"] - was["hp"]["removedHitPoints"]:
             out.append(("hp", {"amount": hurt, "undo": True}))
-        gone = was["hp"]["temporaryHitPoints"] - want["hp"]["temporaryHitPoints"]
-        if gone and not any(x.id > it.id and "delta" not in x.data and not x.data.get("refunded") for x in others):  # (nor into Temporary Hit Points taken since)
-            out.append(("temp", {"delta": gone}))
+        if gone := was["hp"]["temporaryHitPoints"] - want["hp"]["temporaryHitPoints"]:
+            out.append(("temp", {"delta": gone, "back": it.id, "number": "hp"}))
     return out
 
 

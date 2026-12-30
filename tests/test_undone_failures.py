@@ -3,6 +3,7 @@ closed sheet, and giving back what D&D Beyond kept, whichever Undo was pressed (
 import copy
 import random
 from datetime import UTC, datetime, timedelta
+from itertools import permutations
 from urllib.parse import quote
 
 import pytest
@@ -549,21 +550,110 @@ def test_a_page_keeps_the_newer_value_while_the_older_ones_undo_waits(player, db
     read(db, cole, sheet)
     assert level() == before
     extension(db, cole, sheet)
+    assert level() == before
+    ddb_bridge.outbox(db, cole)
     assert level() == before and set(states(db, cole)) == {"live", "dismissed"}
 
 
-def test_a_creatures_temporary_hit_points_undone_after_a_hit_stay_as_the_hit_left_them(player, db, sheet, cole):
-    """3, then 6, then a hit for 4, all landed unheard: the 6 undone doesn't set 3 again over the 2 the hit left."""
-    sheet["creatures"] = [{"id": 71, "removedHitPoints": 0, "temporaryHitPoints": 3, "isActive": True, "groupId": 2, "definition": {"id": 5}}]
-    characters.store(db, cole, sheet_read(cole, sheet))
-    for more in ({"temp": 6}, {"amount": -4}):
-        ddb_bridge.add(db, cole, "creature_hp", {"creature": 71, "name": "Owl", "max": 9, **more}, str(more))
+@pytest.mark.parametrize("hit,left", [(2, 1), (4, 0)])
+def test_a_creatures_temporary_hit_points_undone_keep_the_hit_since(player, db, sheet, cole, hit, left):
+    """3, then 6, then a hit, all landed unheard: the 6 undone doesn't set 3 again over the hit, as a character's own."""
+    temps_from(db, sheet, cole, "creature", 3)
+    ids = [change_temps(db, cole, "creature", d) for d in (6, -hit)]
     failed(db, cole, sheet, True)
-    left = lambda: ddb_bridge._value(numbers_on(cole, sheet), "creature:71")
-    assert left() == {"removedHitPoints": 0, "temporaryHitPoints": 2}
-    assert player.post(f"/bridge/dismiss/{intents_of(db, cole)[0].id}").json()["undone"]
+    assert player.post(f"/bridge/dismiss/{ids[0]}").json()["undone"]
     all_made(db, cole, sheet)
-    assert left() == {"removedHitPoints": 0, "temporaryHitPoints": 2}
+    assert temps_on(cole, sheet, "creature") == (left, 0)
+
+
+def temps_from(db, sheet, cole, whose, n):
+    sheet["creatures"] = [{"id": 71, "removedHitPoints": 0, "temporaryHitPoints": n, "isActive": True, "groupId": 2, "definition": {"id": 5}}]
+    sheet["temporaryHitPoints"], sheet["removedHitPoints"] = n, 0
+    characters.store(db, cole, sheet_read(cole, sheet))
+
+
+def change_temps(db, cole, whose, n):
+    """Taken (more than 0: the number they have then), or a hit for as many."""
+    if whose == "creature":
+        return ddb_bridge.add(db, cole, "creature_hp", {"creature": 71, "name": "Owl", "max": 9, **({"amount": 0, "temp": n} if n > 0 else {"amount": n})}, str(n))
+    return ddb_bridge.add(db, cole, *(("temp", {"value": n}) if n > 0 else ("hp", {"amount": n})), str(n))
+
+
+def temps_on(cole, sheet, whose):
+    hp = ddb_bridge._value(numbers_on(cole, sheet), "creature:71" if whose == "creature" else "hp")
+    return hp["temporaryHitPoints"], hp["removedHitPoints"]
+
+
+@pytest.mark.parametrize("whose", ["creature", "own"])
+@pytest.mark.parametrize("changes", [(6, -2), (6, -4), (6, -6), (-2, 6, -1), (6, -2, 8), (-1, -1, 6)], ids=str)
+def test_every_order_of_undoing_temporary_hit_points_comes_to_what_there_was(player, db, sheet, cole, whose, changes):
+    """Taken and hit, all landed unheard, all undone: some orders left 7, or 2, of the 3 there were (the independent review
+    of #686). And with one of them kept, every order of the rest comes to the same."""
+    for kept in (None, *range(len(changes))):
+        came = set()
+        for order in permutations(k for k in range(len(changes)) if k != kept):
+            temps_from(db, sheet, cole, whose, 3)
+            ids = [change_temps(db, cole, whose, n) for n in changes]
+            failed(db, cole, sheet, True)
+            for k in order:
+                assert player.post(f"/bridge/dismiss/{ids[k]}").json()["undone"]
+            all_made(db, cole, sheet)
+            assert "not_yet" not in states(db, cole)
+            came.add(temps_on(cole, sheet, whose))
+        assert len(came) == 1 and (kept is not None or came == {(3, 0)}), (kept, came)
+
+
+def test_a_value_set_after_an_undo_stays(player, db, sheet, cole):
+    """3, a 6 that landed unheard, a 1 that never went; the 6 undone, and a 5 set before the sheet itself is read: the Undo
+    put 3 over the 5 once the 1 was known not to be there (the independent review of #686)."""
+    sheet["conditions"] = [{"id": 4, "level": 3}]
+    characters.store(db, cole, public_read(sheet))
+    level = lambda: ddb_bridge._value(numbers_on(cole, sheet), "exhaustion")
+    to = lambda v: ddb_bridge.add(db, cole, "set", {"field": "exhaustion", "value": v}, str(v))
+    six = to(6)
+    failed(db, cole, sheet, True)
+    to(1)
+    failed(db, cole, sheet, False)
+    assert player.post(f"/bridge/dismiss/{six}").json()["undone"]
+    to(5)
+    cole.sheet_heard_at = datetime.now(UTC)
+    db.commit()
+    for _ in range(4):  # (D&D Beyond's public copy: it may trail, so the 1 isn't known yet)
+        ddb_bridge.heard(db, cole, saved=False, fresh=public_read(sheet))
+        if batch := ddb_bridge.outbox(db, cole, got=public_read(sheet)):
+            make(sheet, batch)
+            ddb_bridge.delivered(db, batch["id"], ok=True, fresh=public_read(sheet))
+        db.commit()
+    assert level() == 5
+    all_made(db, cole, sheet)
+    assert level() == 5 and states(db, cole).count("waiting") == 0
+
+
+@pytest.mark.parametrize("whose", ["creature", "own"])
+def test_a_number_set_twice_stands_when_the_first_is_undone(player, db, sheet, cole, whose):
+    """3, then 5 and 4 landed unheard, and 4 again: the first 4 undone, the second still stands."""
+    temps_from(db, sheet, cole, whose, 3)
+    ids = [change_temps(db, cole, whose, n) for n in (5, 4)]
+    failed(db, cole, sheet, True)
+    change_temps(db, cole, whose, 4)
+    failed(db, cole, sheet, True)
+    assert player.post(f"/bridge/dismiss/{ids[1]}").json()["undone"]
+    all_made(db, cole, sheet)
+    assert temps_on(cole, sheet, whose) == (4, 0)
+
+
+def test_a_page_shows_what_an_undo_gives_back_once_the_newer_value_was_refused(player, db, sheet, cole):
+    """3, a 6 that landed unheard, a 1 refused, the 6 undone: read, the 3 is on its way, and pages say so."""
+    sheet["conditions"] = [{"id": 4, "level": 3}]
+    characters.store(db, cole, sheet_read(cole, sheet))
+    six = ddb_bridge.add(db, cole, "set", {"field": "exhaustion", "value": 6}, "6")
+    failed(db, cole, sheet, True)
+    ddb_bridge.add(db, cole, "set", {"field": "exhaustion", "value": 1}, "1")
+    failed(db, cole, sheet, False)
+    assert player.post(f"/bridge/dismiss/{six}").json()["undone"]
+    read(db, cole, sheet)
+    db.expire_all()
+    assert [c["level"] for c in ddb_bridge.as_shown(db, cole, characters.character_summary(cole))["conditions"]] == [3]
 
 
 @pytest.mark.parametrize("kept", [True, False], ids=["kept", "refused"])
