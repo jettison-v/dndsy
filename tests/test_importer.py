@@ -182,3 +182,68 @@ def test_played_by_put_back_doesnt_keep_the_last_ones_name(db):
     db.flush()
     history.restore(db, db.scalar(select(Revision).where(Revision.field == "owner_id", Revision.source == "edit")))
     assert (ch.owner.email, ch.player) == ("owner@example.com", "Owner")
+
+
+def changes(db, field: str, source: str = "edit") -> list:
+    return list(db.scalars(select(Revision).where(Revision.table == "characters", Revision.field == field, Revision.source == source).order_by(Revision.id)))
+
+
+def test_played_by_put_back_after_the_name_keeps_it(db):
+    """The name put back first and Played by second: the name just put back was cleared (issue 498)."""
+    import_bundle(db, BUNDLE)
+    import_bundle(db, played("owner@example.com", "Jo"))
+    ch = db.scalar(select(Character))
+    db.flush()
+    characters.played_by(ch, db.scalar(select(User).where(User.email == "dm@example.com")))
+    db.flush()
+    ch.player_name = "Kit"
+    db.flush()
+    history.restore(db, next(r for r in changes(db, "player_name") if r.old == "Jo"))
+    history.restore(db, changes(db, "owner_id")[-1])
+    assert (ch.owner.email, ch.player) == ("owner@example.com", "Jo")
+
+
+def test_played_by_put_back_to_who_plays_it_already_changes_nothing(db):
+    """Given back by hand, with a name written since, then put back from Version history too: the name went (issue 498)."""
+    import_bundle(db, BUNDLE)
+    ch = db.scalar(select(Character))
+    first = ch.owner
+    for who in (db.scalar(select(User).where(User.email == "dm@example.com")), first):
+        characters.played_by(ch, who)
+        db.flush()
+    ch.player_name = "Jo"
+    db.flush()
+    history.restore(db, changes(db, "owner_id")[0])
+    assert (ch.owner_id, ch.player) == (first.id, "Jo")
+
+
+@pytest.mark.parametrize("had, left", [("Jo", "Joe"), ("", "")], ids=["a name before the account", "no name before it"])
+def test_an_account_taken_away_again_leaves_a_corrected_name_but_not_the_accounts(db, had, left):
+    """The name of a player with no account, corrected once they had one, stays theirs without it (issue 498); one first
+    written for the account goes with it (issue 461)."""
+    import_bundle(db, BUNDLE)
+    ch = db.scalar(select(Character))
+    characters.played_by(ch, None)
+    ch.player_name = had
+    db.flush()
+    characters.played_by(ch, db.scalar(select(User).where(User.email == "dm@example.com")))
+    db.flush()
+    ch.player_name = "Joe"
+    db.flush()
+    history.restore(db, changes(db, "owner_id")[-1])
+    assert (ch.owner_id, ch.player_name) == (None, left)
+
+
+def test_played_by_put_back_clears_the_next_players_name_though_it_was_itself_put_back(db):
+    """Kit was put back for the next player, not for the one who's back now (the independent review of #685)."""
+    import_bundle(db, BUNDLE)
+    import_bundle(db, played("owner@example.com", "Jo"))
+    ch = db.scalar(select(Character))
+    characters.played_by(ch, db.scalar(select(User).where(User.email == "dm@example.com")))
+    for name in ("Kit", "Kat"):
+        db.flush()
+        ch.player_name = name
+    db.flush()
+    history.restore(db, next(r for r in changes(db, "player_name") if r.old == "Kit"))
+    history.restore(db, changes(db, "owner_id")[-1])
+    assert (ch.owner.email, ch.player_name) == ("owner@example.com", "")

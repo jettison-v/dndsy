@@ -1368,8 +1368,11 @@ def remove_used(t: Table, seat: str = "player2") -> None:
     connects(t, page)
     cid, start = cid_of(page), record(sheet)
     # (the seat's sheet has none of its own: one there came late from an earlier try, and comes off with this one's)
+    potion = {i["definition"]["id"] for i in start["inventory"] if i["definition"]["name"] == name}
     start["inventory"] = [i for i in start["inventory"] if i["definition"]["name"] != name]
-    take_off(t, seat, sheet, start, name)  # (what part 1 found stays as it was: the inventory isn't compared, issue 482)
+    if take_off(t, seat, sheet, start, name) and (given := (t.found.get(seat) or {}).get("modifiers")):
+        # (what part 1 found stays as it was but for what the leftover gave, gone with it as it should be: issue 482)
+        given["item"] = [m for m in given.get("item") or [] if m.get("componentId") not in potion]
     old = {i["id"] for i in start["inventory"]}
     mine = lambda: [i for i in record(sheet)["inventory"] if i["definition"]["name"] == name and i["id"] not in old]
     try:
@@ -2441,9 +2444,9 @@ def stocked(data: dict) -> dict:
 def as_found(t: Table, before: dict) -> None:
     """Each test sheet is back as part 1 found it: what a run changes, it puts back (a miss here is a run that didn't).
     The inventory is left out (D&D Beyond rebuilds its rows), but the items the runs use are compared (issue 483)."""
-    def items(was: dict, now: dict) -> list:
-        """What's different, but for what's as it should be: an item a run stocked, and a charge a Long Rest gave back."""
-        filled = lambda k: k in STOCK and now.get(k, {}).get("quantity") == STOCK[k][2]
+    def items(seat: str, was: dict, now: dict) -> list:
+        """What's different, but for what's as it should be: an item a run stocked (`stock`: player2 only, issue 499), and a charge a Long Rest gave back."""
+        filled = lambda k: seat == "player2" and k in STOCK and now.get(k, {}).get("quantity") == STOCK[k][2]
         fine = {k: v | {"used": min(v["used"], now.get(k, v)["used"])} | ({"quantity": max(v["quantity"], STOCK[k][2])} if filled(k) else {}) for k, v in was.items()}
         return changes(fine, {k: v for k, v in now.items() if k in was or not filled(k)}, ".items")
 
@@ -2451,7 +2454,7 @@ def as_found(t: Table, before: dict) -> None:
         sheet = t.sheet(seat)
         def left(sheet=sheet, was=was) -> list:
             now = record(sheet)
-            return steady(changes({k: v for k, v in was.items() if k not in KEPT}, {k: v for k, v in now.items() if k not in KEPT})) + items(stocked(was), stocked(now))
+            return steady(changes({k: v for k, v in was.items() if k not in KEPT}, {k: v for k, v in now.items() if k not in KEPT})) + items(seat, stocked(was), stocked(now))
         if not t.back(f"{seat}'s sheet is back as found", lambda: not left(), 30):  # (D&D Beyond can serve an older copy for a moment)
             print("  still changed:", show(left()), flush=True)
 

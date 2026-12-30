@@ -720,6 +720,18 @@ def test_an_item_a_run_left_changed_is_reported(monkeypatch, was, now, ok):
     assert [r[0] for r in t.results] == [ok]
 
 
+@pytest.mark.parametrize("seat,ok", [("player2", True), ("player3", False)])
+def test_only_the_stocked_seat_may_end_with_the_runs_stock(monkeypatch, seat, ok):
+    """A potion Give left on another seat, 2 becoming the stock's 3, read as back as found (issue 499)."""
+    page = Page(Window(ready=1))
+    t = table(page)
+    t.sheet = lambda seat: page
+    monkeypatch.setattr(rt, "record", lambda sheet: sheet_with())
+    monkeypatch.setattr(rt.Table, "back", lambda self, what, check, seconds=20: self.note(check(), what))
+    rt.as_found(t, {seat: sheet_with(potions=2)})
+    assert [r[0] for r in t.results] == [ok]
+
+
 class Masteries:
     """Big C (twin) on stand-in pages: what askdnd shows (`shown`) and D&D Beyond's record (`held`), which can trail it."""
 
@@ -799,3 +811,21 @@ def test_a_mastery_undo_shown_late_isnt_put_back_a_second_time(monkeypatch):
     m.held = [1, 2]
     rt.mastery(m.t)
     assert m.held == [1, 2] and not m.t.left and m.presses == 4
+
+
+def test_a_leftover_potion_takes_only_its_own_bonuses_from_what_part_1_found(monkeypatch):
+    """Dec 29: its climbing bonuses went with it and were reported as left changed; before that, taking the whole sheet
+    again hid what earlier runs had left (issue 482)."""
+    left = {"id": 9, "definition": {"id": 77, "name": "Potion of Climbing"}, "quantity": 1}
+    found = {"currencies": {"gp": 5}, "inventory": [left], "modifiers": {"item": [{"id": "434", "componentId": 77}, {"id": "615", "componentId": 5246}]}}
+    page = Page(Window(ready=1))
+    t = table(page)
+    t.found, t.sheet, t.battle = {"player2": found}, lambda *a: page, lambda *a: page
+    monkeypatch.setattr(rt, "connects", lambda *a: None)
+    monkeypatch.setattr(rt, "cid_of", lambda page: "7")
+    monkeypatch.setattr(rt, "record", lambda sheet: {"currencies": {"gp": 4}, "inventory": [left]})
+    monkeypatch.setattr(rt, "take_off", lambda *a: True)
+    monkeypatch.setattr(rt, "browse", lambda *a: (_ for _ in ()).throw(TimeoutError("enough")))
+    with pytest.raises(TimeoutError):
+        rt.remove_used(t)
+    assert found["currencies"] == {"gp": 5} and [m["id"] for m in found["modifiers"]["item"]] == ["615"]

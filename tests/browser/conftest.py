@@ -77,7 +77,7 @@ def browser_db():
         set_role(db, PEOPLE["dm"])
         characters.refresh(db, cole, fake_fetch)
         db.commit()
-        ids = {"cole": cole.id, "campaign": cole.campaign_id}
+        ids = {"cole": cole.id, "trah": trah.id, "campaign": cole.campaign_id}
     engine.dispose()
     yield url.render_as_string(hide_password=False), ids
     with admin.connect() as conn:
