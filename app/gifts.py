@@ -193,6 +193,16 @@ def _sheet_now(db: Session, ch: Character) -> dict:
             "most": ddb_bridge._most(n, vals), "by_hand": bool(n["raw"].get("overrideHitPoints"))}
 
 
+def _unsettled(db: Session, ch: Character, put: BridgeIntent | None) -> bool:
+    """Whether the maximum's bonus can't be judged yet: this Aid's raise is still on its way, or another change to it is
+    tried again with the sheet not read since. An older Aid's end counted there looked like Aid lowered by hand, and the
+    newer one was never taken off (issue 503). The end goes then, and takes nothing where there's nothing (its `floor`)."""
+    if put is not None and put.state != "live":
+        return True
+    return any(ddb_bridge._unsure(it) or it.data.get("stood") for it in db.scalars(select(BridgeIntent).where(
+        BridgeIntent.character_id == ch.id, BridgeIntent.kind == "use", BridgeIntent.data["field"].astext == "hpbonus", BridgeIntent.state.in_(ddb_bridge.OPEN))))
+
+
 def _take_off(db: Session, g: Gift, ch: Character, why: str = "", undo: bool = False) -> str:
     """Exactly what the gift put on, taken off again (it waits for the sheet when it's closed); `undo`, as if it was
     never on."""
@@ -211,7 +221,7 @@ def _take_off(db: Session, g: Gift, ch: Character, why: str = "", undo: bool = F
         if put is not None and put.state in ("not_yet", "dismissed") and not late:  # (D&D Beyond refused it, or it was undone: never on)
             put.state = "dismissed"
             return said
-        if not late and now["bonus"] is not None and now["bonus"] - n < floor:  # (lowered by hand on D&D Beyond meanwhile: issue 353)
+        if not late and now["bonus"] is not None and now["bonus"] - n < floor and not _unsettled(db, ch, put):  # (lowered by hand on D&D Beyond meanwhile: issue 353)
             g.data = {**g.data, "gone": True}  # (or something else lowered it, a life drain: askdnd can't tell which, so it says so)
             return f"{said}: {CHANGED}"
         g.data = {**g.data, "ends": int(g.data.get("ends") or 0) + 1}

@@ -350,7 +350,8 @@ def test_the_lists_undo_after_the_read_only_lets_it_go(player, db, sheet, cole):
 
 
 # (evenings that went wrong, each in its own way, before Aid's end waited for its raise: issue 492; 0 to 2900 were run)
-AID_EVENINGS = (27, 39, 60, 72, 107, 315, 326, 365, 369, 377, 386, 414, 424, 461, 469, 1380)
+AID_EVENINGS = (27, 39, 60, 72, 107, 315, 326, 365, 369, 377, 386, 414, 424, 461, 469, 1380,
+                30347)  # (an older Aid's end tried again looked like the newest one lowered by hand: issue 503)
 
 
 def test_nothing_of_a_second_aid_goes_before_the_first_ones_end(db, table, sheet):
@@ -486,6 +487,60 @@ def test_the_newest_of_two_values_undone_goes_back_to_the_one_before(player, db,
     all_made(db, cole, sheet)
     now = numbers_on(cole, sheet)
     assert ddb_bridge._value(now, "exhaustion") == 2 - undone
+
+
+@pytest.mark.parametrize("what", ["exhaustion", "creature"])
+@pytest.mark.parametrize("order", [1, -1], ids=["oldest first", "newest first"])
+@pytest.mark.parametrize("later", ["kept", "refused", "waiting", "stands"])
+def test_two_values_undone_in_any_order_go_back_to_the_first(player, db, sheet, cole, what, order, later):
+    """3, then 6 that landed unheard, then 1 (which landed, was refused, or never went yet): undone oldest first, the 6 had
+    been let go with nothing to give it back, and stayed (issue 504). Only the 6 undone, a 1 that landed `stands`."""
+    sheet["conditions"] = [{"id": 4, "level": 3}]
+    sheet["creatures"] = [{"id": 71, "removedHitPoints": 0, "temporaryHitPoints": 3, "isActive": True, "groupId": 2, "definition": {"id": 5}}]
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ids = []
+    for v, kept in ((6, True), (1, later in ("kept", "stands"))):
+        ids.append(ddb_bridge.add(db, cole, *(("set", {"field": "exhaustion", "value": v}) if what == "exhaustion" else
+                                              ("creature_hp", {"creature": 71, "name": "Owl", "max": 9, "temp": v})), f"to {v}"))
+        db.commit()
+        if v == 6 or later != "waiting":
+            failed(db, cole, sheet, kept)
+    for i in ids[:1] if later == "stands" else ids[::order]:
+        assert player.post(f"/bridge/dismiss/{i}").json()["undone"]
+    all_made(db, cole, sheet)
+    now = numbers_on(cole, sheet)
+    left = ddb_bridge._value(now, "exhaustion") if what == "exhaustion" else ddb_bridge._value(now, "creature:71")["temporaryHitPoints"]
+    assert left == (1 if later == "stands" else 3)
+
+
+@pytest.mark.parametrize("undone,left", [([0], 4), ([1], 2), ([0, 1], 5), ([1, 0], 5)], ids=["the first", "the second", "oldest first", "newest first"])
+@pytest.mark.parametrize("then", [None, 6], ids=["two hits", "more taken since"])
+def test_a_creatures_hit_undone_gives_back_the_temporary_hit_points_it_took(player, db, sheet, cole, undone, left, then):
+    """5, a hit for 3, a hit for 1, both landed unheard: as a character's own, each gives back its part, unless more were
+    taken since."""
+    sheet["creatures"] = [{"id": 71, "removedHitPoints": 0, "temporaryHitPoints": 5, "isActive": True, "groupId": 2, "definition": {"id": 5}}]
+    characters.store(db, cole, sheet_read(cole, sheet))
+    ids = [ddb_bridge.add(db, cole, "creature_hp", {"creature": 71, "name": "Owl", "max": 9, **more}, str(more))
+           for more in ({"amount": -3}, {"amount": -1}, *([{"temp": then}] if then else []))]
+    failed(db, cole, sheet, True)
+    for i in undone:
+        assert player.post(f"/bridge/dismiss/{ids[i]}").json()["undone"]
+    all_made(db, cole, sheet)
+    assert ddb_bridge._value(numbers_on(cole, sheet), "creature:71") == {"removedHitPoints": 0, "temporaryHitPoints": then or left}
+
+
+def test_a_creatures_temporary_hit_points_undone_after_a_hit_stay_as_the_hit_left_them(player, db, sheet, cole):
+    """3, then 6, then a hit for 4, all landed unheard: the 6 undone doesn't set 3 again over the 2 the hit left."""
+    sheet["creatures"] = [{"id": 71, "removedHitPoints": 0, "temporaryHitPoints": 3, "isActive": True, "groupId": 2, "definition": {"id": 5}}]
+    characters.store(db, cole, sheet_read(cole, sheet))
+    for more in ({"temp": 6}, {"amount": -4}):
+        ddb_bridge.add(db, cole, "creature_hp", {"creature": 71, "name": "Owl", "max": 9, **more}, str(more))
+    failed(db, cole, sheet, True)
+    left = lambda: ddb_bridge._value(numbers_on(cole, sheet), "creature:71")
+    assert left() == {"removedHitPoints": 0, "temporaryHitPoints": 2}
+    assert player.post(f"/bridge/dismiss/{intents_of(db, cole)[0].id}").json()["undone"]
+    all_made(db, cole, sheet)
+    assert left() == {"removedHitPoints": 0, "temporaryHitPoints": 2}
 
 
 @pytest.mark.parametrize("kept", [True, False], ids=["kept", "refused"])
