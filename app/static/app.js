@@ -3457,7 +3457,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const swatch = '<i class="sw-' + esc(dice.set || 'white') + '"></i>';
     if (li.dataset.dramatic === '1') {  // (dramatic: the middle of every screen, the dice tray too)
       thrower();
-      return throwDrama({ ...t, id: li.dataset.id, nth, label: of.replace(/ (to hit|damage|healing)$/, ''), total: +total, nat, ...(added ? { bonus: { ...t.bonus, total: +total } } : {}) }, news, dice, name);
+      return throwDrama({ ...t, id: li.dataset.id, nth, label: of.replace(/ (to hit|damage|healing)$/, ''), total: +total, nat, ...(added ? { bonus: { ...t.bonus, total } } : {}) }, news, dice, name);
     }
     if (!diceOf(document.body).tray || document.querySelector('.table-page')) {
       const box = thrower(), tune = tuning('vtt');
@@ -4197,7 +4197,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // A roll the whole table sees comes in the live message itself (app/table_rolls.py _live; Brett, 2026-10-29: every
   // screen starts the dice at once, as D&D Beyond's do): someone else's dice start now, from it, and the row the page
   // then fetches doesn't throw them again (its number shows as they land)
-  const thrownEarly = new Set();
+  const thrownEarly = new Set(), begun = new Set();  // (begun: the rolls whose dice started so, by id)
   function earlyThrow(t) {
     if (!t || String(t.by) === document.body.dataset.me || !animate() || document.visibilityState !== 'visible') return;
     if (thrownEarly.has(String(t.seq))) return;
@@ -4208,7 +4208,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (t.dramatic) li.dataset.dramatic = '1';
     if (t.news) li.dataset.news = t.news;
     if (!throwable(li)) return;  // (nothing to throw, a flat +2 added: its row says it, as a card)
-    thrownEarly.add(String(t.seq));
+    thrownEarly.add(String(t.seq)); begun.add(String(t.id));
     li.innerHTML = '<span class="roll-who"><b></b></span><span class="roll-what"></span><b class="roll-total"></b>' + (t.damage ? '<span class="roll-dmg-line"><b></b></span>' : '');
     li.querySelector('.roll-who b').textContent = t.name;
     li.querySelector('.roll-what').textContent = t.label + (t.kind === 'attack' ? ' to hit' : t.kind === 'damage' ? ' damage' : '');
@@ -4239,7 +4239,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   function replay(queued) {
     const li = away.last && log && log.querySelector('.roll-item[data-id="' + away.last + '"]');
     away.last = null;
-    if (li && !throwable(li)) delete li.dataset.news;  // (a flat +2 or flat damage came after it: the roll you missed is thrown)
+    if (li && (li.dataset.news === 'bonus' || !throwable(li))) delete li.dataset.news;  // (something added since, or flat damage: the roll you missed is thrown)
     if (li && window.askdndThrowing.waits(li.dataset.id)) { away.waits = li.dataset.id; return; }
     // (never one whose dice are in the air now, in the tray too, or still loading: it would play twice; issue 455)
     if (!li || !animate() || window.askdndLanding.has(li.dataset.id) || (!queued && throwEl && throwEl.classList.contains('on')) || document.querySelector('.roll-win')) return;
@@ -4299,6 +4299,8 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (+li.dataset.seq > before && !li.dataset.mine) {
         const applied = +(li.dataset.thrown || li.dataset.seq) <= before;
         if ((away.on || away.out) && !applied && (li.dataset.news || throwable(li))) away.last = li.dataset.id;  // (the newest you may have missed: `replay`)
+        // (its first time here, something added already, a slow poll: the whole roll is new to this page)
+        if (li.dataset.news === 'bonus' && +li.dataset.id > before && !begun.has(li.dataset.id)) delete li.dataset.news;
         if (thrownEarly.delete(li.dataset.thrown || li.dataset.seq)) { /* its dice started from the live message */ }
         else if (away.on) away.rolls++;  // (they happened without you: no dice, no card)
         else if (applied) { /* applied to someone: it moves up, no dice (Brett's test, Nov 16) */ }
