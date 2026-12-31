@@ -1510,9 +1510,10 @@ def _worked_out(db: Session, it: BridgeIntent, first: BridgeIntent | None) -> bo
             else:
                 v += int(x.data["delta"]) if x.kind == "temp" else (moved(x, "want") or 0) - (moved(x, "was") or 0)
         return max(0, v) if part else v
-    card = {x.data.get("after") for x in rows}  # (undone by its card: what gave it back is one of these, and counts by itself)
+    card = {x.data.get("after") for x in rows} - set(ways)  # (undone by its card: what gave it back is one of these, and counts
+    # by itself; not a hit undone from its row, whose Hit Points back comes after it too, issue 509)
     given = {x.id for x in rows if x.data.get("refunded") and x.id not in card and ((way := ways.get(x.id)) is None or way.data.get("settled") == "none"
-                                                               or (way.data.get("settled") and way.state != "dismissed"))}
+                                                               or (way.data.get("settled") and way.state not in ("dismissed", "not_yet")))}
     # (a value undone by its card counts for nothing, nor does what gave it back: a value too, it stood over an earlier one's Undo)
     ids = {x.id for x in rows}
     given |= {i for x in rows if x.kind == "set" and x.data.get("after") in ids for i in (x.id, x.data["after"])}

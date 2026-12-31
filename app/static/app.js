@@ -3439,24 +3439,25 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     trayBox = diceBox(trayEl.querySelector('.dtr-box'), {}, tuning('tray'), 300, () => trayEl.classList.remove('up'));  // (Dice tuning's tray is 300 wide)
     return trayBox;
   }
-  function diceToThrow(li) {  // a row's roll and the dice it throws: its damage's, once that's been rolled
+  function diceToThrow(li) {  // a row's roll and the dice it throws: only what's new of it (the server says: its damage, a die added)
     const t = JSON.parse(li.dataset.throw || '{}');
     t.damage = t.dmg;  // (named dmg in the markup)
-    const followUp = +li.dataset.seq !== +li.dataset.id && t.damage;
-    return { t, followUp, list: throwList({ ...t, kind: t.kind }, followUp ? 'damage' : null) };
+    const news = li.dataset.news || null;
+    return { t, news, list: throwList(t, news) };
   }
   function throwOthers(li, nth) {
     let got; try { got = diceToThrow(li); } catch (err) { return Promise.reject(err); }
-    const { t, followUp, list } = got;
+    const { t, news, list } = got, followUp = news === 'damage';
     if (!list.length) return Promise.reject(new Error('nothing to throw'));
-    const name = li.querySelector('.roll-who b').textContent, what = li.querySelector('.roll-what').textContent.trim().replace(/\s+/g, ' ');
+    const name = li.querySelector('.roll-who b').textContent, of = li.querySelector('.roll-what').textContent.trim().replace(/\s+/g, ' ');
+    const added = news === 'bonus' && t.bonus, what = of + (added ? ' + ' + t.bonus.label : '');  // (a die added: with the roll's new total)
     const total = followUp ? li.querySelector('.roll-dmg-line > b').textContent : (li.querySelector('.roll-total') || {}).textContent;
-    const nat = followUp ? null : li.classList.contains('nat20') ? 20 : li.classList.contains('nat1') ? 1 : null;
+    const nat = news ? null : li.classList.contains('nat20') ? 20 : li.classList.contains('nat1') ? 1 : null;
     const dice = diceOf(li);
     const swatch = '<i class="sw-' + esc(dice.set || 'white') + '"></i>';
     if (li.dataset.dramatic === '1') {  // (dramatic: the middle of every screen, the dice tray too)
       thrower();
-      return throwDrama({ ...t, id: li.dataset.id, nth, label: what.replace(/ (to hit|damage|healing)$/, ''), total: +total, nat }, followUp ? 'damage' : null, dice, name);
+      return throwDrama({ ...t, id: li.dataset.id, nth, label: of.replace(/ (to hit|damage|healing)$/, ''), total: +total, nat, ...(added ? { bonus: { ...t.bonus, total: +total } } : {}) }, news, dice, name);
     }
     if (!diceOf(document.body).tray || document.querySelector('.table-page')) {
       const box = thrower(), tune = tuning('vtt');
@@ -4200,12 +4201,14 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   function earlyThrow(t) {
     if (!t || String(t.by) === document.body.dataset.me || !animate() || document.visibilityState !== 'visible') return;
     if (thrownEarly.has(String(t.seq))) return;
-    thrownEarly.add(String(t.seq));
     const li = document.createElement('li');
     Object.assign(li.dataset, { id: t.id, seq: t.seq, dice: JSON.stringify(t.dice || {}),
                                 throw: JSON.stringify({ kind: t.kind, main: t.main, dmg: t.damage, bonus: t.bonus }) });
     if (t.nat === 20 || t.nat === 1) li.classList.add('nat' + t.nat);
     if (t.dramatic) li.dataset.dramatic = '1';
+    if (t.news) li.dataset.news = t.news;
+    if (!throwable(li)) return;  // (nothing to throw, a flat +2 added: its row says it, as a card)
+    thrownEarly.add(String(t.seq));
     li.innerHTML = '<span class="roll-who"><b></b></span><span class="roll-what"></span><b class="roll-total"></b>' + (t.damage ? '<span class="roll-dmg-line"><b></b></span>' : '');
     li.querySelector('.roll-who b').textContent = t.name;
     li.querySelector('.roll-what').textContent = t.label + (t.kind === 'attack' ? ' to hit' : t.kind === 'damage' ? ' damage' : '');
@@ -4313,7 +4316,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     let d = null;
     if (total) {
       const d20 = D20.some(k => li.classList.contains('kind-' + k)), kept = li.querySelector('.roll-dice u');
-      const dmgLine = li.querySelector('.roll-dmg-line > b') && +li.dataset.seq !== +li.dataset.id;
+      const dmgLine = li.dataset.news === 'damage' && li.querySelector('.roll-dmg-line > b');
       const v = d20 && kept && !dmgLine ? kept.textContent : (dmgLine ? li.querySelector('.roll-dmg-line > b').textContent : total.textContent);
       d = gem(d20 && !dmgLine ? 20 : sidesOf(li.querySelector('.roll-dice') && li.querySelector('.roll-dice').textContent), v,
               (dmgLine || li.classList.contains('kind-damage') ? 'ruby' : li.classList.contains('kind-heal') ? 'jade' : 'gold')
@@ -4325,7 +4328,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const dmg = li.querySelector('.roll-dmg-line > b');
     const t = document.createElement('span');
     t.innerHTML = !total ? '<b>' + esc(name) + '</b> ' + esc(what.charAt(0).toLowerCase() + what.slice(1))
-      : dmg && +li.dataset.seq !== +li.dataset.id ? '<b>' + esc(name) + '</b> rolled <b>' + esc(dmg.textContent) + '</b> damage · ' + esc(what.replace(/ to hit$/, ''))
+      : dmg && li.dataset.news === 'damage' ? '<b>' + esc(name) + '</b> rolled <b>' + esc(dmg.textContent) + '</b> damage · ' + esc(what.replace(/ to hit$/, ''))
       : '<b>' + esc(name) + '</b> rolled <b class="' + (li.classList.contains('nat20') ? 'nat20' : li.classList.contains('nat1') ? 'nat1' : '') + '">' + esc(total.textContent) + '</b> · ' + esc(what);
     window.askdndCard(t, { kind: total ? 'roll' : 'info', icon: d });
   }

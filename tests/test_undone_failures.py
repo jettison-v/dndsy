@@ -999,3 +999,25 @@ def test_a_card_undo_doesnt_hide_an_earlier_ones(player, db, sheet, cole):
     assert player.post(f"/bridge/dismiss/{given}").json()["undone"]
     all_made(db, cole, sheet)
     assert sheet["inspiration"] is False
+
+
+@pytest.mark.parametrize("whose", ["own", "creature"])
+@pytest.mark.parametrize("older_first", [True, False], ids=["older-first", "newer-first"])
+def test_refused_undos_tried_again_one_at_a_time_keep_the_temporary_hit_points(player, db, sheet, cole, whose, older_first):
+    """3 Temporary Hit Points; a hit for 5 and 6 gained, both landed unheard in one go, both undone, the Undos refused, then each
+    tried again by itself: 3, not 0 (issue 509)."""
+    temps_from(db, sheet, cole, whose, 3)
+    read(db, cole, sheet)
+    ids = [change_temps(db, cole, whose, amount) for amount in (-5, 6)]
+    failed(db, cole, sheet, True)
+    for i in ids if older_first else ids[::-1]:
+        assert player.post(f"/bridge/dismiss/{i}").json()["undone"]
+    read(db, cole, sheet)
+    failed(db, cole, sheet, False)
+    read(db, cole, sheet)
+    for i in [i.id for i in intents_of(db, cole) if i.state == "not_yet" and i.data.get("after")]:
+        db.commit()
+        assert player.post(f"/bridge/retry/{i}").status_code == 200
+        all_made(db, cole, sheet)
+    assert temps_on(cole, sheet, whose)[0] == 3
+    assert "not_yet" not in states(db, cole)

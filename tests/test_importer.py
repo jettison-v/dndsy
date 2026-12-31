@@ -247,3 +247,33 @@ def test_played_by_put_back_clears_the_next_players_name_though_it_was_itself_pu
     history.restore(db, next(r for r in changes(db, "player_name") if r.old == "Kit"))
     history.restore(db, changes(db, "owner_id")[-1])
     assert (ch.owner.email, ch.player_name) == ("owner@example.com", "")
+
+
+def test_played_by_put_back_past_a_second_player_drops_their_name(db):
+    """A character with a written name is given an account, then an import gives it to someone else with another name: put
+    back to nobody, the second player's name isn't a correction of the first (issue 508)."""
+    import_bundle(db, BUNDLE)
+    ch = db.scalar(select(Character))
+    characters.played_by(ch, None)
+    ch.player_name = "Jo"
+    db.flush()
+    characters.played_by(ch, db.scalar(select(User).where(User.email == "owner@example.com")))
+    db.flush()
+    import_bundle(db, played("dm@example.com", "Kit"))
+    db.flush()
+    assert (ch.owner.email, ch.player_name) == ("dm@example.com", "Kit")
+    history.restore(db, changes(db, "owner_id")[-1])
+    assert (ch.owner_id, ch.player_name) == (None, "")
+
+
+def test_played_by_put_back_takes_back_the_name_that_came_with_the_next_player(db):
+    """One import changes the player and the written name together: Played by put back alone left the next player's name
+    (issue 508)."""
+    import_bundle(db, BUNDLE)
+    import_bundle(db, played("owner@example.com", "Jo"))
+    ch = db.scalar(select(Character))
+    import_bundle(db, played("dm@example.com", "Kit"))
+    db.flush()
+    assert (ch.owner.email, ch.player_name) == ("dm@example.com", "Kit")
+    history.restore(db, changes(db, "owner_id", "import")[-1])
+    assert (ch.owner.email, ch.player_name) == ("owner@example.com", "Jo")

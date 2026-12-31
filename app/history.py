@@ -310,13 +310,18 @@ def _put_back(db: Session, obj, rev: Revision) -> bool:
             return False
         if obj.owner_id == rev.old:
             return True
-        obj.owner, obj.owner_id = user, rev.old  # (the id too, before the look below saves it: this change is recorded as well)
-        names = db.scalars(select(Revision).where(Revision.table == rev.table, Revision.row_id == obj.id, Revision.field == "player_name", Revision.id >= rev.id - 1).order_by(Revision.id)).all()
+        its = db.scalars(select(Revision).where(Revision.table == rev.table, Revision.row_id == obj.id, Revision.field.in_(("player_name", "owner_id")),
+                                                Revision.id >= rev.id - 1).order_by(Revision.id)).all()
+        names, again = [r for r in its if r.field == "player_name"], next((r.id for r in its if r.field == "owner_id" and r.id > rev.id), None)
         since = [r for r in names if r.id > rev.id]
+        beside = next((r for r in names if r.id < rev.id and r.created_at == rev.created_at), None)  # (written in the same save)
+        obj.owner, obj.owner_id = user, rev.old
         theirs = {r.old for r in names if r.id < rev.id} | {r.old for r in since[:1]}  # (cleared in the same save, recorded just before; or as it stood)
-        corrected = rev.old is None and all(r.old for r in since)
+        corrected = rev.old is None and all(r.old and (again is None or r.id < again - 1) for r in since)  # (not one that came with the next player)
         if since and not corrected and (obj.player_name or "") not in theirs:
             obj.player_name = ""
+        elif beside and not since:
+            obj.player_name = beside.old or ""  # (the next player's name came with them, and goes with them: issue 508)
     setattr(obj, rev.field, _value(type(obj), rev.field, rev.old))
     return True
 

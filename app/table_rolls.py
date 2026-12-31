@@ -346,7 +346,11 @@ def entries(db: Session, roots: list[TableRoll], kids: list[TableRoll], viewer_i
             eff = rr or r
             nat = eff.kept if r.kind in D20_KINDS and eff.kept in (1, 20) else None
             total = eff.total + (bonus.total if bonus else 0)
+            # What of it is new, so a page throws just that: its damage, the die added, else the roll itself or its reroll.
+            # Flat damage comes with its attack: the attack is what's thrown (the nightly review, issues 506 and 507)
+            newest = max((x for x in (rr, bonus, dmg if dmg and _has_dice(dmg) else None) if x), key=lambda x: x.id, default=None)
             e |= {"label": r.label, "kind": r.kind, "total": total, "nat": nat, "main": _part(eff),
+                  "news": newest.kind if newest and newest.kind in ("damage", "bonus") else "",
                   "rerolled": {**_part(r), "reason": rr.label} if rr else None,
                   "bonus": {"label": bonus.label, "formula": bonus.formula, "dice": list(bonus.dice), "total": bonus.total} if bonus else None,
                   "damage": (_part(dmg) | ({"twice": (dmg.detail or {})["twice"]} if (dmg.detail or {}).get("twice") else {})) if dmg else None,
@@ -385,6 +389,10 @@ def _math(r: TableRoll, eff: TableRoll, dmg: TableRoll | None, bonus: TableRoll 
     if dmg is not None:
         out["dmg"] = roll_math.dice_lines(dmg, math)
     return {k: v for k, v in out.items() if v}
+
+
+def _has_dice(r: TableRoll) -> bool:
+    return bool(r.dice or any(p.get("dice") for p in [*(r.parts or []), *(r.extras or [])]))
 
 
 def damage_rolled(damage: TableRoll | None) -> bool:
@@ -477,7 +485,7 @@ def _entries(db: Session, user: dict, roots: list[TableRoll], viewer_id: int | N
     return items
 
 
-LIVE_FIELDS = ("id", "seq", "name", "label", "kind", "main", "damage", "bonus", "dice", "total", "nat", "dramatic")
+LIVE_FIELDS = ("id", "seq", "name", "label", "kind", "main", "damage", "bonus", "news", "dice", "total", "nat", "dramatic")
 
 
 def _live(db: Session, root: TableRoll) -> dict:
