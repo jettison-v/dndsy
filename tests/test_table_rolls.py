@@ -561,6 +561,37 @@ def test_riders_on_a_hit_change_the_damage_and_ask_for_a_save(table, db, monkeyp
     assert post(table["player"], parent=plain["id"], action="save", label="Stunning Strike: Con save").status_code == 409  # (an attack's only)
 
 
+def test_a_roll_says_what_of_it_is_new_so_only_that_is_thrown(table, db, monkeypatch):
+    """Everyone else's page guessed: flat damage was taken for a follow-up with no dice, so nothing was thrown, and an added
+    die threw the d20 again (issues 506 and 507)."""
+    from app import realtime
+
+    cole, heard = char(db, "Cole").id, []
+    monkeypatch.setattr(realtime, "announce", lambda db, cid, kind, **kw: heard.append(kw.get("roll", {}).get("news")))
+    news = lambda **form: post(table["player"], **form).json()["roll"]
+    monkeypatch.setattr(tr, "die", lambda sides: 3)
+    flat = news(character=cole, kind="attack", label="Unarmed Strike", mod="5", dmg="4")
+    assert flat["damage"]["total"] == 4 and flat["news"] == ""  # (its d20)
+    assert news(parent=flat["id"], action="bonus", die="4", label="Bless")["news"] == "bonus"
+    attack = news(character=cole, kind="attack", label="Dagger", mod="5", dmg="1d4+3")
+    assert attack["news"] == ""
+    assert news(parent=attack["id"], action="bonus", die="4", label="Bless")["news"] == "bonus"
+    assert news(parent=attack["id"], action="damage")["news"] == "damage"
+    assert heard == ["", "bonus", "", "bonus", "damage"]
+    bite = news(character=cole, kind="attack", label="Bite", mod="3", dmg_part=["1 piercing"])
+    assert bite["news"] == "" and bite["damage"] is None
+    hit = news(parent=bite["id"], action="damage")
+    assert (hit["news"], hit["damage"]["total"]) == ("damage", 1)  # (no dice, but rolled after: said as damage)
+    monkeypatch.setattr(tr, "die", lambda sides: 1)
+    missed = news(character=cole, kind="attack", label="Unarmed Strike", mod="5", dmg="4")
+    assert missed["damage"] is None  # (a natural 1)
+    monkeypatch.setattr(tr, "die", lambda sides: 3)
+    assert news(parent=missed["id"], action="reroll", label="Heroic Inspiration")["news"] == ""
+    assert news(parent=missed["id"], action="damage")["news"] == "damage"
+    log = table["dm"].get("/rolls").text
+    assert 'data-news="damage"' in log and 'data-news="bonus"' in log
+
+
 def test_an_items_save_on_a_hit_comes_from_its_recipe(table, db, monkeypatch):
     """A Hammer of Thunderbolts thrown (its Use): Thunderclap's Con save DC 17 joins the attack's entry, the DC from the
     item's recipe, never the page's."""

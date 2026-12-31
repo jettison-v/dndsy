@@ -486,16 +486,20 @@ def test_dice_that_took_long_to_land_still_leave_the_screen(people, server, tray
     page.wait_for_selector(up, state="hidden" if not tray else "detached", timeout=45000)
 
 
-def _throws_ready(people, server):
-    """A player's Battle with dice on, Table rolls loaded, and a way for another player to roll a d20 to the table."""
+def _throws_ready(people, server, dice="on"):
+    """A player's Battle with dice on, Table rolls loaded, and a way for another player to roll a d20 to the table (its id),
+    or anything else (the whole roll)."""
     player, other = people("player", "other")
-    player.context.add_init_script("localStorage.setItem('askdnd.rollsAnim', 'on');")
+    player.context.add_init_script(f"localStorage.setItem('askdnd.rollsAnim', '{dice}');")
     page = battle(player, server)
     player.live()
     page.wait_for_function("!window.askdndRolls.wanted()", timeout=10000)
 
     def roll(**more):
-        return str(other.context.request.post(f"{server['base']}/rolls", form={"kind": "dice", "dmg": "1d20", "to": "table", **more}).json()["roll"]["id"])
+        whole = "kind" in more or "parent" in more
+        form = {"to": "table", **({"character": str(server["trah"])} if whole else {"kind": "dice", "dmg": "1d20"}), **more}
+        made = other.context.request.post(f"{server['base']}/rolls", form=form).json()["roll"]
+        return made if whole else str(made["id"])
     return player, page, roll
 
 
@@ -649,3 +653,128 @@ def test_others_rolls_are_full_screen_unless_you_chose_the_dice_tray(people, ser
     box = watching.locator(".dice-tray").bounding_box()  # grows with the window, twice as wide as tall (feedback 7)
     assert box["width"] >= 300 and abs(box["height"] - box["width"] / 2) < 2
     assert player.errors == [] and dm.errors == []
+
+
+def test_others_see_only_whats_new_of_a_roll_thrown(people, server):
+    """The nightly review of Dec 30: an attack with flat damage threw nothing on anyone else's page (issue 506), and a die
+    added to a roll threw the whole roll again (issue 507). A flat number added has no dice: a card says the new total."""
+    _, page, roll = _throws_ready(people, server)
+    _plain_throw(page, roll)  # (the library is loaded)
+    _dice_thrown(page)
+
+    def thrown(n):
+        page.wait_for_function("n => window.__dice.length >= n", arg=n, timeout=15000)
+        page.wait_for_selector(".dice-throw.on.landed", timeout=60000)
+        said = page.eval_on_selector(".dice-throw .dt-card .ds-total", "b => +b.textContent")  # (a number, not words)
+        page.wait_for_selector(".dice-throw.on", state="hidden", timeout=60000)
+        assert page.evaluate("window.__dice.length") == n
+        return page.evaluate("window.__dice.at(-1)"), said
+
+    def as_thrown(sides, made):  # (a critical hit's damage is two dice)
+        return f"{len(made['dice'])}d{sides}@{','.join(map(str, made['dice']))}"
+
+    flat = roll(kind="attack", label="Unarmed Strike", mod="5", dmg="4")
+    assert flat["damage"]["total"] == 4 and flat["damage"]["dice"] == []
+    assert thrown(1) == (as_thrown(20, flat["main"]), flat["total"])
+    blessed = roll(parent=str(flat["id"]), action="bonus", die="4", label="Bless")
+    assert thrown(2) == (as_thrown(4, blessed["bonus"]), blessed["total"])
+    dagger = roll(kind="attack", label="Dagger", mod="5", dmg="1d4+3")
+    assert thrown(3) == (as_thrown(20, dagger["main"]), dagger["total"])
+    added = roll(parent=str(dagger["id"]), action="bonus", extra="Other:+2", label="Other")
+    page.wait_for_function("n => [...document.querySelectorAll('#cards > .card.k-roll .card-tx b')].some(b => b.textContent === n)", arg=str(added["total"]))
+    if dagger["nat"] == 1:
+        return  # (a natural 1 has no damage to roll)
+    hit = roll(parent=str(dagger["id"]), action="damage")
+    assert thrown(4) == (as_thrown(4, hit["damage"]), hit["damage"]["total"])
+
+
+def test_an_attack_with_flat_damage_says_its_roll_with_the_dice_off(people, server):
+    """Its card said the 4 damage on everyone else's page, not what was rolled to hit (issue 506)."""
+    _, page, roll = _throws_ready(people, server, dice="off")
+    flat = roll(kind="attack", label="Unarmed Strike", mod="15", dmg="4")
+    total = page.locator("#cards > .card.k-roll .card-tx b").nth(1)  # (after who rolled)
+    total.wait_for()
+    assert total.evaluate("b => +b.textContent") == flat["total"]
+
+
+def test_a_flat_number_added_waits_for_the_dice(people, server):
+    """Added while the d20 still waited its turn, a +2 showed the total before the dice landed (the reviews of #687)."""
+    _, page, roll = _throws_ready(people, server)
+    _plain_throw(page, roll)  # (the library is loaded)
+    cards = "n => [...document.querySelectorAll('#cards > .card.k-roll .card-tx b')].some(b => b.textContent === n)"
+    dagger = roll(kind="attack", label="Dagger", mod="5", dmg="1d4+3")
+    page.evaluate("id => window.askdndThrowing.throwing(id)", str(dagger["id"]))  # (still to be thrown again: its turn is to come)
+    added = roll(parent=str(dagger["id"]), action="bonus", extra="Other:+2", label="Other")
+    row = f'#roll-log > li[data-id="{dagger["id"]}"][data-seq="{added["seq"]}"]'
+    page.wait_for_selector(row, state="attached")
+    assert page.evaluate("sel => document.querySelector(sel).classList.contains('landing')", row)
+    assert not page.evaluate(cards, str(added["total"]))
+    page.evaluate("id => window.askdndThrowing.landed(id)", str(dagger["id"]))
+    page.wait_for_function(cards, arg=str(added["total"]))
+
+
+def _dice_thrown(page):
+    """Keeps what each throw's dice were, "1d20@7", in window.__dice."""
+    page.evaluate("""() => { window.__dice = []; const box = Object.getPrototypeOf([...window.askdndDice.values()][0]), real = box.roll;
+        box.roll = function (n) { window.__dice.push(n); return real.call(this, n); }; }""")
+
+
+@pytest.mark.parametrize("added", [{"extra": "Other:+2"}, {"die": "4"}], ids=["a flat number", "a die"])
+def test_a_roll_you_missed_is_thrown_whole_though_something_was_added(people, server, added):
+    """Back at askdnd, a missed d20 with +2 added threw nothing, and with Bless only the d4 (the reviews of #687)."""
+    _, page, roll = _throws_ready(people, server)
+    _plain_throw(page, roll)  # (the library is loaded)
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    missed = roll(kind="attack", label="Dagger", mod="5", dmg="1d4+3")
+    page.wait_for_selector(f'.dice-throw.on.landed[data-of="{missed["id"]}"]', timeout=60000)
+    more = roll(parent=str(missed["id"]), action="bonus", label="Other", **added)
+    page.wait_for_selector(f'#roll-log > li[data-id="{missed["id"]}"][data-seq="{more["seq"]}"]', state="attached")
+    page.wait_for_function("id => !window.askdndLanding.has(id) && !document.querySelector('.dice-throw.on')", arg=str(missed["id"]), timeout=60000)
+    _dice_thrown(page)
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_selector(f'.dice-throw.on.landed[data-of="{missed["id"]}"]', timeout=60000)
+    assert page.evaluate("window.__dice") == [f"1d20@{missed['main']['dice'][0]}"]
+    assert page.eval_on_selector(".dice-throw .dt-card .ds-total", "b => +b.textContent") == more["total"]
+
+
+def test_a_roll_first_seen_with_a_die_added_is_thrown_whole(people, server):
+    """Its row came late, the die added already, and its dice hadn't started from the live message (no live connection): only
+    the d4 was thrown (the independent review of #687)."""
+    _, page, roll = _throws_ready(people, server)
+    _plain_throw(page, roll)  # (the library is loaded)
+    _dice_thrown(page)
+    held, holding = [], [True]
+    page.route("**/rolls?since=*", lambda route: held.append(route) if holding[0] else route.continue_())
+    page.evaluate("localStorage.setItem('askdnd.rollsAnim', 'off')")  # (so nothing starts from the live message)
+    attack = roll(kind="attack", label="Dagger", mod="5", dmg="1d4+3")
+    blessed = roll(parent=str(attack["id"]), action="bonus", die="4", label="Bless")
+    page.wait_for_timeout(1500)
+    page.evaluate("localStorage.setItem('askdnd.rollsAnim', 'on')")
+    holding[0] = False
+    assert held
+    for route in held:
+        route.continue_()
+    page.wait_for_selector(f'.dice-throw.on.landed[data-of="{attack["id"]}"]', timeout=60000)
+    assert page.evaluate("window.__dice") == [f"1d20@{attack['main']['dice'][0]}"]
+    assert page.eval_on_selector(".dice-throw .dt-card .ds-total", "b => +b.textContent") == blessed["total"]
+
+
+def test_flat_damage_rolled_while_the_d20_is_in_the_air_is_said_as_damage_though_you_came_back(people, server):
+    """Its card waits for the d20; coming back to askdnd meanwhile made it say the roll to hit (the recheck of #687)."""
+    _, page, roll = _throws_ready(people, server)
+    _plain_throw(page, roll)  # (the library is loaded)
+    page.evaluate(HOLD_IN_THE_AIR)
+    for _ in range(9):
+        bite = roll(kind="attack", label="Bite", mod="30", dmg_part="1 piercing")
+        if bite["nat"] != 1:  # (a natural 1 has no damage)
+            break
+    page.wait_for_function("window.__inAir", timeout=15000)
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    hit = roll(parent=str(bite["id"]), action="damage")
+    page.wait_for_selector(f'#roll-log > li[data-seq="{hit["seq"]}"]', state="attached")
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_timeout(1000)  # (the replay's own moment)
+    page.evaluate("window.__held = false")
+    said = page.locator("#cards > .card.k-roll .card-tx b").nth(1)  # (after who rolled)
+    said.wait_for(timeout=30000)
+    assert said.evaluate("b => +b.textContent") == hit["damage"]["total"] == 1

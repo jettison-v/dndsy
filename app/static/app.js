@@ -3439,24 +3439,25 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     trayBox = diceBox(trayEl.querySelector('.dtr-box'), {}, tuning('tray'), 300, () => trayEl.classList.remove('up'));  // (Dice tuning's tray is 300 wide)
     return trayBox;
   }
-  function diceToThrow(li) {  // a row's roll and the dice it throws: its damage's, once that's been rolled
+  function diceToThrow(li) {  // a row's roll and the dice it throws: only what's new of it (the server says: its damage, a die added)
     const t = JSON.parse(li.dataset.throw || '{}');
     t.damage = t.dmg;  // (named dmg in the markup)
-    const followUp = +li.dataset.seq !== +li.dataset.id && t.damage;
-    return { t, followUp, list: throwList({ ...t, kind: t.kind }, followUp ? 'damage' : null) };
+    const news = li.dataset.news || null;
+    return { t, news, list: throwList(t, news) };
   }
   function throwOthers(li, nth) {
     let got; try { got = diceToThrow(li); } catch (err) { return Promise.reject(err); }
-    const { t, followUp, list } = got;
+    const { t, news, list } = got, followUp = news === 'damage';
     if (!list.length) return Promise.reject(new Error('nothing to throw'));
-    const name = li.querySelector('.roll-who b').textContent, what = li.querySelector('.roll-what').textContent.trim().replace(/\s+/g, ' ');
+    const name = li.querySelector('.roll-who b').textContent, of = li.querySelector('.roll-what').textContent.trim().replace(/\s+/g, ' ');
+    const added = news === 'bonus' && t.bonus, what = of + (added ? ' + ' + t.bonus.label : '');  // (a die added: with the roll's new total)
     const total = followUp ? li.querySelector('.roll-dmg-line > b').textContent : (li.querySelector('.roll-total') || {}).textContent;
-    const nat = followUp ? null : li.classList.contains('nat20') ? 20 : li.classList.contains('nat1') ? 1 : null;
+    const nat = news ? null : li.classList.contains('nat20') ? 20 : li.classList.contains('nat1') ? 1 : null;
     const dice = diceOf(li);
     const swatch = '<i class="sw-' + esc(dice.set || 'white') + '"></i>';
     if (li.dataset.dramatic === '1') {  // (dramatic: the middle of every screen, the dice tray too)
       thrower();
-      return throwDrama({ ...t, id: li.dataset.id, nth, label: what.replace(/ (to hit|damage|healing)$/, ''), total: +total, nat }, followUp ? 'damage' : null, dice, name);
+      return throwDrama({ ...t, id: li.dataset.id, nth, label: of.replace(/ (to hit|damage|healing)$/, ''), total: +total, nat, ...(added ? { bonus: { ...t.bonus, total } } : {}) }, news, dice, name);
     }
     if (!diceOf(document.body).tray || document.querySelector('.table-page')) {
       const box = thrower(), tune = tuning('vtt');
@@ -4196,16 +4197,18 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   // A roll the whole table sees comes in the live message itself (app/table_rolls.py _live; Brett, 2026-10-29: every
   // screen starts the dice at once, as D&D Beyond's do): someone else's dice start now, from it, and the row the page
   // then fetches doesn't throw them again (its number shows as they land)
-  const thrownEarly = new Set();
+  const thrownEarly = new Set(), begun = new Set();  // (begun: the rolls whose dice started so, by id)
   function earlyThrow(t) {
     if (!t || String(t.by) === document.body.dataset.me || !animate() || document.visibilityState !== 'visible') return;
     if (thrownEarly.has(String(t.seq))) return;
-    thrownEarly.add(String(t.seq));
     const li = document.createElement('li');
     Object.assign(li.dataset, { id: t.id, seq: t.seq, dice: JSON.stringify(t.dice || {}),
                                 throw: JSON.stringify({ kind: t.kind, main: t.main, dmg: t.damage, bonus: t.bonus }) });
     if (t.nat === 20 || t.nat === 1) li.classList.add('nat' + t.nat);
     if (t.dramatic) li.dataset.dramatic = '1';
+    if (t.news) li.dataset.news = t.news;
+    if (!throwable(li)) return;  // (nothing to throw, a flat +2 added: its row says it, as a card)
+    thrownEarly.add(String(t.seq)); begun.add(String(t.id));
     li.innerHTML = '<span class="roll-who"><b></b></span><span class="roll-what"></span><b class="roll-total"></b>' + (t.damage ? '<span class="roll-dmg-line"><b></b></span>' : '');
     li.querySelector('.roll-who b').textContent = t.name;
     li.querySelector('.roll-what').textContent = t.label + (t.kind === 'attack' ? ' to hit' : t.kind === 'damage' ? ' damage' : '');
@@ -4239,7 +4242,9 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     if (li && window.askdndThrowing.waits(li.dataset.id)) { away.waits = li.dataset.id; return; }
     // (never one whose dice are in the air now, in the tray too, or still loading: it would play twice; issue 455)
     if (!li || !animate() || window.askdndLanding.has(li.dataset.id) || (!queued && throwEl && throwEl.classList.contains('on')) || document.querySelector('.roll-win')) return;
-    throwRow(li).catch(() => {});
+    const it = li.cloneNode(true);  // (a copy: a card may still wait to say what the row's news is)
+    if (li.dataset.news === 'bonus' || !throwable(li)) delete it.dataset.news;  // (something added since, or flat damage: the roll you missed is thrown)
+    throwRow(it).catch(() => {});
   }
   addEventListener('blur', () => {
     if (document.activeElement && document.activeElement.tagName === 'IFRAME') return;  // (into a frame of this page: still here)
@@ -4294,17 +4299,25 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (+li.dataset.seq > before) fresh.add(li.dataset.person);
       if (+li.dataset.seq > before && !li.dataset.mine) {
         const applied = +(li.dataset.thrown || li.dataset.seq) <= before;
-        if ((away.on || away.out) && !applied && throwable(li)) away.last = li.dataset.id;  // (the newest you may have missed: `replay`)
+        if ((away.on || away.out) && !applied && (li.dataset.news || throwable(li))) away.last = li.dataset.id;  // (the newest you may have missed: `replay`)
+        // (its first time here, something added already, a slow poll: the whole roll is new to this page)
+        if (li.dataset.news === 'bonus' && +li.dataset.id > before && !begun.has(li.dataset.id)) delete li.dataset.news;
         if (thrownEarly.delete(li.dataset.thrown || li.dataset.seq)) { /* its dice started from the live message */ }
         else if (away.on) away.rolls++;  // (they happened without you: no dice, no card)
         else if (applied) { /* applied to someone: it moves up, no dice (Brett's test, Nov 16) */ }
-        else if (animate() && !li.classList.contains('hidden-roll')) throwRow(li).catch(() => notice(li));  // thrown dice (Brett, 2026-10-23)
-        else notice(li);
+        else if (animate() && throwable(li)) throwRow(li).catch(() => notice(li));  // thrown dice (Brett, 2026-10-23)
+        else noticeLanded(li);
         li.classList.remove('fresh'); void li.offsetWidth; li.classList.add('fresh');
       }
     });
     buildPeople(fresh);
   });
+  // Something with no dice added to a roll (a flat +2) while its dice are still to land: its card waits for them, or it
+  // said the total first
+  function noticeLanded(li) {
+    if (window.askdndLanding.has(li.dataset.id)) setTimeout(() => noticeLanded(li), 300);
+    else notice(li);
+  }
   // Someone's roll as a corner card (when their dice aren't thrown): the d20 they kept, else the total, as its icon;
   // a roll for the DM, whose number you don't see, is "for your information"
   function notice(li) {
@@ -4313,7 +4326,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     let d = null;
     if (total) {
       const d20 = D20.some(k => li.classList.contains('kind-' + k)), kept = li.querySelector('.roll-dice u');
-      const dmgLine = li.querySelector('.roll-dmg-line > b') && +li.dataset.seq !== +li.dataset.id;
+      const dmgLine = li.dataset.news === 'damage' && li.querySelector('.roll-dmg-line > b');
       const v = d20 && kept && !dmgLine ? kept.textContent : (dmgLine ? li.querySelector('.roll-dmg-line > b').textContent : total.textContent);
       d = gem(d20 && !dmgLine ? 20 : sidesOf(li.querySelector('.roll-dice') && li.querySelector('.roll-dice').textContent), v,
               (dmgLine || li.classList.contains('kind-damage') ? 'ruby' : li.classList.contains('kind-heal') ? 'jade' : 'gold')
@@ -4325,7 +4338,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const dmg = li.querySelector('.roll-dmg-line > b');
     const t = document.createElement('span');
     t.innerHTML = !total ? '<b>' + esc(name) + '</b> ' + esc(what.charAt(0).toLowerCase() + what.slice(1))
-      : dmg && +li.dataset.seq !== +li.dataset.id ? '<b>' + esc(name) + '</b> rolled <b>' + esc(dmg.textContent) + '</b> damage · ' + esc(what.replace(/ to hit$/, ''))
+      : dmg && li.dataset.news === 'damage' ? '<b>' + esc(name) + '</b> rolled <b>' + esc(dmg.textContent) + '</b> damage · ' + esc(what.replace(/ to hit$/, ''))
       : '<b>' + esc(name) + '</b> rolled <b class="' + (li.classList.contains('nat20') ? 'nat20' : li.classList.contains('nat1') ? 'nat1' : '') + '">' + esc(total.textContent) + '</b> · ' + esc(what);
     window.askdndCard(t, { kind: total ? 'roll' : 'info', icon: d });
   }

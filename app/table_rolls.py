@@ -346,7 +346,14 @@ def entries(db: Session, roots: list[TableRoll], kids: list[TableRoll], viewer_i
             eff = rr or r
             nat = eff.kept if r.kind in D20_KINDS and eff.kept in (1, 20) else None
             total = eff.total + (bonus.total if bonus else 0)
+            # What of it is new, so a page throws just that: its damage, the die added, else the roll itself or its reroll.
+            # Flat damage saved with its attack (an Unarmed Strike's): the attack is what's thrown (the nightly review, issues 506
+            # and 507). Flat damage rolled after it is news, a card says it: a familiar's "1 piercing", D&D Beyond's, or an
+            # Unarmed Strike's natural 1 rerolled
+            beside = dmg and flat_damage(r.damage or "") and (rr is None or dmg.id < rr.id)
+            newest = max((x for x in (rr, bonus, None if beside else dmg) if x), key=lambda x: x.id, default=None)
             e |= {"label": r.label, "kind": r.kind, "total": total, "nat": nat, "main": _part(eff),
+                  "news": newest.kind if newest and newest.kind in ("damage", "bonus") else "",
                   "rerolled": {**_part(r), "reason": rr.label} if rr else None,
                   "bonus": {"label": bonus.label, "formula": bonus.formula, "dice": list(bonus.dice), "total": bonus.total} if bonus else None,
                   "damage": (_part(dmg) | ({"twice": (dmg.detail or {})["twice"]} if (dmg.detail or {}).get("twice") else {})) if dmg else None,
@@ -477,7 +484,7 @@ def _entries(db: Session, user: dict, roots: list[TableRoll], viewer_id: int | N
     return items
 
 
-LIVE_FIELDS = ("id", "seq", "name", "label", "kind", "main", "damage", "bonus", "dice", "total", "nat", "dramatic")
+LIVE_FIELDS = ("id", "seq", "name", "label", "kind", "main", "damage", "bonus", "news", "dice", "total", "nat", "dramatic")
 
 
 def _live(db: Session, root: TableRoll) -> dict:
