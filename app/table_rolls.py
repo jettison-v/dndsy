@@ -347,8 +347,11 @@ def entries(db: Session, roots: list[TableRoll], kids: list[TableRoll], viewer_i
             nat = eff.kept if r.kind in D20_KINDS and eff.kept in (1, 20) else None
             total = eff.total + (bonus.total if bonus else 0)
             # What of it is new, so a page throws just that: its damage, the die added, else the roll itself or its reroll.
-            # Flat damage comes with its attack: the attack is what's thrown (the nightly review, issues 506 and 507)
-            newest = max((x for x in (rr, bonus, dmg if dmg and _has_dice(dmg) else None) if x), key=lambda x: x.id, default=None)
+            # Flat damage saved with its attack (an Unarmed Strike's): the attack is what's thrown (the nightly review, issues 506
+            # and 507). Flat damage rolled after it is news, a card says it: a familiar's "1 piercing", D&D Beyond's, or an
+            # Unarmed Strike's natural 1 rerolled
+            beside = dmg and flat_damage(r.damage or "") and (rr is None or dmg.id < rr.id)
+            newest = max((x for x in (rr, bonus, None if beside else dmg) if x), key=lambda x: x.id, default=None)
             e |= {"label": r.label, "kind": r.kind, "total": total, "nat": nat, "main": _part(eff),
                   "news": newest.kind if newest and newest.kind in ("damage", "bonus") else "",
                   "rerolled": {**_part(r), "reason": rr.label} if rr else None,
@@ -389,10 +392,6 @@ def _math(r: TableRoll, eff: TableRoll, dmg: TableRoll | None, bonus: TableRoll 
     if dmg is not None:
         out["dmg"] = roll_math.dice_lines(dmg, math)
     return {k: v for k, v in out.items() if v}
-
-
-def _has_dice(r: TableRoll) -> bool:
-    return bool(r.dice or any(p.get("dice") for p in [*(r.parts or []), *(r.extras or [])]))
 
 
 def damage_rolled(damage: TableRoll | None) -> bool:

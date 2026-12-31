@@ -4239,6 +4239,7 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   function replay(queued) {
     const li = away.last && log && log.querySelector('.roll-item[data-id="' + away.last + '"]');
     away.last = null;
+    if (li && !throwable(li)) delete li.dataset.news;  // (a flat +2 or flat damage came after it: the roll you missed is thrown)
     if (li && window.askdndThrowing.waits(li.dataset.id)) { away.waits = li.dataset.id; return; }
     // (never one whose dice are in the air now, in the tray too, or still loading: it would play twice; issue 455)
     if (!li || !animate() || window.askdndLanding.has(li.dataset.id) || (!queued && throwEl && throwEl.classList.contains('on')) || document.querySelector('.roll-win')) return;
@@ -4297,17 +4298,23 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
       if (+li.dataset.seq > before) fresh.add(li.dataset.person);
       if (+li.dataset.seq > before && !li.dataset.mine) {
         const applied = +(li.dataset.thrown || li.dataset.seq) <= before;
-        if ((away.on || away.out) && !applied && throwable(li)) away.last = li.dataset.id;  // (the newest you may have missed: `replay`)
+        if ((away.on || away.out) && !applied && (li.dataset.news || throwable(li))) away.last = li.dataset.id;  // (the newest you may have missed: `replay`)
         if (thrownEarly.delete(li.dataset.thrown || li.dataset.seq)) { /* its dice started from the live message */ }
         else if (away.on) away.rolls++;  // (they happened without you: no dice, no card)
         else if (applied) { /* applied to someone: it moves up, no dice (Brett's test, Nov 16) */ }
-        else if (animate() && !li.classList.contains('hidden-roll')) throwRow(li).catch(() => notice(li));  // thrown dice (Brett, 2026-10-23)
-        else notice(li);
+        else if (animate() && throwable(li)) throwRow(li).catch(() => notice(li));  // thrown dice (Brett, 2026-10-23)
+        else noticeLanded(li);
         li.classList.remove('fresh'); void li.offsetWidth; li.classList.add('fresh');
       }
     });
     buildPeople(fresh);
   });
+  // Something with no dice added to a roll (a flat +2) while its dice are still to land: its card waits for them, or it
+  // said the total first
+  function noticeLanded(li) {
+    if (window.askdndLanding.has(li.dataset.id)) setTimeout(() => noticeLanded(li), 300);
+    else notice(li);
+  }
   // Someone's roll as a corner card (when their dice aren't thrown): the d20 they kept, else the total, as its icon;
   // a roll for the DM, whose number you don't see, is "for your information"
   function notice(li) {

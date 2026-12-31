@@ -696,3 +696,31 @@ def test_an_attack_with_flat_damage_says_its_roll_with_the_dice_off(people, serv
     total = page.locator("#cards > .card.k-roll .card-tx b").nth(1)  # (after who rolled)
     total.wait_for()
     assert total.evaluate("b => +b.textContent") == flat["total"]
+
+
+def test_a_flat_number_added_waits_for_the_dice_and_is_no_roll_of_its_own_on_return(people, server):
+    """Added while the d20 still waited its turn, a +2 showed the total before the dice landed; and a roll you missed with one
+    added wasn't thrown when you came back (the code review of #687)."""
+    _, page, roll = _throws_ready(people, server)
+    _plain_throw(page, roll)  # (the library is loaded)
+    cards = "n => [...document.querySelectorAll('#cards > .card.k-roll .card-tx b')].some(b => b.textContent === n)"
+    dagger = roll(kind="attack", label="Dagger", mod="5", dmg="1d4+3")
+    page.evaluate("id => window.askdndThrowing.throwing(id)", str(dagger["id"]))  # (still to be thrown again: its turn is to come)
+    added = roll(parent=str(dagger["id"]), action="bonus", extra="Other:+2", label="Other")
+    row = f'#roll-log > li[data-id="{dagger["id"]}"][data-seq="{added["seq"]}"]'
+    page.wait_for_selector(row, state="attached")
+    assert page.evaluate("sel => document.querySelector(sel).classList.contains('landing')", row)
+    assert not page.evaluate(cards, str(added["total"]))
+    page.evaluate("id => window.askdndThrowing.landed(id)", str(dagger["id"]))
+    page.wait_for_function(cards, arg=str(added["total"]))
+    page.wait_for_selector(".dice-throw.on", state="hidden", timeout=60000)
+
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    missed = roll(kind="attack", label="Dagger", mod="5", dmg="1d4+3")
+    page.wait_for_selector(f'.dice-throw.on.landed[data-of="{missed["id"]}"]', timeout=60000)
+    more = roll(parent=str(missed["id"]), action="bonus", extra="Other:+2", label="Other")
+    page.wait_for_selector(f'#roll-log > li[data-id="{missed["id"]}"][data-seq="{more["seq"]}"]', state="attached")
+    page.wait_for_selector(".dice-throw.on", state="hidden", timeout=60000)
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_selector(f'.dice-throw.on.landed[data-of="{missed["id"]}"]', timeout=60000)
+    assert page.eval_on_selector(".dice-throw .dt-card .ds-total", "b => +b.textContent") == more["total"]

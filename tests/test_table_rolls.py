@@ -578,6 +578,16 @@ def test_a_roll_says_what_of_it_is_new_so_only_that_is_thrown(table, db, monkeyp
     assert news(parent=attack["id"], action="bonus", die="4", label="Bless")["news"] == "bonus"
     assert news(parent=attack["id"], action="damage")["news"] == "damage"
     assert heard == ["", "bonus", "", "bonus", "damage"]
+    bite = news(character=cole, kind="attack", label="Bite", mod="3", dmg_part=["1 piercing"])
+    assert bite["news"] == "" and bite["damage"] is None
+    hit = news(parent=bite["id"], action="damage")
+    assert (hit["news"], hit["damage"]["total"]) == ("damage", 1)  # (no dice, but rolled after: said as damage)
+    monkeypatch.setattr(tr, "die", lambda sides: 1)
+    missed = news(character=cole, kind="attack", label="Unarmed Strike", mod="5", dmg="4")
+    assert missed["damage"] is None  # (a natural 1)
+    monkeypatch.setattr(tr, "die", lambda sides: 3)
+    assert news(parent=missed["id"], action="reroll", label="Heroic Inspiration")["news"] == ""
+    assert news(parent=missed["id"], action="damage")["news"] == "damage"
     log = table["dm"].get("/rolls").text
     assert 'data-news="damage"' in log and 'data-news="bonus"' in log
 

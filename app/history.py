@@ -312,12 +312,13 @@ def _put_back(db: Session, obj, rev: Revision) -> bool:
             return True
         its = db.scalars(select(Revision).where(Revision.table == rev.table, Revision.row_id == obj.id, Revision.field.in_(("player_name", "owner_id")),
                                                 Revision.id >= rev.id - 1).order_by(Revision.id)).all()
-        names, again = [r for r in its if r.field == "player_name"], next((r.id for r in its if r.field == "owner_id" and r.id > rev.id), None)
+        names, again = [r for r in its if r.field == "player_name"], next((r for r in its if r.field == "owner_id" and r.id > rev.id), None)
         since = [r for r in names if r.id > rev.id]
         beside = next((r for r in names if r.id < rev.id and r.created_at == rev.created_at), None)  # (written in the same save)
         obj.owner, obj.owner_id = user, rev.old
         theirs = {r.old for r in names if r.id < rev.id} | {r.old for r in since[:1]}  # (cleared in the same save, recorded just before; or as it stood)
-        corrected = rev.old is None and all(r.old and (again is None or r.id < again - 1) for r in since)  # (not one that came with the next player)
+        corrected = rev.old is None and all(r.old and (again is None or (r.id < again.id and r.created_at != again.created_at)) for r in since)
+        # (not one written since the next player, or in the same save as them)
         if since and not corrected and (obj.player_name or "") not in theirs:
             obj.player_name = ""
         elif beside and not since:

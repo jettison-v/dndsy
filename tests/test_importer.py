@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import func, select
 
@@ -264,6 +266,28 @@ def test_played_by_put_back_past_a_second_player_drops_their_name(db):
     assert (ch.owner.email, ch.player_name) == ("dm@example.com", "Kit")
     history.restore(db, changes(db, "owner_id")[-1])
     assert (ch.owner_id, ch.player_name) == (None, "")
+
+
+def test_played_by_put_back_twice_keeps_a_corrected_name(db):
+    """A name corrected while an account had the character, the account taken away in Version history, given back by hand and
+    taken away again: the correction, saved just before the first time, isn't a next player's (the code review of #687)."""
+    import_bundle(db, BUNDLE)
+    ch, account = db.scalar(select(Character)), db.scalar(select(User).where(User.email == "dm@example.com"))
+    characters.played_by(ch, None)
+    ch.player_name = "Jo"
+    db.flush()
+    characters.played_by(ch, account)
+    db.flush()
+    ch.player_name = "Joe"
+    db.flush()
+    given = changes(db, "owner_id")[-1]
+    changes(db, "player_name")[-1].created_at -= timedelta(minutes=5)  # (the tests' saves all carry one time)
+    history.restore(db, given)
+    assert (ch.owner_id, ch.player_name) == (None, "Joe")
+    characters.played_by(ch, account)
+    db.flush()
+    history.restore(db, given)
+    assert (ch.owner_id, ch.player_name) == (None, "Joe")
 
 
 def test_played_by_put_back_takes_back_the_name_that_came_with_the_next_player(db):
