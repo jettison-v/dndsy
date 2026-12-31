@@ -4239,11 +4239,12 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
   function replay(queued) {
     const li = away.last && log && log.querySelector('.roll-item[data-id="' + away.last + '"]');
     away.last = null;
-    if (li && (li.dataset.news === 'bonus' || !throwable(li))) delete li.dataset.news;  // (something added since, or flat damage: the roll you missed is thrown)
     if (li && window.askdndThrowing.waits(li.dataset.id)) { away.waits = li.dataset.id; return; }
     // (never one whose dice are in the air now, in the tray too, or still loading: it would play twice; issue 455)
     if (!li || !animate() || window.askdndLanding.has(li.dataset.id) || (!queued && throwEl && throwEl.classList.contains('on')) || document.querySelector('.roll-win')) return;
-    throwRow(li).catch(() => {});
+    const it = li.cloneNode(true);  // (a copy: a card may still wait to say what the row's news is)
+    if (li.dataset.news === 'bonus' || !throwable(li)) delete it.dataset.news;  // (something added since, or flat damage: the roll you missed is thrown)
+    throwRow(it).catch(() => {});
   }
   addEventListener('blur', () => {
     if (document.activeElement && document.activeElement.tagName === 'IFRAME') return;  // (into a frame of this page: still here)

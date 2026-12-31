@@ -757,3 +757,24 @@ def test_a_roll_first_seen_with_a_die_added_is_thrown_whole(people, server):
     page.wait_for_selector(f'.dice-throw.on.landed[data-of="{attack["id"]}"]', timeout=60000)
     assert page.evaluate("window.__dice") == [f"1d20@{attack['main']['dice'][0]}"]
     assert page.eval_on_selector(".dice-throw .dt-card .ds-total", "b => +b.textContent") == blessed["total"]
+
+
+def test_flat_damage_rolled_while_the_d20_is_in_the_air_is_said_as_damage_though_you_came_back(people, server):
+    """Its card waits for the d20; coming back to askdnd meanwhile made it say the roll to hit (the recheck of #687)."""
+    _, page, roll = _throws_ready(people, server)
+    _plain_throw(page, roll)  # (the library is loaded)
+    page.evaluate(HOLD_IN_THE_AIR)
+    for _ in range(9):
+        bite = roll(kind="attack", label="Bite", mod="30", dmg_part="1 piercing")
+        if bite["nat"] != 1:  # (a natural 1 has no damage)
+            break
+    page.wait_for_function("window.__inAir", timeout=15000)
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    hit = roll(parent=str(bite["id"]), action="damage")
+    page.wait_for_selector(f'#roll-log > li[data-seq="{hit["seq"]}"]', state="attached")
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_timeout(1000)  # (the replay's own moment)
+    page.evaluate("window.__held = false")
+    said = page.locator("#cards > .card.k-roll .card-tx b").nth(1)  # (after who rolled)
+    said.wait_for(timeout=30000)
+    assert said.evaluate("b => +b.textContent") == hit["damage"]["total"] == 1
