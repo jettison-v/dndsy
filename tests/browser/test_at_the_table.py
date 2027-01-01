@@ -673,19 +673,22 @@ def test_others_see_only_whats_new_of_a_roll_thrown(people, server):
     def as_thrown(sides, made):  # (a critical hit's damage is two dice)
         return f"{len(made['dice'])}d{sides}@{','.join(map(str, made['dice']))}"
 
-    flat = roll(kind="attack", label="Unarmed Strike", mod="5", dmg="4")
+    for n in range(1, 21):
+        flat = roll(kind="attack", label="Unarmed Strike", mod="5", dmg="4")
+        assert thrown(n) == (as_thrown(20, flat["main"]), flat["total"])
+        if flat["nat"] != 1:  # (a natural 1 has no damage: roll again)
+            break
     assert flat["damage"]["total"] == 4 and flat["damage"]["dice"] == []
-    assert thrown(1) == (as_thrown(20, flat["main"]), flat["total"])
     blessed = roll(parent=str(flat["id"]), action="bonus", die="4", label="Bless")
-    assert thrown(2) == (as_thrown(4, blessed["bonus"]), blessed["total"])
+    assert thrown(n + 1) == (as_thrown(4, blessed["bonus"]), blessed["total"])
     dagger = roll(kind="attack", label="Dagger", mod="5", dmg="1d4+3")
-    assert thrown(3) == (as_thrown(20, dagger["main"]), dagger["total"])
+    assert thrown(n + 2) == (as_thrown(20, dagger["main"]), dagger["total"])
     added = roll(parent=str(dagger["id"]), action="bonus", extra="Other:+2", label="Other")
     page.wait_for_function("n => [...document.querySelectorAll('#cards > .card.k-roll .card-tx b')].some(b => b.textContent === n)", arg=str(added["total"]))
     if dagger["nat"] == 1:
         return  # (a natural 1 has no damage to roll)
     hit = roll(parent=str(dagger["id"]), action="damage")
-    assert thrown(4) == (as_thrown(4, hit["damage"]), hit["damage"]["total"])
+    assert thrown(n + 3) == (as_thrown(4, hit["damage"]), hit["damage"]["total"])
 
 
 def test_an_attack_with_flat_damage_says_its_roll_with_the_dice_off(people, server):

@@ -301,3 +301,39 @@ def test_played_by_put_back_takes_back_the_name_that_came_with_the_next_player(d
     assert (ch.owner.email, ch.player_name) == ("dm@example.com", "Kit")
     history.restore(db, changes(db, "owner_id", "import")[-1])
     assert (ch.owner.email, ch.player_name) == ("owner@example.com", "Jo")
+
+
+def test_played_by_put_back_takes_back_the_next_players_name_though_it_was_corrected(db):
+    """The name that came with the next player was corrected while they had the character: with Played by put back to
+    nobody, it read as a correction of the earlier name and stayed (issue 511)."""
+    import_bundle(db, BUNDLE)
+    ch = db.scalar(select(Character))
+    characters.played_by(ch, None)
+    ch.player_name = "Jo"
+    db.flush()
+    import_bundle(db, played("dm@example.com", "Kit"))
+    db.flush()
+    ch.player_name = "Kitt"
+    db.flush()
+    history.restore(db, changes(db, "owner_id", "import")[-1])
+    assert (ch.owner_id, ch.player_name) == (None, "Jo")
+
+
+def test_an_older_played_by_put_back_keeps_a_name_corrected_since(db):
+    """Given to an account, put back, given to it again and the name corrected: the older of the two put back cleared the
+    correction, as if someone else had played it in between (issue 511)."""
+    import_bundle(db, BUNDLE)
+    ch, account = db.scalar(select(Character)), db.scalar(select(User).where(User.email == "dm@example.com"))
+    characters.played_by(ch, None)
+    ch.player_name = "Jo"
+    db.flush()
+    characters.played_by(ch, account)
+    db.flush()
+    given = changes(db, "owner_id")[-1]
+    history.restore(db, given)
+    characters.played_by(ch, account)
+    db.flush()
+    ch.player_name = "Joe"
+    db.flush()
+    history.restore(db, given)
+    assert (ch.owner_id, ch.player_name) == (None, "Joe")
