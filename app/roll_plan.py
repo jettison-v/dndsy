@@ -300,12 +300,15 @@ def traits(sheet: dict, o: dict, made: str) -> set[str]:
     out |= {"finesse"} if "finesse" in props else set()
     out |= {"heavy_weapon"} if "heavy" in props else set()
     out |= {"monk_weapon"} if a.get("martial_arts") else set()
+    out |= {"own_rules"} if a.get("own_rules") else set()
     return out
 
 
 def applies(add: dict, have: set[str]) -> bool:
     """Whether an add (or a spell cast after a hit) can go with this attack: its `with`, or any attack when it names none;
     `this_item`: only an attack made with the item it's from (Flame Tongue's 2d6 Fire, not the dagger's)."""
+    if add.get("books_own") and "own_rules" in have:  # (a 2014 or homebrew weapon named like the book's, beside the book's)
+        return False
     if "this_item" in (add.get("with") or []):
         own = rules_book.norm(add.get("item") or "")
         return bool(own) and any(t.startswith("item:") and t[5:].startswith(own) for t in have)
@@ -452,6 +455,9 @@ def plan(sheet: dict, o: dict, scope: str = "own") -> dict:
         if out["save"] and "save" not in on and "hit" in on:
             out["notes"].append("D&D Beyond's sheet makes it a save; the 2024 rules make it an attack roll")
             out["save"] = None
+        if out["save"] and not on & {"save", "hit"} and out["damage"]:  # (Wrathful Smite, Heat Metal: the damage lands either
+            out["effect_save"], out["save"] = out["save"], None  # way, and the save is only against what else it does)
+            src.pop("save", None)
         blade = any(e.get("weapon") for e in events)  # (made with a weapon, and none is held: no attack at all)
         if "hit" in on and not out["attack"] and not blade and (b := _spell_attack(sheet)) is not None:
             out["attack"], src["attack"] = {"bonus": b}, "sheet"
@@ -517,7 +523,7 @@ MODIFIER_WHEN = ("before", "after_roll", "after_fail", "on_hit", "on_damage", "o
 def _modifier(a: dict) -> dict:
     """An add as the card's modifier (a pill): its `amount` as `adds`, its damage types as `types`."""
     out = {("adds" if k == "amount" else "types" if k == "damage_types" else k): v for k, v in a.items()
-           if k not in ("trigger", "effect", "source", "_kind", "with", "op")}
+           if k not in ("trigger", "effect", "source", "_kind", "with", "op", "books_own")}
     # (what it does instead of adding: "max", every healing die at its highest; "self_heal", you regain it after healing
     # someone else; both played by the roll card)
     return out | {"why": a.get("why", "")} | ({"op": a["op"]} if a.get("op") in HEAL_OPS else {})
@@ -688,13 +694,16 @@ def button(kind: str, label: str, mod="", dmg="", note: str = "", plan: dict | N
         return {**out, "play": "attack", "bonus": _int(mod) if bonus is None else bonus, "dmg": dmg, "flat": flat, "adv_keys": ["attack", "d20"]}
     # healing, Temporary Hit Points, damage or dice: the targets' save first when there is one
     ev = next((e for e in (rolls or {}).get("effects") or [] if e["on"] == "save"), None)
-    sv = base.get("save")
+    sv = base.get("save") or base.get("effect_save")
     if not sv and (m := SAVE_AT.search(save or note or "")):
         sv = {"ability": m.group(1), "dc": int(m.group(2)), "success": (ev or {}).get("success") or ""}
     if sv and ev and not sv.get("success"):
         sv = {**sv, "success": ev["success"]}
+    lands = bool(rolls) and not rolls.get("unchecked") and any(e["on"] == "auto" for e in rolls["effects"]) and not ev
     if sv and kind == "damage":
-        return {**out, "play": "save", "save": sv, "dmg": dmg}
+        if not lands:
+            return {**out, "play": "save", "save": sv, "dmg": dmg}
+        out["notes"].append(f"Its {sv['ability']} save (DC {sv['dc']}) is against what else it does, not this damage.")
     if note:
         out["notes"].append(note)
     mine = self_only or bool((rolls or {}).get("self"))

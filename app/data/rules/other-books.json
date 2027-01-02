@@ -60,7 +60,7 @@
      "resolve": "save",
      "effect": "damage",
      "dice": [
-      "2d8 fire"
+      "{cannon}d8 fire"
      ],
      "save": "Dex",
      "success": "half",
@@ -79,7 +79,7 @@
      "resolve": "attack",
      "effect": "damage",
      "dice": [
-      "2d8 force"
+      "{cannon}d8 force"
      ]
     }
    ]
@@ -362,5 +362,15 @@
     }
    ]
   }
- ]
+ ],
+ "scales": {
+  "cannon": {
+   "by": "Artificer",
+   "at": {
+    "3": 2,
+    "9": 3
+   },
+   "why": "the Eldritch Cannon's d8s: one more with Explosive Cannon"
+  }
+ }
 }

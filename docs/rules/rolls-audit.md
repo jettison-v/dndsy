@@ -103,7 +103,7 @@ the script.
 | Ray of Sickness | 1 | Ray of Sickness: 2d8 poison (on a hit); +1d8 per slot level | read from the text |
 | Regenerate | 7 | Healing: 4d8+15 (healing) | read from the text |
 | Reincarnate | 5 | no damage or healing roll | by hand: a table roll for the new body (the DM may choose instead) |
-| Resistance | cantrip | no damage or healing roll | by hand: the 1d4 is rolled when the protected creature takes damage, to reduce it |
+| Resistance | cantrip | no damage or healing roll | by hand: 1d4 off the damage of the chosen type the protected creature takes, once per turn (2024 PHB) |
 | Sacred Flame | cantrip | Sacred Flame: 1d8 radiant (Dex save, nothing on a success); dice ×2/×3/×4 at levels 5, 11, 17 | read from the text |
 | Scorching Ray | 2 | Scorching Ray: 3 rays × 2d6 fire (on a hit); +1 ray per slot level | read from the text |
 | Searing Smite | 1 | On the hit: 1d6 fire (no roll to hit); +1d6 per slot level · Each of its turns: 1d6 fire (no roll to hit; again at the start of each of its turns); +1d6 per slot level | by hand: the later damage happens before the save, which only ends the spell |
@@ -161,10 +161,10 @@ recipes; no book text). Their dice are checked against the offline copy when it'
 | Hail of Thorns | 1 | Hail of Thorns: 1d10 piercing (Dex save, half on a success); +1d10 per slot level | read from the 2024 PHB |
 | Hunger of Hadar | 3 | Damage: 2d6 cold (no roll to hit); +1d6 per slot level · Dex save: 2d6 acid (Dex save, nothing on a success) | read from the 2024 PHB |
 | Hunter's Mark | 1 | Hunter's Mark: 1{hunters_mark} force (added to each hit while it lasts) | by hand: its extra damage on each hit against the marked creature, the hunters_mark die (a d10 with Foe Slayer) |
-| Jallarzi's Storm of Radiance | 5 | Jallarzi's Storm of Radiance: 2d10 radiant + 2d10 thunder (Con save, half on a success); +1d10 per slot level | read from the 2024 PHB |
+| Jallarzi's Storm of Radiance | 5 | Jallarzi's Storm of Radiance: 2d10 radiant + 2d10 thunder (Con save, half on a success); +1d10 / 1d10 per slot level | read from the 2024 PHB |
 | Lightning Arrow | 3 | Damage: 4d8 lightning (no roll to hit); +1d8 per slot level · Dex save: 2d8 lightning (Dex save, half on a success); +1d8 per slot level | read from the 2024 PHB |
 | Mind Sliver | cantrip | Mind Sliver: 1d6 psychic (Int save, nothing on a success); dice ×2/×3/×4 at levels 5, 11, 17 | by hand: not in the SRD; checked against the 2024 Player's Handbook |
-| Staggering Smite | 4 | Staggering Smite: 4d6 psychic (Wis save, nothing on a success); +1d6 per slot level | read from the 2024 PHB |
+| Staggering Smite | 4 | Staggering Smite: 4d6 psychic (no roll to hit); +1d6 per slot level | read from the 2024 PHB |
 | Steel Wind Strike | 5 | Steel Wind Strike: 6d10 force (on a hit) | read from the 2024 PHB |
 | Summon Aberration | cantrip | no damage or healing roll | by hand: its dice are the summoned spirit's own stat block, worked out for the level cast (app/summons.py); casting it rolls nothing |
 | Summon Beast | cantrip | no damage or healing roll | by hand: its dice are the summoned spirit's own stat block, worked out for the level cast (app/summons.py); casting it rolls nothing |
@@ -179,9 +179,9 @@ recipes; no book text). Their dice are checked against the offline copy when it'
 | Thunderclap | cantrip | Thunderclap: 1d6 thunder (Con save, nothing on a success); dice ×2/×3/×4 at levels 5, 11, 17 | read from the 2024 PHB |
 | Thunderous Smite | 1 | Thunderous Smite: 2d6 thunder (no roll to hit); +1d6 per slot level | read from the 2024 PHB |
 | Toll the Dead | cantrip | Unhurt target: 1d8 necrotic (Wis save, nothing on a success); dice ×2/×3/×4 at levels 5, 11, 17 · Target missing Hit Points: 1d12 necrotic (Wis save, nothing on a success); dice ×2/×3/×4 at levels 5, 11, 17 | by hand: 1d8, or 1d12 if the target is missing Hit Points; not in the SRD, checked against the 2024 Player's Handbook |
-| Witch Bolt | 1 | On a hit: 2d12 lightning (on a hit); +1d12 per slot level · On a hit (later): 1d12 lightning (on a hit; again at the each of your subsequent turns); +1d12 per slot level | read from the 2024 PHB |
+| Witch Bolt | 1 | On a hit: 2d12 lightning (on a hit); +1d12 per slot level · Later turns: 1d12 lightning (no roll to hit; again at the each of your subsequent turns) | read from the 2024 PHB |
 | Word of Radiance | cantrip | Word of Radiance: 1d6 radiant (Con save, nothing on a success); dice ×2/×3/×4 at levels 5, 11, 17 | by hand: not in the SRD; checked against the 2024 Player's Handbook |
-| Wrathful Smite | 1 | Wrathful Smite: 1d6 necrotic (Wis save, nothing on a success); +1d6 per slot level | read from the 2024 PHB |
+| Wrathful Smite | 1 | Wrathful Smite: 1d6 necrotic (no roll to hit); +1d6 per slot level | read from the 2024 PHB |
 | Yolande's Regal Presence | 5 | Yolande's Regal Presence: 4d6 psychic (Wis save, half on a success) | read from the 2024 PHB |
 | Absorb Elements | 1 | Absorb Elements: 1d6 (added to each hit while it lasts); +1d6 per slot level | by hand (Xanathar's): Xanathar's: resistance now, and the extra damage rides the first melee hit on your next turn |
 | Branding Smite | 2 | Branding Smite: 2d6 radiant (added to each hit while it lasts); +1d6 per slot level | by hand (PHB 2014): the 2014 Player's Handbook's (the 2024 one has Shining Smite): extra damage on the next weapon hit, not rolled on casting |

@@ -138,6 +138,10 @@ def test_what_a_sheet_adds_is_worked_out_again_whenever_it_could_change(name):
     check()
     s["inventory"][-1] |= {"name": "Grandfather's Sword", "base_name": "Flame Tongue"}
     check()
+    s["inventory"][-1] |= {"name": "Vicious Longsword", "base_name": "Vicious Longsword"}
+    check()
+    s["inventory"][-1]["own_rules"] = True  # (the 2014 copy of it isn't the 2024 rule's)
+    check()
     s["inventory"].append({"name": "Dragon-Touched Focus", "key": "item:5", "equipped": True, "category": "Wondrous item"})
     s["_item_choices"] = {"5": "Chromatic"}
     check()

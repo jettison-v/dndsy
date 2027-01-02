@@ -16,6 +16,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+from functools import lru_cache
 from html.parser import HTMLParser
 from typing import ClassVar
 
@@ -25,7 +26,7 @@ CHARACTER_URL = "https://character-service.dndbeyond.com/character/v5/character/
 SHEET_URL = "https://www.dndbeyond.com/characters/{id}"
 USER_AGENT = "askdnd/2 (private table companion; +https://askdnd.ai)"
 TIMEOUT_SECONDS = 15
-PARSER_VERSION = 32  # bump when the summary shape changes; stored summaries are re-parsed (32: what learning each spell names, Nov 15)
+PARSER_VERSION = 33  # bump when the summary shape changes; stored summaries are re-parsed (33: items with rules of their own, Archery's and Dueling's +2, Jan 1)
 
 
 class DdbError(Exception):
@@ -247,8 +248,10 @@ class _Text(HTMLParser):
         self.parts.append(data)
 
 
+@lru_cache(maxsize=4096)
 def html_to_text(html: str | None) -> str:
-    """D&D Beyond descriptions are HTML; keep paragraphs, drop markup."""
+    """D&D Beyond descriptions are HTML; keep paragraphs, drop markup. Kept once read: every read of a sheet asks for the
+    same spells' and items' words again (issue 521)."""
     if not html:
         return ""
     p = _Text()

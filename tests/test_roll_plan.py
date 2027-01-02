@@ -306,3 +306,72 @@ def test_green_flame_blade_says_one_to_hit_and_how_its_damage_adds_up():
     assert sum(r["n"] for r in got) == 10 + flat and got[0]["n"] == 6 and got[0]["src"] == "sheet"
     assert [r["n"] for r in got[1:-1]] == [r["n"] for r in roll_math.rows(weapon["damage_parts"]) if not isinstance(r["n"], str)]
     assert got[-1]["n"] == 4 and got[-1]["src"] == "rules"
+
+
+def test_a_vicious_weapon_adds_its_dice_to_every_hit(plans):
+    """Issue 514 (Jan 1): the rule was looked for as "Vicious Weapon", D&D Beyond names the item for its weapon."""
+    def adds(s: dict, weapon: str) -> list:
+        o = next(o for o in planned(s, options(s, set())) if o["name"] == weapon)
+        return [(m["adds"], m["when"], m["pressed"]) for m in o["plan"]["modifiers"] if m["name"] == "Vicious Weapon"]
+
+    from app.character_views import options, planned
+
+    s = sheet("no_name")
+    assert adds(s, "Vicious Quarterstaff") == [("2d6", "on_hit", True)]
+    assert adds(s, "Dart") == adds(s, "Unarmed Strike") == []  # (only the weapon it's on)
+    for own in ("isLegacy", "isHomebrew"):  # (the 2014 one: extra damage on a natural 20 only; a homebrew one, whatever it says)
+        raw = json.loads((ROOT / "tests" / "fixtures" / "ddb" / "no_name.json").read_text())["data"]
+        next(i for i in raw["inventory"] if i["definition"]["name"] == "Vicious Quarterstaff")["definition"][own] = True
+        assert adds(ddb.parse_character(ddb.sanitize(raw)), "Vicious Quarterstaff") == []
+        staff = next(i for i in raw["inventory"] if i["definition"]["name"] == "Vicious Quarterstaff")
+        book = json.loads(json.dumps(staff)) | {"id": 1}  # (the book's own beside it: only that one has the dice)
+        book["definition"] |= {"name": "Vicious Mace", own: False}
+        raw["inventory"].append(book)
+        both = ddb.parse_character(ddb.sanitize(raw))
+        assert adds(both, "Vicious Quarterstaff") == [] and adds(both, "Vicious Mace") == [("2d6", "on_hit", True)]
+
+
+@pytest.mark.parametrize("level, dice", [(3, "2d8"), (8, "2d8"), (9, "3d8"), (20, "3d8")])
+def test_the_eldritch_cannon_grows_with_explosive_cannon(level, dice):
+    """Issue 515 (Jan 1): Explosive Cannon adds a d8 to the cannon's damage at Artificer 9."""
+    from app import roll_recipes as rr
+
+    s = {"classes": [{"name": "Artificer", "level": level, "subclass": "Artillerist"}], "abilities": []}
+    for name, kind in (("Flamethrower", "fire"), ("Force Ballista", "force")):
+        part = rr.feature(f"Eldritch Cannon: {name}")["events"][0]["parts"][0]
+        assert roll_plan.fill(part, s) == f"{dice} {kind}"
+
+
+def test_spells_against_the_2024_words():
+    """Issues 516 to 518 (Jan 1), each read against the 2024 Player's Handbook."""
+    from app import roll_recipes as rr
+    from app import rules_book
+
+    for name in ("Wrathful Smite", "Staggering Smite"):  # (the save is against the condition, never the damage)
+        e, = rr.spell(name)["events"]
+        assert e["on"] == "auto" and "save" not in e and e["upcast"] == ["1d6"]
+    storm, = rr.spell("Jallarzi's Storm of Radiance")["events"]
+    assert storm["upcast"] == ["1d10", "1d10"]  # (Radiant and Thunder both grow)
+    hit, later = rr.spell("Witch Bolt")["events"]
+    assert (hit["on"], hit["upcast"]) == ("hit", ["1d12"])
+    assert later["on"] == "auto" and not later.get("upcast")  # (no attack roll, and only the first damage grows)
+    resist, = rules_book.entry("spell", "Resistance")["adds"]
+    assert (resist["when"], resist["reduces"]) == ("damage_taken", "1d4") and "save" not in resist["to"]
+
+
+def test_damage_that_always_lands_isnt_played_as_a_save(plans):
+    """Issue 516 (the independent review, Jan 1): the recipe rolls the damage whatever the save does (Cole's Heat Metal, the
+    smites), while D&D Beyond lists the save: the card rolls it at once and says the save beside it."""
+    from app import roll_recipes as rr
+
+    p = by(plans, "cole", "Heat Metal")
+    assert p["save"] is None and p["steps"] == ["damage", "apply"] and p["effect_save"]["ability"] == "Con"
+    rolls = roll_plan.effects(rr.spell("Heat Metal"), sheet("cole"), "Heat Metal", False)
+    for got in (roll_plan.button("damage", "Heat Metal", plan=p, rolls=rolls), roll_plan.button("damage", "Heat Metal", save="Con 15", rolls=rolls)):
+        assert got["play"] == "single" and "save" not in got and "Con save (DC 15)" in got["notes"][-1]
+    smite = roll_plan.button("damage", "Wrathful Smite", save="Wis 14", rolls=roll_plan.effects(rr.spell("Wrathful Smite"), {}, "Wrathful Smite", False))
+    assert smite["play"] == "single" and len(smite["notes"]) == 1
+    ball = roll_plan.button("damage", "Fireball", save="Dex 15", rolls=roll_plan.effects(rr.spell("Fireball"), {}, "Fireball", False))
+    assert ball["play"] == "save" and ball["save"]["success"] == "half"
+    unread = roll_plan.button("damage", "Its own", save="Dex 15", rolls={**rolls, "unchecked": True})
+    assert unread["play"] == "save"  # (D&D Beyond's own data, not read against the book: its save stays)

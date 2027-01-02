@@ -46,7 +46,7 @@ Ready: every number from a checked recipe, the sheet or askdnd's rules. Unchecke
 | Cure Wounds | Action | At what level · 2d8 | checked recipe, the sheet | ready |
 | Faerie Fire | Action | Dex save DC 15 | the sheet | ready |
 | Healing Word | Bonus action | At what level · 2d4 | checked recipe, the sheet | ready |
-| Heat Metal | Action | At what level · Con save DC 15 · 2d8 fire | checked recipe, the sheet | ready |
+| Heat Metal | Action | At what level · 2d8 fire | checked recipe, the sheet | ready |
 | Moonbeam | Action | At what level · Con save DC 15 · 2d10 radiant | checked recipe, the sheet | ready |
 | Conjure Animals | Action | Dex save DC 15 · 3d10 slashing | checked recipe, the sheet | ready |
 | Depth Charge | Action | Con save DC 15 · 7d6 thunder | checked recipe, the sheet | ready |

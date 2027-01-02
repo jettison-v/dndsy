@@ -94,12 +94,22 @@ def pick(data, steps: list):
             k, w = s["prefix"]
             v = next((x for x in v if isinstance(x, dict) and (str(x.get(k)) == str(w) or str(x.get(k)).startswith(f"{w}-"))), None) if isinstance(v, list) else None
         else:
-            v = next((x for x in v if _matches(x, s)), None) if isinstance(v, list) else None
+            v = _find(v, s)
     return v
 
 
-def _matches(x, want: dict) -> bool:
-    return isinstance(x, dict) and all(str(x.get(k)) == str(w) for k, w in want.items())
+def _find(rows, want: dict) -> dict | None:
+    """The first of a list whose keys are all what's wanted, as words (an id is a number here, text there). Every tracked
+    field looks through its list this way at each read of a sheet, so it's a plain loop (issue 521)."""
+    wants = [(k, str(w)) for k, w in want.items()]
+    for x in rows if isinstance(rows, list) else ():
+        if isinstance(x, dict):
+            for k, w in wants:
+                if str(x.get(k)) != w:
+                    break
+            else:
+                return x
+    return None
 
 
 def _split(field: str) -> tuple[str, str]:
@@ -219,7 +229,7 @@ def put(data: dict, field: str, v) -> None:
         data["customItems"] = rest + ([{"id": None, "name": arg}] if v else [])
         return
     if kind in VALUES:  # a character value: added, changed, or gone (back to the stat block's)
-        rest = [x for x in data.get("characterValues") or [] if not _matches(x, {"typeId": VALUES[kind], "valueId": arg})]
+        rest = [x for x in data.get("characterValues") or [] if not _find([x], {"typeId": VALUES[kind], "valueId": arg})]
         data["characterValues"] = rest + ([{"typeId": VALUES[kind], "valueId": str(arg), "value": int(v)}] if v else [])
         return
     if kind == "bagcoin":  # (a container that has never held coins has none at all on D&D Beyond)
@@ -257,7 +267,7 @@ def _put(here, path: list, v) -> None:
                 return
             here = here.get(s)
         elif isinstance(s, dict):  # the one in a list with this id (or level), or matching several keys
-            here = next((x for x in here if _matches(x, s)), None) if isinstance(here, list) else None
+            here = _find(here, s)
         if here is None:
             return
 

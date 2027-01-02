@@ -53,3 +53,18 @@ def test_the_tables_2014_subclasses_have_their_extras_on_a_hit():
     assert {"Guided Strike", "Favored by the Gods"} <= {r["name"] for r in class_rules.turn(sheet_of("big_c"))["riders"]}
     vi = {"classes": [{"name": "Artificer", "subclass": "Artillerist", "level": 10}], "abilities": []}
     assert "Arcane Firearm" in {r["name"] for r in class_rules.turn(vi)["riders"]}
+
+
+def test_divine_intervention_has_a_row_in_the_sheets_own_words():
+    """Issue 520 (Jan 1): D&D Beyond lists it as a feature, never as something to do; the audit also missed rows named
+    "Channel Divinity: Preserve Life"."""
+    words = "As a Magic action, you can cast a spell."
+    s = {"classes": [{"name": "Cleric", "level": 10, "subclass": "Life Domain"}], "abilities": [],
+         "features": [{"name": n, "source": "Cleric", "text": words, "summary": words} for n in ("Divine Intervention", "Preserve Life")],
+         "actions": [{"key": "action:1", "name": "Channel Divinity: Preserve Life", "source": "class", "activation": "Action", "text": words,
+                      "summary": words, "uses": None, "attack": "", "damage": "", "save": "", "range": ""}]}
+    assert _audit()(s) == []
+    row = next(o for o in views.options(s) if o["name"] == "Divine Intervention")
+    assert (row["cost"], row["text"], row["meta"]) == ("Action", words, "")
+    s["features"] = s["features"][1:]  # (a Cleric whose sheet doesn't list it)
+    assert not any(o["name"] == "Divine Intervention" for o in views.options(s))

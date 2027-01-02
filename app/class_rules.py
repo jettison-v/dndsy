@@ -20,7 +20,8 @@ Effects:
 - note: (column, text) shown under that Battle column's heading.
 - rider: (when, effect) — an extra you add when an attack hits (or misses), with
   `cost` if it spends something. Shown in "On a hit" under the columns.
-- option: (column, meta) — an option to add when D&D Beyond doesn't list it.
+- option: (column, meta) — an option to add when D&D Beyond doesn't list it; with no meta, its row says what the
+  sheet's own copy of the feature says (Divine Intervention: the 2014 and 2024 ones differ).
 - replaces: D&D Beyond action names this rule stands in for (hidden from columns).
 
 Text can use {placeholders}: lv (class level), half (half of it), pb, sneak
@@ -71,6 +72,7 @@ RULES: list[Rule] = [
     R("Bard", 3, "Agile Strikes", sub="College of Dance",
       note=("Bonus action", "Spending Bardic Inspiration as part of an action, Bonus Action or Reaction also lets you make one Unarmed Strike (Dance)")),
     # ------------------------------------------------------------------ Cleric
+    R("Cleric", 10, "Divine Intervention", needs="Divine Intervention", option=("Action", "")),
     R("Cleric", 3, "War Priest", sub="War Domain", option=("Bonus action", "One weapon attack or Unarmed Strike")),
     # ------------------------------------------------------------------ Druid
     R("Druid", 3, "Circle Forms", sub="Circle of the Moon", replaces=("Wild Shape: Circle Forms",),
@@ -195,6 +197,11 @@ def active(sheet: dict) -> list[tuple[Rule, dict]]:
     return [(r, v) for r, v in out if not r.group or r.level == top[r.group]]
 
 
+def _own_words(sheet: dict, name: str) -> dict:
+    f = next((f for f in sheet.get("features") or [] if norm(f.get("name")) == norm(name)), {})
+    return {k: f[k] for k in ("text", "summary") if f.get(k)}
+
+
 def turn(sheet: dict) -> dict:
     """Everything the Battle page needs from the rules: attacks per Attack action
     (and from what), column notes, "on a hit" riders, extra options, and the
@@ -219,7 +226,8 @@ def turn(sheet: dict) -> dict:
             notes[r.note[0]].append(_fmt(r.note[1], v))
         if r.option:
             options.append({"name": r.name.split(": ")[-1] if r.cls == "Feat" else r.name, "cost": r.option[0],
-                            "meta": _fmt(r.option[1], v), "source": r.sub or r.cls})
+                            "meta": _fmt(r.option[1], v), "source": r.sub or r.cls,
+                            **({} if r.option[1] else _own_words(sheet, r.name))})
         replaced.update(r.replaces)
     from app import rules_book  # (what can be added once it hits: the rules book's adds, with the words Battle shows)
 

@@ -3005,7 +3005,7 @@
      "success": "half",
      "upcast": [
       "1d10",
-      ""
+      "1d10"
      ]
     }
    ]
@@ -3070,13 +3070,11 @@
    "rolls": [
     {
      "name": "Staggering Smite",
-     "resolve": "save",
+     "resolve": "none",
      "effect": "damage",
      "dice": [
       "4d6 psychic"
      ],
-     "save": "Wis",
-     "success": "none",
      "upcast": [
       "1d6"
      ]
@@ -3261,16 +3259,14 @@
      ]
     },
     {
-     "name": "On a hit (later)",
-     "resolve": "attack",
+     "name": "Later turns",
+     "resolve": "none",
      "effect": "damage",
      "dice": [
       "1d12 lightning"
      ],
      "repeat": "each of your subsequent turns",
-     "upcast": [
-      "1d12"
-     ]
+     "note": "A Bonus Action, with no attack roll, even if the first attack missed"
     }
    ]
   },
@@ -3301,13 +3297,11 @@
    "rolls": [
     {
      "name": "Wrathful Smite",
-     "resolve": "save",
+     "resolve": "none",
      "effect": "damage",
      "dice": [
       "1d6 necrotic"
      ],
-     "save": "Wis",
-     "success": "none",
      "upcast": [
       "1d6"
      ]

@@ -211,8 +211,8 @@ def options(sheet: dict, starred: set[str] | None = None) -> list[dict]:
     have = {rules_book.norm(o["name"]) for o in out}
     for r in rules["options"]:
         if rules_book.norm(r["name"]) not in have:
-            add(key=f"rule:{r['name']}", kind="feature", cost=r["cost"], name=r["name"], meta=r["meta"], text=r["meta"],
-                tags=[r["source"]], common=True)
+            add(key=f"rule:{r['name']}", kind="feature", cost=r["cost"], name=r["name"], meta=r["meta"], text=r.get("text") or r["meta"],
+                tags=[r["source"]], common=True, **({"summary": r["summary"]} if r.get("summary") else {}))
     # A feature, feat or trait that rolls but that D&D Beyond doesn't list as something to do (Heroic Rally, Dark One's
     # Blessing, Battle Medic): its rules-book entry's `row` puts it on Battle, in its column, with its roll and when it
     # applies; askdnd never decides the moment came (Brett: remind, don't automate)
