@@ -310,6 +310,28 @@ def test_attacks_match_d_and_d_beyond(cole, no_name, big_c):
     assert got[("Trah Belosity", "Shortsword")] == ("+5", "1d6+2 piercing")
 
 
+def test_archery_and_dueling_are_in_the_weapons_numbers():
+    """Issue 519 (Jan 1): +2 to hit with a Ranged weapon, +2 damage with a melee weapon that isn't Two-Handed, each said
+    where the number's worked out; one with a condition of its own is left to the player."""
+    def attacks(name: str, *mods) -> dict:
+        data = load(name)
+        data = data.get("data", data)
+        data["modifiers"]["class"] = [*data["modifiers"]["class"], *({"componentId": 0, **m} for m in mods)]
+        return {a["name"]: a for a in ddb.parse_character(data)["attacks"]}
+
+    archery = {"type": "bonus", "subType": "ranged-weapon-attacks", "value": 2}
+    dueling = {"type": "damage", "subType": "one-handed-melee-attacks", "value": 2}
+    was, got = attacks("no_name"), attacks("no_name", archery, dueling)
+    numbers = {n: (a["to_hit"], a["damage"]) for n, a in got.items()}
+    assert (was["Dart"]["to_hit"], was["Dart"]["damage"]) == ("+7", "1d4+4 piercing")
+    assert numbers["Dart"] == ("+9", "1d4+4 piercing") and got["Dart"]["hit_parts"][-1][1] == 2  # (a Ranged weapon)
+    assert numbers["Vicious Quarterstaff"] == ("+7", "1d8+6 bludgeoning") and got["Vicious Quarterstaff"]["damage_parts"][-1][1] == 2
+    assert got["Unarmed Strike"] == was["Unarmed Strike"]
+    maul = "Hammer of Thunderbolts (Maul)"
+    assert attacks("big_c", archery, dueling)[maul] == attacks("big_c")[maul]  # (Two-Handed)
+    assert attacks("no_name", *({**m, "restriction": "while standing still"} for m in (archery, dueling))) == was
+
+
 def test_spell_attacks_saves_and_cantrip_scaling(cole, no_name):
     wisp = by_name(cole["spells"], "Starry Wisp")
     assert wisp["attack"] == "+7" and wisp["damage"] == "2d8 radiant"  # cantrip at level 8: two dice

@@ -306,3 +306,46 @@ def test_green_flame_blade_says_one_to_hit_and_how_its_damage_adds_up():
     assert sum(r["n"] for r in got) == 10 + flat and got[0]["n"] == 6 and got[0]["src"] == "sheet"
     assert [r["n"] for r in got[1:-1]] == [r["n"] for r in roll_math.rows(weapon["damage_parts"]) if not isinstance(r["n"], str)]
     assert got[-1]["n"] == 4 and got[-1]["src"] == "rules"
+
+
+def test_a_vicious_weapon_adds_its_dice_to_every_hit(plans):
+    """Issue 514 (Jan 1): the rule was looked for as "Vicious Weapon", D&D Beyond names the item for its weapon."""
+    def adds(s: dict, weapon: str) -> list:
+        o = next(o for o in planned(s, options(s, set())) if o["name"] == weapon)
+        return [(m["adds"], m["when"], m["pressed"]) for m in o["plan"]["modifiers"] if m["name"] == "Vicious Weapon"]
+
+    from app.character_views import options, planned
+
+    s = sheet("no_name")
+    assert adds(s, "Vicious Quarterstaff") == [("2d6", "on_hit", True)]
+    assert adds(s, "Dart") == adds(s, "Unarmed Strike") == []  # (only the weapon it's on)
+    next(i for i in s["inventory"] if i["name"] == "Vicious Quarterstaff")["legacy"] = True
+    assert adds(s, "Vicious Quarterstaff") == []  # (the 2014 one: extra damage on a natural 20 only)
+
+
+@pytest.mark.parametrize("level, dice", [(3, "2d8"), (8, "2d8"), (9, "3d8"), (20, "3d8")])
+def test_the_eldritch_cannon_grows_with_explosive_cannon(level, dice):
+    """Issue 515 (Jan 1): Explosive Cannon adds a d8 to the cannon's damage at Artificer 9."""
+    from app import roll_recipes as rr
+
+    s = {"classes": [{"name": "Artificer", "level": level, "subclass": "Artillerist"}], "abilities": []}
+    for name, kind in (("Flamethrower", "fire"), ("Force Ballista", "force")):
+        part = rr.feature(f"Eldritch Cannon: {name}")["events"][0]["parts"][0]
+        assert roll_plan.fill(part, s) == f"{dice} {kind}"
+
+
+def test_spells_against_the_2024_words():
+    """Issues 516 to 518 (Jan 1), each read against the 2024 Player's Handbook."""
+    from app import roll_recipes as rr
+    from app import rules_book
+
+    for name in ("Wrathful Smite", "Staggering Smite"):  # (the save is against the condition, never the damage)
+        e, = rr.spell(name)["events"]
+        assert e["on"] == "auto" and "save" not in e and e["upcast"] == ["1d6"]
+    storm, = rr.spell("Jallarzi's Storm of Radiance")["events"]
+    assert storm["upcast"] == ["1d10", "1d10"]  # (Radiant and Thunder both grow)
+    hit, later = rr.spell("Witch Bolt")["events"]
+    assert (hit["on"], hit["upcast"]) == ("hit", ["1d12"])
+    assert later["on"] == "auto" and not later.get("upcast")  # (no attack roll, and only the first damage grows)
+    resist, = rules_book.entry("spell", "Resistance")["adds"]
+    assert (resist["when"], resist["reduces"]) == ("damage_taken", "1d4") and "save" not in resist["to"]

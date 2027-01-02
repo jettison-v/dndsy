@@ -49,11 +49,12 @@ def audit(sheet: dict) -> list[tuple[str, str, str, str]]:
 
     def placed(name: str) -> set[str]:
         """Battle's columns for a feature, by its name or an option named after it ("Lay On Hands: Heal", "Deflect
-        Attack" for Deflect Attacks): an Unarmed Strike is in two."""
+        Attack" for Deflect Attacks, "Channel Divinity: Preserve Life" for Preserve Life): an Unarmed Strike is in two."""
         n = name.split(" (")[0].lower()
         stem = n.rstrip("s")
         return {o["cost"] for o in opts for m in [o["name"].split(" (")[0].lower()]
-                if m.rstrip("s") == stem or m.startswith((n + ":", stem + ":")) or n.startswith(m + ":")}
+                if m.rstrip("s") == stem or m.startswith((n + ":", stem + ":")) or n.startswith(m + ":")
+                or m.endswith(": " + n)}
     riders = {r["name"] for r in class_rules.turn(sheet)["riders"]}
     out, seen = [], set()
     for x in [*(sheet.get("actions") or []), *(sheet.get("features") or [])]:

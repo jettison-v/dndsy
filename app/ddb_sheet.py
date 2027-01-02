@@ -1020,7 +1020,7 @@ class _Sheet:
                 "quantity": i.get("quantity") or 1,
                 "count": i.get("quantity") or 0,  # (D&D Beyond can hold 0: `quantity` shows that as 1)
                 "equipped": bool(i.get("equipped")),
-                "magic": bool(df.get("magic")),
+                "magic": bool(df.get("magic")), "legacy": bool(df.get("isLegacy")),  # (2014's copy of an item: its rules can differ)
                 "rarity": df.get("rarity") or "",
                 "cost": df.get("cost"),  # (in GP: a spell component's worth, app/components.py)
                 "attunement": "attuned" if i.get("isAttuned") else ("required" if df.get("canAttune") else ""),
@@ -1069,6 +1069,10 @@ class _Sheet:
         names = {m.get("friendlySubtypeName") for m in self.mods_of(("proficiency", "monk-weapon"))}
         return bool(category in names or df.get("type") in names or df.get("name") in names or df.get("type") in weapons)
 
+    def _style_parts(self, type_: str, sub: str) -> list[list]:
+        """[[where it comes from, amount]] of a bonus every weapon of a kind has (not one that holds only sometimes)."""
+        return [[self.source_name(m), self.bonus_value(m)] for m in self.mods_of(type_, sub) if self.bonus_value(m) and not m.get("restriction")]
+
     def attacks(self) -> list[dict]:
         """Equipped weapons and the Unarmed Strike, with to-hit and damage as D&D Beyond shows them."""
         out = []
@@ -1089,27 +1093,31 @@ class _Sheet:
             m = re.fullmatch(r"(\d+)d(\d+)", dice)
             if monk_weapon and m and int(m.group(1)) == 1 and int(m.group(2)) < die:
                 dice = f"1d{die}"
-            dmg_bonus = mod + magic
+            # a fighting style's own +2, where D&D Beyond counts it (issue 519): Archery's on a Ranged weapon's attack roll,
+            # Dueling's on the damage of a melee weapon that isn't Two-Handed
+            style_hit = self._style_parts("bonus", "ranged-weapon-attacks") if ranged else []
+            style_dmg = self._style_parts("damage", "one-handed-melee-attacks") if not ranged and "Two-Handed" not in props else []
+            dmg_bonus = mod + magic + sum(v for _, v in style_dmg)
             # how each number adds up (Show the Math, Brett Nov 12: the roll card and Table rolls say each part)
             why = ("Finesse" if "Finesse" in props else "Martial Arts") if mod == dex_mod != str_mod and not ranged else ""
             ability = f"{'Dexterity' if ranged or why else 'Strength'} modifier" + (f" ({why})" if why else "")
             hit_parts = [[ability, mod]] + ([["Proficiency Bonus", self.pb]] if self.weapon_proficient(df) else [])
             magic_part = [[f"{df.get('name')} (magic)", magic]] if magic else []
-            hit_parts += magic_part
+            hit_parts += magic_part + style_hit
             die_from = f"Martial Arts die (Monk {self.monk_level()})" if dice != (_d(df, "damage", "diceString") or "") else df.get("name") or ""
             rng =f"{df.get('range')} ({df.get('longRange')}) ft" if df.get("longRange") and df.get("longRange") != df.get("range") else (
                 "5 ft" if not ranged else f"{df.get('range')} ft")
             out.append({
                 "key": f"attack:{i.get('id')}",
                 "name": df.get("name"),
-                "to_hit": _signed(mod + magic + (self.pb if self.weapon_proficient(df) else 0)),
+                "to_hit": _signed(sum(v for _, v in hit_parts)),
                 "damage": f"{dice}{'+' if dmg_bonus >= 0 else '−'}{abs(dmg_bonus)} {(df.get('damageType') or '').lower()}".strip() if dice else "",
                 "range": rng,
                 "properties": sorted(props),
                 "base": df.get("type") or "",
                 "martial_arts": monk_weapon,
                 "hit_parts": hit_parts,
-                "damage_parts": ([[die_from, dice]] if dice else []) + [hit_parts[0]] + magic_part,
+                "damage_parts": ([[die_from, dice]] if dice else []) + [hit_parts[0]] + magic_part + style_dmg,
             })
         naturals = [[self.source_name(m), int(m.get("value") or 0)] for m in self.mods_of("bonus", "natural-attacks") if m.get("value")]
         natural = sum(v for _, v in naturals)

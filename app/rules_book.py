@@ -5,8 +5,10 @@ Each book file holds entries (a spell, feature, feat, item…) and the book's na
 Arts die, Sneak Attack's dice…). An entry has what it rolls when used (`rolls`), what it does to another roll (`adds`:
 `when`, `to`, `with`, `amount` or `op`, `once`, `cost`…) and, for a class feature or feat, when a character has it
 (`class` and `level`, `sub`, `needs`, `group`: the highest of a group only; on a sheet that lists its class's features,
-the entry's name or the feature it's `part_of` must be there too). scripts/roll_audit.py compiles the `rolls`
-into app/data/roll_recipes.json; everything about `adds` is read from here.
+the entry's name or the feature it's `part_of` must be there too). A magic weapon named for the weapon it's on says
+how its name starts (`goes_by`: "Vicious" for the Vicious Quarterstaff; D&D Beyond's 2014 copy of one isn't it: its
+words differ). scripts/roll_audit.py compiles the `rolls` into app/data/roll_recipes.json; everything about `adds` is
+read from here.
 
 Numbers come from the sheet through one set of tokens (`fill`): {level:Class}, {half:Class}, {mod:ability},
 {dc:ability}, {pb}, {hp_half} (half the Hit Point maximum), any of them with a floor ({mod:wisdom|1}: at least 1, the
@@ -154,12 +156,13 @@ def active(sheet: dict | None) -> list[dict]:
               if any(f.get("source") and f.get("source") in (c.get("name"), c.get("subclass"))
                      for f in sheet.get("features") or [] if isinstance(f, dict))}
     # (a magic item's adds while it's in use: attuned if it needs it, and a weapon equipped; the outside review's R7)
-    carried = [norm(n) for it in sheet.get("inventory") or [] if it.get("attunement") != "required"
+    carried = [(norm(n), bool(it.get("legacy"))) for it in sheet.get("inventory") or [] if it.get("attunement") != "required"
                and (it.get("equipped") or it.get("category") != "Weapon") for n in (it.get("name"), it.get("base_name")) if n]
     out = []
     for e in (*entries(), *homebrew(sheet)):
         if (e["kind"] == "item" and e.get("adds") and not any(": " in a["name"] for a in e["adds"])
-                and any(c.startswith(e["_norm"]) for c in carried)):
+                and any(c.startswith(norm(e.get("goes_by") or e["name"])) and not (legacy and e.get("goes_by"))
+                        for c, legacy in carried)):
             pass  # (a magic weapon's own adds, when the character carries one: Flame Tongue; one that needs its kind marked,
             #      "Dragon-Touched Focus: Chromatic", goes by that name below)
         elif e["kind"] == "feat":
@@ -210,7 +213,7 @@ def _inputs(sheet: dict) -> tuple:
 
     return (tuple((c.get("name"), c.get("level"), c.get("subclass")) for c in sheet.get("classes") or []),
             names("features"), tuple(x.get("source") for x in sheet.get("features") or [] if isinstance(x, dict)), names("actions"), names("spells"),
-            tuple((x.get("name"), x.get("base_name"), x.get("key"), x.get("equipped"), x.get("attunement"), x.get("category")) for x in sheet.get("inventory") or [] if isinstance(x, dict)),
+            tuple((x.get("name"), x.get("base_name"), x.get("key"), x.get("equipped"), x.get("attunement"), x.get("category"), x.get("legacy")) for x in sheet.get("inventory") or [] if isinstance(x, dict)),
             tuple(sorted((sheet.get("_item_choices") or {}).items())), sheet.get("proficiency_bonus"),
             tuple((a.get("key"), a.get("short"), a.get("modifier")) for a in sheet.get("abilities") or []),
             json.dumps(sheet.get("_homebrew") or {}, sort_keys=True, default=str))  # (a homebrew item's bonus: app/homebrew.py)
@@ -238,7 +241,7 @@ def _adds(sheet: dict) -> list[dict]:
             filled = {k: fill(v, sheet, e.get("class")) if isinstance(v, str) and k in ("amount", "reduces", "says", "effect", "trigger", "dc") else v
                       for k, v in a.items()}
             out.append(filled | {"source": e.get("sub") or e.get("class") or ("Feat" if e["kind"] == "feat" else e["name"]),
-                                 "_kind": e["kind"], **({"item": e["name"]} if e["kind"] == "item" else {})})
+                                 "_kind": e["kind"], **({"item": e.get("goes_by") or e["name"]} if e["kind"] == "item" else {})})
     return out
 
 

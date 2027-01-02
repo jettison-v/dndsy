@@ -632,6 +632,7 @@
   {
    "kind": "item",
    "name": "Vicious Weapon",
+   "goes_by": "Vicious",
    "why": "an extra 2d6 damage to any creature it hits",
    "adds": [
     {
@@ -1270,7 +1271,7 @@
    "adds": [
     {
      "name": "Guidance",
-     "why": "add 1d4 to one ability check you choose before rolling (2024 PHB)",
+     "why": "add 1d4 to any ability check with the chosen skill while it lasts (2024 PHB)",
      "when": "before",
      "to": [
       "check"
@@ -1446,17 +1447,17 @@
   {
    "kind": "spell",
    "name": "Resistance",
-   "why": "the 1d4 is rolled when the protected creature takes damage, to reduce it",
+   "why": "1d4 off the damage of the chosen type the protected creature takes, once per turn (2024 PHB)",
    "rolls": [],
    "adds": [
     {
      "name": "Resistance",
-     "why": "add 1d4 to one saving throw",
-     "when": "before",
+     "when": "damage_taken",
      "to": [
-      "save"
+      "damage_taken"
      ],
-     "amount": "1d4"
+     "reduces": "1d4",
+     "cost": "once per turn, damage of the type chosen, while it's on you"
     }
    ]
   },

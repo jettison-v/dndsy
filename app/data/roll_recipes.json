@@ -227,7 +227,7 @@
      "name": "Flamethrower",
      "on": "save",
      "parts": [
-      "2d8 fire"
+      "{cannon}d8 fire"
      ],
      "save": "Dex",
      "success": "half"
@@ -241,7 +241,7 @@
      "name": "Force Ballista",
      "on": "hit",
      "parts": [
-      "2d8 force"
+      "{cannon}d8 force"
      ]
     }
    ]
@@ -2904,7 +2904,7 @@
      "success": "half",
      "upcast": [
       "1d10",
-      ""
+      "1d10"
      ]
     }
    ],
@@ -3581,12 +3581,11 @@
    "events": [
     {
      "name": "Staggering Smite",
-     "on": "save",
+     "note": "The damage always lands; the Wisdom save is only against the condition (Stunned)",
+     "on": "auto",
      "parts": [
       "4d6 psychic"
      ],
-     "save": "Wis",
-     "success": "none",
      "upcast": [
       "1d6"
      ]
@@ -4148,15 +4147,13 @@
      ]
     },
     {
-     "name": "On a hit (later)",
-     "on": "hit",
+     "name": "Later turns",
+     "note": "A Bonus Action, with no attack roll, even if the first attack missed",
+     "on": "auto",
      "parts": [
       "1d12 lightning"
      ],
-     "repeat": "each of your subsequent turns",
-     "upcast": [
-      "1d12"
-     ]
+     "repeat": "each of your subsequent turns"
     }
    ],
    "level": 1
@@ -4182,12 +4179,11 @@
    "events": [
     {
      "name": "Wrathful Smite",
-     "on": "save",
+     "note": "The damage always lands; the Wisdom save is only against the condition (Frightened)",
+     "on": "auto",
      "parts": [
       "1d6 necrotic"
      ],
-     "save": "Wis",
-     "success": "none",
      "upcast": [
       "1d6"
      ]
