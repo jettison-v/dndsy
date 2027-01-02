@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How We Worked in December</title>
+<style>
+:root{--bg:#f7f6f3;--card:#fff;--ink:#22252a;--soft:#5f6670;--line:#dddad3;--mark:#2f6f8f;--pick:#e9f2f6}
+@media (prefers-color-scheme:dark){:root{--bg:#17191c;--card:#202327;--ink:#e8e9eb;--soft:#a2a9b3;--line:#353a41;--mark:#7fbcd8;--pick:#20313a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,sans-serif}
+main{max-width:920px;margin:0 auto;padding:36px 24px 60px}h1{font-size:28px;margin:0 0 6px}h2{font-size:20px;margin:36px 0 10px}h3{font-size:17px;margin:0 0 6px}
+p{margin:0 0 12px}.soft{color:var(--soft)}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:0 0 14px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--soft);font-weight:600;font-size:14px}td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{height:12px;background:var(--mark);border-radius:3px}ul{margin:0;padding-left:20px}li{margin:4px 0}.opt{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0}.opt.mine{background:var(--pick);border-color:var(--mark)}.tag{font-size:13px;color:var(--mark);font-weight:600}
+</style></head><body><main>
+<h1>How we worked in December</h1>
+<p class="soft">The monthly look back, January 1, 2027. Two decisions for you, both in For you.</p>
+<div class="card"><p><strong>In short:</strong> askdnd got much sturdier, and the Roadmap hardly moved. Since December 24 the reviews have found most of the work, and much of it was very rare. I suggest gathering the harmless finds into one weekly round, so new work moves again.</p></div>
+
+<h2>Where the time went</h2>
+<table><thead><tr><th>Week of</th><th style="width:45%">Active session hours</th><th></th><th>Mostly</th></tr></thead><tbody>
+<tr><td>Nov 30</td><td><div class="bar" style="width:100%"></div></td><td class="n">44</td><td>Moving the Workshop into Workshop Vibes</td></tr>
+<tr><td>Dec 7</td><td><div class="bar" style="width:20%"></div></td><td class="n">9</td><td>Syncing with D&amp;D Beyond, extension 0.15.0</td></tr>
+<tr><td>Dec 14</td><td><div class="bar" style="width:23%"></div></td><td class="n">10</td><td>Game-night fixes, homebrew items</td></tr>
+<tr><td>Dec 21</td><td><div class="bar" style="width:32%"></div></td><td class="n">14</td><td>The backlog, without you</td></tr>
+<tr><td>Dec 28</td><td><div class="bar" style="width:30%"></div></td><td class="n">13</td><td>Fixing what the reviews found</td></tr>
+</tbody></table>
+<p class="soft">Through December 31. Counted from this Mac's sessions, leaving out pauses over 5 minutes; sessions running side by side each count. 80 pull requests were merged in the month, half of them within about 27 minutes of opening.</p>
+
+<h2>What stood out</h2>
+<div class="card"><h3>Reviews now make most of the work</h3>
+<p>Of the 82 issues opened since about December 24, 73 came from our own reviews and 2 from notes people sent. Many were real and worth fixing. But some fixes led to smaller finds, and those to smaller ones still: who played a character, put back in Version history, was fixed four times in four days (issues 461, 498, 508, 511), for steps nobody at the table is known to have taken.</p></div>
+<div class="card"><h3>The Roadmap hardly moved</h3>
+<p>Of the 24 pull requests merged since December 24, one was part of a Roadmap item (the speed pass). Three items have your OK and wait on me: Action windows (18), Retire beta.askdnd.ai (54) and the speed pass (66).</p></div>
+<div class="card"><h3>What waits on you</h3>
+<ul><li>15 checks, about 31 minutes. Some have waited since early December.</li><li>Your look at the roll card (item 15) and at askdnd's table (item 48). Nothing else in them starts before that.</li><li>One Google sign-in on staging, which holds the library update.</li></ul></div>
+<div class="card"><h3>What fell through</h3>
+<ul><li><strong>Some reviews read old code.</strong> The scheduled sessions work in the main folder, which is still on a finished branch from before Christmas, 182 commits behind. Today's test review couldn't do its main job because of it.</li>
+<li><strong>Jobs due at 4 AM are missed</strong> when the MacBook is asleep. The setup check had to be run by hand on December 31 and January 1, and today's monthly reviews started about 12 hours late.</li></ul></div>
+
+<h2>The Roadmap's order</h2>
+<p>Your order still makes sense, and I wouldn't change it. While your steps on 15 and 48 wait, I'd build in this order:</p>
+<ol><li><strong>The speed pass (66)</strong>: it clears about 45 open speed reports, and everyone feels it.</li><li><strong>Action windows (18)</strong>: three steps left, already agreed.</li><li><strong>Retire beta.askdnd.ai (54)</strong>: small, but part of it waits for the next extension release.</li></ol>
+<p>One item looks stale: catching up with Workshop Vibes' plugin (68) names a version from mid-December. I'll check what is still needed.</p>
+
+<h2>The reviews themselves</h2>
+<p>None found nothing three times in a row lately, so I'd keep them all at the same pace. The nightly one found between 0 and 9 things a night. "Use it as people do" has never run.</p>
+
+<h2>Your two decisions</h2>
+<div class="card"><h3>1. When should rare, harmless finds be fixed?</h3>
+<p>This means finds that need an unusual order of steps and lose nothing. Anything about privacy, wrong numbers at the table or lost changes is still fixed right away.</p>
+<div class="opt mine"><strong>Once a week, together</strong> <span class="tag">My pick</span><br>Filed as now, fixed in one round each week. The other days go to the Roadmap.</div>
+<div class="opt"><strong>As they come</strong><br>As in December: sturdier sooner, and the Roadmap moves slowly.</div></div>
+<div class="card"><h3>2. May I put the main folder back on the current version?</h3>
+<p>The scheduled reviews would read today's code. The branch it's on is finished and merged. One small settings file there has an unsaved change that isn't mine; I'd keep it as it is.</p>
+<div class="opt mine"><strong>Yes, switch it</strong> <span class="tag">My pick</span><br>I'd do it when no other session is working there.</div>
+<div class="opt"><strong>Leave it</strong><br>The reviews keep reading old code.</div></div>
+</main></body></html>
