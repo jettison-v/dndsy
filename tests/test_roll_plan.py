@@ -319,8 +319,10 @@ def test_a_vicious_weapon_adds_its_dice_to_every_hit(plans):
     s = sheet("no_name")
     assert adds(s, "Vicious Quarterstaff") == [("2d6", "on_hit", True)]
     assert adds(s, "Dart") == adds(s, "Unarmed Strike") == []  # (only the weapon it's on)
-    next(i for i in s["inventory"] if i["name"] == "Vicious Quarterstaff")["legacy"] = True
-    assert adds(s, "Vicious Quarterstaff") == []  # (the 2014 one: extra damage on a natural 20 only)
+    for own in ("isLegacy", "isHomebrew"):  # (the 2014 one: extra damage on a natural 20 only; a homebrew one, whatever it says)
+        raw = json.loads((ROOT / "tests" / "fixtures" / "ddb" / "no_name.json").read_text())["data"]
+        next(i for i in raw["inventory"] if i["definition"]["name"] == "Vicious Quarterstaff")["definition"][own] = True
+        assert adds(ddb.parse_character(ddb.sanitize(raw)), "Vicious Quarterstaff") == []
 
 
 @pytest.mark.parametrize("level, dice", [(3, "2d8"), (8, "2d8"), (9, "3d8"), (20, "3d8")])

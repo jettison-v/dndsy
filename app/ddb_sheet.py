@@ -1020,7 +1020,7 @@ class _Sheet:
                 "quantity": i.get("quantity") or 1,
                 "count": i.get("quantity") or 0,  # (D&D Beyond can hold 0: `quantity` shows that as 1)
                 "equipped": bool(i.get("equipped")),
-                "magic": bool(df.get("magic")), "legacy": bool(df.get("isLegacy")),  # (2014's copy of an item: its rules can differ)
+                "magic": bool(df.get("magic")), "own_rules": bool(df.get("isLegacy") or df.get("isHomebrew")),  # (2014's copy, or homebrew: a book's rule by its name may not be its)
                 "rarity": df.get("rarity") or "",
                 "cost": df.get("cost"),  # (in GP: a spell component's worth, app/components.py)
                 "attunement": "attuned" if i.get("isAttuned") else ("required" if df.get("canAttune") else ""),
