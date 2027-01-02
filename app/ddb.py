@@ -16,6 +16,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+from functools import lru_cache
 from html.parser import HTMLParser
 from typing import ClassVar
 
@@ -247,8 +248,10 @@ class _Text(HTMLParser):
         self.parts.append(data)
 
 
+@lru_cache(maxsize=4096)
 def html_to_text(html: str | None) -> str:
-    """D&D Beyond descriptions are HTML; keep paragraphs, drop markup."""
+    """D&D Beyond descriptions are HTML; keep paragraphs, drop markup. Kept once read: every read of a sheet asks for the
+    same spells' and items' words again (issue 521)."""
     if not html:
         return ""
     p = _Text()

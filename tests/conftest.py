@@ -66,7 +66,7 @@ for _name in ("WV_URL", "WV_KEY", "WV_PRODUCT"):  # (a session's Workshop Vibes 
 
 # Browser test files that run each of their cases on a worker of its own: each case is long (a party sheet's every roll,
 # ~30s; a page at every width, ~20s) and they share nothing but the server, which a worker starts for itself
-SPREAD = ("test_every_roll.py", "test_layout.py")
+SPREAD = ("test_every_roll.py", "test_layout.py", "test_at_the_table.py")
 
 
 @pytest.hookimpl(tryfirst=True)  # before pytest-xdist reads the groups
