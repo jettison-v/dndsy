@@ -337,3 +337,48 @@ def test_an_older_played_by_put_back_keeps_a_name_corrected_since(db):
     db.flush()
     history.restore(db, given)
     assert (ch.owner_id, ch.player_name) == (None, "Joe")
+
+
+def saved(db) -> None:
+    """Each save at its own time, as in production (a test's saves all carry one)."""
+    db.flush()
+    for r in db.scalars(select(Revision)):
+        r.created_at -= timedelta(minutes=5)
+    db.flush()
+
+
+def test_an_older_played_by_put_back_drops_a_name_that_came_with_the_account(db):
+    """Given to an account, put back, then an import gives it to the same account with a name: the older entry put back kept
+    that name on a character nobody plays (the independent review of issue 511's fix)."""
+    import_bundle(db, BUNDLE)
+    ch = db.scalar(select(Character))
+    characters.played_by(ch, None)
+    ch.player_name = "Jo"
+    saved(db)
+    characters.played_by(ch, db.scalar(select(User).where(User.email == "dm@example.com")))
+    saved(db)
+    given = changes(db, "owner_id")[-1]
+    history.restore(db, given)
+    saved(db)
+    import_bundle(db, played("dm@example.com", "Kit"))
+    saved(db)
+    history.restore(db, given)
+    assert (ch.owner_id, ch.player_name) == (None, "")
+
+
+def test_two_players_put_back_newest_first_leave_neithers_name(db):
+    """Two imports each give the character to someone with their name: put back one after the other, the first one's name
+    stayed on a character nobody plays (the same review)."""
+    import_bundle(db, BUNDLE)
+    ch = db.scalar(select(Character))
+    characters.played_by(ch, None)
+    saved(db)
+    for who, name in (("dm@example.com", "Kit"), ("owner@example.com", "Kat")):
+        import_bundle(db, played(who, name))
+        saved(db)
+    first, second = changes(db, "owner_id", "import")[-2:]
+    history.restore(db, second)
+    saved(db)
+    assert (ch.owner.email, ch.player_name) == ("dm@example.com", "Kit")
+    history.restore(db, first)
+    assert (ch.owner_id, ch.player_name) == (None, "")

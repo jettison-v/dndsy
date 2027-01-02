@@ -317,9 +317,10 @@ def _put_back(db: Session, obj, rev: Revision) -> bool:
         since = [r for r in names if r.id > rev.id]
         beside = next((r for r in names if r.id < rev.id and r.created_at == rev.created_at), None)  # (written in the same save)
         obj.owner, obj.owner_id = user, rev.old
-        theirs = {r.old for r in names if r.id < rev.id} | {r.old for r in since[:1]}  # (cleared in the same save, recorded just before; or as it stood)
-        corrected = rev.old is None and all(r.old and (again is None or (r.id < again.id and r.created_at != again.created_at)) for r in since)
-        # (not one written since the next player, or in the same save as them)
+        theirs = {r.old for r in names if r.id < rev.id} | {r.old for r in since[:1] if not beside}  # (cleared in the same save, recorded just before; or as it stood)
+        came = {r.id for r in since for o in later if o.new and o.id == r.id + 1 and o.created_at == r.created_at}  # (names written in the same save as a player)
+        corrected = rev.old is None and all(r.old and r.id not in came and (again is None or r.id < again.id) for r in since)
+        # (not one written since someone else played it, or that came with a player)
         if beside and (not since or (beside.new and not later)):
             obj.player_name = beside.old or ""  # (the next player's name came with them, and goes with them, corrected or not: issues 508, 511)
         elif since and not corrected and (obj.player_name or "") not in theirs:
