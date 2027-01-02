@@ -1457,7 +1457,7 @@
       "damage_taken"
      ],
      "reduces": "1d4",
-     "cost": "once per turn, damage of the type chosen, while it's on you"
+     "why": "1d4 off the damage of the chosen type, once per turn while it's on you (2024 PHB)"
     }
    ]
   },
