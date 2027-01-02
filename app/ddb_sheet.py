@@ -1116,6 +1116,7 @@ class _Sheet:
                 "properties": sorted(props),
                 "base": df.get("type") or "",
                 "martial_arts": monk_weapon,
+                "own_rules": bool(df.get("isLegacy") or df.get("isHomebrew")),
                 "hit_parts": hit_parts,
                 "damage_parts": ([[die_from, dice]] if dice else []) + [hit_parts[0]] + magic_part + style_dmg,
             })

@@ -323,6 +323,12 @@ def test_a_vicious_weapon_adds_its_dice_to_every_hit(plans):
         raw = json.loads((ROOT / "tests" / "fixtures" / "ddb" / "no_name.json").read_text())["data"]
         next(i for i in raw["inventory"] if i["definition"]["name"] == "Vicious Quarterstaff")["definition"][own] = True
         assert adds(ddb.parse_character(ddb.sanitize(raw)), "Vicious Quarterstaff") == []
+        staff = next(i for i in raw["inventory"] if i["definition"]["name"] == "Vicious Quarterstaff")
+        book = json.loads(json.dumps(staff)) | {"id": 1}  # (the book's own beside it: only that one has the dice)
+        book["definition"] |= {"name": "Vicious Mace", own: False}
+        raw["inventory"].append(book)
+        both = ddb.parse_character(ddb.sanitize(raw))
+        assert adds(both, "Vicious Quarterstaff") == [] and adds(both, "Vicious Mace") == [("2d6", "on_hit", True)]
 
 
 @pytest.mark.parametrize("level, dice", [(3, "2d8"), (8, "2d8"), (9, "3d8"), (20, "3d8")])
@@ -351,3 +357,21 @@ def test_spells_against_the_2024_words():
     assert later["on"] == "auto" and not later.get("upcast")  # (no attack roll, and only the first damage grows)
     resist, = rules_book.entry("spell", "Resistance")["adds"]
     assert (resist["when"], resist["reduces"]) == ("damage_taken", "1d4") and "save" not in resist["to"]
+
+
+def test_damage_that_always_lands_isnt_played_as_a_save(plans):
+    """Issue 516 (the independent review, Jan 1): the recipe rolls the damage whatever the save does (Cole's Heat Metal, the
+    smites), while D&D Beyond lists the save: the card rolls it at once and says the save beside it."""
+    from app import roll_recipes as rr
+
+    p = by(plans, "cole", "Heat Metal")
+    assert p["save"] is None and p["steps"] == ["damage", "apply"] and p["effect_save"]["ability"] == "Con"
+    rolls = roll_plan.effects(rr.spell("Heat Metal"), sheet("cole"), "Heat Metal", False)
+    for got in (roll_plan.button("damage", "Heat Metal", plan=p, rolls=rolls), roll_plan.button("damage", "Heat Metal", save="Con 15", rolls=rolls)):
+        assert got["play"] == "single" and "save" not in got and "Con save (DC 15)" in got["notes"][-1]
+    smite = roll_plan.button("damage", "Wrathful Smite", save="Wis 14", rolls=roll_plan.effects(rr.spell("Wrathful Smite"), {}, "Wrathful Smite", False))
+    assert smite["play"] == "single" and len(smite["notes"]) == 1
+    ball = roll_plan.button("damage", "Fireball", save="Dex 15", rolls=roll_plan.effects(rr.spell("Fireball"), {}, "Fireball", False))
+    assert ball["play"] == "save" and ball["save"]["success"] == "half"
+    unread = roll_plan.button("damage", "Its own", save="Dex 15", rolls={**rolls, "unchecked": True})
+    assert unread["play"] == "save"  # (D&D Beyond's own data, not read against the book: its save stays)

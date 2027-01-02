@@ -241,7 +241,8 @@ def _adds(sheet: dict) -> list[dict]:
             filled = {k: fill(v, sheet, e.get("class")) if isinstance(v, str) and k in ("amount", "reduces", "says", "effect", "trigger", "dc") else v
                       for k, v in a.items()}
             out.append(filled | {"source": e.get("sub") or e.get("class") or ("Feat" if e["kind"] == "feat" else e["name"]),
-                                 "_kind": e["kind"], **({"item": e.get("goes_by") or e["name"]} if e["kind"] == "item" else {})})
+                                 "_kind": e["kind"], **({"item": e.get("goes_by") or e["name"]} if e["kind"] == "item" else {}),
+                                 **({"books_own": True} if e.get("goes_by") else {})})
     return out
 
 

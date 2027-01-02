@@ -91,11 +91,12 @@ PLAY = """async ([sel, i]) => {
 }"""
 
 
-def _as(browser_db, server, name: str):
-    """Cole's place at the table, holding `name`'s saved sheet."""
+def _as(browser_db, server, name: str, change=lambda data: None):
+    """Cole's place at the table, holding `name`'s saved sheet (`change`: what's different on it)."""
     from app import characters
 
     data = json.loads((ROOT_FIXTURES / f"{name}.json").read_text())["data"]
+    change(data)
     engine = create_engine(browser_db[0])
     with Session(engine) as db:
         characters.refresh(db, char(db, "Cole"), lambda _id: data)
@@ -566,4 +567,45 @@ def test_a_life_clerics_healing_spell_shows_what_adds_to_it(people, server, brow
         card.locator('[data-self-name="Blessed Healer"]').wait_for(timeout=15000)
         assert player.errors == []
     finally:
+        _as(browser_db, server, "cole")
+
+
+def test_damage_that_lands_whatever_the_save_and_dice_that_dont_grow(people, server, browser_db):
+    """The independent review (Jan 1): Heat Metal's card said "damage on a failed save" of damage that always lands; and a
+    spell whose dice don't grow (Enlarge/Reduce) couldn't be rolled from Battle once its own level's slots were spent."""
+    from app import picks
+
+    names = {"Heat Metal": "3d8", "Enlarge/Reduce": "1d4"}  # (the 2nd-level slots are spent: Heat Metal opens at 3rd)
+
+    def change(data):
+        spell = next(s for c in data["classSpells"] for s in c["spells"] if s["definition"]["name"] == "Warding Wind")
+        spell["definition"]["name"] = "Enlarge/Reduce"
+        next(s for s in data["spellSlots"] if s["level"] == 2)["used"] = 3
+
+    def pin():
+        engine = create_engine(browser_db[0])
+        with Session(engine) as db:
+            for name in names:
+                picks.toggle(db, char(db, "Cole"), "star", f"spell:{name}", name)
+            db.commit()
+        engine.dispose()
+
+    _as(browser_db, server, "cole", change)
+    pin()
+    try:
+        player = people("player")
+        page = player.page
+        player.open(f"/characters/{server['cole']}/battle")
+        page.evaluate(RECORD)
+        for name, dice in names.items():
+            page.evaluate("""name => [...document.querySelectorAll('main [data-roll="damage"][data-plan]')].find(b => JSON.parse(b.dataset.plan).name === name).click()""", name)
+            card = page.locator(".roll-card")
+            card.locator("[data-roll-single]").wait_for()
+            assert card.locator("[data-roll-single]").is_enabled() and not card.locator("[data-roll-save]").count(), name
+            card.locator("[data-roll-single]").click()
+            card.locator(".rcard-result:not(.rolling)").wait_for(timeout=15000)
+            assert page.evaluate("window.__sent.at(-1).part[0]").split()[0] == dice, name
+        assert player.errors == []
+    finally:
+        pin()
         _as(browser_db, server, "cole")

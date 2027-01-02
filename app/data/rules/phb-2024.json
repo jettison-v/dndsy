@@ -3077,8 +3077,7 @@
      ],
      "upcast": [
       "1d6"
-     ],
-     "note": "The damage always lands; the Wisdom save is only against the condition (Stunned)"
+     ]
     }
    ]
   },
@@ -3305,8 +3304,7 @@
      ],
      "upcast": [
       "1d6"
-     ],
-     "note": "The damage always lands; the Wisdom save is only against the condition (Frightened)"
+     ]
     }
    ]
   },

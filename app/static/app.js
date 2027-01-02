@@ -2669,7 +2669,8 @@ const feedbackBusy = e => !!(e && e.target && e.target.closest && e.target.close
     const w = openWin(anchor);
     w.classList.add('roll-card');
     w.setAttribute('aria-label', plan.name);
-    const level0 = !cast ? 0 : spec.cast || (spec.slot >= cast.base ? spec.slot : ((ctx.slots || []).find(l => l >= cast.base) || cast.base));
+    const slot0 = !cast ? 0 : spec.cast || (spec.slot >= cast.base ? spec.slot : ((ctx.slots || []).find(l => l >= cast.base) || cast.base));
+    const level0 = !cast || cast.levels.includes(slot0) ? slot0 : cast.base;  // (dice that don't grow are listed once, at its own level, whatever slot is left)
     const st = { step: from ? (from.action === 'bonus' ? 'pick' : 'rolling') : attack ? (choice ? 'choose' : 'attack') : save ? 'save' : single ? 'single' : 'attack', forText: '',
                  mode: spec.adv ? 'adv' : 'normal', pre: {}, added: [], addedDmg: [], on: {}, adding: false, visOpen: false, entry: from ? from.entry : null,
                  dmg: null, busy: false, hidden: !!spec.endsHidden, level: level0, ev: 0, ride: {}, way: {}, drama: false,

@@ -3581,7 +3581,6 @@
    "events": [
     {
      "name": "Staggering Smite",
-     "note": "The damage always lands; the Wisdom save is only against the condition (Stunned)",
      "on": "auto",
      "parts": [
       "4d6 psychic"
@@ -4179,7 +4178,6 @@
    "events": [
     {
      "name": "Wrathful Smite",
-     "note": "The damage always lands; the Wisdom save is only against the condition (Frightened)",
      "on": "auto",
      "parts": [
       "1d6 necrotic"
